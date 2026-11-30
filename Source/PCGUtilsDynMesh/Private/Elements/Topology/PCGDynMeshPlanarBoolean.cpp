@@ -38,6 +38,7 @@ namespace PCGDynMeshPlanarBooleanElement
 		EPCGDynMeshPlanarBooleanPlane PlaneSource = EPCGDynMeshPlanarBooleanPlane::BestFitA;
 		FPCGUtilsInputShorthandVector PlaneOrigin;
 		FPCGUtilsInputShorthandVector PlaneNormal;
+		bool bRequireFlat = false;
 		FPCGUtilsInputShorthandDoubleAbs PlaneTolerance;
 		FPCGUtilsInputShorthandVector ProjectionDirection;
 		EPCGDynMeshPlanarBooleanTrim TrimMode = EPCGDynMeshPlanarBooleanTrim::RemoveInside;
@@ -117,8 +118,8 @@ namespace PCGDynMeshPlanarBooleanElement
 							FText::FromString(Options.LabelA), FText::AsNumber(Normal.X), FText::AsNumber(Normal.Y), FText::AsNumber(Normal.Z)));
 					}
 				}
-				if (!ReadDouble(PlaneTolerance, LOCTEXT("PlaneToleranceLabel", "Plane Tolerance"), Options.PlaneTolerance)) { return false; }
-				Options.bCheckCoplanar = true;
+				if (bRequireFlat && !ReadDouble(PlaneTolerance, LOCTEXT("PlaneToleranceLabel", "Plane Tolerance"), Options.PlaneTolerance)) { return false; }
+				Options.bCheckCoplanar = bRequireFlat;
 				Options.OperandMode = EOperandMode::Cut;
 				Options.bOverlapFromB = OverlapSource == EPCGDynMeshPlanarBooleanOverlap::B;
 				switch (Operation)
@@ -206,7 +207,7 @@ FText UPCGDynMeshPlanarBooleanSettings::GetDefaultNodeTitle() const
 
 FText UPCGDynMeshPlanarBooleanSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Booleans surface meshes in 2D, without making solids first. Coplanar: union, intersection, difference or exclusive of two meshes on one plane (best fit of A, the XY plane, or an explicit plane). Projected: cuts A along B's outline seen along a direction, removing or keeping the part inside; the cut follows A's surface. Stitch adds B's top surface (walls or a skirt along its outline are left out) and welds it into the hole as one watertight mesh, filling gaps above Seam Tolerance with vertical walls; green vertices moved to meet B get one short warning per seam run. Only triangles crossing the other mesh's outline are rebuilt; the rest are kept exactly. The output is InA, mutated: its metadata, tags and material slots are kept, and rebuilt triangles inherit material, PolyGroups and vertex attributes from the triangle they lie in. Whole-mesh node: no Selection or Selector. Both meshes must share one coordinate space.");
+	return LOCTEXT("Tooltip", "Booleans surface meshes in 2D, without making solids first. Planar: union, intersection, difference or exclusive of two open surfaces seen along a plane's normal (best fit of A, the XY plane, or an explicit plane). The surfaces need not be flat: each output vertex keeps the height of its own surface, so a ramp with flat ends joins flat greens directly; Require Flat brings back the on-plane check. Projected: cuts A along B's outline seen along a direction, removing or keeping the part inside; the cut follows A's surface. Stitch adds B's top surface (walls or a skirt along its outline are left out) and welds it into the hole as one watertight mesh, filling gaps above Seam Tolerance with vertical walls; seam vertices moved to meet the other input get one short warning per seam run. Only triangles crossing the other mesh's outline are rebuilt; the rest are kept exactly. The output is InA, mutated: its metadata, tags and material slots are kept, and rebuilt triangles inherit material, PolyGroups and vertex attributes from the triangle they lie in. Whole-mesh node: no Selection or Selector. Both meshes must share one coordinate space.");
 }
 
 EPCGChangeType UPCGDynMeshPlanarBooleanSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
@@ -217,6 +218,7 @@ EPCGChangeType UPCGDynMeshPlanarBooleanSettings::GetChangeTypeForProperty(FPrope
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, PlaneSource),
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, PlaneOrigin),
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, PlaneNormal),
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, bRequireFlat),
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, PlaneTolerance),
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, ProjectionDirection),
 		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarBooleanSettings, TrimMode),
@@ -235,7 +237,7 @@ bool UPCGDynMeshPlanarBooleanSettings::SupportsDeferredBuilderProcessing() const
 {
 	if (Space == EPCGDynMeshPlanarBooleanSpace::Coplanar)
 	{
-		if (!PlaneTolerance.IsConstant()) { return false; }
+		if (bRequireFlat && !PlaneTolerance.IsConstant()) { return false; }
 		if (PlaneSource == EPCGDynMeshPlanarBooleanPlane::Explicit && (!PlaneOrigin.IsConstant() || !PlaneNormal.IsConstant())) { return false; }
 		return true;
 	}
@@ -268,6 +270,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshPlanarBooleanSetti
 	Op->PlaneSource = PlaneSource;
 	Op->PlaneOrigin = PlaneOrigin;
 	Op->PlaneNormal = PlaneNormal;
+	Op->bRequireFlat = bRequireFlat;
 	Op->PlaneTolerance = PlaneTolerance;
 	Op->ProjectionDirection = ProjectionDirection;
 	Op->TrimMode = TrimMode;

@@ -862,12 +862,10 @@ namespace PlanarBooleanPrivate
 				continue;
 			}
 			// Keep A's vertex id (the output is A, mutated) and take the chosen position.
-			if (Options.WeldPosition == EWeldPosition::KeepB)
-			{
-				const double Move = (OutVerts[Best].P3 - OutVerts[A].P3).Length();
-				if (Move > 1.0e-4) { Moved.Add(A, Move); }
-				OutVerts[A].P3 = OutVerts[Best].P3;
-			}
+			// The two surfaces need not agree in height on the seam: the input that gives way is moved, and reported below.
+			const double Move = (OutVerts[Best].P3 - OutVerts[A].P3).Length();
+			if (Move > 1.0e-4) { Moved.Add(A, Move); }
+			if (Options.WeldPosition == EWeldPosition::KeepB) { OutVerts[A].P3 = OutVerts[Best].P3; }
 			Remap[Best] = A;
 			WeldedA.Add(A);
 			++Result.SeamWelds;
@@ -883,8 +881,12 @@ namespace PlanarBooleanPrivate
 		}
 		Records = MoveTemp(Kept);
 
-		// Keep B moved A's seam vertices to meet B: one short warning per connected stretch of welded seam, with the largest move.
+		// One input's seam vertices moved to meet the other (A's with Keep B, B's with Keep A): one short warning per
+		// connected stretch of welded seam, with the largest move.
 		if (Moved.IsEmpty()) { return; }
+		const bool bMovedA = Options.WeldPosition == EWeldPosition::KeepB;
+		const FString& MovedLabel = bMovedA ? Options.LabelA : Options.LabelB;
+		const FString& KeptLabel = bMovedA ? Options.LabelB : Options.LabelA;
 		TMap<int32, int32> Parent;
 		auto FindRoot = [&Parent](int32 X) -> int32
 		{
@@ -920,11 +922,11 @@ namespace PlanarBooleanPrivate
 		{
 			if (++RunIndex > 20)
 			{
-				Warn(FString::Printf(TEXT("Seam between %s and %s: %d more runs of moved %s vertices are not listed."), *Options.LabelA, *Options.LabelB, Runs.Num() - 20, *Options.LabelA));
+				Warn(FString::Printf(TEXT("Seam between %s and %s: %d more runs of moved %s vertices are not listed."), *Options.LabelA, *Options.LabelB, Runs.Num() - 20, *MovedLabel));
 				break;
 			}
 			Warn(FString::Printf(TEXT("Seam between %s and %s: %d welded vertices of %s moved up to %.4f to meet %s (largest at %s)."),
-				*Options.LabelA, *Options.LabelB, Run.Value.Count, *Options.LabelA, Run.Value.Max, *Options.LabelB, *PlanarFmt(Run.Value.Where)));
+				*Options.LabelA, *Options.LabelB, Run.Value.Count, *MovedLabel, Run.Value.Max, *KeptLabel, *PlanarFmt(Run.Value.Where)));
 		}
 	}
 

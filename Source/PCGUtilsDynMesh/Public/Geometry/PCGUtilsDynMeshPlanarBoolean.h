@@ -92,7 +92,11 @@ namespace PCGUtilsPlanarBoolean
 		/** Where both meshes cover the plane, the output takes B's triangles (and their attributes) instead of A's. */
 		bool bOverlapFromB = false;
 
-		/** Check that every vertex of both meshes is within PlaneTolerance of the frame's plane (coplanar booleans). */
+		/**
+		 * Fail when a vertex of either mesh is farther than PlaneTolerance from the frame's plane. Off, the meshes are
+		 * open surfaces that need not be flat: they are booleaned as seen along the frame's normal and every output
+		 * vertex keeps the height of the source surface it lies on.
+		 */
 		bool bCheckCoplanar = true;
 		double PlaneTolerance = 0.1;
 
@@ -146,7 +150,7 @@ namespace PCGUtilsPlanarBoolean
 		int32 WallTriangles = 0;
 		/** Stitch: B faces left out as walls or skirt. */
 		int32 DroppedOperandWalls = 0;
-		/** Stitch with Weld Position Keep B: A seam vertices moved to meet B, and the largest move. */
+		/** Welded seam vertices of one input moved to meet the other (A's with Keep B, B's with Keep A), and the largest move. */
 		int32 MovedSeamVertices = 0;
 		double MaxSeamMove = 0.0;
 

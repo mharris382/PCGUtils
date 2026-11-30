@@ -506,6 +506,7 @@ bool FPCGDynMeshPlanarBooleanErrorsTest::RunTest(const FString&)
 	// Off the plane, named by vertex and distance.
 	{
 		auto* Settings = NewObject<UPCGDynMeshPlanarBooleanSettings>();
+		Settings->bRequireFlat = true;
 		AddExpectedError(TEXT("InB[0] is not on the plane: vertex"), EAutomationExpectedErrorFlags::Contains, 1, false);
 		PlanarTestRun(Settings, { PlanarTestTagged(PlanarTestData(PlanarTestSquare(FVector2d(50.0, 50.0), 10)), TEXT("A")) },
 			{ PlanarTestTagged(PlanarTestData(PlanarTestSquare(FVector2d(80.0, 50.0), 4, 0, false, 5.0)), TEXT("B")) });
@@ -527,6 +528,51 @@ bool FPCGDynMeshPlanarBooleanErrorsTest::RunTest(const FString&)
 		AddExpectedError(TEXT("Plane Normal (input 0)"), EAutomationExpectedErrorFlags::Contains, 1, false);
 		PlanarTestRun(Settings, { PlanarTestTagged(PlanarTestData(PlanarTestSquare(FVector2d(50.0, 50.0), 10)), TEXT("A")) },
 			{ PlanarTestTagged(PlanarTestData(PlanarTestSquare(FVector2d(80.0, 50.0), 4)), TEXT("B")) });
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshPlanarBooleanNonFlatUnionTest,
+	"PCGUtils.DynMesh.PlanarBoolean.NonFlatSurfacesKeepTheirHeights", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshPlanarBooleanNonFlatUnionTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPlanarBooleanTests;
+	// A flat green, 200 x 100, and a ramp that lies flat across the green's edge (x 150..210) and then climbs 40 off it.
+	auto RampZ = [](double X, double) { return X <= 210.0 ? 0.0 : (X - 210.0) / 140.0 * 40.0; };
+	for (int32 Variant = 0; Variant < 4; ++Variant)
+	{
+		const bool bOverlapB = (Variant & 1) != 0, bRampIsA = (Variant & 2) != 0;
+		auto* Settings = NewObject<UPCGDynMeshPlanarBooleanSettings>();
+		Settings->PlaneSource = EPCGDynMeshPlanarBooleanPlane::XYPlane;
+		Settings->OverlapSource = bOverlapB ? EPCGDynMeshPlanarBooleanOverlap::B : EPCGDynMeshPlanarBooleanOverlap::A;
+		UPCGDynamicMeshData* Green = PlanarTestData(PlanarTestGrid(0.0, 0.0, 10.0, 20, 10, PlanarTestFlat, PlanarTestAllCells, true));
+		UPCGDynamicMeshData* Ramp = PlanarTestData(PlanarTestGrid(150.0, 20.0, 10.0, 20, 6, RampZ, PlanarTestAllCells, true));
+		const auto Out = PlanarTestRun(Settings, { PlanarTestTagged(bRampIsA ? Ramp : Green, TEXT("A")) }, { PlanarTestTagged(bRampIsA ? Green : Ramp, TEXT("B")) });
+		const FString What = FString::Printf(TEXT("%s is A, overlap from %s"), bRampIsA ? TEXT("ramp") : TEXT("green"), bOverlapB ? TEXT("B") : TEXT("A"));
+		if (!TestEqual(*FString::Printf(TEXT("%s: a non-flat union gives one output"), *What), Out.Num(), 1)) { continue; }
+		const FDynamicMesh3& M = PlanarTestMesh(Out[0]);
+		TestTrue(*FString::Printf(TEXT("%s: the union covers green plus the ramp past it"), *What),
+			FMath::IsNearlyEqual(PCGUtilsPlanarBoolean::ProjectedArea(M, PlanarTestXY()), 20000.0 + 150.0 * 60.0, 1.0e-2));
+		double MaxError = 0.0, MaxZ = 0.0;
+		for (const int32 Vid : M.VertexIndicesItr())
+		{
+			const FVector3d P = M.GetVertex(Vid);
+			MaxError = FMath::Max(MaxError, FMath::Abs(P.Z - RampZ(P.X, P.Y)));
+			MaxZ = FMath::Max(MaxZ, P.Z);
+		}
+		TestTrue(*FString::Printf(TEXT("%s: every vertex is still on its source surface (worst %.5f)"), *What, MaxError), MaxError < 1.0e-6);
+		TestTrue(*FString::Printf(TEXT("%s: the ramp keeps its height (top at %.3f)"), *What, MaxZ), FMath::IsNearlyEqual(MaxZ, 40.0, 1.0e-6));
+		TMap<int32, int32> BoundaryValence;
+		for (const int32 Eid : M.EdgeIndicesItr())
+		{
+			if (!M.IsBoundaryEdge(Eid)) { continue; }
+			const UE::Geometry::FIndex2i EV = M.GetEdgeV(Eid);
+			BoundaryValence.FindOrAdd(EV.A)++; BoundaryValence.FindOrAdd(EV.B)++;
+		}
+		int32 Bad = 0;
+		for (const TPair<int32, int32>& V : BoundaryValence) { if (V.Value != 2) { ++Bad; } }
+		TestEqual(*FString::Printf(TEXT("%s: one welded mesh with a single clean outline"), *What), Bad, 0);
 	}
 	return true;
 }

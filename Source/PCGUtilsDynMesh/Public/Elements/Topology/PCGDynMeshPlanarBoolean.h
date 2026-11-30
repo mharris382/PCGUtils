@@ -11,8 +11,11 @@
 UENUM(BlueprintType)
 enum class EPCGDynMeshPlanarBooleanSpace : uint8
 {
-	/** Both meshes lie on one plane (within Plane Tolerance); booleans their areas on it. */
-	Coplanar,
+	/**
+	 * Booleans the areas the two surfaces cover on one plane, seen along its normal. The surfaces need not be flat
+	 * (a ramp with flat ends, a contoured green): every output vertex keeps the height of the surface it came from.
+	 */
+	Coplanar UMETA(DisplayName="Planar"),
 	/** The meshes need not be coplanar: A is cut along B's outline seen along Projection Direction. */
 	Projected
 };
@@ -85,7 +88,8 @@ enum class EPCGDynMeshPlanarBooleanWeld : uint8
 /**
  * DynMesh | Planar Boolean: booleans surface meshes in 2D, without making solids first.
  *
- * Coplanar: union, intersection, difference or exclusive of two meshes lying on one plane. Projected: trims A
+ * Planar: union, intersection, difference or exclusive of two open surfaces seen along a plane's normal (they need
+ * not be flat; heights are kept). Projected: trims A
  * along B's outline seen along a direction (the cut follows A's own surface), optionally stitching B into the
  * hole as one watertight mesh with shared seam vertices.
  *
@@ -116,7 +120,7 @@ public:
 	virtual bool SupportsDeferredBuilderProcessing() const override;
 	virtual FText GetBuilderInputRejectionReason() const override;
 
-	/** Coplanar booleans two meshes on one plane; Projected cuts A along B's outline seen along a direction. */
+	/** Planar booleans the areas two surfaces cover on one plane; Projected cuts A along B's outline seen along a direction. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable))
 	EPCGDynMeshPlanarBooleanSpace Space = EPCGDynMeshPlanarBooleanSpace::Coplanar;
 
@@ -130,7 +134,10 @@ public:
 		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Coplanar", EditConditionHides))
 	EPCGDynMeshPlanarBooleanOverlap OverlapSource = EPCGDynMeshPlanarBooleanOverlap::A;
 
-	/** Coplanar: the plane both meshes must lie on. */
+	/**
+	 * Planar: the plane the surfaces are booleaned on; they are seen along its normal. When A is not flat, Best Fit (A)
+	 * follows its mean slope, so use XY Plane or Explicit to boolean straight down.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable,
 		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Coplanar", EditConditionHides))
 	EPCGDynMeshPlanarBooleanPlane PlaneSource = EPCGDynMeshPlanarBooleanPlane::BestFitA;
@@ -154,12 +161,22 @@ public:
 	FPCGUtilsInputShorthandVector PlaneNormal;
 
 	/**
-	 * Coplanar: the largest distance any vertex of A or B may be from the plane. A vertex farther off fails the
+	 * Planar: fail an input whose vertices are not all on the plane (within Plane Tolerance). Off (default), A and B
+	 * are open surfaces that need not be flat: they are booleaned as seen along the plane's normal, each output vertex
+	 * keeps the height of its own surface, and where the two surfaces disagree in height on the seam the welded
+	 * vertices follow Weld Position, with a warning giving the largest move.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable,
+		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Coplanar", EditConditionHides))
+	bool bRequireFlat = false;
+
+	/**
+	 * Require Flat: the largest distance any vertex of A or B may be from the plane. A vertex farther off fails the
 	 * input with an error naming the vertex and its distance. Constant, or a number read from InA's @Data
 	 * (default name PlaneTolerance; required in @Data mode).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable,
-		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Coplanar", EditConditionHides))
+		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Coplanar && bRequireFlat", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs PlaneTolerance;
 
 	/**
@@ -207,7 +224,7 @@ public:
 		EditCondition="Space == EPCGDynMeshPlanarBooleanSpace::Projected && TrimMode == EPCGDynMeshPlanarBooleanTrim::RemoveInside && bStitch", EditConditionHides))
 	double OperandWallAngle = 80.0;
 
-	/** Which input's position a welded seam vertex takes (Coplanar Union and Exclusive welds too). */
+	/** Which input's position a welded seam vertex takes (Planar Union and Exclusive welds too). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable))
 	EPCGDynMeshPlanarBooleanWeld WeldPosition = EPCGDynMeshPlanarBooleanWeld::KeepB;
 

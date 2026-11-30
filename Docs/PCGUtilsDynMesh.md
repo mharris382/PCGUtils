@@ -370,9 +370,14 @@ passthrough) and runs on engine GeometryAlgorithms code: `FArrangement2d` to spl
 mesh's outline, then `TConstrainedDelaunay2` to triangulate it. It adds no library. The core is
 `PCGUtilsPlanarBoolean::Compute` in `Geometry/PCGUtilsDynMeshPlanarBoolean.h`, callable from C++ without PCG.
 
-**Space Coplanar.** Both meshes lie on one plane. **Plane Source** is Best Fit (A) (A's area centroid and mean
+**Space Planar.** The areas the two surfaces cover on one plane are booleaned, seen along its normal. The surfaces
+are open (no sides) but need not be flat: every output vertex keeps the height of the source surface it lies on,
+so a ramp with flat ends unions straight onto flat greens with no flatten and re-project steps around the node.
+Where the two surfaces disagree in height on the seam, the welded vertices follow **Weld Position** and one warning
+per seam run gives the largest move. When A is not flat, Best Fit (A) follows its mean slope; use XY Plane or
+Explicit to boolean straight down. **Require Flat** (off by default) brings back the strict check below. **Plane Source** is Best Fit (A) (A's area centroid and mean
 normal), XY Plane through A's centroid, or Explicit (**Plane Origin** / **Plane Normal**, each a constant or a
-Vector read from InA's `@Data`, default names `PlaneOrigin` / `PlaneNormal`). A vertex of A or B farther than
+Vector read from InA's `@Data`, default names `PlaneOrigin` / `PlaneNormal`). With Require Flat, a vertex of A or B farther than
 **Plane Tolerance** from the plane fails that pairing, with an error naming the input, the farthest vertex and its
 distance. **Operation** is Union, Intersection, Difference (A − B) or Exclusive. **Overlap Source** picks whose
 triangles, attributes and surface fill the overlap for Union and Intersection.
