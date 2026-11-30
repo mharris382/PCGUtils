@@ -1249,9 +1249,9 @@ nothing else). Palette presets:
 | `Voxel \| Pattern Inside Corner Fill` | Add. The origin is the cell in the bend, diagonal to the empty corner; (1,0,0) `Solid Face` +Y and (0,1,0) `Solid Face` +X (the sides facing the fill), (1,1,0) empty, the bend cell free; adds (1,1,0); Edge mesh on end; joined along Z. |
 | `Voxel \| Pattern Top Outside Corner` | Chamfer set, on the shape. Claim. +X, +Y and +Z empty; mesh index 1; Order 0. |
 | `Voxel \| Pattern Top Inside Corner` | Chamfer set, on the shape. Claim. (1,0,0) and (0,1,0) filled, (1,1,0) and (0,0,1) empty; mesh index 2; Order 0. |
-| `Voxel \| Pattern Skirt Inside Corner` | Chamfer set, around the shape. Add. (1,0,0) and (0,1,0) filled; adds (1,1,0); mesh index 2; Order 0. |
-| `Voxel \| Pattern Skirt Edge` | Chamfer set, around the shape. Add. No probes; adds (1,0,0), the empty cell beside a wall cell; mesh index 0; joined along Y; Order 1. |
-| `Voxel \| Pattern Skirt Outside Corner` | Chamfer set, around the shape. Add. (1,0,0) and (0,1,0) empty; adds (1,1,0); mesh index 1; Order 2. |
+| `Voxel \| Pattern Skirt Inside Corner` | Chamfer set, around the shape. Add. (1,0,0) and (0,1,0) filled, (0,0,1) empty; adds (1,1,0); mesh index 2; Order 0. |
+| `Voxel \| Pattern Skirt Edge` | Chamfer set, around the shape. Add. (0,0,1) empty; adds (1,0,0), the empty cell beside a top wall cell; mesh index 0; joined along Y; Order 1. |
+| `Voxel \| Pattern Skirt Outside Corner` | Chamfer set, around the shape. Add. (1,0,0), (0,1,0) and (0,0,1) empty; adds (1,1,0); mesh index 1; Order 2. |
 
 **The chamfer set** (added 2026-11-24 from the designer's sketch in the vault note `Excalidraw/Voxel Pattern Updates`):
 a slope all the way round a shape, with its corners, from three meshes used as authored.
@@ -1271,8 +1271,9 @@ they work as placed:
   Edge (1), Skirt Outside Corner (2). The order is the rule: an edge takes any empty cell beside a wall, so the valley
   must claim the bend first, and a corner only gets the diagonal cells no edge wanted.
 
-The skirt patterns have no probe above or below, so on a shape several cells tall they add a slope at every level.
-Add an `Empty` probe at (0,0,-1) to keep the skirt to the bottom layer.
+Each skirt pattern has an `Empty` probe at (0,0,1), above its origin cell, so the skirt goes round the top layer of
+the shape only (2026-11-30; before that a shape several cells tall got a slope at every level). For a slope the full
+height of a taller shape, set Scale Z to that height. Remove the probe to get a slope at every level again.
 
 The wall probes are what stop a corner being made on a lone block, on the end of a wall, or beside a chunk an earlier
 pattern made. Raise their `Count` to ask for more wall; delete them to get the old behaviour (any outside corner).

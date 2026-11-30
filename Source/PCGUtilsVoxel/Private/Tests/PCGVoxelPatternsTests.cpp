@@ -676,6 +676,19 @@ bool FPCGVoxelPatternsChamferTest::RunTest(const FString&)
 		// Edges before the valley: an edge takes the bend's empty cell first and the valley has nowhere to go.
 		const FResult Wrong = ApplyTo(MakeGrid(Ell), { Presets::SkirtEdge(), Presets::SkirtInsideCorner(), Presets::SkirtOutsideCorner() });
 		TestEqual(TEXT("Around, edges first: no valley"), CountOf(Wrong, 1), 0);
+
+		// The same L two cells tall: the skirt goes round the top layer only, not once per level.
+		TArray<FIntVector> TallEll = Ell;
+		for (const FIntVector& Cell : Ell)
+		{
+			TallEll.Add(Cell + FIntVector(0, 0, 1));
+		}
+		const FResult Tall = ApplyTo(MakeGrid(TallEll), { Presets::SkirtInsideCorner(), Presets::SkirtEdge(), Presets::SkirtOutsideCorner() });
+		TestEqual(TEXT("Around, two tall: still twelve cells added"), Tall.Added.Num(), 12);
+		for (const FIntVector& Cell : Tall.Added)
+		{
+			TestEqual(TEXT("Around, two tall: every added cell is on the top layer"), Cell.Z, 1);
+		}
 	}
 	return true;
 }

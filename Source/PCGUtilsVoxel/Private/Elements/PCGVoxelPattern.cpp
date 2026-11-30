@@ -235,11 +235,11 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelPatternSettings::GetPreconfigured
 		{ TopInsideCornerPreset, LOCTEXT("TopInsideCornerPreset", "Voxel | Pattern Top Inside Corner"),
 			LOCTEXT("TopInsideCornerPresetTooltip", "Slope on the shape: the top cell in an inside corner, where two top edges meet, mesh index 2 (SM_Voxel_Corner_In_2Sides). Order 0: runs before Top Edge.") },
 		{ SkirtEdgePreset, LOCTEXT("SkirtEdgePreset", "Voxel | Pattern Skirt Edge"),
-			LOCTEXT("SkirtEdgePresetTooltip", "Slope around the shape: adds a sloped cell beside every wall cell, joined into one long chunk per wall, mesh index 0 (SM_Voxel_Edge). Order 1: after Skirt Inside Corner, before Skirt Outside Corner.") },
+			LOCTEXT("SkirtEdgePresetTooltip", "Slope around the shape: adds a sloped cell beside every wall cell on the top layer (nothing above it), joined into one long chunk per wall, mesh index 0 (SM_Voxel_Edge). Order 1: after Skirt Inside Corner, before Skirt Outside Corner.") },
 		{ SkirtOutsideCornerPreset, LOCTEXT("SkirtOutsideCornerPreset", "Voxel | Pattern Skirt Outside Corner"),
-			LOCTEXT("SkirtOutsideCornerPresetTooltip", "Slope around the shape: adds the corner cell diagonal to an outside corner, between two skirt edges, mesh index 1 (SM_Voxel_Corner_Ex_3Sides, or Ex_2Sides for a hip). Order 2: runs after Skirt Edge.") },
+			LOCTEXT("SkirtOutsideCornerPresetTooltip", "Slope around the shape: adds the corner cell diagonal to an outside corner on the top layer, between two skirt edges, mesh index 1 (SM_Voxel_Corner_Ex_3Sides, or Ex_2Sides for a hip). Order 2: runs after Skirt Edge.") },
 		{ SkirtInsideCornerPreset, LOCTEXT("SkirtInsideCornerPreset", "Voxel | Pattern Skirt Inside Corner"),
-			LOCTEXT("SkirtInsideCornerPresetTooltip", "Slope around the shape: adds the valley cell in an inside corner, between two walls, mesh index 2 (SM_Voxel_Corner_In_2Sides). Order 0: runs before Skirt Edge.") },
+			LOCTEXT("SkirtInsideCornerPresetTooltip", "Slope around the shape: adds the valley cell in an inside corner on the top layer, between two walls, mesh index 2 (SM_Voxel_Corner_In_2Sides). Order 0: runs before Skirt Edge.") },
 	};
 }
 

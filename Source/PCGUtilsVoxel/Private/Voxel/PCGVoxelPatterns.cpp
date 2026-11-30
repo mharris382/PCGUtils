@@ -707,8 +707,11 @@ FPCGVoxelPattern PCGVoxelPatterns::Presets::SkirtEdge()
 	Pattern.Name = TEXT("SkirtEdge");
 	Pattern.DebugColor = ChamferEdgeColor;
 	Pattern.Operation = EPCGVoxelPatternOperation::Add;
+	// Only the top of the shape gets a skirt: the origin cell has nothing above it. Without this a shape several cells
+	// tall gets a slope at every level. For a slope the full height of a taller shape, set Scale Z to that height.
+	Pattern.Probes.Add({ FIntVector(0, 0, 1), EPCGVoxelProbeState::Empty });
 	// The origin is the wall cell. The new cell is beside it, the Edge mesh as authored: whole against the wall (-X)
-	// and on the ground (-Z), sloping away. An Add box only fits empty cells, so no probe is needed.
+	// and on the ground (-Z), sloping away. An Add box only fits empty cells, so the box needs no probe.
 	FPCGVoxelPatternBox& Box = Pattern.Boxes[0];
 	Box.First = FIntVector(1, 0, 0);
 	Box.MeshIndex = EdgeMesh;
@@ -725,6 +728,9 @@ FPCGVoxelPattern PCGVoxelPatterns::Presets::SkirtOutsideCorner()
 	Pattern.Name = TEXT("SkirtOutsideCorner");
 	Pattern.DebugColor = ChamferOutsideColor;
 	Pattern.Operation = EPCGVoxelPatternOperation::Add;
+	// Only the top of the shape gets a skirt: the origin cell has nothing above it. Without this a shape several cells
+	// tall gets a slope at every level. For a slope the full height of a taller shape, set Scale Z to that height.
+	Pattern.Probes.Add({ FIntVector(0, 0, 1), EPCGVoxelProbeState::Empty });
 	// The origin is the corner cell of the shape; the new cell is on its diagonal, between the two skirt edges.
 	// Probes read the input set, so the edge cells an earlier pattern added there still read as empty.
 	Pattern.Probes.Add({ FIntVector(1, 0, 0), EPCGVoxelProbeState::Empty });
@@ -744,6 +750,9 @@ FPCGVoxelPattern PCGVoxelPatterns::Presets::SkirtInsideCorner()
 	Pattern.Name = TEXT("SkirtInsideCorner");
 	Pattern.DebugColor = ChamferInsideColor;
 	Pattern.Operation = EPCGVoxelPatternOperation::Add;
+	// Only the top of the shape gets a skirt: the origin cell has nothing above it. Without this a shape several cells
+	// tall gets a slope at every level. For a slope the full height of a taller shape, set Scale Z to that height.
+	Pattern.Probes.Add({ FIntVector(0, 0, 1), EPCGVoxelProbeState::Empty });
 	// The origin is the cell in the bend; the new cell is the empty one between the two walls.
 	Pattern.Probes.Add({ FIntVector(1, 0, 0), EPCGVoxelProbeState::Filled });
 	Pattern.Probes.Add({ FIntVector(0, 1, 0), EPCGVoxelProbeState::Filled });
