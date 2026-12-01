@@ -100,7 +100,8 @@ namespace PCGUtilsPaletteSearchContract
 			if (!Packages.Contains(Package) && Class->GetName() != TEXT("PCGDecomposeClosedPathSettings") &&
 				Class->GetName() != TEXT("PCGSwizzleBoundsSettings") &&
 				Class->GetName() != TEXT("PCGGetMPCValuesSettings") &&
-				Class->GetName() != TEXT("PCGUtilsBitPackAttributesSettings"))
+				Class->GetName() != TEXT("PCGUtilsBitPackAttributesSettings") &&
+				Class->GetName() != TEXT("PCGGetActorBakeSaveParametersSettings"))
 			{
 				continue;
 			}
@@ -169,6 +170,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	bool bFoundSwizzleBounds = false;
 	bool bFoundGetMPCValues = false;
 	bool bFoundBitPack = false;
+	TArray<FString> SaveParameterLabels;
 	bool bFoundPaintPoints = false;
 	int32 VoxelCount = 0;
 	int32 NiagaraCount = 0;
@@ -216,6 +218,16 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestEqual(TEXT("Bit Pack category"), Entry.Category, FString(TEXT("PCGUtils|Params")));
 			TestEqual(TEXT("Bit Pack palette label"), Entry.Label, FString(TEXT("Param | Bit Pack Attributes")));
 			TestTrue(TEXT("Search finds Bit Pack by custom data"), Matches(Entry.SearchText, TEXT("custom data")));
+			continue;
+		}
+		if (Entry.ClassName == TEXT("PCGGetActorBakeSaveParametersSettings"))
+		{
+			// One class, two palette entries (presets); the bare class entry is not exposed.
+			SaveParameterLabels.Add(Entry.Label);
+			TestEqual(TEXT("Save parameters category"), Entry.Category, FString(TEXT("PCGUtils|Params")));
+			TestTrue(TEXT("Save parameters entries carry the Param | prefix"), Entry.Label.StartsWith(TEXT("Param | ")));
+			TestTrue(TEXT("Search finds save parameters by 'save param'"), Matches(Entry.SearchText, TEXT("save param")));
+			TestFalse(TEXT("Save parameters subtitle is not a qualified enum value"), Entry.Subtitle.Contains(TEXT("::")));
 			continue;
 		}
 		if (Entry.ClassName == TEXT("PCGDecomposeClosedPathSettings"))
@@ -403,6 +415,8 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(TEXT("Swizzle Bounds is registered"), bFoundSwizzleBounds);
 	TestTrue(TEXT("Get MPC Values is registered"), bFoundGetMPCValues);
 	TestTrue(TEXT("Bit Pack Attributes is registered"), bFoundBitPack);
+	TestTrue(*FString::Printf(TEXT("Save parameters entries are Get Actor Bake Save Parameters and Write Save Parameters, nothing else (found: %s)"), *FString::Join(SaveParameterLabels, TEXT(", "))),
+		SaveParameterLabels == TArray<FString>{TEXT("Param | Get Actor Bake Save Parameters"), TEXT("Param | Write Save Parameters")});
 	TestTrue(TEXT("Point | Paint is registered"), bFoundPaintPoints);
 	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Air Flow, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler)"), VoxelCount, 30);
 	TestEqual(TEXT("Every Niagara entry is present (Write User Parameters)"), NiagaraCount, 1);

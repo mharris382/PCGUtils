@@ -468,6 +468,15 @@ from a soft-object-path attribute on an Attribute Set. By default it appends a s
 name can never collide with the source asset; enable **Use Actual Asset** when you intend a downstream node to
 modify or replace the source.
 
+**Param | Write Save Parameters** adds `AssetName`, `AssetPath` and the planned `Asset` soft reference to the
+`@Data` of whatever you are about to save. Its In/Out pins are typeless and take the type of what is connected
+(DynMesh, points, PCGEx data, anything with `@Data`). It reads the actor's bake settings when there are some and
+otherwise falls back to a folder and name set on the node, deriving a unique name per actor and PCG component
+when the name is left empty, so it works on a plain PCG component in a level. An optional `@Data.Label` and a
+constant label on the node are appended. **Param | Get Actor Bake Save Parameters** is the same node preset to
+the original behaviour: one Attribute Set, bake settings required. See
+[Docs/Actor Bake Save Parameters.md](Docs/Actor%20Bake%20Save%20Parameters.md).
+
 **Bake settings** are convention-based rather than interface-based. Bake subgraphs read a visible actor
 property named exactly `BakeSettings` using the vanilla **Get Actor Property** node. `APCGActorBase` already
 provides it; to integrate a custom actor, expose an `FPCGUtilsBakeSettings` property with that name. The
@@ -655,6 +664,7 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtilsNiagara.md` | `Niagara \| Write User Parameters`: writing attribute values and arrays to Niagara components |
 | `Docs/PCGUtils/CaptureRestorePointProperties.md` | Capture / Restore point properties, several per node |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
+| `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters` / `Get Actor Bake Save Parameters`: bake settings or node fallback, derived names, labels, replacing the BakeMesh reference subgraphs |
 
 Full node and API reference documentation is planned for a dedicated documentation site; this README is an
 overview of what the plugin is and how its pieces fit together.

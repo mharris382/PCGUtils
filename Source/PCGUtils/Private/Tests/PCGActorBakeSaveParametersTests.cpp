@@ -39,6 +39,9 @@ namespace PCGActorBakeSaveParametersTests
 
 		TArray<FPCGTaggedData> Run(APCGActorBase* Self, const TArray<FPCGTaggedData>& Inputs = {})
 		{
+			// These tests pin down the behaviour of nodes saved before Save Parameters Source existed: run every
+			// configuration as such a node is after PostLoad. New-node behaviour is in PCGWriteSaveParametersTests.
+			Settings->ApplyLegacyLoadDefaults();
 			Node->UpdateAfterSettingsChangeDuringCreation();
 			FPCGContext Context;
 			Context.Node = Node;

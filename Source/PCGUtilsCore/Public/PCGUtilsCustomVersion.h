@@ -26,6 +26,9 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		/** Extrude Faces' Direction Mode moved to a PCGUtils enum that adds Per Face Normal. */
 		ExtrudePerFaceNormal,
 
+		/** Get Actor Bake Save Parameters gained Save Parameters Source; older nodes keep Bake Settings Required. */
+		SaveParametersSource,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1
