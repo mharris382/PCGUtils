@@ -11,7 +11,8 @@ PCGUtilsDynMesh        dynamic mesh data, selections, DynMesh processing, shared
       ^
       |
 PCGUtilsPainter        Painter framework, generic evaluation, spatial providers,
-                       DynMesh Painter integrations, Static Mesh Component Painter
+                       DynMesh Painter integrations, Static Mesh Component Painter,
+                       Point | Paint
 ```
 
 `PCGUtilsPainter` **depends on** `PCGUtilsDynMesh` (and `PCGUtils`, `PCG`, `Engine`, `RenderCore`, the
@@ -234,6 +235,8 @@ The Painter consumers:
   primary vertex traversal, resolves the Painter result against the requested channels once per geometric vertex,
   and writes the final color once. A scalar is broadcast to all requested channels; a color preserves unrequested
   or undefined channels.
+- **Point | Paint**: the same Painter evaluated once per point, written to `$Color` or a point attribute. See
+  [Point | Paint](#point--paint) below.
 
 ### LOD groups
 
@@ -338,6 +341,54 @@ asset.
 The low-level per-component override write path lives in `PCGUtilsPainterStaticMeshBackend` (Engine + RenderCore
 only); it knows nothing about PCG, the Painter framework, LOD policy, or targeting. Background:
 `PCGUtils_StaticMeshInstanceVertexPainting_Investigation.md`.
+
+## Point | Paint
+
+`Point | Paint` (`UPCGPaintPointsSettings`, `Elements/Points/PCGPaintPoints.h`) evaluates one Painter per point and
+writes the result to the point's `$Color` or to a point attribute. Any Painter graph built for meshes (a light
+occlusion subgraph, a gradient blended with a bounds brush) can paint point data headed for instances.
+
+**Pins:** `In` (points, required, several data allowed; each is painted on its own), then `Painter` (required, one
+Painter, the same pin as the other consumers). `Out` is each input duplicated: every point property, every metadata
+domain (`@Data` included), the tags and the target actor are kept, and only the painted values change.
+
+**Settings:**
+
+| Setting | Meaning |
+| --- | --- |
+| Output | `$Color` (default) or `Attribute`. |
+| Base Color Mode / Constant Base Color | `$Color` mode. The color a point starts from: its own `$Color` (default) or a constant. |
+| Write Channels | `$Color` mode. Channels the Painter may change. A scalar goes to every enabled channel, a color to the enabled channels it defines; the others keep the base color. Same rule as Paint DynMesh Vertex Color. |
+| Output Attribute | `Attribute` mode, required (default `PaintValue`). Created when missing, overwritten when present; an attribute of another type is replaced. A property name such as `$Density` also works. |
+| Attribute Type | `Float` / `Vector2` / `Vector` / `Vector4` (float, FVector2D, FVector, FVector4). A scalar is broadcast to every component. A color fills components from its first channels in order (R, G, B, A). |
+| Float Channel | `Float` only. Which channel of a color Painter value is written. A scalar ignores it. |
+| Sample Position | `Point Position` (default): the point's position. `Bounds Relative`: a point of the point's bounds, chosen per axis by Sample Alignment. |
+| Sample Alignment | Bounds Relative. The Builder justification struct (`FPCGUtilsJustificationDetails`), the same controls as Axis Gradient's Origin Alignment: per axis Min / Center / Max / Pivot / Custom 0-1 in `To`; an axis whose toggle is off stays at the pivot. Defaults: center X/Y, bottom Z. |
+
+In Attribute mode, a channel a color Painter leaves undefined keeps the attribute's existing value when the
+attribute already has the chosen type, otherwise 0. The subtitle shows the attribute name in Attribute mode and is
+empty for `$Color`.
+
+**Samples.** The node builds the shared canonical mesh with one vertex per point and no triangles
+(`FPCGUtilsPainterPointsTarget`): vertex ID = point index, position = the sample position, normal = the point's up
+axis. Bounds are the point's local `BoundsMin`/`BoundsMax`, so a Bounds Relative sample turns and scales with the
+point's transform (the bottom of an upside-down point is at the top in world space). Point data is world space, so
+the target's LocalToWorld is identity and a sample's LocalPosition and WorldPosition are the same world position:
+Local and World coordinate-space options on Painters give the same result. The target's DynMesh view carries a copy
+of the point data's `@Data` domain, so `@Data` shorthands (`Painter | Constant` Value/Color, `Painter | Blur` Radius)
+read each point dataset's own values. Evaluation goes through `PCGUtilsPainter::EvaluatePainterGraph`, the same
+Initialize / Prepare / Evaluate traversal `EvaluatePainterGraphOntoTarget` uses.
+
+**What works on points:** Constant, Axis Gradient (Bounds Relative and Distances Relative To Bounds measure the box
+of all sample positions of that dataset), Bounds Brush, Distance, Blend, Combine, and Blur without Keep Islands
+Separate (it averages over neighbouring points within Radius).
+
+**What is refused, with an error naming the reason:** By Vertex ID (needs a native DynMesh), Random Value By Mesh
+Island (needs triangles to find islands), Selection Switch / From Selection (a DynMesh Selector cannot classify
+points), and Blur with Keep Islands Separate (no islands). These checks fire only on a non-native target that has
+vertices and no triangles, so DynMesh and Static Mesh painting are unchanged. A refused input emits no output.
+
+Tests: `PCGUtils.Painter.PaintPoints.*`.
 
 ## Reusable surface correspondence
 

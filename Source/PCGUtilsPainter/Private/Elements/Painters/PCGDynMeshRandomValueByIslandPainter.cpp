@@ -45,6 +45,16 @@ namespace
 			using namespace UE::Geometry;
 			const FDynamicMesh3& Mesh = *InPainterContext.Mesh;
 
+			// A target that is not a native DynMesh and has vertices but no triangles is point data (Point | Paint):
+			// every point would be its own island, which is a per-point random value presented as an island value.
+			if (!InPainterContext.bIsNativeDynMeshTarget && Mesh.TriangleCount() == 0 && Mesh.VertexCount() > 0)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("NoTriangles", "Random Value by Mesh Island needs a target with triangles to find islands; this target has {0} vertices and no triangles (point data has no islands)."),
+					FText::AsNumber(Mesh.VertexCount())), Context);
+				return false;
+			}
+
 			VertexToValue.Init(MinValue, Mesh.MaxVertexID());
 			if (Mesh.VertexCount() == 0)
 			{

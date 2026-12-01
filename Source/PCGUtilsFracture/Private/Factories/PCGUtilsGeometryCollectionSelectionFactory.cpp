@@ -10,6 +10,7 @@
 #define LOCTEXT_NAMESPACE "PCGUtilsGCSelectionFactory"
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo, UPCGUtilsGeometryCollectionSelectionFactoryData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo)
 
 int32 FPCGUtilsGeometryCollectionSelectionEvaluationContext::NumTransforms() const
 {

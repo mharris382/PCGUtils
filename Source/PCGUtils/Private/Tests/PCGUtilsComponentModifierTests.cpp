@@ -6,6 +6,7 @@
 
 #include "Components/PCGMarkerComponent.h"
 #include "Components/PCGSplineComponent.h"
+#include "Components/SceneComponent.h"
 #include "Data/PCGPointArrayData.h"
 #include "Data/PCGSplineData.h"
 #include "Elements/PCGGetMarkerData.h"
@@ -391,6 +392,92 @@ bool FPCGUtilsModifierInstancingTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Copied modifier is a new object"), CopiedArray && CopiedArray != Array);
 	TestTrue(TEXT("Copied modifier is owned by the copy"), CopiedArray && CopiedArray->GetOuter() == Copy);
 	TestTrue(TEXT("Settings carried over"), CopiedArray && CopiedArray->Count == 7);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsMirrorModifierSpaceTest, "PCGUtils.Modifiers.Mirror.Space", PCGUtilsComponentModifierTests::Flags)
+bool FPCGUtilsMirrorModifierSpaceTest::RunTest(const FString& Parameters)
+{
+	using namespace PCGUtilsComponentModifierTests;
+	UPCGUtilsMirrorModifier* Mirror = nullptr;
+	const FPCGUtilsModifierStack Stack = MakeStack(Mirror);
+	TArray<FPCGUtilsModifierWarning> Warnings;
+
+	// Actor root at the origin; a marker component 100 cm along X with its one marker at its own origin.
+	AActor* Actor = NewObject<AActor>(GetTransientPackage());
+	USceneComponent* Root = NewObject<USceneComponent>(Actor, TEXT("Root"));
+	Actor->SetRootComponent(Root);
+	UPCGMarkerComponent* Marker = NewObject<UPCGMarkerComponent>(Actor, TEXT("Marker"));
+	Marker->SetupAttachment(Root);
+	USceneComponent* Pivot = NewObject<USceneComponent>(Actor, TEXT("Pivot"));
+	Pivot->SetRelativeLocation(FVector(30, 0, 0));
+	Pivot->UpdateComponentToWorld();
+
+	const FTransform MarkerToWorld(FVector(100, 0, 0));
+	auto Run = [&]()
+	{
+		Warnings.Reset();
+		FPCGUtilsModifierContext Context = MakeContext(&Warnings, MarkerToWorld);
+		Context.Owner = Marker;
+		return Stack.ApplyToPoints(Context, MakePoints({MarkerToWorld}))[0];
+	};
+
+	const UPCGBasePointData* Out = Run();
+	TestEqual(TEXT("Component space: the marker is on its own plane and merges"), Out->GetNumPoints(), 1);
+
+	Mirror->MirrorSpace = EPCGUtilsMirrorSpace::ActorRoot;
+	Out = Run();
+	if (!TestEqual(TEXT("Actor root: mirrored copy"), Out->GetNumPoints(), 2)) return false;
+	TestTrue(TEXT("Actor root: mirrored across the actor's X plane"), Out->GetTransform(1).GetLocation().Equals(FVector(-100, 0, 0), 0.01));
+
+	Mirror->MirrorSpace = EPCGUtilsMirrorSpace::AttachParent;
+	Out = Run();
+	TestTrue(TEXT("Attach parent: the root's plane too"), Out->GetNumPoints() == 2 && Out->GetTransform(1).GetLocation().Equals(FVector(-100, 0, 0), 0.01));
+	TestEqual(TEXT("Attach parent: no warning"), Warnings.Num(), 0);
+
+	Mirror->MirrorSpace = EPCGUtilsMirrorSpace::NamedComponent;
+	Mirror->MirrorComponentName = TEXT("Pivot");
+	Mirror->MirrorPlane = FTransform(FVector(0, 0, 50)); // Relative to the pivot: still the plane x = 30.
+	Out = Run();
+	TestTrue(TEXT("Named component: mirrored across x = 30"), Out->GetNumPoints() == 2 && Out->GetTransform(1).GetLocation().Equals(FVector(-40, 0, 0), 0.01));
+
+	Mirror->MirrorComponentName = TEXT("Missing");
+	Out = Run();
+	TestEqual(TEXT("Missing component: falls back to the component frame"), Out->GetNumPoints(), 1);
+	TestEqual(TEXT("Missing component: one warning"), Warnings.Num(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsMirrorModifierClipTest, "PCGUtils.Modifiers.Mirror.Clip", PCGUtilsComponentModifierTests::Flags)
+bool FPCGUtilsMirrorModifierClipTest::RunTest(const FString& Parameters)
+{
+	using namespace PCGUtilsComponentModifierTests;
+	UPCGUtilsMirrorModifier* Mirror = nullptr;
+	const FPCGUtilsModifierStack Stack = MakeStack(Mirror);
+	TArray<FPCGUtilsModifierWarning> Warnings;
+
+	// Half a diamond whose ends overshoot the X plane by 15 and 20 cm, more than Merge Distance.
+	const TArray<FVector> Half = {FVector(-15, -100, 0), FVector(100, 0, 0), FVector(-20, 100, 0)};
+	TArray<UPCGSplineData*> Results = Stack.ApplyToPath(MakeContext(&Warnings), MakeSpline(Half, false));
+	TestEqual(TEXT("Without Clip: ends too far, two separate paths"), Results.Num(), 2);
+	TestEqual(TEXT("Without Clip: a warning per end"), Warnings.Num(), 2);
+
+	Mirror->bClip = true;
+	Warnings.Reset();
+	Results = Stack.ApplyToPath(MakeContext(&Warnings), MakeSpline(Half, false));
+	if (!TestEqual(TEXT("Clip: one fused path"), Results.Num(), 1)) return false;
+	TestTrue(TEXT("Clip: closed"), Results[0]->IsClosed());
+	const TArray<FVector> Points = WorldPositions(Results[0]);
+	TestEqual(TEXT("Clip: four points"), Points.Num(), 4);
+	TestTrue(TEXT("Clip: start snapped onto the plane"), ContainsNear(Points, FVector(0, -100, 0)));
+	TestTrue(TEXT("Clip: end snapped onto the plane"), ContainsNear(Points, FVector(0, 100, 0)));
+	TestTrue(TEXT("Clip: the tip is untouched"), ContainsNear(Points, FVector(100, 0, 0)) && ContainsNear(Points, FVector(-100, 0, 0)));
+	TestEqual(TEXT("Clip: no warnings"), Warnings.Num(), 0);
+
+	// Unfused, Clip still holds the points to their side.
+	Mirror->bFuse = false;
+	Results = Stack.ApplyToPath(MakeContext(&Warnings), MakeSpline(Half, false));
+	TestTrue(TEXT("Clip without Fuse: original's end is on the plane"), Results.Num() == 2 && ContainsNear(WorldPositions(Results[0]), FVector(0, 100, 0)));
 	return true;
 }
 

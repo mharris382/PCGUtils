@@ -134,6 +134,11 @@ in its docs:
   set to 1 keeps boxes one cell thick (flat tiles on a wall). Seeded from the node seed and the input index, so the
   same seed gives the same tiling. It does not start from the maximal compression: that state's power-of-two seams
   would show through any random split of it.
+- **Selector** (optional last input pin, Voxel Selectors; added 2026-12-01): selects the cells that may be
+  compressed. A selected cell joins a chunk only with other selected cells; every unselected cell comes out as a
+  single cell (span 1) with its own values, even one that was inside a chunk of the input. All three shapes obey it
+  (Random: an unselected cell starts no box, is never grown over and draws nothing from the seed). Nothing connected:
+  every cell may be compressed, exactly as before. See "Voxel processes with a Selector pin" in 4p.3.
 - **Equal** means equal in:
   - every point attribute, or only those listed in `Match Attributes` (`All | Listed`, default All). Listing fewer
     attributes compresses more, but cells keep only the first cell's values for unlisted ones, and the node says
@@ -180,7 +185,8 @@ first cell's values. A test checks it.
 | 1 | `Voxel \| Slice` | Cuts each set into slabs across one grid axis (chunks split at the cuts); writes slice index and 0-1 fraction for twists (section 4o). |
 | 1 | `Voxel \| Air Flow` | Wind around a voxel set: a smooth flow field on air cells (a voxel set of its own), wind shadows, exposure per solid cell (section 4f). |
 | 1 | `Voxel \| Rasterize` | A DynMesh or a closed point path to cells: Fill, Intersect and Surround modes, on its own grid or another set's (section 4g). |
-| 1 | `Voxel \| Boolean` | Union, intersect or subtract voxel sets by cell index; Out is In, mutated (section 4h). |
+| 1 | `Voxel \| Boolean` | Union, intersect or subtract voxel sets by cell index; Out is In, mutated; no Operand passes In through; optional selector outputs (section 4h). |
+| 1 | `Voxel \| Volume Sampler` | Volume, point and DynMesh data to voxel sets: the engine Volume Sampler with Voxel Size and grid transform written, inputs joined per grid (section 4q). |
 | 1 | `Voxel \| Offset Surface` | Moves the surface by Amount cells: whole layers, then part cells (no box leaves its cell); inside corners split; Min Thickness (section 4i). |
 | 1 | `Voxel \| Fill Gaps` | Fills thin gaps (what a closing fills) and, optionally, enclosed cavities; Out is In with the cells added, Gaps has only them (section 4l). |
 | 1 | `Voxel \| Extrude` | Grows each cell along Direction × Amount (whole cells, rounded up), or with a negative Amount removes it and the cells beyond; separate runs per axis or a box; added cells numbered by step (section 4k). |
@@ -188,7 +194,7 @@ first cell's values. A test checks it.
 | 1 | `Voxel \| Pattern` | One authored pattern (probes, boxes with mesh index and mesh turn, turns, joining) for Apply Patterns; presets Top Edge, Upright Corner, Inside Corner Fill (section 4p). |
 | 1 | `Voxel \| Apply Patterns` | Runs the connected patterns in order: each claims cells as oriented chunks (or adds cells), one point per chunk with a mesh index; span stays in grid axes (section 4p). |
 | 1 | `Voxel \| Expand` | Turns chunks back into one point per cell (section 1.2). |
-| 1 | `Voxel \| Pack Points` | Packs loose points into free cells of a voxel grid, fully or part way, without overlaps (section 4). |
+| 1 | `Voxel \| Pack Points` | Packs loose points into the free cells against a voxel body (or into a grid's own cells), fully or part way, without overlaps (section 4). |
 | 1 | `Voxel \| Cell Properties` | Writes per-cell attributes: open sides, surrounded, inside corners, neighbourhood, depth, column, components and shape (protrusions, thickness, gaps, cavities) (section 4b). Replaces the planned `Voxel \| Neighbors`. |
 | later | `Voxel \| Resample` | Change cell size. (`From DynMesh` became `Voxel \| Rasterize`.) |
 
@@ -419,22 +425,46 @@ into loose, tilted cubes further up.
 ### 4.1 Pins
 - **In** (first, mutated). Any point data, any count. The output matches it point for point and keeps all of its
   metadata, tags and other properties (CLAUDE.md rule).
-- **Grid** (required, exactly one point data). A voxel set (section 1). Its points are the **target cells** to fill.
-  Zero or several Grid inputs is an error giving the count.
+- **Grid** (required, exactly one point data). A voxel set (section 1). What its cells are depends on `Grid Cells`
+  (4.2). Zero or several Grid inputs is an error giving the count.
 - **Out**. The In points, moved.
-- **Unfilled Cells**. The Grid points that nothing claimed. Feed them to another Pack Points or a To DynMesh.
+- **Unfilled Cells** (only with `Output Unfilled Cells` on; off by default). The Grid points that nothing claimed.
+  Useful only with `Grid Cells = Targets`; in Solid no point claims a Grid cell, so it holds the whole Grid. The pin
+  is dynamic: it appears when the setting is turned on.
 
-### 4.2 Assignment
+### 4.2 Grid Cells
+- **Solid** (default since 2026-12-01). The Grid is a body. A cell is **free** when no Grid cell and no packed point
+  fills it, and it shares a face with a Grid cell or an already packed point across an allowed axis (4.4). Points
+  pack against the body and against each other, and never into the body's own cells.
+- **Targets**. The Grid's cells are the slots to fill: a cell is free when it is a Grid cell nobody has claimed. This
+  was the only behaviour before 2026-12-01, and older graphs load with it (4.10).
+
+Why Solid exists (the 2026-12-01 bug): the node used to read Grid only as slots, so a graph that fed it the voxel
+body to pack against (the natural reading) put every loose cube inside the body's own cells. Test
+`PCGUtils.Voxel.PackPoints.PointsNeverLandInTheGridsCells` reproduces it (all seven cubes landed in body cells) and
+now guards it.
+
+### 4.3 Assignment
 Points are handled in input order; sort upstream to change priority. Each point:
-1. Looks for the nearest unclaimed target cell whose centre is within `Max Radius` (world units, > 0). Ties go to
-   the lower cell index, so results are deterministic.
+1. Looks for the nearest free cell (or box, for a whole piece) whose centre is within `Max Radius` of the point,
+   moving only along the allowed `Axes`. Ties go to the lower cell index, so results are deterministic.
 2. Claims that cell. Each cell takes at most one point, so fully packed points never overlap.
 3. A point with no free cell in range is **unpacked**. `Unpacked Points: Keep | Remove` (default Keep). Kept points
    are not moved and get `Packed = false`.
 
-The lookup is a spatial hash over the target cells. Claimed cells leave the hash.
+`Max Radius` (world units, > 0, default 1000) is a point shorthand (see `PCGUtilsInputShorthands.md`): a constant,
+a point attribute or property (each point its own radius), or `@Data.PackMaxRadius` (one per input). The default
+attribute name is `PackMaxRadius`.
 
-### 4.3 Packed pose
+### 4.4 Axes
+`Axes` (X | Y | Z flags, default all) are the grid axes a point may move along to reach its cell. A left-out axis
+keeps the point in its own layer of cells along that axis (the layer its position rounds to); the point still snaps
+to the cell centre inside that layer. In Solid, a cell only counts as against the body across an allowed axis.
+With **X | Y**, loose cubes fill the open sides of the body in their own layers: nothing is stacked on top or hung
+underneath, and the body gains no height. A cube above the body's top layer finds nothing and stays unpacked. With
+no axis set a point can take only its own cell.
+
+### 4.5 Packed pose
 The fully packed pose is:
 - Position at the cell centre.
 - Rotation the grid's rotation, or the closest equivalent cube orientation. A cube looks the same under 24
@@ -443,19 +473,26 @@ The fully packed pose is:
 - `bSetBounds` (default true): bounds = ±VoxelSize/2 and scale = 1. Bounds are never blended. Every point is
   cell-sized whatever its settle amount.
 
-### 4.4 Partial settle
+### 4.6 Partial settle
 Each point gets a settle amount from 0 (stays where it was) to 1 (fully in its cell). The node blends position
 (lerp) and rotation (slerp) from the point's own pose to the packed pose.
-- `Position Settle` and `Rotation Settle` are separate. Each is `Constant | Random | Attribute`.
+- `Position Settle` and `Rotation Settle` are separate. Each is `Constant | Random | Attribute | Distance`.
   - Constant defaults to 1.
   - Random draws between Min and Max from the point seed plus the node seed.
   - Attribute reads a point attribute (name exposed), for example a height falloff made upstream.
+  - **Distance** uses how far the point is from its packed position (its own position to the centre of the cell or
+    box it took, the same distance `Max Radius` limits): 1 up to `Min Radius`, then falling in a straight line to 0
+    at `Max Radius`. Near points pack in, far points stay loose. Both radii are read per point, so a per-point Max
+    Radius also stretches that point's falloff.
+- `Min Radius` (world units, default 0, point shorthand, default attribute `PackMinRadius`) only shapes the Distance
+  falloff; it does not change which cell a point takes, and it is read only when a settle uses Distance.
 - An attribute value outside 0..1 is an error naming the point index and the value. The node does not clamp it.
 
-### 4.5 No overlaps
+### 4.7 No overlaps
 Required when `bSetBounds` is on, and on by default (`bPreventOverlaps`). Every output box is treated as a
-cell-sized oriented box, and no two boxes may intersect.
-- Fully settled boxes are placed first. They sit in distinct cells, so they never collide.
+cell-sized oriented box, and no two boxes may intersect. In Solid, the Grid's cells (and chunks) are boxes too, so
+no output box cuts into the body either.
+- Fully settled boxes are placed first. They sit in distinct free cells, so they never collide.
 - Partial boxes are then placed from most settled to least. Each box is tested against those already placed
   (oriented-box separating-axis test through a spatial hash).
 - A box that collides is pushed further toward its cell: its settle amount is raised in steps toward 1 until it
@@ -464,22 +501,39 @@ cell-sized oriented box, and no two boxes may intersect.
   - **Remove** (default);
   - **Keep** (writes `Overlapping = true`);
   - **Return** (put back at settle 0 if that is free, otherwise removed).
+- An unpacked point that is kept is tested too: in Solid, one left inside the body goes through `Unresolved Overlap`.
 - The settle amount actually used is written out, so the change is visible.
 
-### 4.6 Attributes written (names exposed, each can be turned off)
+### 4.8 Attributes written (names exposed, each can be turned off)
 - `Packed` (bool).
-- `VoxelTargetIndex` (int32): the claimed Grid point's index, or −1.
+- `VoxelTargetIndex` (int32): the claimed Grid point's index, or −1. Only Targets claims Grid cells; in Solid it is
+  always −1.
 - `Settle` (float): the position settle actually used.
 - `Overlapping` (bool): only with Unresolved Overlap = Keep.
 
-### 4.7 Validation
+### 4.9 Validation
+Each check reports alone, with the value(s) it found.
 - Grid contract errors (section 1).
-- `Max Radius` ≤ 0 (give the value).
+- `Max Radius` ≤ 0: a constant before any input is read; an attribute value per point (point index and value).
+- `Min Radius` above `Max Radius`, when a settle uses Distance: both constants before any input, otherwise per point
+  (point index and both values).
+- A radius attribute that is missing, of the wrong type, negative or not finite (the shorthand's own errors).
 - `Random` with Min > Max (give both).
 - A settle attribute is missing or not numeric (give its name and type).
 
-### 4.8 Chunks
-- **Grid** chunks: each covered cell is a separate target.
+### 4.10 Older graphs
+The node has its own save version (`PCGUtilsVoxelPackPoints`, 1 = 2026-12-01). A node saved before it loads with:
+- `Grid Cells = Targets`, so it gives the same result as before;
+- `Max Radius` as the constant it had (the old plain number loads into the shorthand's constant; the `MaxRadius`
+  override pin keeps its label, test `PCGUtils.Voxel.PackPoints.OverridePinLabels`);
+- `Output Unfilled Cells` on exactly when something was plugged into its Unfilled Cells pin. The check runs in
+  `ApplyDeprecationBeforeUpdatePins`, when the graph loads and before its pins are rebuilt; an unconnected old pin
+  disappears. Test `PCGUtils.Voxel.PackPoints.OlderNodesKeepTargetsAndAConnectedUnfilledPin`.
+In the project only `Root_CubeBridgeway` uses the node (2026-12-01); it loads in Targets, so to get the fix switch
+it to Solid.
+
+### 4.11 Chunks
+- **Grid** chunks: in Targets each covered cell is a separate target; in Solid each covered cell is body.
 - **In** points with a `VoxelSpan`: `In Chunks: Whole Piece | One Cell` (default Whole Piece).
   - Whole Piece claims a free box of that span: a 2×1×1 brick fits only where two neighbouring cells are free,
     and its bounds cover both.
@@ -812,14 +866,22 @@ metadata is carried.
 
 **Speed** (DebugGame build): a 260k-triangle sphere 50 cells across, all modes, 85k cells in 0.26 s.
 
+**Shared core** (2026-12-01). The mesh rasterizing (Intersect, Fill, Surround) is `PCGVoxelRasterize::RasterizeMesh`,
+declared in `PCGVoxelRasterize.h`, so `Voxel | Volume Sampler` makes exactly the same cells from a DynMesh. The element
+calls it unchanged in behaviour (every Rasterize test passes).
+
 ## 4h. Voxel | Boolean
 
 Built 2026-11-09 (planned as phase 2). The engine's Difference works on bounds overlap and is too sensitive for cells
 (touching faces and rounding change the answer). This matches cells by index on In's grid, so a cell is simply in or
 out.
 
-- Pins: `In` (mutated, required), `Operand` (required). All Operand inputs together are one set of cells; one output per
-  In input.
+- Pins: `In` (mutated, required), `Operand` (optional since 2026-12-01; it was required, so PCG culled the node when
+  nothing arrived). All Operand inputs together are one set of cells; one output per In input.
+- **No Operand** (2026-12-01, matching DynMesh | Boolean, whose operand base passes InA through when InB has no data):
+  every In set is forwarded as it is, the same data object, for **every** operation, Intersect included (DynMesh |
+  Boolean does not empty InA either). In is not even read. An Operand that arrives but holds no cells is a real operand:
+  Intersect then empties In and Subtract leaves it.
 - `Operation`: Union, Intersect, Subtract (default).
 - Operand sets are placed on each In set's grid: their Voxel Size, turned into In's grid axes, must match (error giving
   both), and every Operand cell centre must land within Grid Tolerance of an In cell centre (error naming the cell and
@@ -835,6 +897,80 @@ out.
   - **None**: attribute defaults; properties from the nearest In cell.
   An In set with no cells has nothing to take values from, so Union outputs it unchanged with a warning.
 - **Speed** (DebugGame): a 216k-cell block against the 85k-cell sphere, Subtract 0.31 s, Union 0.39 s.
+- **Selector outputs** (2026-12-01, mirroring DynMesh | Boolean's Output Selectors). `Output Selectors` (off by default,
+  not overridable since it changes the pins) adds one output pin, `Selector`, carrying one Voxel Selector
+  (`UPCGVoxelBooleanSelectorData`) per enabled region. Each holds one cell set per In set the node wrote (that set's
+  Voxel Size and grid transform plus cell indices), so the pin carries one datum per region whatever the number of In
+  sets, as DynMesh | Boolean bundles per category. Tags: the region's tag plus every In set's tags.
+  - **Overlapping** (`Overlapping Selector`, tag `Overlapping Selector Tag`, default `Overlapping`): the cells In and
+    Operand share. For Subtract those are the cells cut out (now empty: a voxel selector answers for any cell); for
+    Intersect, all of Out; for Union, where the Operand landed on In. The voxel stand-in for DynMesh's rim, where the
+    two operands meet.
+  - **Effected** (`Effected Selector`, tag `Effected Selector Tag`, default `Effected`): what the operation made.
+    Union: the cells it added. Subtract: the cavity walls, Out cells sharing a face with a cut cell. Intersect: the new
+    surface, Out cells sharing a face with a cell it removed. (DynMesh's Effected also includes its rim; here the two
+    are kept apart, since for Intersect the overlap is the whole output.)
+  - A tag of None omits the category tag. With no Operand the selectors are still output, empty, so a downstream
+    Selector pin does not fall back to "every cell" (DynMesh | Boolean does the same).
+  - A consumer prepares the selector against its own grid: on the Boolean's grid the cells are looked up as they are;
+    on another grid a cell is selected when its centre lands within 1% of a cell of a held cell's centre.
+
+## 4q. Voxel | Volume Sampler
+
+Built 2026-12-01 from the designer's list of the engine Volume Sampler's problems: it writes no `@Data.VoxelSize`, it
+always samples on the world grid, it takes only spatial data, and it makes one output per input.
+
+**Pins.** `In` (required; Volume, point or DynMesh data), `Bounding Shape` (optional, one spatial data, as on the engine
+node: only cells whose box it samples are kept). Out: `Out`. There is no actor-bounds default and no Unbounded switch:
+every accepted input is bounded. Any other data on In (it can only get there outside a graph, the pin refuses it) is an
+error naming the input index and its class, and that input is skipped.
+
+**Grid.** `Voxel Size` (default 100) and `Grid Transform` (rotation and location; identity = the engine's grid: cell
+centres at whole multiples of Voxel Size, seeds `ComputeSeed(X, Y, Z)`, so with the world grid the output is cell for
+cell what the engine sampler gives for volumes; a test compares them). `Use Input Grid Transform` (default on): an input
+carrying `@Data.<Grid Transform Attribute>` (a Transform, scale 1; wrong type or scale is an error naming the input, which
+is skipped) is sampled on that grid instead. The grid's Voxel Size is always the node's.
+
+**Grouping.** Inputs are joined into one voxel set per grid transform, groups ordered by their first input. Two
+transforms are the same grid when their origins are within `Grid Match Tolerance` (default 0.01) of the smallest Voxel
+Size axis and their rotations agree to about 0.01 degrees. A grid moved by whole cells is still a different transform,
+so a separate output. `Keep Tags Separate` (default off) also requires identical tag sets: the same tags in any order;
+no tags joins only with no tags.
+
+**Sampling.**
+- **Volume data:** every cell whose centre is in the volume's bounds (the engine's `Ceil(Min / Size)` to `Floor(Max /
+  Size)`, on the grid's axes) and where `SamplePoint` succeeds at the centre, as the engine does. Density from the
+  sample; color white.
+- **Point data:** a cell is filled when a point's density box (bounds times 2 - steepness) overlaps the cell's box by
+  more than touching: the engine's own test (`VolumeOverlap`, the private helper `UPCGBasePointData::SamplePoint` uses,
+  reproduced here). Density and color blend as the engine blends them (density is the overlap-weighted sum, divided by
+  the total overlap when that is over 1; color is the overlap-weighted mean). The cell's attributes are copied from the
+  point that overlaps it most (the engine's metadata parent); they are not blended. Two differences, both deliberate:
+  the engine only visits cells whose centre lies inside the whole point data's bounds, so a point smaller than a cell
+  fills nothing there, while this node fills the cell the point is in; and a point with no volume (zero bounds), which
+  the engine never fills, fills the cell its centre is in. Overlaps of a millionth of a cell or less count as touching
+  (a turned grid's rounding).
+- **DynMesh data:** `PCGVoxelRasterize::RasterizeMesh`, the Rasterize core: `Mesh Modes` (Fill + Intersect by default),
+  `Mesh Touch Margin`, `Mesh Surround Cells`, `Mesh Surround Neighbors`, `Mesh In Local Space` (on). The same cells as
+  `Voxel | Rasterize` with matching settings (a test checks). Density 1, color white. An open mesh warns as Rasterize does.
+- `Max Cells` (default 64M): a volume's cell range, one point's cell range, or a mesh's scan box over it is an error
+  naming the input; that input is skipped.
+
+**Merging.** Within a group, inputs are sampled in input order and a cell belongs to the first input that fills it:
+it takes that input's density, color and (for points) attributes. Every output point has bounds ±Voxel Size/2 and
+steepness `Point Steepness` (default 1, as the engine node's default).
+
+**Output.** A plain-cell voxel set per group, ordered Z, Y, X, read by every Voxel node with default settings:
+- `@Data`: every joined input's `@Data` attributes, the earliest input winning a shared name; then `Voxel Size
+  Attribute` (Vector, default `VoxelSize`, required) and `Grid Transform Attribute` (Transform, default
+  `VoxelGridTransform`, always written; also the name read from inputs). Both names must be set and must differ.
+- Point attributes: the union of the point inputs' attributes; the first input with a name decides its type, and a
+  later input with that name of another type leaves its cells at the default. Volume and mesh cells hold defaults.
+- Tags: the union of the joined inputs' tags.
+- It is not a modification of an input (many in, one out), so the output-is-input-mutated rule does not apply; the
+  above is what carries over.
+
+Not seen in the editor yet.
 
 ## 4i. Voxel | Offset Surface
 
@@ -922,6 +1058,14 @@ be any size and corners come out right. It takes over the planned phase-2 `Dilat
   `IsSurrounded` is rewritten (section 1.3): only whole cells hide a face, and it is false on carved and part boxes;
   filter on it to spawn only visible boxes (the old Spawn Only Visible). Growing makes more points than before
   2026-11-15: one cell +0.25 is 27 points (itself, 6 slabs, 12 bars, 8 corner cubes) where it was one stretched box.
+- **Selector** (optional last input pin, Voxel Selectors; added 2026-12-01): selects the cells that are offset.
+  Every input cell is tested, not only the surface, because whole-layer removal and Push look past the surface. A
+  selected cell's own offset applies (the layers it may lose, how far it grows, how far its open faces move); an
+  unselected cell behaves as if its Amount were 0 and is left exactly as it was: never removed, never grown from,
+  faces unmoved, not repainted by Push, never clamped or removed by Min Thickness (it has no minimum). Selected cells
+  still grow into empty cells next to unselected ones, and an unselected cell exposed by a selected neighbour's
+  shrink keeps its own values. Nothing connected: every cell is offset, as before. Tests:
+  `PCGUtils.Voxel.SelectorPin.OffsetSurface`.
 - Error when the box worked over (bounds plus grown layers plus one) is over `Max Cells` (default 64M), naming its
   size.
 - **Queued (designer, 2026-11-15):** (3, built 2026-11-15 as Cell Properties' shape outputs, section 4b); (4, built
@@ -976,8 +1120,12 @@ Cells are in Z, Y, X order.
   top (Rasterize Best Fit/Trim) is not copied upward. The trimmed cell keeps its own bounds.
 - **Extrude Step Attribute** (optional Integer32, default `ExtrudeStep`, off by default): 1, 2, 3... out along a run
   (with Separate Axes off: the largest axis distance), 0 for every cell that was already there.
+- **Selector** (optional last input pin, Voxel Selectors; added 2026-12-01): selects the cells that extrude, i.e.
+  the source cell is tested. Only a selected cell grows, or with a negative Amount removes itself and the cells
+  beyond it. An unselected cell does not extrude, but a selected cell's run still reaches it (a negative run removes
+  it; a positive run never replaces a filled cell anyway). Nothing connected: every cell extrudes, as before.
 - Error when the cells would add or remove more than `Max Cells` (default 64M) in total.
-- Tests: `PCGUtils.Voxel.Extrude.Grow`, `.Remove`.
+- Tests: `PCGUtils.Voxel.Extrude.Grow`, `.Remove`; the Selector pin in `PCGUtils.Voxel.SelectorPin.Extrude`.
 
 ## 4m. Voxel | Build Nav Grid
 
@@ -1312,6 +1460,25 @@ Min / Max placed by its transform (rotation and scale included).
 
 No points on the Bounds pin is a selector that selects nothing (with Invert, everything).
 
+`Selector | All (Voxel)` and `Selector | None (Voxel)` (added 2026-12-01) select every cell or none, filled or empty,
+with no input pin. Use them to switch a selector input on and off (override `Selects`). On a voxel pin **None alone
+really selects nothing**: an unconnected pin means every cell, a connected None means no cell. Beside other selectors
+on one pin, None adds nothing and All selects everything.
+
+**Voxel processes with a Selector pin** (added 2026-12-01). `UPCGVoxelSettingsBase` has a virtual
+`UsesVoxelSelector()`, false by default, so no voxel node has the pin unless it opts in. A node that opts in returns
+true, appends the pin last with `AddVoxelSelectorPin(Pins, Tooltip)` (after its data pin and required pins), reads
+the connected selectors once with `GetVoxelSelectors(Context)`, and per input calls
+`PCGVoxelSelectors::SelectGridCells(Context, Selectors, Grid, Title, InputIndex, OutSelected)`, which prepares them
+against that input's grid and gives one bit per `Grid.Cells` entry, or leaves the bits empty when nothing is
+connected (meaning every cell, so the node's old path runs unchanged). A selector that cannot be prepared is an error
+naming its position on the pin and its type, and that input emits nothing. Today `Voxel | Extrude` (the cells that
+extrude, 4k), `Voxel | Compress` (the cells that may be compressed, 1.2) and `Voxel | Offset Surface` (the cells that
+are offset, 4i) opt in. `Voxel | Pattern` keeps its own Selector pin: it is a pattern node, not a voxel process, and
+its selectors are stored on the pattern and prepared by Apply Patterns. Tests: `PCGUtils.Voxel.SelectorPin.*`.
+
+Voxel Selector pins draw with the selector pin icon (the DynMesh Selector icon), registered in `PCGUtilsEditor.cpp`.
+
 `Voxel | Apply Patterns`: pins `In` (voxel sets), `Patterns`; outputs `Out`, `Unmatched`.
 
 - Out: In, mutated. One point per chunk, at the chunk centre, rotation = grid rotation x the mesh turn, **scale 1**,
@@ -1518,7 +1685,7 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
   | Offset Surface use it; it came out of `PCGVoxelCompress.cpp` unchanged in behaviour (every Compress test passes).
 - `Public/Voxel/PCGVoxelMesher.h` holds the faces → mesh core. It is plain C++, so it can be tested without a graph.
   The bevel path is `Private/Voxel/PCGVoxelBevelMesher.cpp` (`PCGVoxelMesher::BuildBeveledMesh`).
-- `Public/Elements/PCGVoxelToDynMesh.h`, `PCGVoxelPackPoints.h`, `PCGVoxelCompress.h`, `PCGVoxelExpand.h`, `PCGVoxelCellProperties.h`, `PCGVoxelShiftSeams.h`, `PCGVoxelTransformGrid.h`, `PCGVoxelAirFlow.h`, `PCGVoxelRasterize.h`, `PCGVoxelBoolean.h`, `PCGVoxelOffsetSurface.h`, `PCGVoxelMatchRules.h`, `PCGVoxelExtrude.h`, `PCGVoxelFillGaps.h` (15 palette entries; the palette test counts them). All derive from `UPCGSettings`, so each overrides
+- `Public/Elements/PCGVoxelToDynMesh.h`, `PCGVoxelPackPoints.h`, `PCGVoxelCompress.h`, `PCGVoxelExpand.h`, `PCGVoxelCellProperties.h`, `PCGVoxelShiftSeams.h`, `PCGVoxelTransformGrid.h`, `PCGVoxelAirFlow.h`, `PCGVoxelRasterize.h`, `PCGVoxelBoolean.h`, `PCGVoxelOffsetSurface.h`, `PCGVoxelMatchRules.h`, `PCGVoxelExtrude.h`, `PCGVoxelFillGaps.h`, `PCGVoxelVolumeSampler.h` and the rest (the palette test counts the entries: 30 on 2026-12-01). All derive from `UPCGSettings`, so each overrides
   `GetType()` (or they land in `Generic`). Add the `Voxel` category to the `PCGUtils.Palette.SearchContract` test.
 - `Public/Voxel/PCGVoxelRules.h` holds the rule structs (rule, compound rule, mapping, mapping asset), the 24
   rotations, the 64-mask match table and the text form. `PCGUtilsEditor` depends on `PCGUtilsVoxel` only for the rule
@@ -1538,7 +1705,9 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
   - chunks: To DynMesh gives the same mesh for a set and its compressed form; Expand(Compress(x)) gives back x;
     a cell that differs in one attribute or in its offset stays out of a chunk; span validation errors;
   - Pack Points: every cell is claimed at most once; Max Radius is respected; points keep their metadata; with
-    random partial settle, no two output boxes intersect;
+    random partial settle, no two output boxes intersect; in Solid no point lands in (or a part-way box cuts into) a
+    Grid cell; Targets on rotated and chunked grids; Axes X | Y keeps points in their layer; Distance settle with
+    Min Radius and per-point / @Data Max Radius; Unfilled Cells pin opt-in; override pin labels; older-node migration;
   - Cell Properties: open sides, depth, neighbours and column values on a block; components by connectivity; concave
     edges and corners of a notch and a crease; a chunked set gives the same values as its expanded form; output names must be set and distinct;
     shape: a block's spike is a protrusion and its core distance counts out to the tip, thickness rows, a thin plate
@@ -1600,8 +1769,19 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
     quietly and warns under Fill. `PCGUtilsPerf.Voxel.Rasterize` reports timings (with Boolean);
   - Boolean: Subtract and Intersect on a row keep Ids, tags and `@Data`; Union values from the Operand, the nearest In
     cell or defaults; a chunk stays whole when untouched and becomes 7 cells when one is cut; a whole-cell grid shift
-    lines up; errors for a different Voxel Size and a half-cell shift; Rasterize on a block's grid then Subtract leaves
+    lines up; errors for a different Voxel Size and a half-cell shift; with no Operand every operation passes In
+    through (same data, tags), selectors still come out empty, an empty Operand set empties Intersect; selectors:
+    Subtract's Overlapping is the cut cell and Effected the two walls, Intersect's Effected the new surface, Union's
+    the added cells (also on a grid one cell over), a None tag and a disabled region; Rasterize on a block's grid then Subtract leaves
     the block with the mesh's 8 cells gone;
+  - Volume Sampler (`PCGUtils.Voxel.VolumeSampler.*`): a volume, points and a mesh on the world grid make one voxel set
+    with the union of their cells, `@Data` VoxelSize and grid transform written, a joined input's `@Data` and every
+    input's tags kept, point attributes on point cells, the earlier input winning a shared cell, engine centres, bounds,
+    steepness and seeds; an unsupported input names its index and type; two grid transforms (one turned 90 degrees) make
+    two sets on the right grids, Use Input Grid Transform off makes one; Keep Tags Separate joins identical tag sets in
+    any order and keeps no tags apart; a scaled grid transform names its input; parity: volume cells equal the engine
+    Volume Sampler's, cell-sized and multi-cell points fill the engine's cells, a small point fills its cell, a DynMesh
+    gives exactly Voxel | Rasterize's cells;
   - Offset Surface: a cell grows a quarter on every side keeping Id and tags; a plate shrinks on its open sides
     only; -0.5 removes a lone cell; an L's corner cell splits in 2 and a notched block's middle cell in 3, with the exact
     inset volume, and no split keeps the notch; -1 on 5x5x5 leaves the inner 27 (Delete keeps Ids, Push gives the new
@@ -1653,4 +1833,5 @@ In order. The designer asked for one at a time.
    value makes sense. Done: Shift Seams `Strength` (per box) and `Noise Scale` (per set), Compress `Max Span` (per
    set). Left as plain settings for now, each a candidate on request: To DynMesh bevel amounts and UV settings (the
    mesher would need per-cell bevels to make per point mean anything), Rasterize margins and cell counts (per mesh),
-   Air Flow solver and wake settings (one field per set), Pack Points radius and value ranges.
+   Air Flow solver and wake settings (one field per set), Pack Points value ranges (its Max and Min Radius became
+   point shorthands on 2026-12-01).

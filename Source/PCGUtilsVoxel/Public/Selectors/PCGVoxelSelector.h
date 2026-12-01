@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Data/Registry/PCGDataType.h"
 #include "Factories/PCGUtilsFactoryData.h"
 
@@ -13,7 +14,8 @@ struct FPCGContext;
 struct FPCGVoxelGrid;
 
 /*
- * Voxel selectors: which cells of a grid something may touch (Voxel | Pattern's Selector pin). The voxel domain's
+ * Voxel selectors: which cells of a grid something may touch (the Selector pin of Voxel | Pattern, and of the voxel
+ * processes that opt in through UPCGVoxelSettingsBase::UsesVoxelSelector). The voxel domain's
  * own selector type, as DynMesh has DynMesh Selectors and GC has GC Selections. See Docs/PCGUtilsSelectors.md.
  *
  * The contract is per cell: a selector is prepared against one grid and then asked about single cells. A selector
@@ -26,6 +28,9 @@ struct FPCGVoxelSelectorDataTypeInfo : public FPCGDataTypeInfo
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSVOXEL_API);
+
+	/** Other plugins may register data that converts to a Voxel Selector when wired onto its pin (PCGUtilsConversions). */
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSVOXEL_API);
 };
 
 namespace PCGVoxelSelectorPins
@@ -128,4 +133,13 @@ namespace PCGVoxelSelectors
 		};
 		TArray<FEntry> Operations;
 	};
+
+	/**
+	 * For a node with an optional Selector pin: prepares Selectors (one pin's worth) against Grid and answers for each
+	 * of Grid.Cells. OutSelected gets one bit per entry of Grid.Cells, or is left empty when Selectors is empty, which
+	 * means every cell (nothing connected changes nothing). False, with an error on the graph naming the selector (its
+	 * position on the pin and its type) and the input, when a selector cannot be evaluated against the grid.
+	 */
+	PCGUTILSVOXEL_API bool SelectGridCells(FPCGContext* Context, TConstArrayView<TObjectPtr<const UPCGVoxelSelectorData>> Selectors,
+		const FPCGVoxelGrid& Grid, const FText& NodeTitle, int32 InputIndex, TBitArray<>& OutSelected);
 }

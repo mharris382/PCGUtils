@@ -231,3 +231,52 @@ class PCGUTILSVOXEL_API FPCGVoxelRasterizeElement : public IPCGElement
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 };
+
+namespace UE::Geometry { class FDynamicMesh3; }
+
+/** Which cells PCGVoxelRasterize::RasterizeMesh marks: the mesh settings of Voxel | Rasterize. */
+struct FPCGVoxelRasterizeMeshParams
+{
+	/** EPCGVoxelRasterizeModes bits. Fill and Intersect are always worked out; the Surround shell only when its bit is set. */
+	uint8 Modes = static_cast<uint8>(EPCGVoxelRasterizeModes::Fill | EPCGVoxelRasterizeModes::Intersect);
+	/** Voxel | Rasterize's Touch Margin: a fraction of a cell, above -0.5 and at most 1. */
+	double TouchMargin = 0.0;
+	int32 SurroundCells = 1;
+	EPCGVoxelRasterizeNeighbors SurroundNeighbors = EPCGVoxelRasterizeNeighbors::All;
+	/** The scanned box (the mesh's cell bounds plus a margin and the shell) may hold at most this many cells. */
+	int64 MaxCells = 64 * 1024 * 1024;
+};
+
+/** The cells of one mesh: a box of cells with mode bits per cell (1 Fill, 2 Intersect, 4 Surround), X fastest. */
+struct FPCGVoxelRasterizeMeshResult
+{
+	FIntVector Min = FIntVector::ZeroValue;
+	FIntVector Dims = FIntVector::ZeroValue;
+	TArray<uint8> Bits;
+	/** Cells in the scanned box; set also when it was too big. */
+	int64 BoxCount = 0;
+	/** Rows of cells crossing the faces more one way than the other (the mesh is not closed); Fill skipped their open run. */
+	int32 UnbalancedRows = 0;
+
+	/** The cell at an index into Bits. */
+	FIntVector Cell(int32 Index) const
+	{
+		const int32 X = Index % Dims.X;
+		const int32 Rest = Index / Dims.X;
+		return FIntVector(X, Rest % Dims.Y, Rest / Dims.Y) + Min;
+	}
+};
+
+namespace PCGVoxelRasterize
+{
+	/**
+	 * The rasterizing core of Voxel | Rasterize (Source Mesh), shared with every node that turns a DynMesh into cells
+	 * (Voxel | Volume Sampler). Mesh vertices are taken to world by MeshToWorld, then onto the grid (cell centres at
+	 * GridToWorld(Index * VoxelSize); GridToWorld's scale is ignored). Intersect is an exact triangle-box test, Fill a
+	 * nonzero-winding ray cast along X, Surround a shell grown from both. A mesh with no triangles gives an empty
+	 * result. Returns false only when the scanned box holds more than Params.MaxCells cells (or over 2^30); Dims and
+	 * BoxCount then give its size.
+	 */
+	PCGUTILSVOXEL_API bool RasterizeMesh(const UE::Geometry::FDynamicMesh3& Mesh, const FTransform& MeshToWorld, const FVector& VoxelSize,
+		const FTransform& GridToWorld, const FPCGVoxelRasterizeMeshParams& Params, FPCGVoxelRasterizeMeshResult& OutResult);
+}

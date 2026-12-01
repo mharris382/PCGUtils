@@ -8,8 +8,11 @@
 
 #if WITH_AUTOMATION_TESTS
 
+#include "Elements/PCGSelectorConstant.h"
 #include "Elements/PCGSelectorInBounds.h"
 #include "Elements/PCGVoxelApplyPatterns.h"
+#include "Elements/PCGVoxelExtrude.h"
+#include "Selectors/PCGUtilsConstantPointSelector.h"
 #include "Elements/PCGVoxelPattern.h"
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Metadata/PCGMetadata.h"
@@ -320,6 +323,130 @@ bool FPCGUtilsSelectorsNodeTest::RunTest(const FString&)
 		}
 	}
 #endif
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsSelectorsConstantVoxelTest,
+	"PCGUtils.Selectors.Constant.Voxel", PCGUtilsSelectorsTests::Flags)
+
+bool FPCGUtilsSelectorsConstantVoxelTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsSelectorsVoxelTests;
+	const int32 BuildsBefore = FPCGUtilsElementPoints::GetTotalPointDataBuildCount();
+	TArray<FIntVector> Row;
+	for (int32 X = 0; X < 4; ++X)
+	{
+		Row.Add(FIntVector(X, 0, 0));
+	}
+	const FPCGVoxelPattern Single = Strip(FIntVector(1));
+
+	// Alone on a pattern's pin.
+	TestEqual(TEXT("All: every cell"), CountChunks(Row, Single, WrapForVoxel(MakeConstant(true))), 4);
+	TestEqual(TEXT("None: no cell (unlike an unconnected pin)"), CountChunks(Row, Single, WrapForVoxel(MakeConstant(false))), 0);
+	TestEqual(TEXT("None inverted: every cell"), CountChunks(Row, Single, WrapForVoxel(MakeConstant(false), FPCGVoxelPointConversion(), true)), 4);
+	TestEqual(TEXT("All inverted: no cell"), CountChunks(Row, Single, WrapForVoxel(MakeConstant(true), FPCGVoxelPointConversion(), true)), 0);
+
+	// Beside another selector on one pin: a cell is selected when any of them selects it.
+	auto CountWithTwo = [&](const UPCGVoxelSelectorData* A, const UPCGVoxelSelectorData* B)
+	{
+		UPCGVoxelPatternData* PatternData = NewObject<UPCGVoxelPatternData>();
+		PatternData->Pattern = Single;
+		PatternData->Selectors = { A, B };
+		UPCGVoxelApplyPatternsSettings* Settings = NewObject<UPCGVoxelApplyPatternsSettings>();
+		for (const FPCGTaggedData& Output : Run(Settings, { { PCGPinConstants::DefaultInputLabel, MakeVoxels(Row) }, { PCGVoxelPatternPins::PatternsLabel, PatternData } }))
+		{
+			if (Output.Pin != TEXT("Unmatched"))
+			{
+				const UPCGBasePointData* Out = Cast<UPCGBasePointData>(Output.Data);
+				return Out ? Out->GetNumPoints() : -1;
+			}
+		}
+		return -1;
+	};
+	const UPCGVoxelSelectorData* TwoCells = WrapForVoxel(MakeInBounds(FVector(50.0, 0.0, 0.0), FVector(110.0, 60.0, 60.0), EPCGUtilsSelectorContainment::Center));
+	TestEqual(TEXT("None beside In Bounds: what In Bounds selects"), CountWithTwo(WrapForVoxel(MakeConstant(false)), TwoCells), 2);
+	TestEqual(TEXT("All beside In Bounds: every cell"), CountWithTwo(WrapForVoxel(MakeConstant(true)), TwoCells), 4);
+
+	// Any cell coordinate, filled or empty, gets the one answer.
+	{
+		FPCGVoxelGrid Grid;
+		Grid.PointFirst = Row;
+		Grid.PointSpan.Init(FIntVector(1), Row.Num());
+		Grid.PointUsed.Init(true, Row.Num());
+		Grid.BuildCells();
+		const TSharedPtr<FPCGVoxelSelectorOperation> All = WrapForVoxel(MakeConstant(true))->CreateOperation(nullptr, Grid);
+		const TSharedPtr<FPCGVoxelSelectorOperation> None = WrapForVoxel(MakeConstant(false))->CreateOperation(nullptr, Grid);
+		if (TestTrue(TEXT("Both prepare against a grid"), All.IsValid() && None.IsValid()))
+		{
+			TestTrue(TEXT("All: a filled cell"), All->Test(FIntVector(1, 0, 0)));
+			TestTrue(TEXT("All: an empty cell far away"), All->Test(FIntVector(-40, 7, 3)));
+			TestFalse(TEXT("None: a filled cell"), None->Test(FIntVector(1, 0, 0)));
+			TestFalse(TEXT("None: an empty cell"), None->Test(FIntVector(0, 1, 0)));
+		}
+	}
+
+	// Through the node onto a voxel process's Selector pin: None really stops the process; All is the same as nothing connected.
+	{
+		auto ConstantNode = [](EPCGUtilsSelectorConstant Selects) -> const UPCGData*
+		{
+			UPCGSelectorConstantSettings* Settings = NewObject<UPCGSelectorConstantSettings>();
+			Settings->Domain = EPCGUtilsSelectorDomain::Voxel;
+			Settings->Selects = Selects;
+			const TArray<FPCGTaggedData> Outputs = Run(Settings, {});
+			return Outputs.IsEmpty() ? nullptr : Outputs[0].Data.Get();
+		};
+		auto ExtrudedCells = [&](const UPCGData* Selector)
+		{
+			UPCGVoxelExtrudeSettings* Settings = NewObject<UPCGVoxelExtrudeSettings>();
+			TArray<TPair<FName, const UPCGData*>> Inputs = { { PCGPinConstants::DefaultInputLabel, MakeVoxels(Row) } };
+			if (Selector)
+			{
+				Inputs.Add({ PCGVoxelSelectorPins::SelectorLabel, Selector });
+			}
+			const UPCGBasePointData* Out = FirstOutput<UPCGBasePointData>(Run(Settings, Inputs));
+			return Out ? Out->GetNumPoints() : -1;
+		};
+		const UPCGData* AllSelector = ConstantNode(EPCGUtilsSelectorConstant::All);
+		const UPCGData* NoneSelector = ConstantNode(EPCGUtilsSelectorConstant::None);
+		const UPCGVoxelPointSelectorData* NoneWrapper = Cast<UPCGVoxelPointSelectorData>(NoneSelector);
+		if (TestNotNull(TEXT("Selector | None (Voxel) emits a voxel selector"), NoneWrapper))
+		{
+			const UPCGUtilsConstantPointSelectorData* Held = Cast<UPCGUtilsConstantPointSelectorData>(NoneWrapper->PointSelector);
+			TestTrue(TEXT("Holding the constant point selector, set to nothing"), Held && !Held->bSelectAll);
+		}
+		TestEqual(TEXT("Extrude, nothing connected: every cell grows"), ExtrudedCells(nullptr), 8);
+		TestEqual(TEXT("Extrude, Selector | All: every cell grows"), ExtrudedCells(AllSelector), 8);
+		TestEqual(TEXT("Extrude, Selector | None: no cell grows"), ExtrudedCells(NoneSelector), 4);
+	}
+
+#if WITH_EDITOR
+	// The palette: Selector | All and Selector | None, once per domain; each entry sets Domain and Selects.
+	{
+		const UPCGSelectorConstantSettings* Default = GetDefault<UPCGSelectorConstantSettings>();
+		TestTrue(TEXT("Only the entries are in the palette"), Default->OnlyExposePreconfiguredSettings());
+		TestEqual(TEXT("No input pins but the overrides pin"), Default->AllInputPinProperties().FilterByPredicate(
+			[](const FPCGPinProperties& Pin) { return Pin.Label != PCGPinConstants::DefaultParamsLabel && Pin.Label != PCGPinConstants::DefaultExecutionDependencyLabel; }).Num(), 0);
+		const TArray<FPCGPreConfiguredSettingsInfo> Entries = Default->GetPreconfiguredInfo();
+		const TCHAR* Labels[] = {
+			TEXT("Selector | All (Voxel)"), TEXT("Selector | All (DynMesh)"), TEXT("Selector | All (GC)"),
+			TEXT("Selector | None (Voxel)"), TEXT("Selector | None (DynMesh)"), TEXT("Selector | None (GC)") };
+		if (TestEqual(TEXT("Six entries"), Entries.Num(), 6))
+		{
+			for (int32 Index = 0; Index < 6; ++Index)
+			{
+				TestEqual(TEXT("Entry label"), Entries[Index].Label.ToString(), FString(Labels[Index]));
+				UPCGSelectorConstantSettings* Placed = NewObject<UPCGSelectorConstantSettings>();
+				Placed->ApplyPreconfiguredSettings(Entries[Index]);
+				TestEqual(TEXT("Placing an entry sets Domain"), static_cast<int32>(Placed->Domain), Index % 3);
+				TestTrue(TEXT("Placing an entry sets Selects"), Placed->Selects == (Index < 3 ? EPCGUtilsSelectorConstant::All : EPCGUtilsSelectorConstant::None));
+				TestEqual(TEXT("The title follows Selects"), Placed->GetDefaultNodeTitle().ToString(),
+					FString(Index < 3 ? TEXT("Selector | All") : TEXT("Selector | None")));
+			}
+		}
+	}
+#endif
+
+	TestEqual(TEXT("All and None never made point data"), FPCGUtilsElementPoints::GetTotalPointDataBuildCount(), BuildsBefore);
 	return true;
 }
 

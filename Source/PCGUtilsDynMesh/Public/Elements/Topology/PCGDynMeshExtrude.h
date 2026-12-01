@@ -5,6 +5,7 @@
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
 #include "GeometryScript/MeshModelingFunctions.h"
+#include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
 
 #include "PCGDynMeshExtrude.generated.h"
 
@@ -62,6 +63,15 @@ public:
 	FPCGUtilsInputShorthandDouble Distance;
 
 	/**
+	 * Varies Distance per vertex: each moved vertex's Distance is combined (Apply Mode, Multiply by default) with a value
+	 * read from a vertex colour channel or from a Painter on the Painter pin, with optional remap. Only the selected
+	 * faces' vertices are evaluated. The cap follows the per-vertex distances, so it is no longer flat or parallel to
+	 * the original faces where they differ. Off by default. See Docs/PCGUtilsDynMesh/VertexValueModifier.md.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
+
+	/**
 	 * Which way the faces move: all along Direction, all along each area's average normal, or each face along its
 	 * own normal (Per Face Normal), with the area kept connected.
 	 */
@@ -108,14 +118,22 @@ public:
 		return true;
 	}
 
-	/** A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes. */
-	virtual bool SupportsDeferredBuilderProcessing() const override { return Distance.IsConstant(); }
+	/**
+	 * A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes; a Painter-driven
+	 * Vertex Scale needs the node's Painter input, which a Builder chain does not keep.
+	 */
+	virtual bool SupportsDeferredBuilderProcessing() const override
+	{
+		return Distance.IsConstant() && !PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale);
+	}
 	virtual FText GetBuilderInputRejectionReason() const override;
 
 	virtual void PostLoad() override;
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;
+	/** Adds the Painter pin while Vertex Scale Source is Painter. */
+	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 
 private:
 	/**

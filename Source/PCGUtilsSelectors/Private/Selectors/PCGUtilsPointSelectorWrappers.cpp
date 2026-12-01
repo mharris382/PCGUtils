@@ -41,6 +41,14 @@ namespace PCGUtilsPointSelectorWrappersPrivate
 				return false;
 			}
 
+			// Selector | All / None: every element gets the one answer, without converting anything.
+			if (const TOptional<bool> Constant = Data->PointSelector->GetConstantAnswer())
+			{
+				bConstant = true;
+				bConstantAnswer = *Constant;
+				return true;
+			}
+
 			FPCGUtilsElementPoints Points;
 			FText Error;
 			if (!PCGUtilsDynMeshElementPoints::ElementsToPoints(Data->Conversion, InSelectionContext, Context, Points, Error))
@@ -79,12 +87,18 @@ namespace PCGUtilsPointSelectorWrappersPrivate
 		/** The point selector's own answer. Invert is applied by the selector base, through bInvertSelection. */
 		virtual bool TestElement(int32 ElementID) const override
 		{
+			if (bConstant)
+			{
+				return bConstantAnswer;
+			}
 			return Selected.IsValidIndex(ElementID) && Selected[ElementID];
 		}
 
 	private:
 		TObjectPtr<const UPCGUtilsDynMeshPointSelectorData> Data;
 		TBitArray<> Selected;
+		bool bConstant = false;
+		bool bConstantAnswer = false;
 	};
 
 	class FVoxelPointSelectorOperation final : public FPCGVoxelSelectorOperation
@@ -131,6 +145,18 @@ namespace PCGUtilsPointSelectorWrappersPrivate
 		TBitArray<> FilledCells;
 		TMap<FIntVector, bool> OtherCells;
 	};
+
+	/** Selector | All / None as a voxel selector: the one answer for every cell, filled or empty. */
+	class FVoxelConstantSelectorOperation final : public FPCGVoxelSelectorOperation
+	{
+	public:
+		explicit FVoxelConstantSelectorOperation(bool bInAnswer) : bAnswer(bInAnswer) {}
+
+		virtual bool Test(const FIntVector&) override { return bAnswer; }
+
+	private:
+		bool bAnswer = false;
+	};
 }
 
 bool UPCGUtilsDynMeshPointSelectorData::SupportsDomain(const FPCGUtilsDynMeshSelectionDomain& Domain) const
@@ -161,6 +187,18 @@ bool UPCGUtilsGeometryCollectionPointSelectorData::Evaluate(
 	if (!PointSelector)
 	{
 		return false;
+	}
+
+	// Selector | All / None: every piece or none, without converting anything (pieces only, as always).
+	if (const TOptional<bool> Constant = PointSelector->GetConstantAnswer())
+	{
+		if (*Constant)
+		{
+			TArray<int32> Pieces;
+			PCGUtilsGeometryCollectionHierarchy::GatherPieces(InEvaluationContext.Collection, Pieces);
+			OutSelection.SetFromArray(Pieces);
+		}
+		return true;
 	}
 
 	FPCGUtilsElementPoints Points;
@@ -213,6 +251,10 @@ TSharedPtr<FPCGVoxelSelectorOperation> UPCGVoxelPointSelectorData::CreateOperati
 	if (!PointSelector)
 	{
 		return nullptr;
+	}
+	if (const TOptional<bool> Constant = PointSelector->GetConstantAnswer())
+	{
+		return MakeShared<PCGUtilsPointSelectorWrappersPrivate::FVoxelConstantSelectorOperation>(*Constant);
 	}
 	TSharedRef<PCGUtilsPointSelectorWrappersPrivate::FVoxelPointSelectorOperation> Operation =
 		MakeShared<PCGUtilsPointSelectorWrappersPrivate::FVoxelPointSelectorOperation>(this, Grid, Context);

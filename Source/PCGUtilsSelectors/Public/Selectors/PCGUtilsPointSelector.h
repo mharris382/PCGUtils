@@ -52,6 +52,14 @@ public:
 	/** The selector ready to answer. Null (already logged on the graph) when it cannot be evaluated. Context may be null in tests. */
 	virtual TSharedPtr<const FPCGUtilsPointSelectorOperation> CreateOperation(FPCGContext* Context) const
 		PURE_VIRTUAL(UPCGUtilsPointSelectorData::CreateOperation, return nullptr;);
+
+	/**
+	 * Set when this selector gives the same answer for everything, whatever it is shown (Selector | All, Selector |
+	 * None). The wrappers then answer every element of their domain directly, converting nothing to points, so the
+	 * answer does not depend on the conversion or the match rule (a GC piece without valid bounds is still selected
+	 * by All). Unset (the default): the selector is asked about points as usual.
+	 */
+	virtual TOptional<bool> GetConstantAnswer() const { return {}; }
 };
 
 namespace PCGUtilsPointSelectors

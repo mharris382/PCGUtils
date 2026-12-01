@@ -223,6 +223,11 @@ bool FPCGDynamicMeshSelectionToPointsElement::ExecuteInternal(FPCGContext* Conte
 			}
 		}
 
+		if (Settings->bWriteMeshID)
+		{
+			PCGUtilsDynMeshIdentity::Stamp(*OutputData, *MeshData, Settings->Identity, /*bTopologyChanged=*/false);
+		}
+
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = OutputData;
 		Output.Pin = SelectionToPointsOutputPin;

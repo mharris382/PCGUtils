@@ -88,6 +88,7 @@ namespace
 }
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo, UPCGUtilsDynMeshSelectionFactoryData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo)
 
 bool UPCGUtilsDynMeshSelectionFactoryData::SupportsDomain(
 	const FPCGUtilsDynMeshSelectionDomain& Domain) const

@@ -7,21 +7,23 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/PCGUtilsDynMeshAttributeHelpers.h"
-#include "Target/PCGUtilsPainterSampling.h"
+#include "Target/PCGUtilsPainterPreparedOperation.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsPainterTarget"
 
 namespace PCGUtilsPainter
 {
-	bool EvaluatePainterGraphOntoTarget(
+	bool EvaluatePainterGraph(
 		FPCGUtilsPainterTarget& Target,
-		const FPCGUtilsPainterGraphEvaluation& Evaluation,
-		FPCGContext* Context)
+		const UPCGUtilsDynMeshPainterFactoryData* Painter,
+		const TSet<int32>* SelectedVertexIDs,
+		FPCGContext* Context,
+		TFunctionRef<void(int32 VertexID, const FPCGUtilsDynMeshPainterValue& Value)> OnValue)
 	{
 		using namespace UE::Geometry;
 
-		if (!Evaluation.Painter)
+		if (!Painter)
 		{
 			PCGLog::LogErrorOnGraph(LOCTEXT("NoPainter", "Painter execution was given no Painter."), Context);
 			return false;
@@ -35,66 +37,63 @@ namespace PCGUtilsPainter
 			return false;
 		}
 
-		FDynamicMeshColorOverlay* ColorOverlay =
-			PCGUtilsDynMeshAttributeHelpers::EnsurePrimaryColorOverlay(*Mesh, Evaluation.ConstantBaseColor);
-		if (!ColorOverlay)
-		{
-			PCGLog::LogErrorOnGraph(
-				LOCTEXT("NoColorOverlay", "Painter execution could not initialize the primary color overlay."), Context);
-			return false;
-		}
-
-		const FTransform LocalToWorld = Target.GetLocalToWorld();
-
 		// One context construction for every target type: the canonical mesh is always available, and so is a
 		// UPCGDynamicMeshData view of it. `bIsNativeDynMeshTarget` is the only thing that varies — Painter by
-		// Vertex ID rejects a target where it is false.
-		const FPCGUtilsDynMeshPainterEvaluationContext PainterContext(
-			Target.GetCanonicalMeshData(), *Mesh, LocalToWorld,
+		// Vertex ID rejects a target where it is false. The lifecycle (create, Initialize, Prepare) and the shared
+		// sample definition live in FPCGUtilsPainterPreparedOperation, which the DynMesh vertex value modifier uses too.
+		FPCGUtilsPainterPreparedOperation Prepared(
+			Target.GetCanonicalMeshData(), *Mesh, Target.GetLocalToWorld(),
 			Target.GetDataSetIndex(), Target.GetDataSetCount(), Target.IsNativeDynMeshTarget());
-
-		TSharedPtr<FPCGUtilsDynMeshPainterOperation> Operation = Evaluation.Painter->CreateOperation(Context);
-		if (!Operation || !Operation->Initialize(PainterContext))
+		if (!Prepared.Prepare(Painter, Context))
 		{
-			PCGLog::LogErrorOnGraph(
-				LOCTEXT("PainterInitFailed", "The Painter could not initialize against this target's canonical mesh."),
-				Context);
 			return false;
 		}
-
-		// One-off mesh-wide preparation (connected components, selector evaluation, ...) before any Evaluate().
-		if (!Operation->Prepare(PainterContext))
-		{
-			PCGLog::LogErrorOnGraph(
-				LOCTEXT("PainterPrepareFailed", "The Painter could not complete its preparation pass against this target's canonical mesh."),
-				Context);
-			return false;
-		}
-
-		// One sample definition shared with Painters that evaluate their input elsewhere (Painter | Blur).
-		const FPCGUtilsPainterSampleBuilder SampleBuilder(*Mesh, LocalToWorld);
-
-		const EPCGUtilsDynMeshPainterColorChannel RequestedChannels = Evaluation.WriteChannels;
-		const TSet<int32>* Selected = Evaluation.SelectedVertexIDs;
 
 		for (const int32 VertexID : Mesh->VertexIndicesItr())
 		{
-			if (Selected && !Selected->Contains(VertexID))
+			if (SelectedVertexIDs && !SelectedVertexIDs->Contains(VertexID))
 			{
 				continue;
 			}
-
-			const FPCGUtilsDynMeshPainterSample Sample = SampleBuilder.MakeSample(VertexID);
-
-			FVector4f Color = (Evaluation.BaseColorSource == EPCGUtilsPainterBaseColorSource::CanonicalExisting)
-				? PCGUtilsDynMeshAttributeHelpers::GetVertexColor(*Mesh, *ColorOverlay, VertexID, Evaluation.ConstantBaseColor)
-				: Evaluation.ConstantBaseColor;
-
-			PCGUtilsDynMeshPainters::ResolveValueToColor(Operation->Evaluate(Sample), RequestedChannels, Color);
-			PCGUtilsDynMeshAttributeHelpers::SetVertexColor(*Mesh, *ColorOverlay, VertexID, Color);
+			OnValue(VertexID, Prepared.Evaluate(VertexID));
 		}
 
 		return true;
+	}
+
+	bool EvaluatePainterGraphOntoTarget(
+		FPCGUtilsPainterTarget& Target,
+		const FPCGUtilsPainterGraphEvaluation& Evaluation,
+		FPCGContext* Context)
+	{
+		using namespace UE::Geometry;
+
+		// The overlay is ensured before the Painter initializes, as it always was. A missing Painter or mesh is
+		// reported by EvaluatePainterGraph below.
+		FDynamicMesh3* Mesh = Target.IsValid() ? Target.GetCanonicalMesh() : nullptr;
+		FDynamicMeshColorOverlay* ColorOverlay = nullptr;
+		if (Mesh && Evaluation.Painter)
+		{
+			ColorOverlay = PCGUtilsDynMeshAttributeHelpers::EnsurePrimaryColorOverlay(*Mesh, Evaluation.ConstantBaseColor);
+			if (!ColorOverlay)
+			{
+				PCGLog::LogErrorOnGraph(
+					LOCTEXT("NoColorOverlay", "Painter execution could not initialize the primary color overlay."), Context);
+				return false;
+			}
+		}
+
+		const EPCGUtilsDynMeshPainterColorChannel RequestedChannels = Evaluation.WriteChannels;
+		return EvaluatePainterGraph(Target, Evaluation.Painter, Evaluation.SelectedVertexIDs, Context,
+			[&](int32 VertexID, const FPCGUtilsDynMeshPainterValue& Value)
+			{
+				FVector4f Color = (Evaluation.BaseColorSource == EPCGUtilsPainterBaseColorSource::CanonicalExisting)
+					? PCGUtilsDynMeshAttributeHelpers::GetVertexColor(*Mesh, *ColorOverlay, VertexID, Evaluation.ConstantBaseColor)
+					: Evaluation.ConstantBaseColor;
+
+				PCGUtilsDynMeshPainters::ResolveValueToColor(Value, RequestedChannels, Color);
+				PCGUtilsDynMeshAttributeHelpers::SetVertexColor(*Mesh, *ColorOverlay, VertexID, Color);
+			});
 	}
 }
 

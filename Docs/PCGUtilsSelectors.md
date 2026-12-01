@@ -26,6 +26,7 @@ The node shows its domain under its title.
 | The three wrappers | PCGUtilsSelectors (`Selectors/PCGUtilsPointSelectorWrappers.h`) | `UPCGVoxelPointSelectorData`, `UPCGUtilsDynMeshPointSelectorData`, `UPCGUtilsGeometryCollectionPointSelectorData`: each a selector of its domain holding a point selector and that domain's conversion settings. |
 | `UPCGUtilsPointSelectorProviderSettings` | PCGUtilsSelectors (`Elements/PCGUtilsPointSelectorProvider.h`) | Base of every `Selector \| ...` node: Domain, the three conversion settings, Invert, Priority, the per-domain palette entries. |
 | `Selector \| In Bounds` | PCGUtilsSelectors | The first point selector: data, operation, box maths and node. |
+| `Selector \| All`, `Selector \| None` | PCGUtilsSelectors (`Elements/PCGSelectorConstant.h`, `Selectors/PCGUtilsConstantPointSelector.h`) | The constant point selector and its node: everything or nothing. |
 
 Dependencies run one way: PCGUtilsCore, then the domain modules, then PCGUtilsSelectors. No domain module knows
 point selectors exist, and PCGUtilsCore holds no selector.
@@ -67,6 +68,27 @@ inside out is skipped with a warning). No points on the pin selects nothing (wit
 selected: DynMesh tests higher Priority first where several selectors share a pin; Voxel and GC join several
 selectors on a pin as "any of them", so it has no effect there.
 
+## Selector | All and Selector | None
+
+One node (`UPCGSelectorConstantSettings`), listed six times: `Selector | All` and `Selector | None`, each once per
+domain. `Selects` (All or None, overridable) says which, and the title follows it. No input pins. Use it to switch a
+selector input off and on from a graph parameter, or as a stand-in while building a graph. Invert swaps the two.
+
+The point selector reports a constant answer (`GetConstantAnswer`), so every wrapper answers each element directly
+and converts nothing to points: the conversion settings are greyed out on the node and the match rule never applies.
+What it means on each domain's pins, given how each combines selectors and treats an empty pin:
+
+| Domain | Several selectors on a pin | All | None |
+|---|---|---|---|
+| Voxel | a cell is selected when **any** selects it; an unconnected pin means every cell | every cell, filled or empty | no cell: alone it really selects nothing (unlike an unconnected pin); beside others it adds nothing |
+| DynMesh | an element must pass **every** selector (Realize Selection; a process takes one selector) | every vertex, edge or triangle; beside others it changes nothing | nothing; beside others nothing is left. A process given it gets an empty selection |
+| GC | selections are **joined** (`EvaluateAndUnion`) | every piece (never a cluster), including pieces with no valid bounds | nothing; beside others it adds nothing |
+
+The older `DynMesh | Selection | Constants | Always Pass / Always Fail` node does the same for DynMesh alone.
+
+Tests: `PCGUtils.Selectors.Constant.Voxel` (alone and beside In Bounds, any cell, through the node onto Voxel |
+Extrude's Selector pin, the six palette entries), `.DynMesh`, `.GC`.
+
 ## Writing a new point selector
 
 1. Derive a data class from `UPCGUtilsPointSelectorData`. Give it its settings as properties, add them in
@@ -82,8 +104,38 @@ selectors on a pin as "any of them", so it has no effect there.
 4. Add the node to `PCGUtils.Palette.SearchContract` (its counts) and test it on a point set, as
    `PCGUtils.Selectors.InBounds.Points` does.
 
-A selector in another plugin (the PCGEx filter selector in PCGUtilsPCGExInterop) follows the same steps and
-depends on PCGUtilsSelectors; everything above is exported.
+A selector in another plugin follows the same steps and depends on PCGUtilsSelectors; everything above is
+exported. `SelectorEx | By Filters` in PCGUtilsPCGExInterop (PCGEx filters as a selector of every domain) is one.
+
+Default point data (`GetOrBuildPointData` without a builder) carries each point's transform, bounds and a `$Seed`
+from its position (`PCGHelpers::ComputeSeedFromPosition`, as PCG seeds new points), so seed-based filters vary per
+element. Test: `PCGUtils.Selectors.ElementPoints.Seeds`.
+
+## Automatic conversion nodes
+
+Dropping a wire onto a selector pin of another type can insert a node that converts it, the way PCG inserts
+conversion nodes between its own types. Another module asks for this without PCGUtils depending on it: the three
+selector pin types (Voxel Selector, DynMesh Selector, GC Selection) consult a registry in PCGUtilsCore
+(`Conversions/PCGUtilsConversionRegistry.h`) from their `SupportsConversionFrom` and `AddConversionNodesFrom`.
+
+A module registers an `FPCGUtilsConversion` at startup and unregisters its handle at shutdown:
+
+- `FromType`: the incoming data type. `bExactFromType` limits it to that exact type; otherwise child types match
+  too (exact is safer when a child type cannot be converted, as PCGEx cluster filters cannot).
+- `ToType`: the selector pin type it converts to.
+- `SettingsClass`: the node inserted. Its **first input pin** receives the dropped wire and its **first output
+  pin** feeds the selector pin (`FPCGSubgraphHelpers::SpawnNodeAndConnect`).
+- `ConfigureNode` (optional): sets up the new node before its pins are built, given the target type, so one node
+  class can serve several pin types (a point selector node sets its Domain here).
+- `Message`: the hint shown while dragging.
+
+The first matching registration wins. A new selector pin type joins by adding
+`PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(API)` to its type info and `PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(Type)`
+next to its `PCG_DEFINE_TYPE_INFO`.
+
+Tests: `PCGUtils.Selectors.Conversions.Registry` (matching, exact vs child types, refusal of an incomplete
+registration, unregistering) and `PCGUtils.Selectors.Conversions.AutoInsert` (for each domain, the inserted node,
+its Domain and both wires, emulating the editor schema's drop).
 
 ## How a new domain joins
 
@@ -95,5 +147,6 @@ depends on PCGUtilsSelectors; everything above is exported.
    `EPCGUtilsSelectorDomain` (append, the value is saved in graphs), and the domain's conversion property and
    cases in `UPCGUtilsPointSelectorProviderSettings`.
 
-Tests: `PCGUtils.Selectors.*` (element points, In Bounds on points, each wrapper, the node), and
-`PCGUtils.Voxel.Patterns.*` for how Apply Patterns uses voxel selectors.
+Tests: `PCGUtils.Selectors.*` (element points, In Bounds on points, each wrapper, the node, All / None per domain),
+`PCGUtils.Voxel.Patterns.*` for how Apply Patterns uses voxel selectors, and `PCGUtils.Voxel.SelectorPin.*` for the
+optional Selector pin of Voxel | Extrude, Compress and Offset Surface (`Docs/PCGUtilsVoxel.md`, 4p.3).

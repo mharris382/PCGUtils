@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
+#include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 
 #include "PCGUtilsDynMeshPainterFactory.generated.h"
 
@@ -132,8 +133,9 @@ struct PCGUTILSPAINTER_API FPCGUtilsDynMeshPainterEvaluationContext
 	int32 DataSetCount = 1;
 };
 
+/** A Painter is a vertex value source, so Painter output plugs into a DynMesh process's per-vertex Painter pin. */
 USTRUCT(meta=(PCG_DataTypeDisplayName="DynMesh Painter"))
-struct FPCGUtilsDynMeshPainterFactoryDataTypeInfo : public FPCGUtilsDynMeshFactoryDataTypeInfo
+struct FPCGUtilsDynMeshPainterFactoryDataTypeInfo : public FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo
 {
 	GENERATED_BODY()
 
@@ -144,7 +146,7 @@ class FPCGUtilsDynMeshPainterOperation;
 
 /** Immutable scalar/color field configuration transported through PCG pins. */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters")
-class PCGUTILSPAINTER_API UPCGUtilsDynMeshPainterFactoryData : public UPCGUtilsDynMeshFactoryData
+class PCGUTILSPAINTER_API UPCGUtilsDynMeshPainterFactoryData : public UPCGUtilsDynMeshVertexValueFactoryData
 {
 	GENERATED_BODY()
 
@@ -153,6 +155,13 @@ public:
 
 	/** Creates and context-binds a runtime operation. Common initialization cannot be bypassed. */
 	TSharedPtr<FPCGUtilsDynMeshPainterOperation> CreateOperation(FPCGContext* InContext) const;
+
+	/**
+	 * Wraps this Painter's operation lifecycle (FPCGUtilsPainterPreparedOperation) for a DynMesh process's per-vertex
+	 * amount: Prepare binds it to the mesh, Evaluate builds the shared sample for each requested vertex. A scalar
+	 * result is the value; a colour result gives the requested channel when the Painter marks it valid.
+	 */
+	virtual TSharedPtr<IPCGUtilsDynMeshVertexValueEvaluator> CreateVertexValueEvaluator(FPCGContext* InContext) const override;
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshPainterOperation> CreateOperationInternal() const;

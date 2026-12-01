@@ -14,12 +14,13 @@ Engine evidence: PCGGeometryScriptInterop/Private/Resources/PCGDynamicMeshManage
 GetOrCreateDynamicMeshManagedComponent and MarkAsReused; its visualization and Spawn Dynamic Mesh both use
 that resource helper. The photographed level has not been visually revalidated by this investigation.
 
-Use **DynMesh | Debug** for editor previews and **DynMesh | Spawn** for managed scene output. Both default
-to actor-local input and apply the input data's complete target-actor transform. An optional Target Actor changes
+Use **DynMesh | Spawn** for managed scene output. It defaults
+to actor-local input and applies the input data's complete target-actor transform. An optional Target Actor changes
 component ownership without changing the input's coordinate frame. Explicitly world-space meshes can disable
-Input Is Actor Local. Debug creates preview resources only in editor builds. Spawn passes input data through.
-Resources are scoped to the output settings and input index; Debug, Spawn and separate output nodes do not
-accidentally share one component. Reuse restores the full current frame.
+Input Is Actor Local. Spawn passes input data through.
+Resources are scoped to the output settings and input index; separate output nodes do not
+accidentally share one component. The native **DynMesh | Debug** node was removed (2026-11-30); previews use
+the project's DebugDynMesh subgraph. Reuse restores the full current frame.
 
 The new nodes do not alter Unreal's standard Debug node, per-node debug checkbox, or Spawn Dynamic Mesh.
 Those native endpoints still use their engine convention. The retained DebugDynMesh subgraph and existing

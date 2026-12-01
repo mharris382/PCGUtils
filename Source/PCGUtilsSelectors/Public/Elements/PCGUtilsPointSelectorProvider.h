@@ -16,7 +16,7 @@ class UPCGUtilsPointSelectorData;
 UENUM(BlueprintType)
 enum class EPCGUtilsSelectorDomain : uint8
 {
-	/** Voxel cells. The output is a Voxel Selector, for the Selector pin of Voxel | Pattern. */
+	/** Voxel cells. The output is a Voxel Selector, for the Selector pin of Voxel | Pattern, Extrude, Compress or Offset Surface. */
 	Voxel = 0,
 	/** DynMesh vertices, edges or triangles. The output is a DynMesh Selector, for any DynMesh Selector pin. */
 	DynMesh = 1 UMETA(DisplayName="DynMesh"),
@@ -91,6 +91,9 @@ public:
 	int32 Priority = 0;
 
 protected:
+	/** The domain as written in titles and palette entries: Voxel, DynMesh or GC. */
+	static FText GetDomainDisplayText(EPCGUtilsSelectorDomain InDomain);
+
 	/**
 	 * The one thing a subclass implements: makes this node's point selector from its settings and input pins. Null
 	 * (already logged on the graph) emits nothing. The base calls Prepare on it, so do not.

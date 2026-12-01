@@ -82,6 +82,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
 	int64 MaxCells = 64 * 1024 * 1024;
 
+	/**
+	 * The optional Selector pin chooses which cells extrude: only a selected cell grows (or, with a negative Amount,
+	 * removes itself and the cells beyond it). An unselected cell does not extrude, but a selected cell's run may still
+	 * reach it (a negative run removes it). Nothing connected: every cell extrudes, as before.
+	 */
+	virtual bool UsesVoxelSelector() const override { return true; }
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

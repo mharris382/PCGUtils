@@ -99,6 +99,24 @@ struct PCGUTILSPAINTER_API FPCGUtilsPainterGraphEvaluation
 namespace PCGUtilsPainter
 {
 	/**
+	 * The one Painter lifecycle every consumer goes through: creates the operation, runs Initialize and Prepare
+	 * against `Target`'s canonical mesh, then evaluates it once per canonical vertex (restricted to
+	 * `SelectedVertexIDs` when non-null) with the shared sample definition (`FPCGUtilsPainterSampleBuilder`) and
+	 * hands each raw result to `OnValue`. It writes nothing itself: `EvaluatePainterGraphOntoTarget` resolves the
+	 * values into the color overlay, and a consumer with another destination (Point | Paint writes point
+	 * properties or attributes) resolves them its own way.
+	 *
+	 * @return false (already logged) when there is no Painter or canonical mesh, or the Painter could not
+	 *         initialize or prepare against this target.
+	 */
+	PCGUTILSPAINTER_API bool EvaluatePainterGraph(
+		FPCGUtilsPainterTarget& Target,
+		const UPCGUtilsDynMeshPainterFactoryData* Painter,
+		const TSet<int32>* SelectedVertexIDs,
+		FPCGContext* Context,
+		TFunctionRef<void(int32 VertexID, const FPCGUtilsDynMeshPainterValue& Value)> OnValue);
+
+	/**
 	 * Evaluates a complete Painter graph once over the canonical mesh of `Target` and writes the resolved
 	 * colors into its primary color overlay, seam-consistently (every color element attached to a geometric
 	 * vertex receives that vertex's result). Does not Commit — the caller decides when to write back.

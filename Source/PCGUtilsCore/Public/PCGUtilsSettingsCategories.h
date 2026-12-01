@@ -34,6 +34,7 @@ namespace PCGUtilsSettingsCategories
 		Params,
 		Voxel,
 		Selectors,
+		Niagara,
 	};
 
 	inline EPCGSettingsType AsSettingsType(EValue Value)

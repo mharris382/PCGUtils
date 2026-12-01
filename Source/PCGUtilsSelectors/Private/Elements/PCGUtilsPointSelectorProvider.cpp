@@ -88,6 +88,11 @@ EPCGChangeType UPCGUtilsPointSelectorProviderSettings::GetChangeTypeForProperty(
 }
 #endif
 
+FText UPCGUtilsPointSelectorProviderSettings::GetDomainDisplayText(EPCGUtilsSelectorDomain InDomain)
+{
+	return PCGUtilsPointSelectorProviderPrivate::DomainText(InDomain);
+}
+
 FString UPCGUtilsPointSelectorProviderSettings::GetAdditionalTitleInformation() const
 {
 	return PCGUtilsPointSelectorProviderPrivate::DomainText(Domain).ToString();

@@ -114,9 +114,19 @@ Blender's other options:
 
 ## Mirror
 
-Mirror plane is the modifier space's plane. **Axis** chooses X, Y or Z. **Mirror Plane Offset** is a
-transform, editable in the scene with the gizmo. **Fuse** applies to paths only. **Merge Distance**
-works like Blender's.
+**X / Y / Z** choose the planes. **Mirror Plane** is a transform, editable in the scene with the gizmo (slice 3).
+**Fuse** applies to paths only. **Merge Distance** works like Blender's.
+
+- **Mirror Space** (added 2026-11-30) picks the frame Mirror Plane is relative to, as Blender's Mirror Object does:
+  **Component** (the default), **Attach Parent**, **Actor (Root Component)**, or **Named Component**, which is a
+  scene component on the same actor found by **Mirror Component Name** (its Blueprint variable name). A marker
+  usually sits at its component's origin, so in Component space it mirrors onto itself. Actor space mirrors it
+  across the actor's planes instead. If the frame is missing, the modifier warns and uses the component. The plane
+  is resolved into component space before any mirror math runs, and the frame's scale is ignored.
+- **Clip** (paths only, off by default, added 2026-11-30) is Blender's Clip. Path points past a plane are moved onto
+  it, so a half shape doesn't have to be drawn exactly on the plane. The side kept is the side most of the path is
+  on (the mean signed distance of its points). Clip runs before Fuse on each plane, so clipped ends always join.
+  This is snapping the designer turns on, so it gives no warning.
 
 - **Marker**: the original plus its mirror. Rotation and bounds are reflected, so handed things stay handed.
   An optional side attribute is available (`MirrorSide`, name exposed).

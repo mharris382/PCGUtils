@@ -58,7 +58,8 @@ FText UPCGVoxelCompressSettings::GetNodeTooltipText() const
 		"Merges equal neighbouring cells of a voxel set into chunks (one point per box of cells, span in @VoxelSpan). "
 		"Cells merge only when equal in every value (or in Listed Attributes) and in surface offset, so other Voxel nodes "
 		"give the same result. With Listed, cells keep only the first cell's values for attributes not listed. "
-		"Shape Random makes boxes of random size instead, for looks.");
+		"Shape Random makes boxes of random size instead, for looks. The optional Selector pin limits which cells may be "
+		"compressed; the rest come out as single cells.");
 }
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelCompressSettings::GetPreconfiguredInfo() const
@@ -86,6 +87,10 @@ TArray<FPCGPinProperties> UPCGVoxelCompressSettings::InputPinProperties() const
 	Pins.Emplace_GetRef(PCGPinConstants::DefaultInputLabel, EPCGDataType::Point, true, true,
 		LOCTEXT("InTooltip", "Voxel sets, plain or already chunked."))
 		.SetRequiredPin();
+	AddVoxelSelectorPin(Pins, LOCTEXT("SelectorTooltip",
+		"Optional. Voxel selectors choosing which cells may be compressed (a cell is selected when any of them selects it). "
+		"Selected cells join chunks only with selected cells; every unselected cell comes out as a single cell with its own "
+		"values, even one that was inside an input chunk. Nothing connected: every cell may be compressed."));
 	return Pins;
 }
 
@@ -112,12 +117,20 @@ bool FPCGVoxelCompressElement::ExecuteInternal(FPCGContext* Context) const
 	check(Settings);
 	const FText Title = LOCTEXT("ErrorTitle", "Voxel | Compress");
 
+	const TArray<TObjectPtr<const UPCGVoxelSelectorData>> Selectors = Settings->GetVoxelSelectors(Context);
 	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	for (int32 Index = 0; Index < Inputs.Num(); ++Index)
 	{
 		const UPCGBasePointData* Points = Cast<const UPCGBasePointData>(Inputs[Index].Data);
 		FPCGVoxelGrid Grid;
 		if (!FPCGVoxelGrid::Build(Context, Points, Settings->Grid, Title, Index, Grid))
+		{
+			continue;
+		}
+
+		// The cells that may be compressed: one bit per grid cell, or empty for every cell (nothing on the Selector pin).
+		TBitArray<> Selected;
+		if (!PCGVoxelSelectors::SelectGridCells(Context, Selectors, Grid, Title, Index, Selected))
 		{
 			continue;
 		}
@@ -189,11 +202,31 @@ bool FPCGVoxelCompressElement::ExecuteInternal(FPCGContext* Context) const
 			{
 				continue;
 			}
-			PCGVoxelChunking::RandomBoxes(Grid, Plan, PCGHelpers::ComputeSeed(Context->GetSeed(), Index), EqualRef, Boxes);
+			PCGVoxelChunking::RandomBoxes(Grid, Plan, PCGHelpers::ComputeSeed(Context->GetSeed(), Index), EqualRef, Boxes,
+				Selected.IsEmpty() ? nullptr : &Selected);
+		}
+		else if (Selected.IsEmpty())
+		{
+			PCGVoxelChunking::MergeCells(Grid.Cells, Grid.CellPoint, MaxSpan, Settings->Shape == EPCGVoxelChunkShape::Boxes, EqualRef, Boxes);
 		}
 		else
 		{
-			PCGVoxelChunking::MergeCells(Grid.Cells, Grid.CellPoint, MaxSpan, Settings->Shape == EPCGVoxelChunkShape::Boxes, EqualRef, Boxes);
+			// Only the selected cells are merged; each unselected cell stays a single cell.
+			TArray<FIntVector> SelectedCells;
+			TArray<int32> SelectedLabels;
+			for (int32 Cell = 0; Cell < Grid.NumCells(); ++Cell)
+			{
+				if (Selected[Cell])
+				{
+					SelectedCells.Add(Grid.Cells[Cell]);
+					SelectedLabels.Add(Grid.CellPoint[Cell]);
+				}
+				else
+				{
+					Boxes.Add({ Grid.Cells[Cell], FIntVector(1), Grid.CellPoint[Cell] });
+				}
+			}
+			PCGVoxelChunking::MergeCells(SelectedCells, SelectedLabels, MaxSpan, Settings->Shape == EPCGVoxelChunkShape::Boxes, EqualRef, Boxes);
 		}
 
 		Boxes.Sort([](const PCGVoxelChunking::FBox& A, const PCGVoxelChunking::FBox& B) { return FPCGVoxelGrid::CellLess(A.First, B.First); });

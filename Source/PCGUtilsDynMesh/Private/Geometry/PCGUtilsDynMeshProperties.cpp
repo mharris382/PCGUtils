@@ -51,7 +51,7 @@ namespace PCGUtilsDynMeshPropertyWriting
 			{P.bOutputBoundsMax, P.BoundsMaxAttributeName, TEXT("Bounds Max Attribute Name")},
 			{P.bOutputSurfaceArea, P.SurfaceAreaAttributeName, TEXT("Surface Area Attribute Name")},
 			{P.bOutputVolume, P.VolumeAttributeName, TEXT("Volume Attribute Name")},
-			{P.bOutputIsClosed, P.IsClosedAttributeName, TEXT("Is Closed Attribute Name")},
+			{P.bOutputIsClosed && P.IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::DataAttribute, P.IsClosedAttributeName, TEXT("Is Closed Attribute Name")},
 			{P.bOutputBoundaryEdgeCount, P.BoundaryEdgeCountAttributeName, TEXT("Boundary Edge Count Attribute Name")},
 			{P.bOutputConnectedComponentCount, P.ConnectedComponentCountAttributeName, TEXT("Connected Component Count Attribute Name")},
 			{P.bOutputPolyGroupCount, P.PolyGroupCountAttributeName, TEXT("PolyGroup Count Attribute Name")},
@@ -128,6 +128,10 @@ bool FPCGUtilsDynMeshFreeProperties::AnyEnabled() const
 
 bool FPCGUtilsDynMeshComputedProperties::AnyEnabled() const
 {
+	if (bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag)
+	{
+		return true;
+	}
 	for (const PCGUtilsDynMeshPropertyWriting::FNamedOutput& Output : PCGUtilsDynMeshPropertyWriting::NamedOutputs(*this))
 	{
 		if (Output.bEnabled) { return true; }
@@ -149,7 +153,50 @@ bool PCGUtilsDynMeshProperties::Validate(const FPCGUtilsDynMeshFreeProperties& P
 
 bool PCGUtilsDynMeshProperties::Validate(const FPCGUtilsDynMeshComputedProperties& Properties, FPCGContext* Context)
 {
+	if (Properties.bOutputIsClosed && Properties.IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag)
+	{
+		// Each is a warning, not an error: the other tag and every other property are still written.
+		if (Properties.bTagIsClosed && Properties.TagIsClosed.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(LOCTEXT("EmptyClosedTag",
+				"Tag Is Closed is empty while its switch is on; closed meshes were not tagged."), Context);
+		}
+		if (Properties.bTagIsOpen && Properties.TagIsOpen.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(LOCTEXT("EmptyOpenTag",
+				"Tag Is Open is empty while its switch is on; open meshes were not tagged."), Context);
+		}
+	}
 	return PCGUtilsDynMeshPropertyWriting::ValidateNamedOutputs(Properties, Context);
+}
+
+bool PCGUtilsDynMeshProperties::IsClosed(const UE::Geometry::FDynamicMesh3& Mesh)
+{
+	if (Mesh.TriangleCount() == 0)
+	{
+		return false;
+	}
+	for (const int32 EdgeID : Mesh.EdgeIndicesItr())
+	{
+		if (Mesh.IsBoundaryEdge(EdgeID))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void PCGUtilsDynMeshProperties::ApplyClosedTags(TSet<FString>& Tags, bool bIsClosed, bool bTagClosed,
+	const FString& ClosedTag, bool bTagOpen, const FString& OpenTag)
+{
+	if (bTagClosed && !ClosedTag.IsEmpty())
+	{
+		if (bIsClosed) { Tags.Add(ClosedTag); } else { Tags.Remove(ClosedTag); }
+	}
+	if (bTagOpen && !OpenTag.IsEmpty())
+	{
+		if (bIsClosed) { Tags.Remove(OpenTag); } else { Tags.Add(OpenTag); }
+	}
 }
 
 void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshFreeProperties& P)
@@ -221,7 +268,8 @@ void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtils
 	}
 }
 
-void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& P)
+void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& P,
+	TSet<FString>* Tags)
 {
 	using namespace PCGUtilsDynMeshPropertyWriting;
 	using namespace UE::Geometry;
@@ -328,10 +376,12 @@ void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtils
 	}
 
 	// One pass over edges.
-	const bool bClosed = ShouldWrite(P.bOutputIsClosed, P.IsClosedAttributeName);
+	const bool bClosedTags = Tags && P.bOutputIsClosed && P.IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag;
+	const bool bClosed = P.IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::DataAttribute
+		&& ShouldWrite(P.bOutputIsClosed, P.IsClosedAttributeName);
 	const bool bBoundary = ShouldWrite(P.bOutputBoundaryEdgeCount, P.BoundaryEdgeCountAttributeName);
 	const bool bSeams = ShouldWrite(P.bOutputNormalSeamEdgeCount, P.NormalSeamEdgeCountAttributeName);
-	if (bClosed || bBoundary || bSeams)
+	if (bClosed || bClosedTags || bBoundary || bSeams)
 	{
 		int32 BoundaryCount = 0;
 		int32 SeamCount = 0;
@@ -341,6 +391,10 @@ void PCGUtilsDynMeshProperties::Write(UPCGDynamicMeshData& Data, const FPCGUtils
 			SeamCount += (bSeams && Normals && Normals->IsSeamEdge(EdgeID)) ? 1 : 0;
 		}
 		if (bClosed) { WriteDataAttribute<bool>(Data, P.IsClosedAttributeName, Mesh->TriangleCount() > 0 && BoundaryCount == 0); }
+		if (bClosedTags)
+		{
+			ApplyClosedTags(*Tags, Mesh->TriangleCount() > 0 && BoundaryCount == 0, P.bTagIsClosed, P.TagIsClosed, P.bTagIsOpen, P.TagIsOpen);
+		}
 		if (bBoundary) { WriteDataAttribute<int32>(Data, P.BoundaryEdgeCountAttributeName, BoundaryCount); }
 		if (bSeams) { WriteDataAttribute<int32>(Data, P.NormalSeamEdgeCountAttributeName, SeamCount); }
 	}

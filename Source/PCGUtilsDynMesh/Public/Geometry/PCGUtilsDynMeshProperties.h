@@ -6,8 +6,19 @@
 
 #include "PCGUtilsDynMeshProperties.generated.h"
 
+/** Where a yes/no mesh property is written. */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshBoolOutputMode : uint8
+{
+	/** A Boolean attribute in the data's @Data domain. */
+	DataAttribute UMETA(DisplayName="Data Attribute"),
+	/** A tag on the data: one tag when true, another when false, each optional. Filter By Tag can then route meshes. */
+	Tag,
+};
+
 class UPCGDynamicMeshData;
 struct FPCGContext;
+namespace UE::Geometry { class FDynamicMesh3; }
 
 /**
  * Mesh properties that cost nothing to read: counts the mesh already tracks and attribute-layer layout. Each one
@@ -178,9 +189,29 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshComputedProperties
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable))
 	bool bOutputIsClosed = false;
 
-	/** @Data attribute for closedness. bool, optional. */
+	/** Data Attribute (default) writes a Boolean to @Data. Tag puts a tag on the data instead. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed", EditConditionHides))
+	EPCGUtilsDynMeshBoolOutputMode IsClosedOutputMode = EPCGUtilsDynMeshBoolOutputMode::DataAttribute;
+
+	/** @Data attribute for closedness. bool, optional; written only in Data Attribute mode. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::DataAttribute", EditConditionHides))
 	FName IsClosedAttributeName = TEXT("IsClosed");
+
+	/** Tag mode: tag a closed mesh with Tag Is Closed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
+	bool bTagIsClosed = true;
+
+	/** Tag mode: the tag a closed mesh gets. It is removed from a mesh that is open. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag && bTagIsClosed", EditConditionHides))
+	FString TagIsClosed = TEXT("IsClosed");
+
+	/** Tag mode: tag an open mesh (one with at least one boundary edge, or no triangles) with Tag Is Open. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
+	bool bTagIsOpen = true;
+
+	/** Tag mode: the tag an open mesh gets. It is removed from a mesh that is closed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag && bTagIsOpen", EditConditionHides))
+	FString TagIsOpen = TEXT("IsOpen");
 
 	/** Write the number of open edges (edges with one triangle). int32. Holes and cracks show up here. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable))
@@ -274,6 +305,20 @@ namespace PCGUtilsDynMeshProperties
 	/** Writes every enabled free property of Data's mesh to its @Data domain. */
 	PCGUTILSDYNMESH_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshFreeProperties& Properties);
 
-	/** Computes, in as few passes as possible, and writes every enabled computed property. */
-	PCGUTILSDYNMESH_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& Properties);
+	/**
+	 * Computes, in as few passes as possible, and writes every enabled computed property. Properties in Tag mode
+	 * (Is Closed) are written to Tags, the tag set of the tagged data that carries Data; with Tags null they are skipped.
+	 */
+	PCGUTILSDYNMESH_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& Properties,
+		TSet<FString>* Tags = nullptr);
+
+	/** True when the mesh has triangles and no boundary edge. */
+	PCGUTILSDYNMESH_API bool IsClosed(const UE::Geometry::FDynamicMesh3& Mesh);
+
+	/**
+	 * Puts ClosedTag on a closed mesh's tag set and OpenTag on an open one's, and removes the other, so a stale tag
+	 * from upstream never survives. Either flag off leaves that tag alone; an empty tag is skipped.
+	 */
+	PCGUTILSDYNMESH_API void ApplyClosedTags(TSet<FString>& Tags, bool bIsClosed, bool bTagClosed,
+		const FString& ClosedTag, bool bTagOpen, const FString& OpenTag);
 }

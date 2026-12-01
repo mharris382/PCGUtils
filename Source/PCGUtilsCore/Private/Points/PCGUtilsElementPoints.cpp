@@ -4,6 +4,7 @@
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGPointArrayData.h"
+#include "Helpers/PCGHelpers.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGContext.h"
 
@@ -130,16 +131,20 @@ UPCGBasePointData* FPCGUtilsElementPoints::BuildDefaultPointData(const FPCGUtils
 	UPCGPointArrayData* Out = PCGUtilsAsyncObjects::NewObject<UPCGPointArrayData>(Context);
 	const int32 Num = Points.NumPoints();
 	Out->SetNumPoints(Num, /*bInitializeValues=*/true);
-	Out->AllocateProperties(EPCGPointNativeProperties::Transform | EPCGPointNativeProperties::BoundsMin | EPCGPointNativeProperties::BoundsMax);
+	Out->AllocateProperties(EPCGPointNativeProperties::Transform | EPCGPointNativeProperties::BoundsMin | EPCGPointNativeProperties::BoundsMax
+		| EPCGPointNativeProperties::Seed);
 
 	TPCGValueRange<FTransform> OutTransforms = Out->GetTransformValueRange();
 	TPCGValueRange<FVector> OutMins = Out->GetBoundsMinValueRange();
 	TPCGValueRange<FVector> OutMaxs = Out->GetBoundsMaxValueRange();
+	TPCGValueRange<int32> OutSeeds = Out->GetSeedValueRange();
 	for (int32 Index = 0; Index < Num; ++Index)
 	{
 		OutTransforms[Index] = Points.Transforms[Index];
 		OutMins[Index] = Points.LocalBounds[Index].Min;
 		OutMaxs[Index] = Points.LocalBounds[Index].Max;
+		// As PCG seeds the points it makes, so seed-driven selectors (a random filter) are stable per position.
+		OutSeeds[Index] = PCGHelpers::ComputeSeedFromPosition(Points.Transforms[Index].GetLocation());
 	}
 	return Out;
 }

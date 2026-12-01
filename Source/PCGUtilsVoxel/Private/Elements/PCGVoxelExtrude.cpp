@@ -76,7 +76,7 @@ FText UPCGVoxelExtrudeSettings::GetNodeTooltipText() const
 		"Grows or cuts each cell along Direction x Amount (each a constant, a per-cell point attribute or an @Data value), "
 		"rounded up to whole cells per axis. Positive adds cells beyond the cell; negative removes the cell and that many "
 		"beyond it. Separate Axes grows each axis as its own run; off grows the whole box. Added cells copy the cell they "
-		"grew from and can be numbered by step (Extrude Step Attribute).");
+		"grew from and can be numbered by step (Extrude Step Attribute). The optional Selector pin limits which cells extrude.");
 }
 #endif
 
@@ -86,6 +86,10 @@ TArray<FPCGPinProperties> UPCGVoxelExtrudeSettings::InputPinProperties() const
 	Pins.Emplace_GetRef(PCGPinConstants::DefaultInputLabel, EPCGDataType::Point, true, true,
 		LOCTEXT("InTooltip", "Voxel sets to extrude. One output per input, keeping its metadata, tags and @Data."))
 		.SetRequiredPin();
+	AddVoxelSelectorPin(Pins, LOCTEXT("SelectorTooltip",
+		"Optional. Voxel selectors choosing which cells extrude (a cell is selected when any of them selects it). Only a "
+		"selected cell grows, or with a negative Amount removes itself and the cells beyond it; a selected cell's run can "
+		"still reach an unselected one. Nothing connected: every cell extrudes."));
 	return Pins;
 }
 
@@ -135,6 +139,7 @@ bool FPCGVoxelExtrudeElement::ExecuteInternal(FPCGContext* Context) const
 		return true;
 	}
 
+	const TArray<TObjectPtr<const UPCGVoxelSelectorData>> Selectors = Settings->GetVoxelSelectors(Context);
 	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	for (int32 InputIndex = 0; InputIndex < Inputs.Num(); ++InputIndex)
 	{
@@ -154,6 +159,14 @@ bool FPCGVoxelExtrudeElement::ExecuteInternal(FPCGContext* Context) const
 			Context->OutputData.TaggedData.Emplace_GetRef(Inputs[InputIndex]).Pin = PCGPinConstants::DefaultOutputLabel;
 			continue;
 		}
+
+		// The cells that extrude: one bit per grid cell, or empty for every cell (nothing on the Selector pin).
+		TBitArray<> Selected;
+		if (!PCGVoxelSelectors::SelectGridCells(Context, Selectors, Grid, Title, InputIndex, Selected))
+		{
+			continue;
+		}
+		auto Extrudes = [&Selected](int32 CellIndex) { return Selected.IsEmpty() || Selected[CellIndex]; };
 
 		TPCGUtilsPointValues<FVector> DirectionValues;
 		TPCGUtilsPointValues<double> AmountValues;
@@ -211,7 +224,7 @@ bool FPCGVoxelExtrudeElement::ExecuteInternal(FPCGContext* Context) const
 		for (int32 Index = 0; Index < Grid.NumCells(); ++Index)
 		{
 			const int32 Point = Grid.CellPoint[Index];
-			if (PointSign[Point] != 0)
+			if (PointSign[Point] != 0 && Extrudes(Index))
 			{
 				Work += CountReached(PointSteps[Point], Settings->bSeparateAxes);
 			}
@@ -231,7 +244,7 @@ bool FPCGVoxelExtrudeElement::ExecuteInternal(FPCGContext* Context) const
 		{
 			const int32 Point = Grid.CellPoint[Index];
 			const int8 Sign = PointSign[Point];
-			if (Sign == 0)
+			if (Sign == 0 || !Extrudes(Index))
 			{
 				continue;
 			}

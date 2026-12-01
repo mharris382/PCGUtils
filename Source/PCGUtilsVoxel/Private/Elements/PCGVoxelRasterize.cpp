@@ -379,6 +379,139 @@ namespace PCGVoxelRasterizePrivate
 	};
 }
 
+bool PCGVoxelRasterize::RasterizeMesh(const UE::Geometry::FDynamicMesh3& Mesh, const FTransform& MeshToWorld, const FVector& VoxelSize,
+	const FTransform& GridToWorld, const FPCGVoxelRasterizeMeshParams& Params, FPCGVoxelRasterizeMeshResult& OutResult)
+{
+	using namespace PCGVoxelRasterizePrivate;
+	TRACE_CPUPROFILER_EVENT_SCOPE(PCGVoxelRasterize::RasterizeMesh);
+
+	OutResult = FPCGVoxelRasterizeMeshResult();
+	const uint8 Modes = Params.Modes & (BitFill | BitIntersect | BitSurround);
+	const int32 Pad = ((Modes & BitSurround) ? Params.SurroundCells : 0) + 2;
+	const double Half = 0.5 + Params.TouchMargin - OnFace;
+	const FTransform Grid(GridToWorld.GetRotation(), GridToWorld.GetLocation());
+	auto ToCell = [&](const FVector& World) { return Grid.InverseTransformPositionNoScale(World) / VoxelSize; };
+
+	TArray<FVector> Verts;
+	Verts.SetNumZeroed(Mesh.MaxVertexID());
+	FVector Lo(UE_BIG_NUMBER), Hi(-UE_BIG_NUMBER);
+	for (const int32 VertexID : Mesh.VertexIndicesItr())
+	{
+		const FVector P = ToCell(MeshToWorld.TransformPosition(Mesh.GetVertex(VertexID)));
+		Verts[VertexID] = P;
+		Lo = Lo.ComponentMin(P);
+		Hi = Hi.ComponentMax(P);
+	}
+	TArray<UE::Geometry::FIndex3i> Tris;
+	Tris.Reserve(Mesh.TriangleCount());
+	for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+	{
+		Tris.Add(Mesh.GetTriangle(TriangleID));
+	}
+	if (Tris.IsEmpty())
+	{
+		return true;
+	}
+
+	FCellBox Box;
+	const FIntVector Min(FMath::FloorToInt32(Lo.X) - Pad, FMath::FloorToInt32(Lo.Y) - Pad, FMath::FloorToInt32(Lo.Z) - Pad);
+	const FIntVector Max(FMath::CeilToInt32(Hi.X) + Pad, FMath::CeilToInt32(Hi.Y) + Pad, FMath::CeilToInt32(Hi.Z) + Pad);
+	if (!InitBox(Box, Min, Max, Params.MaxCells, OutResult.BoxCount))
+	{
+		OutResult.Min = Box.Min;
+		OutResult.Dims = Box.Dims;
+		return false;
+	}
+
+	// Intersect: every cell a triangle passes through.
+	// Intersect and Fill are always worked out, so the mode bits are complete.
+	{
+		const FVector H(Half);
+		ParallelFor(Tris.Num(), [&](int32 T)
+		{
+			const FVector& A = Verts[Tris[T].A];
+			const FVector& B = Verts[Tris[T].B];
+			const FVector& C = Verts[Tris[T].C];
+			if (((B - A) ^ (C - A)).SizeSquared() <= UE_DOUBLE_SMALL_NUMBER * UE_DOUBLE_SMALL_NUMBER)
+			{
+				return;
+			}
+			const FVector TLo = A.ComponentMin(B).ComponentMin(C);
+			const FVector THi = A.ComponentMax(B).ComponentMax(C);
+			const FIntVector From(FMath::FloorToInt32(TLo.X - Half), FMath::FloorToInt32(TLo.Y - Half), FMath::FloorToInt32(TLo.Z - Half));
+			const FIntVector To(FMath::CeilToInt32(THi.X + Half), FMath::CeilToInt32(THi.Y + Half), FMath::CeilToInt32(THi.Z + Half));
+			for (int32 Z = FMath::Max(From.Z, Box.Min.Z); Z <= FMath::Min(To.Z, Box.Min.Z + Box.Dims.Z - 1); ++Z)
+				for (int32 Y = FMath::Max(From.Y, Box.Min.Y); Y <= FMath::Min(To.Y, Box.Min.Y + Box.Dims.Y - 1); ++Y)
+					for (int32 X = FMath::Max(From.X, Box.Min.X); X <= FMath::Min(To.X, Box.Min.X + Box.Dims.X - 1); ++X)
+					{
+						const FVector Center(X, Y, Z);
+						if (TriangleOverlapsBox(H, A - Center, B - Center, C - Center))
+						{
+							FPlatformAtomics::InterlockedOr(reinterpret_cast<volatile int8*>(&Box.Bits[Box.Index(X, Y, Z)]), static_cast<int8>(BitIntersect));
+						}
+					}
+		});
+	}
+
+	// Fill: rays along X through each (Y, Z) row of cell centres; nonzero winding is inside.
+	{
+		TArray<FHit> Hits;
+		for (const UE::Geometry::FIndex3i& Tri : Tris)
+		{
+			const FVector& A = Verts[Tri.A];
+			const FVector& B = Verts[Tri.B];
+			const FVector& C = Verts[Tri.C];
+			const double Area = (B.Y - A.Y) * (C.Z - A.Z) - (B.Z - A.Z) * (C.Y - A.Y);
+			if (FMath::Abs(Area) <= UE_DOUBLE_SMALL_NUMBER)
+			{
+				continue;
+			}
+			const int32 Y0 = FMath::Max(FMath::CeilToInt32(FMath::Min3(A.Y, B.Y, C.Y) - RayNudgeA), Box.Min.Y);
+			const int32 Y1 = FMath::Min(FMath::FloorToInt32(FMath::Max3(A.Y, B.Y, C.Y) - RayNudgeA), Box.Min.Y + Box.Dims.Y - 1);
+			const int32 Z0 = FMath::Max(FMath::CeilToInt32(FMath::Min3(A.Z, B.Z, C.Z) - RayNudgeB), Box.Min.Z);
+			const int32 Z1 = FMath::Min(FMath::FloorToInt32(FMath::Max3(A.Z, B.Z, C.Z) - RayNudgeB), Box.Min.Z + Box.Dims.Z - 1);
+			for (int32 Z = Z0; Z <= Z1; ++Z)
+			{
+				for (int32 Y = Y0; Y <= Y1; ++Y)
+				{
+					const double PY = Y + RayNudgeA;
+					const double PZ = Z + RayNudgeB;
+					const double WA = ((B.Y - PY) * (C.Z - PZ) - (B.Z - PZ) * (C.Y - PY)) / Area;
+					const double WB = ((C.Y - PY) * (A.Z - PZ) - (C.Z - PZ) * (A.Y - PY)) / Area;
+					const double WC = 1.0 - WA - WB;
+					if (WA < 0.0 || WB < 0.0 || WC < 0.0)
+					{
+						continue;
+					}
+					const int32 Column = (Y - Box.Min.Y) + Box.Dims.Y * (Z - Box.Min.Z);
+					Hits.Add({ Column, WA * A.X + WB * B.X + WC * C.X, Area > 0.0 ? -1 : 1 });
+				}
+			}
+		}
+		OutResult.UnbalancedRows = FillColumns(Hits, [&](int32 Column, double From, double To)
+		{
+			const int32 Y = Column % Box.Dims.Y + Box.Min.Y;
+			const int32 Z = Column / Box.Dims.Y + Box.Min.Z;
+			int32 First, Last;
+			CellRange(From, To, First, Last);
+			for (int32 X = FMath::Max(First, Box.Min.X); X <= FMath::Min(Last, Box.Min.X + Box.Dims.X - 1); ++X)
+			{
+				Box.Bits[Box.Index(X, Y, Z)] |= BitFill;
+			}
+		});
+	}
+
+	if (Modes & BitSurround)
+	{
+		GrowSurround(Box, NeighborOffsets(Params.SurroundNeighbors, /*b2D=*/false), Params.SurroundCells);
+	}
+
+	OutResult.Min = Box.Min;
+	OutResult.Dims = Box.Dims;
+	OutResult.Bits = MoveTemp(Box.Bits);
+	return true;
+}
+
 #if WITH_EDITOR
 FText UPCGVoxelRasterizeSettings::GetDefaultNodeTitle() const
 {
@@ -622,116 +755,28 @@ bool FPCGVoxelRasterizeElement::ExecuteInternal(FPCGContext* Context) const
 			const UE::Geometry::FDynamicMesh3& Mesh = MeshData->GetDynamicMesh()->GetMeshRef();
 			const FTransform MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bMeshInLocalSpace);
 
-			TArray<FVector> Verts;
-			Verts.SetNumZeroed(Mesh.MaxVertexID());
-			FVector Lo(UE_BIG_NUMBER), Hi(-UE_BIG_NUMBER);
-			for (const int32 VertexID : Mesh.VertexIndicesItr())
+			FPCGVoxelRasterizeMeshParams MeshParams;
+			MeshParams.Modes = Modes;
+			MeshParams.TouchMargin = Settings->TouchMargin;
+			MeshParams.SurroundCells = Settings->SurroundCells;
+			MeshParams.SurroundNeighbors = Settings->SurroundNeighbors;
+			MeshParams.MaxCells = Settings->MaxCells;
+			FPCGVoxelRasterizeMeshResult MeshResult;
+			if (!PCGVoxelRasterize::RasterizeMesh(Mesh, MeshToWorld, VoxelSize, GridToWorld, MeshParams, MeshResult))
 			{
-				const FVector P = ToCell(MeshToWorld.TransformPosition(Mesh.GetVertex(VertexID)));
-				Verts[VertexID] = P;
-				Lo = Lo.ComponentMin(P);
-				Hi = Hi.ComponentMax(P);
+				Box.Dims = MeshResult.Dims;
+				BoxCount = MeshResult.BoxCount;
+				TooBig();
+				continue;
 			}
-			TArray<UE::Geometry::FIndex3i> Tris;
-			Tris.Reserve(Mesh.TriangleCount());
-			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+			Box.Min = MeshResult.Min;
+			Box.Dims = MeshResult.Dims;
+			Box.Bits = MoveTemp(MeshResult.Bits);
+			if (MeshResult.UnbalancedRows > 0 && bWarnOpen)
 			{
-				Tris.Add(Mesh.GetTriangle(TriangleID));
-			}
-
-			if (!Tris.IsEmpty())
-			{
-				const FIntVector Min(FMath::FloorToInt32(Lo.X) - Pad, FMath::FloorToInt32(Lo.Y) - Pad, FMath::FloorToInt32(Lo.Z) - Pad);
-				const FIntVector Max(FMath::CeilToInt32(Hi.X) + Pad, FMath::CeilToInt32(Hi.Y) + Pad, FMath::CeilToInt32(Hi.Z) + Pad);
-				if (!InitBox(Box, Min, Max, Settings->MaxCells, BoxCount))
-				{
-					TooBig();
-					continue;
-				}
-
-				// Intersect: every cell a triangle passes through.
-				// Intersect and Fill are always worked out, so the mode bits are complete.
-				{
-					const FVector H(Half);
-					ParallelFor(Tris.Num(), [&](int32 T)
-					{
-						const FVector& A = Verts[Tris[T].A];
-						const FVector& B = Verts[Tris[T].B];
-						const FVector& C = Verts[Tris[T].C];
-						if (((B - A) ^ (C - A)).SizeSquared() <= UE_DOUBLE_SMALL_NUMBER * UE_DOUBLE_SMALL_NUMBER)
-						{
-							return;
-						}
-						const FVector TLo = A.ComponentMin(B).ComponentMin(C);
-						const FVector THi = A.ComponentMax(B).ComponentMax(C);
-						const FIntVector From(FMath::FloorToInt32(TLo.X - Half), FMath::FloorToInt32(TLo.Y - Half), FMath::FloorToInt32(TLo.Z - Half));
-						const FIntVector To(FMath::CeilToInt32(THi.X + Half), FMath::CeilToInt32(THi.Y + Half), FMath::CeilToInt32(THi.Z + Half));
-						for (int32 Z = FMath::Max(From.Z, Box.Min.Z); Z <= FMath::Min(To.Z, Box.Min.Z + Box.Dims.Z - 1); ++Z)
-							for (int32 Y = FMath::Max(From.Y, Box.Min.Y); Y <= FMath::Min(To.Y, Box.Min.Y + Box.Dims.Y - 1); ++Y)
-								for (int32 X = FMath::Max(From.X, Box.Min.X); X <= FMath::Min(To.X, Box.Min.X + Box.Dims.X - 1); ++X)
-								{
-									const FVector Center(X, Y, Z);
-									if (TriangleOverlapsBox(H, A - Center, B - Center, C - Center))
-									{
-										FPlatformAtomics::InterlockedOr(reinterpret_cast<volatile int8*>(&Box.Bits[Box.Index(X, Y, Z)]), static_cast<int8>(BitIntersect));
-									}
-								}
-					});
-				}
-
-				// Fill: rays along X through each (Y, Z) row of cell centres; nonzero winding is inside.
-				{
-					TArray<FHit> Hits;
-					for (const UE::Geometry::FIndex3i& Tri : Tris)
-					{
-						const FVector& A = Verts[Tri.A];
-						const FVector& B = Verts[Tri.B];
-						const FVector& C = Verts[Tri.C];
-						const double Area = (B.Y - A.Y) * (C.Z - A.Z) - (B.Z - A.Z) * (C.Y - A.Y);
-						if (FMath::Abs(Area) <= UE_DOUBLE_SMALL_NUMBER)
-						{
-							continue;
-						}
-						const int32 Y0 = FMath::Max(FMath::CeilToInt32(FMath::Min3(A.Y, B.Y, C.Y) - RayNudgeA), Box.Min.Y);
-						const int32 Y1 = FMath::Min(FMath::FloorToInt32(FMath::Max3(A.Y, B.Y, C.Y) - RayNudgeA), Box.Min.Y + Box.Dims.Y - 1);
-						const int32 Z0 = FMath::Max(FMath::CeilToInt32(FMath::Min3(A.Z, B.Z, C.Z) - RayNudgeB), Box.Min.Z);
-						const int32 Z1 = FMath::Min(FMath::FloorToInt32(FMath::Max3(A.Z, B.Z, C.Z) - RayNudgeB), Box.Min.Z + Box.Dims.Z - 1);
-						for (int32 Z = Z0; Z <= Z1; ++Z)
-						{
-							for (int32 Y = Y0; Y <= Y1; ++Y)
-							{
-								const double PY = Y + RayNudgeA;
-								const double PZ = Z + RayNudgeB;
-								const double WA = ((B.Y - PY) * (C.Z - PZ) - (B.Z - PZ) * (C.Y - PY)) / Area;
-								const double WB = ((C.Y - PY) * (A.Z - PZ) - (C.Z - PZ) * (A.Y - PY)) / Area;
-								const double WC = 1.0 - WA - WB;
-								if (WA < 0.0 || WB < 0.0 || WC < 0.0)
-								{
-									continue;
-								}
-								const int32 Column = (Y - Box.Min.Y) + Box.Dims.Y * (Z - Box.Min.Z);
-								Hits.Add({ Column, WA * A.X + WB * B.X + WC * C.X, Area > 0.0 ? -1 : 1 });
-							}
-						}
-					}
-					const int32 Unbalanced = FillColumns(Hits, [&](int32 Column, double From, double To)
-					{
-						const int32 Y = Column % Box.Dims.Y + Box.Min.Y;
-						const int32 Z = Column / Box.Dims.Y + Box.Min.Z;
-						int32 First, Last;
-						CellRange(From, To, First, Last);
-						for (int32 X = FMath::Max(First, Box.Min.X); X <= FMath::Min(Last, Box.Min.X + Box.Dims.X - 1); ++X)
-						{
-							Box.Bits[Box.Index(X, Y, Z)] |= BitFill;
-						}
-					});
-					if (Unbalanced > 0 && bWarnOpen)
-					{
-						PCGLog::LogWarningOnGraph(PCGVoxel::FormatError(Title, InputIndex, FText::Format(
-							LOCTEXT("OpenMesh", "{0} rows of cells cross the mesh's faces in more than out (the mesh is not closed), "
-								"so Fill and Surround skip the rest of those rows. Close the mesh, or use Intersect only."), Unbalanced)), Context);
-					}
-				}
+				PCGLog::LogWarningOnGraph(PCGVoxel::FormatError(Title, InputIndex, FText::Format(
+					LOCTEXT("OpenMesh", "{0} rows of cells cross the mesh's faces in more than out (the mesh is not closed), "
+						"so Fill and Surround skip the rest of those rows. Close the mesh, or use Intersect only."), MeshResult.UnbalancedRows)), Context);
 			}
 		}
 		else
@@ -1035,11 +1080,6 @@ bool FPCGVoxelRasterizeElement::ExecuteInternal(FPCGContext* Context) const
 				}
 			}
 			Box = MoveTemp(Stacked);
-		}
-
-		if (!b2D && (Modes & BitSurround) && !Box.Bits.IsEmpty())
-		{
-			GrowSurround(Box, Offsets, Settings->SurroundCells);
 		}
 
 		// ---- Output: the cells in a selected mode, ordered Z, Y, X ----

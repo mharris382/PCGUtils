@@ -8,6 +8,8 @@
 
 #include "Elements/PCGVoxelPackPoints.h"
 #include "Math/RandomStream.h"
+#include "PCGGraph.h"
+#include "PCGNode.h"
 #include "PCGVoxelTestHelpers.h"
 
 namespace PCGVoxelPackPointsTests
@@ -61,6 +63,145 @@ namespace PCGVoxelPackPointsTests
 		}
 		return static_cast<const FPCGMetadataAttribute<T>*>(Base)->GetValueFromItemKey(Points->GetConstMetadataEntryValueRange()[Index]);
 	}
+
+	/** The grid cell (identity grid unless GridToWorld is given) a world location rounds to. */
+	FIntVector PackCellOf(const FVector& Location, double VoxelSize = 100.0, const FTransform& GridToWorld = FTransform::Identity)
+	{
+		const FVector Local = GridToWorld.InverseTransformPositionNoScale(Location) / VoxelSize;
+		return FIntVector(FMath::RoundToInt(Local.X), FMath::RoundToInt(Local.Y), FMath::RoundToInt(Local.Z));
+	}
+
+	/** How many output boxes (cell-sized, as placed) intersect one of the Cells boxes. */
+	int32 PackBoxesInCells(const UPCGBasePointData* Out, const TArray<FIntVector>& Cells, double VoxelSize = 100.0,
+		const FTransform& GridToWorld = FTransform::Identity)
+	{
+		const auto Transforms = Out->GetConstTransformValueRange();
+		const FVector Half(VoxelSize * 0.499);
+		int32 Hits = 0;
+		for (int32 Point = 0; Point < Out->GetNumPoints(); ++Point)
+		{
+			for (const FIntVector& Cell : Cells)
+			{
+				if (PCGVoxelPackPoints::BoxesOverlap(Transforms[Point].GetLocation(), Transforms[Point].GetRotation(), Half,
+					GridToWorld.TransformPositionNoScale(FVector(Cell) * VoxelSize), GridToWorld.GetRotation(), Half))
+				{
+					++Hits;
+					break;
+				}
+			}
+		}
+		return Hits;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackSolidGridTest,
+	"PCGUtils.Voxel.PackPoints.PointsNeverLandInTheGridsCells",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackSolidGridTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	// The designer's bug (2026-12-01): a voxel body on Grid, loose cubes around it. Every packed cube must land in an
+	// empty cell against the body, never in one of the body's own cells and never on another packed cube.
+	const TArray<FIntVector> Body = Block(3, 3, 1);
+	const UPCGPointArrayData* Grid = MakeVoxels(Body);
+	const UPCGPointArrayData* Loose = MakeLoose({ FVector(0, 0, 300), FVector(100, 100, 250), FVector(200, 0, 400),
+		FVector(-150, 100, 20), FVector(100, 350, 0), FVector(110, 90, 10), FVector(90, 110, -10) });
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+
+	const UPCGBasePointData* Out = Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists"), Out);
+	UTEST_EQUAL(TEXT("Every point comes out"), Out->GetNumPoints(), 7);
+	TestEqual(TEXT("No output box is inside a body cell"), PackBoxesInCells(Out, Body), 0);
+
+	TSet<FIntVector> Taken(Body);
+	const auto Transforms = Out->GetConstTransformValueRange();
+	int32 PackedCount = 0;
+	for (int32 Point = 0; Point < Out->GetNumPoints(); ++Point)
+	{
+		if (!ValueOf<bool>(Out, TEXT("Packed"), Point, false))
+		{
+			continue;
+		}
+		++PackedCount;
+		const FIntVector Cell = PackCellOf(Transforms[Point].GetLocation());
+		TestFalse(*FString::Printf(TEXT("Point %d's cell %s is not already taken"), Point, *Cell.ToString()), Taken.Contains(Cell));
+		Taken.Add(Cell);
+	}
+	TestEqual(TEXT("All seven find a cell"), PackedCount, 7);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackTargetsRotatedChunkedTest,
+	"PCGUtils.Voxel.PackPoints.TargetsOnRotatedAndChunkedGrids",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackTargetsRotatedChunkedTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	// Hypotheses for the 2026-12-01 bug that are not it: a rotated grid and a chunked grid, in Targets mode, still give
+	// one point per target cell, at that cell's centre.
+	const FTransform GridToWorld(FRotator(0, 30, 0), FVector(1000, 0, 0));
+	UPCGPointArrayData* Grid = MakeVoxels(Block(3, 2, 1));
+	{
+		auto Transforms = Grid->GetTransformValueRange();
+		for (int32 Point = 0; Point < Grid->GetNumPoints(); ++Point)
+		{
+			Transforms[Point] = FTransform(GridToWorld.GetRotation(), GridToWorld.TransformPositionNoScale(Transforms[Point].GetLocation()));
+		}
+		PCGUtilsDataDomain::WriteValue(*PCGUtilsDataDomain::GetMutableDataDomain(Grid), TEXT("VoxelGridTransform"), GridToWorld);
+	}
+	TArray<FVector> Locations;
+	for (int32 I = 0; I < 8; ++I)
+	{
+		Locations.Add(GridToWorld.TransformPositionNoScale(FVector(30.0 * I, 20.0 * (I % 3), 200.0)));
+	}
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->GridCells = EPCGVoxelPackGridCells::Targets;
+	const UPCGBasePointData* Out = Output(Pack(Settings, MakeLoose(Locations), Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists (rotated)"), Out);
+	TSet<FIntVector> Claimed;
+	const TSet<FIntVector> Targets(Block(3, 2, 1));
+	for (int32 Point = 0; Point < Out->GetNumPoints(); ++Point)
+	{
+		if (!ValueOf<bool>(Out, TEXT("Packed"), Point, false))
+		{
+			continue;
+		}
+		const FVector Location = Out->GetConstTransformValueRange()[Point].GetLocation();
+		const FIntVector Cell = PackCellOf(Location, 100.0, GridToWorld);
+		TestTrue(*FString::Printf(TEXT("Rotated: point %d sits on target %s"), Point, *Cell.ToString()), Targets.Contains(Cell));
+		TestTrue(*FString::Printf(TEXT("Rotated: point %d is at the cell centre"), Point),
+			Location.Equals(GridToWorld.TransformPositionNoScale(FVector(Cell) * 100.0), 0.01));
+		TestFalse(*FString::Printf(TEXT("Rotated: cell %s is claimed once"), *Cell.ToString()), Claimed.Contains(Cell));
+		Claimed.Add(Cell);
+	}
+	TestEqual(TEXT("Rotated: all six targets are claimed"), Claimed.Num(), 6);
+
+	// A chunked grid: two 2x2x1 chunks. Four loose cubes over the first chunk fill its four cells.
+	const TArray<FIntVector> Spans = { FIntVector(2, 2, 1), FIntVector(2, 2, 1) };
+	const UPCGPointArrayData* Chunked = MakeVoxels({ FIntVector(0, 0, 0), FIntVector(2, 0, 0) }, 100.0, &Spans);
+	const UPCGBasePointData* ChunkOut = Output(Pack(Settings, MakeLoose({ FVector(0, 0, 150), FVector(100, 0, 150),
+		FVector(0, 100, 150), FVector(100, 100, 150), FVector(50, 50, 150) }), Chunked), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists (chunked)"), ChunkOut);
+	TSet<FIntVector> ChunkClaimed;
+	for (int32 Point = 0; Point < ChunkOut->GetNumPoints(); ++Point)
+	{
+		if (!ValueOf<bool>(ChunkOut, TEXT("Packed"), Point, false))
+		{
+			continue;
+		}
+		const FIntVector Cell = PackCellOf(ChunkOut->GetConstTransformValueRange()[Point].GetLocation());
+		TestTrue(*FString::Printf(TEXT("Chunked: point %d is inside a chunk"), Point), Cell.X >= 0 && Cell.X <= 3 && Cell.Y >= 0 && Cell.Y <= 1 && Cell.Z == 0);
+		TestFalse(*FString::Printf(TEXT("Chunked: cell %s is claimed once"), *Cell.ToString()), ChunkClaimed.Contains(Cell));
+		ChunkClaimed.Add(Cell);
+		TestEqual(*FString::Printf(TEXT("Chunked: point %d's target is the chunk holding its cell"), Point),
+			ValueOf<int32>(ChunkOut, TEXT("VoxelTargetIndex"), Point, -9), Cell.X >= 2 ? 1 : 0);
+	}
+	TestEqual(TEXT("Chunked: all five are packed"), ChunkClaimed.Num(), 5);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackClaimsTest,
@@ -74,6 +215,8 @@ bool FPCGVoxelPackClaimsTest::RunTest(const FString&)
 	const UPCGPointArrayData* Grid = MakeVoxels(Block(3, 1, 1));
 	const UPCGPointArrayData* Loose = MakeLoose({ FVector(0, 0, 300), FVector(10, 0, 300), FVector(100, 0, 250), FVector(200, 0, 300), FVector(5000, 0, 0) });
 	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->GridCells = EPCGVoxelPackGridCells::Targets;
+	Settings->bOutputUnfilledCells = true;
 
 	const TArray<FPCGTaggedData> Outputs = Pack(Settings, Loose, Grid);
 	const UPCGBasePointData* Out = Output(Outputs, PCGPinConstants::DefaultOutputLabel);
@@ -99,7 +242,7 @@ bool FPCGVoxelPackClaimsTest::RunTest(const FString&)
 	TestEqual(TEXT("Nothing is left unfilled"), Unfilled->GetNumPoints(), 0);
 
 	// With a 100 radius nobody is close enough.
-	Settings->MaxRadius = 100.0;
+	Settings->MaxRadius.Constant = 100.0;
 	const TArray<FPCGTaggedData> Near = Pack(Settings, Loose, Grid);
 	const UPCGBasePointData* NearOut = Output(Near, PCGPinConstants::DefaultOutputLabel);
 	UTEST_NOT_NULL(TEXT("Out exists (radius 100)"), NearOut);
@@ -131,6 +274,7 @@ bool FPCGVoxelPackOverlapTest::RunTest(const FString&)
 	const UPCGPointArrayData* Loose = MakeLoose(Locations, &Rotations);
 
 	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->GridCells = EPCGVoxelPackGridCells::Targets;
 	Settings->PositionSettle.Source = EPCGVoxelSettleSource::Random;
 	Settings->RotationSettle.Source = EPCGVoxelSettleSource::Random;
 	const UPCGBasePointData* Out = Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel);
@@ -168,6 +312,8 @@ bool FPCGVoxelPackPieceTest::RunTest(const FString&)
 	const TArray<FIntVector> Spans = { FIntVector(2, 1, 1) };
 	UPCGPointArrayData* Brick = MakeVoxels({ FIntVector(0, 0, 3) }, 100.0, &Spans);
 	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->GridCells = EPCGVoxelPackGridCells::Targets;
+	Settings->bOutputUnfilledCells = true;
 	const TArray<FPCGTaggedData> Outputs = Pack(Settings, Brick, Grid);
 	const UPCGBasePointData* Out = Output(Outputs, PCGPinConstants::DefaultOutputLabel);
 	UTEST_NOT_NULL(TEXT("Out exists"), Out);
@@ -183,5 +329,235 @@ bool FPCGVoxelPackPieceTest::RunTest(const FString&)
 		PCGVoxelPackPoints::ClosestBoxRotation(Turned, FVector(100, 50, 50)).AngularDistance(FQuat::Identity) < 1e-4);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackSolidPartialTest,
+	"PCGUtils.Voxel.PackPoints.PartlySettledBoxesStayOutOfTheBody",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackSolidPartialTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	// Solid with random settles: loose, tilted boxes around a slab never cut into the slab or each other.
+	FRandomStream Random(7);
+	TArray<FVector> Locations;
+	TArray<FQuat> Rotations;
+	for (int32 I = 0; I < 40; ++I)
+	{
+		Locations.Add(FVector(Random.FRandRange(-150, 650), Random.FRandRange(-150, 650), Random.FRandRange(-100, 350)));
+		Rotations.Add(FRotator(Random.FRandRange(-180, 180), Random.FRandRange(-180, 180), Random.FRandRange(-180, 180)).Quaternion());
+	}
+	const TArray<FIntVector> Body = Block(6, 6, 1);
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->PositionSettle.Source = EPCGVoxelSettleSource::Random;
+	Settings->RotationSettle.Source = EPCGVoxelSettleSource::Random;
+	const UPCGBasePointData* Out = Output(Pack(Settings, MakeLoose(Locations, &Rotations), MakeVoxels(Body)), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists"), Out);
+	TestTrue(*FString::Printf(TEXT("Most points survive (%d of 40)"), Out->GetNumPoints()), Out->GetNumPoints() >= 20);
+	TestEqual(TEXT("No output box cuts into the slab"), PackBoxesInCells(Out, Body), 0);
+
+	const auto Transforms = Out->GetConstTransformValueRange();
+	int32 Overlaps = 0;
+	for (int32 A = 0; A < Out->GetNumPoints(); ++A)
+	{
+		for (int32 B = A + 1; B < Out->GetNumPoints(); ++B)
+		{
+			Overlaps += PCGVoxelPackPoints::BoxesOverlap(Transforms[A].GetLocation(), Transforms[A].GetRotation(), FVector(49.9),
+				Transforms[B].GetLocation(), Transforms[B].GetRotation(), FVector(49.9)) ? 1 : 0;
+		}
+	}
+	TestEqual(TEXT("No two output boxes intersect"), Overlaps, 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackAxesTest,
+	"PCGUtils.Voxel.PackPoints.AxesKeepPointsInTheirLayer",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackAxesTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	// A row of three cells. With Axes = X | Y nothing is stacked on top: the point above the row finds no open side in
+	// its own layer, and the others fill the row's sides at height 0.
+	const TArray<FIntVector> Body = Block(3, 1, 1);
+	const UPCGPointArrayData* Grid = MakeVoxels(Body);
+	const UPCGPointArrayData* Loose = MakeLoose({ FVector(0, 0, 120), FVector(-130, 0, 10), FVector(150, 160, 30) });
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->Axes = static_cast<int32>(EPCGVoxelAxes::X | EPCGVoxelAxes::Y);
+
+	const UPCGBasePointData* Out = Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists"), Out);
+	UTEST_EQUAL(TEXT("Every point comes out"), Out->GetNumPoints(), 3);
+	const auto Transforms = Out->GetConstTransformValueRange();
+	TestFalse(TEXT("X | Y: the point above the row is not stacked on it"), ValueOf<bool>(Out, TEXT("Packed"), 0, true));
+	TestTrue(TEXT("X | Y: and stays where it was"), Transforms[0].GetLocation().Equals(FVector(0, 0, 120), 0.01));
+	TestTrue(TEXT("X | Y: point 1 fills the row's -X side"), Transforms[1].GetLocation().Equals(FVector(-100, 0, 0), 0.01));
+	TestTrue(TEXT("X | Y: point 2 is packed"), ValueOf<bool>(Out, TEXT("Packed"), 2, false));
+	TestEqual(TEXT("X | Y: point 2 stays at height 0"), PackCellOf(Transforms[2].GetLocation()).Z, 0);
+	TestFalse(TEXT("X | Y: point 2 is not in the row"), Body.Contains(PackCellOf(Transforms[2].GetLocation())));
+
+	// All axes: the point above the row now sits on top of it.
+	Settings->Axes = static_cast<int32>(EPCGVoxelAxes::All);
+	const UPCGBasePointData* AllOut = Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists (all axes)"), AllOut);
+	TestTrue(TEXT("All axes: the point above the row is stacked on it"), AllOut->GetConstTransformValueRange()[0].GetLocation().Equals(FVector(0, 0, 100), 0.01));
+
+	// Targets honours the axes too: a point beside a target row, locked to X, cannot drop into it.
+	UPCGVoxelPackPointsSettings* TargetSettings = NewObject<UPCGVoxelPackPointsSettings>();
+	TargetSettings->GridCells = EPCGVoxelPackGridCells::Targets;
+	TargetSettings->Axes = static_cast<int32>(EPCGVoxelAxes::X);
+	const UPCGBasePointData* TargetOut = Output(Pack(TargetSettings, MakeLoose({ FVector(-300, 0, 0), FVector(100, 0, 200) }), Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists (Targets)"), TargetOut);
+	TestTrue(TEXT("Targets, X only: a point in the row's line slides in"), TargetOut->GetConstTransformValueRange()[0].GetLocation().Equals(FVector(0, 0, 0), 0.01));
+	TestFalse(TEXT("Targets, X only: a point above the row does not drop in"), ValueOf<bool>(TargetOut, TEXT("Packed"), 1, true));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackDistanceTest,
+	"PCGUtils.Voxel.PackPoints.DistanceSettleAndPerPointRadius",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackDistanceTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	// One body cell. Distance settle, Min Radius 100, Max Radius per point from 'PackMaxRadius'.
+	const UPCGPointArrayData* Grid = MakeVoxels({ FIntVector(0) });
+	UPCGPointArrayData* Loose = MakeLoose({ FVector(0, 0, 150), FVector(400, 0, 0), FVector(0, -400, 0) });
+	{
+		FPCGMetadataDomain* Elements = Loose->Metadata->GetMetadataDomain(PCGMetadataDomainID::Elements);
+		FPCGMetadataAttribute<double>* Radius = Elements->CreateAttribute<double>(TEXT("PackMaxRadius"), 0.0, false);
+		const double Radii[3] = { 1000.0, 500.0, 100.0 };
+		const auto Keys = Loose->GetConstMetadataEntryValueRange();
+		for (int32 Point = 0; Point < 3; ++Point)
+		{
+			Radius->SetValue(Keys[Point], Radii[Point]);
+		}
+	}
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	Settings->PositionSettle.Source = EPCGVoxelSettleSource::Distance;
+	Settings->MinRadius.Constant = 100.0;
+	Settings->MaxRadius.SetAttribute(TEXT("PackMaxRadius"));
+	Settings->bPreventOverlaps = false;
+
+	const UPCGBasePointData* Out = Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists"), Out);
+	UTEST_EQUAL(TEXT("Every point comes out"), Out->GetNumPoints(), 3);
+	const auto Transforms = Out->GetConstTransformValueRange();
+	// Point 0: its cell (0, 0, 1) is 50 away, inside Min Radius: fully settled.
+	TestTrue(TEXT("Within Min Radius: fully in its cell"), Transforms[0].GetLocation().Equals(FVector(0, 0, 100), 0.01));
+	TestEqual(TEXT("Within Min Radius: Settle 1"), ValueOf<float>(Out, TEXT("Settle"), 0, -1.0f), 1.0f);
+	// Point 1: its cell (1, 0, 0) is 300 away; (300 - 100) / (500 - 100) = 0.5 of the way out, so it settles 0.5.
+	TestTrue(*FString::Printf(TEXT("Half way between the radii: half way to its cell (%s)"), *Transforms[1].GetLocation().ToString()),
+		Transforms[1].GetLocation().Equals(FVector(250, 0, 0), 0.01));
+	TestEqual(TEXT("Half way between the radii: Settle 0.5"), ValueOf<float>(Out, TEXT("Settle"), 1, -1.0f), 0.5f, 1e-4f);
+	// Point 2: its nearest cell is 300 away, beyond its own Max Radius of 100.
+	TestFalse(TEXT("Its own Max Radius of 100 is too small"), ValueOf<bool>(Out, TEXT("Packed"), 2, true));
+
+	// @Data: one Max Radius for the whole input.
+	UPCGPointArrayData* DataLoose = MakeLoose({ FVector(0, 0, 250), FVector(0, 0, -180) });
+	PCGUtilsDataDomain::WriteValue(*PCGUtilsDataDomain::GetMutableDataDomain(DataLoose), TEXT("PackMaxRadius"), 120.0);
+	UPCGVoxelPackPointsSettings* DataSettings = NewObject<UPCGVoxelPackPointsSettings>();
+	DataSettings->MaxRadius.SetAttribute(TEXT("@Data.PackMaxRadius"));
+	const UPCGBasePointData* DataOut = Output(Pack(DataSettings, DataLoose, Grid), PCGPinConstants::DefaultOutputLabel);
+	UTEST_NOT_NULL(TEXT("Out exists (@Data)"), DataOut);
+	TestFalse(TEXT("@Data 120: a cell 150 away is out of range"), ValueOf<bool>(DataOut, TEXT("Packed"), 0, true));
+	TestTrue(TEXT("@Data 120: a cell 80 away is in range"), ValueOf<bool>(DataOut, TEXT("Packed"), 1, false));
+
+	// Min Radius above a point's Max Radius names that point and both values.
+	Settings->MinRadius.Constant = 600.0;
+	AddExpectedError(TEXT("point 1: Min Radius is 600 and Max Radius is 500"), EAutomationExpectedErrorFlags::Contains, 1, false);
+	TestNull(TEXT("The input fails"), Output(Pack(Settings, Loose, Grid), PCGPinConstants::DefaultOutputLabel));
+
+	// The constants are checked once, before any input.
+	UPCGVoxelPackPointsSettings* BadSettings = NewObject<UPCGVoxelPackPointsSettings>();
+	BadSettings->PositionSettle.Source = EPCGVoxelSettleSource::Distance;
+	BadSettings->MaxRadius.Constant = 300.0;
+	BadSettings->MinRadius.Constant = 400.0;
+	AddExpectedError(TEXT("Min Radius is 400 and Max Radius is 300"), EAutomationExpectedErrorFlags::Contains, 1, false);
+	TestNull(TEXT("Constant Min above Max: no output"), Output(Pack(BadSettings, Loose, Grid), PCGPinConstants::DefaultOutputLabel));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackUnfilledPinTest,
+	"PCGUtils.Voxel.PackPoints.UnfilledCellsPinIsOptIn",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackUnfilledPinTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelPackPointsTests;
+
+	UPCGVoxelPackPointsSettings* Settings = NewObject<UPCGVoxelPackPointsSettings>();
+	TestEqual(TEXT("Default: one output pin"), Settings->DefaultOutputPinProperties().Num(), 1);
+	const TArray<FPCGTaggedData> Outputs = Pack(Settings, MakeLoose({ FVector(0, 0, 150) }), MakeVoxels(Block(2, 1, 1)));
+	TestNull(TEXT("Default: no Unfilled Cells data"), Output(Outputs, PCGVoxelPackPoints::UnfilledLabel));
+
+	Settings->bOutputUnfilledCells = true;
+	TestEqual(TEXT("Output Unfilled Cells: two output pins"), Settings->DefaultOutputPinProperties().Num(), 2);
+	TestTrue(TEXT("Output Unfilled Cells: the second is Unfilled Cells"), Settings->DefaultOutputPinProperties()[1].Label == PCGVoxelPackPoints::UnfilledLabel);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackOverrideLabelTest,
+	"PCGUtils.Voxel.PackPoints.OverridePinLabels",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackOverrideLabelTest::RunTest(const FString&)
+{
+	// Max Radius was a plain number; as a point shorthand its override pin keeps the label 'MaxRadius'.
+	TSet<FName> Labels;
+	for (const FPCGSettingsOverridableParam& Param : NewObject<UPCGVoxelPackPointsSettings>()->OverridableParams())
+	{
+		Labels.Add(Param.Label);
+	}
+	for (const TCHAR* Expected : { TEXT("MaxRadius"), TEXT("MaxRadiusAttribute"), TEXT("MinRadius"), TEXT("MinRadiusAttribute") })
+	{
+		TestTrue(FString::Printf(TEXT("override pin '%s'"), Expected), Labels.Contains(FName(Expected)));
+	}
+	TestFalse(TEXT("no bare Constant pin"), Labels.Contains(TEXT("Constant")));
+	return true;
+}
+
+#if WITH_EDITOR
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelPackMigrationTest,
+	"PCGUtils.Voxel.PackPoints.OlderNodesKeepTargetsAndAConnectedUnfilledPin",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelPackMigrationTest::RunTest(const FString&)
+{
+	UPCGGraph* Graph = NewObject<UPCGGraph>();
+	UPCGSettings* RawSettings = nullptr;
+	UPCGNode* Node = Graph->AddNodeOfType(UPCGVoxelPackPointsSettings::StaticClass(), RawSettings);
+	UTEST_NOT_NULL(TEXT("Node"), Node);
+	UPCGVoxelPackPointsSettings* Settings = CastChecked<UPCGVoxelPackPointsSettings>(RawSettings);
+	TestTrue(TEXT("A new node packs against a solid Grid"), Settings->GridCells == EPCGVoxelPackGridCells::Solid);
+	TestNull(TEXT("A new node has no Unfilled Cells pin"), Node->GetOutputPin(PCGVoxelPackPoints::UnfilledLabel));
+
+	// A node saved before the change: it had the pin, unconnected.
+	Settings->bOutputUnfilledCells = true;
+	Node->SetSettingsInterface(Settings, true);
+	UTEST_NOT_NULL(TEXT("The old pin is there"), Node->GetOutputPin(PCGVoxelPackPoints::UnfilledLabel));
+	Settings->MigrateFromBeforeGridCells();
+	TestTrue(TEXT("An older node keeps Targets"), Settings->GridCells == EPCGVoxelPackGridCells::Targets);
+	TestTrue(TEXT("and keeps the pin until its pins are read"), Settings->bOutputUnfilledCells);
+	Node->ApplyDeprecationBeforeUpdatePins();
+	TestFalse(TEXT("Unconnected old pin: turned off"), Settings->bOutputUnfilledCells);
+
+	// The same node with something plugged into Unfilled Cells keeps it.
+	UPCGSettings* OtherSettings = nullptr;
+	UPCGNode* Other = Graph->AddNodeOfType(UPCGVoxelPackPointsSettings::StaticClass(), OtherSettings);
+	UTEST_NOT_NULL(TEXT("Edge"), Graph->AddEdge(Node, PCGVoxelPackPoints::UnfilledLabel, Other, PCGPinConstants::DefaultInputLabel));
+	Settings->MigrateFromBeforeGridCells();
+	Node->ApplyDeprecationBeforeUpdatePins();
+	TestTrue(TEXT("Connected old pin: kept on"), Settings->bOutputUnfilledCells);
+
+	// A second pass (the node is not migrated again) leaves it alone.
+	Settings->bOutputUnfilledCells = false;
+	Node->ApplyDeprecationBeforeUpdatePins();
+	TestFalse(TEXT("Only a migrated node is touched"), Settings->bOutputUnfilledCells);
+	return true;
+}
+#endif
 
 #endif

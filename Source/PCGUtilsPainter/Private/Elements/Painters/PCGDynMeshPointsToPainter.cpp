@@ -46,7 +46,7 @@ namespace
 			if (!InPainterContext.bIsNativeDynMeshTarget)
 			{
 				PCGLog::LogErrorOnGraph(
-					LOCTEXT("RequiresDynMesh", "Painter by Vertex ID requires a native DynMesh target. DynMesh vertex IDs do not identify Static Mesh render vertices; no spatial projection is performed."),
+					LOCTEXT("RequiresDynMesh", "Painter by Vertex ID requires a native DynMesh target. This target is a Static Mesh Component or point data, which DynMesh vertex IDs do not identify; no spatial projection is performed."),
 					Context);
 				return false;
 			}

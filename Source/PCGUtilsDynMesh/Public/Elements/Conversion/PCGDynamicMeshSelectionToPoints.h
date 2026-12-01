@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Data/PCGUtilsDynMeshIdentity.h"
 #include "CoreMinimal.h"
 #include "PCGCommon.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
@@ -51,6 +52,17 @@ public:
 	/** Attribute that receives the source dynamic-mesh vertex ID. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable, EditCondition = "bOutputVertexIndex"))
 	FName VertexIndexAttribute = TEXT("VertexIndex");
+
+	/**
+	 * Write the source mesh's ID and operation count (see Identity) onto the points' @Data, so a later node (the
+	 * Groups pin of DynMesh | Merge at First / Last / Center) knows which mesh these points were read from.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bWriteMeshID = true;
+
+	/** The two @Data attributes the mesh identity is kept in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="bWriteMeshID"))
+	FPCGUtilsDynMeshIdentityNames Identity;
 
 	/** Include a vertex when any incident source element is selected. Disable to require full inclusion. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))

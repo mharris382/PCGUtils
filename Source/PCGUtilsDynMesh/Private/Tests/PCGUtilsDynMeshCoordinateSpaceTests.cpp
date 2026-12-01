@@ -200,7 +200,7 @@ bool FPCGUtilsDynMeshComponentSpaceTest::RunTest(const FString&)
 	auto* Source = NewObject<UPCGComponent>(Owner);
 	auto* Input = Triangle();
 	Input->TargetActor = Owner;
-	auto* Debug = NewObject<UPCGDynMeshDebugSettings>();
+	auto* SecondSpawn = NewObject<UPCGDynMeshSpawnSettings>();
 	auto* Spawn = NewObject<UPCGDynMeshSpawnSettings>();
 	// Reproduce the native convention separately: rotation and scale stay world-identity on initial output.
 	auto* NativeSettings = NewObject<UPCGDebugSettings>();
@@ -211,14 +211,14 @@ bool FPCGUtilsDynMeshComponentSpaceTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("Native debug comparison fixture"), NativeResource)) return false;
 	TestTrue(TEXT("Native DynMesh display uses identity world rotation"), NativeResource->GetComponent()->GetComponentQuat().Equals(FQuat::Identity, 1e-6));
 	TestTrue(TEXT("Native DynMesh display uses unit world scale"), NativeResource->GetComponent()->GetComponentScale().Equals(FVector::OneVector, 1e-6));
-	Debug->TargetActor = DisplayOwner;
+	SecondSpawn->TargetActor = DisplayOwner;
 	Spawn->TargetActor = DisplayOwner;
-	const auto DebugOutput = Run(Debug, Input, Source);
+	const auto SecondOutput = Run(SecondSpawn, Input, Source);
 	const auto SpawnOutput = Run(Spawn, Input, Source);
-	TestEqual(TEXT("Debug has no output data"), DebugOutput.TaggedData.Num(), 0);
+	TestEqual(TEXT("A second Spawn node passes through input"), SecondOutput.TaggedData.Num(), 1);
 	if (TestEqual(TEXT("Spawn passes through input"), SpawnOutput.TaggedData.Num(), 1)) TestTrue(TEXT("Spawn does not mutate input"), SpawnOutput.TaggedData[0].Data == Input);
 	const auto First = Resources(Source);
-	if (!TestEqual(TEXT("Debug and Spawn own distinct components"), First.Num(), 2)) return false;
+	if (!TestEqual(TEXT("Two Spawn nodes own distinct components"), First.Num(), 2)) return false;
 	for (auto* Resource : First)
 	{
 		TestTrue(TEXT("Output frame includes rotation and scale independent of display owner"), Resource->GetComponent()->GetComponentTransform().Equals(Owner->GetActorTransform(), 1e-6));

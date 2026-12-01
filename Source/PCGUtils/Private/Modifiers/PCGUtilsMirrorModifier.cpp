@@ -7,6 +7,8 @@
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGSplineData.h"
 #include "Data/PCGSplineStruct.h"
+#include "Components/SceneComponent.h"
+#include "GameFramework/Actor.h"
 #include "Modifiers/PCGUtilsModifierStack.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsMirrorModifier"
@@ -39,21 +41,133 @@ TArray<int32> UPCGUtilsMirrorModifier::GetActiveAxes() const
 	return Axes;
 }
 
-FVector UPCGUtilsMirrorModifier::PlaneNormal(int32 Axis) const
+bool UPCGUtilsMirrorModifier::GetMirrorFrameToWorld(const UObject* Owner, const FTransform& ModifierToWorld, FTransform& OutFrame, FText& OutProblem) const
+{
+	OutFrame = ModifierToWorld;
+	if (MirrorSpace == EPCGUtilsMirrorSpace::Component)
+	{
+		return true;
+	}
+
+	const USceneComponent* Component = Cast<USceneComponent>(Owner);
+	const AActor* Actor = Component ? Component->GetOwner() : Cast<AActor>(Owner);
+	const FText OwnerName = FText::FromString(GetNameSafe(Owner));
+	switch (MirrorSpace)
+	{
+	case EPCGUtilsMirrorSpace::AttachParent:
+		if (const USceneComponent* Parent = Component ? Component->GetAttachParent() : nullptr)
+		{
+			OutFrame = Parent->GetComponentTransform();
+			return true;
+		}
+		OutProblem = FText::Format(LOCTEXT("NoAttachParent",
+			"Mirror: Mirror Space is Attach Parent but {0} is not attached to anything (it is the root, or not a scene component); the component's own frame was used."), OwnerName);
+		return false;
+
+	case EPCGUtilsMirrorSpace::ActorRoot:
+		if (const USceneComponent* Root = Actor ? Actor->GetRootComponent() : nullptr)
+		{
+			OutFrame = Root->GetComponentTransform();
+			return true;
+		}
+		OutProblem = FText::Format(LOCTEXT("NoActorRoot",
+			"Mirror: Mirror Space is Actor (Root Component) but {0} has no owning actor with a root component; the component's own frame was used."), OwnerName);
+		return false;
+
+	case EPCGUtilsMirrorSpace::NamedComponent:
+	{
+		if (MirrorComponentName.IsNone())
+		{
+			OutProblem = LOCTEXT("NoComponentName",
+				"Mirror: Mirror Space is Named Component but Mirror Component Name is None; expected the name of a scene component on the same actor. The component's own frame was used.");
+			return false;
+		}
+		if (Actor)
+		{
+			TInlineComponentArray<USceneComponent*> Components(Actor);
+			for (const USceneComponent* Candidate : Components)
+			{
+				if (Candidate && Candidate->GetFName() == MirrorComponentName)
+				{
+					OutFrame = Candidate->GetComponentTransform();
+					return true;
+				}
+			}
+		}
+		OutProblem = FText::Format(LOCTEXT("ComponentNotFound",
+			"Mirror: Mirror Component Name is '{0}' but the actor {1} has no scene component with that name; the component's own frame was used."),
+			FText::FromName(MirrorComponentName), FText::FromString(GetNameSafe(Actor)));
+		return false;
+	}
+
+	default:
+		return true;
+	}
+}
+
+FTransform UPCGUtilsMirrorModifier::ResolvePlane(const FPCGUtilsModifierContext& Context) const
+{
+	FTransform Plane = MirrorPlane;
+	if (MirrorSpace != EPCGUtilsMirrorSpace::Component)
+	{
+		FTransform FrameToWorld;
+		FText Problem;
+		if (GetMirrorFrameToWorld(Context.Owner, Context.ModifierToWorld, FrameToWorld, Problem))
+		{
+			// Plane -> frame -> world, then back into the component's frame, where all the mirror math runs.
+			Plane = (MirrorPlane * FrameToWorld).GetRelativeTransform(Context.ModifierToWorld);
+		}
+		else
+		{
+			Context.Warn(this, Problem);
+		}
+	}
+	Plane.SetScale3D(FVector::OneVector);
+	return Plane;
+}
+
+FVector UPCGUtilsMirrorModifier::PlaneNormal(const FTransform& Plane, int32 Axis)
 {
 	const EAxis::Type EngineAxis = Axis == 0 ? EAxis::X : (Axis == 1 ? EAxis::Y : EAxis::Z);
-	return MirrorPlane.ToMatrixNoScale().GetUnitAxis(EngineAxis);
+	return Plane.ToMatrixNoScale().GetUnitAxis(EngineAxis);
 }
 
-double UPCGUtilsMirrorModifier::PlaneDistance(int32 Axis, const FVector& Point) const
+double UPCGUtilsMirrorModifier::PlaneDistance(const FTransform& Plane, int32 Axis, const FVector& Point)
 {
-	return FVector::DotProduct(Point - MirrorPlane.GetLocation(), PlaneNormal(Axis));
+	return FVector::DotProduct(Point - Plane.GetLocation(), PlaneNormal(Plane, Axis));
 }
 
-FMatrix UPCGUtilsMirrorModifier::GetReflection(int32 Axis) const
+void UPCGUtilsMirrorModifier::ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path)
+{
+	if (Path.Num() == 0)
+	{
+		return;
+	}
+	double Mean = 0.0;
+	for (const FSplinePoint& Point : Path.Points)
+	{
+		Mean += PlaneDistance(Plane, Axis, Point.Position);
+	}
+	Mean /= Path.Num();
+	if (FMath::IsNearlyZero(Mean, UE_KINDA_SMALL_NUMBER))
+	{
+		return; // The path is centred on the plane: no side to keep.
+	}
+	const FVector Normal = PlaneNormal(Plane, Axis);
+	for (FSplinePoint& Point : Path.Points)
+	{
+		const double Distance = PlaneDistance(Plane, Axis, Point.Position);
+		if (Distance * Mean < 0.0)
+		{
+			Point.Position -= Normal * Distance;
+		}
+	}
+}
+
+FMatrix UPCGUtilsMirrorModifier::GetReflection(const FTransform& Plane, int32 Axis)
 {
 	// Into the plane's frame (no scale: a scaled plane is still a plane), flip the axis, back out.
-	const FMatrix PlaneToModifier = MirrorPlane.ToMatrixNoScale();
+	const FMatrix PlaneToModifier = Plane.ToMatrixNoScale();
 	FVector Flip = FVector::OneVector;
 	Flip[Axis] = -1.0;
 	return PlaneToModifier.Inverse() * FScaleMatrix(Flip) * PlaneToModifier;
@@ -83,6 +197,7 @@ void UPCGUtilsMirrorModifier::ModifyPoints(const FPCGUtilsModifierContext& Conte
 		return;
 	}
 
+	const FTransform Plane = ResolvePlane(Context);
 	const FMatrix WorldToModifier = Context.ModifierToWorld.ToInverseMatrixWithScale();
 	const FMatrix ModifierToWorld = Context.ModifierToWorld.ToMatrixWithScale();
 
@@ -101,12 +216,12 @@ void UPCGUtilsMirrorModifier::ModifyPoints(const FPCGUtilsModifierContext& Conte
 	// Blender order: X, then Y, then Z, each reflecting everything made so far.
 	for (const int32 Axis : Axes)
 	{
-		const FMatrix Reflection = GetReflection(Axis);
+		const FMatrix Reflection = GetReflection(Plane, Axis);
 		const int32 Count = Placed.Num();
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
 			const FPlaced Original = Placed[Index];
-			if (bMerge && FMath::Abs(PlaneDistance(Axis, Original.LocalToModifier.GetOrigin())) <= MergeDistance)
+			if (bMerge && FMath::Abs(PlaneDistance(Plane, Axis, Original.LocalToModifier.GetOrigin())) <= MergeDistance)
 			{
 				continue;
 			}
@@ -149,6 +264,7 @@ void UPCGUtilsMirrorModifier::ModifyPath(const FPCGUtilsModifierContext& Context
 		return;
 	}
 
+	const FTransform Plane = ResolvePlane(Context);
 	TArray<TPair<FPCGUtilsModifierPath, int32>> Current;
 	Current.Emplace(MoveTemp(Source), 0);
 	for (const int32 Axis : Axes)
@@ -156,7 +272,7 @@ void UPCGUtilsMirrorModifier::ModifyPath(const FPCGUtilsModifierContext& Context
 		TArray<TPair<FPCGUtilsModifierPath, int32>> Next;
 		for (const TPair<FPCGUtilsModifierPath, int32>& Item : Current)
 		{
-			MirrorPathOnce(Context, Axis, Item.Key, Item.Value, Next);
+			MirrorPathOnce(Context, Plane, Axis, Item.Key, Item.Value, Next);
 		}
 		Current = MoveTemp(Next);
 	}
@@ -172,12 +288,20 @@ void UPCGUtilsMirrorModifier::ModifyPath(const FPCGUtilsModifierContext& Context
 	}
 }
 
-void UPCGUtilsMirrorModifier::MirrorPathOnce(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path, int32 Side,
+void UPCGUtilsMirrorModifier::MirrorPathOnce(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& InPath, int32 Side,
 	TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const
 {
+	FPCGUtilsModifierPath Clipped;
+	if (bClip)
+	{
+		Clipped = InPath;
+		ClipToPlane(Plane, Axis, Clipped);
+	}
+	const FPCGUtilsModifierPath& Path = bClip ? Clipped : InPath;
+
 	if (bFuse && Path.Num() >= 2)
 	{
-		const bool bFused = Path.bClosed ? UnionClosed(Context, Axis, Path, Out) : FuseOpen(Context, Axis, Path, Out);
+		const bool bFused = Path.bClosed ? UnionClosed(Context, Plane, Axis, Path, Out) : FuseOpen(Context, Plane, Axis, Path, Out);
 		if (bFused)
 		{
 			return;
@@ -185,17 +309,17 @@ void UPCGUtilsMirrorModifier::MirrorPathOnce(const FPCGUtilsModifierContext& Con
 	}
 	const int32 MirroredSide = Side == PCGUtilsMirrorModifier::MixedSide ? Side : (Side | (1 << Axis));
 	Out.Emplace(Path, Side);
-	Out.Emplace(ReflectReversed(Path, GetReflection(Axis)), MirroredSide);
+	Out.Emplace(ReflectReversed(Path, GetReflection(Plane, Axis)), MirroredSide);
 }
 
-bool UPCGUtilsMirrorModifier::FuseOpen(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path,
+bool UPCGUtilsMirrorModifier::FuseOpen(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& Path,
 	TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const
 {
 	using namespace PCGUtilsMirrorModifier;
 
 	const int32 Last = Path.Num() - 1;
-	const double StartDistance = FMath::Abs(PlaneDistance(Axis, Path.Points[0].Position));
-	const double EndDistance = FMath::Abs(PlaneDistance(Axis, Path.Points[Last].Position));
+	const double StartDistance = FMath::Abs(PlaneDistance(Plane, Axis, Path.Points[0].Position));
+	const double EndDistance = FMath::Abs(PlaneDistance(Plane, Axis, Path.Points[Last].Position));
 	const bool bJoinStart = StartDistance <= MergeDistance;
 	const bool bJoinEnd = EndDistance <= MergeDistance;
 
@@ -214,16 +338,16 @@ bool UPCGUtilsMirrorModifier::FuseOpen(const FPCGUtilsModifierContext& Context, 
 		return false;
 	}
 
-	const FMatrix Reflection = GetReflection(Axis);
+	const FMatrix Reflection = GetReflection(Plane, Axis);
 	const FPCGUtilsModifierPath Mirrored = ReflectReversed(Path, Reflection); // Mirrored[k] is the twin of Path[Last - k].
-	const FVector Normal = PlaneNormal(Axis);
+	const FVector Normal = PlaneNormal(Plane, Axis);
 
 	// The welded point sits on the plane, halfway between an end and its twin. It arrives along the original's
 	// tangent and leaves along the twin's, exactly as drawn.
 	auto Weld = [&](const FSplinePoint& Arrive, const FSplinePoint& Leave, const FSplinePoint& Base)
 	{
 		FSplinePoint Result = Base;
-		Result.Position = Base.Position - Normal * PlaneDistance(Axis, Base.Position);
+		Result.Position = Base.Position - Normal * PlaneDistance(Plane, Axis, Base.Position);
 		Result.ArriveTangent = Arrive.ArriveTangent;
 		Result.LeaveTangent = Leave.LeaveTangent;
 		return Result;
@@ -257,7 +381,7 @@ bool UPCGUtilsMirrorModifier::FuseOpen(const FPCGUtilsModifierContext& Context, 
 	return true;
 }
 
-bool UPCGUtilsMirrorModifier::UnionClosed(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path,
+bool UPCGUtilsMirrorModifier::UnionClosed(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& Path,
 	TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const
 {
 	using namespace UE::Geometry;
@@ -279,7 +403,7 @@ bool UPCGUtilsMirrorModifier::UnionClosed(const FPCGUtilsModifierContext& Contex
 		return Polyline;
 	};
 	const TArray<FVector> Original = Trace(Path);
-	const TArray<FVector> Mirrored = Trace(ReflectReversed(Path, GetReflection(Axis)));
+	const TArray<FVector> Mirrored = Trace(ReflectReversed(Path, GetReflection(Plane, Axis)));
 	if (Original.Num() < 3 || Mirrored.Num() < 3)
 	{
 		return false;
@@ -291,7 +415,7 @@ bool UPCGUtilsMirrorModifier::UnionClosed(const FPCGUtilsModifierContext& Contex
 	{
 		PathNormal += FVector::CrossProduct(Original[Index], Original[(Index + 1) % Original.Num()]);
 	}
-	const FVector U = PlaneNormal(Axis);
+	const FVector U = PlaneNormal(Plane, Axis);
 	if (!PathNormal.Normalize() || FMath::Abs(FVector::DotProduct(PathNormal, U)) > 0.5)
 	{
 		Context.Warn(this, FText::Format(

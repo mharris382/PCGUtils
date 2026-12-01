@@ -4,6 +4,7 @@
 #include "PCGCommon.h"
 #include "PCGContext.h"
 #include "PCGSettings.h"
+#include "Data/PCGUtilsDynMeshIdentity.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
 #include "PCGUtilsSettingsCategories.h"
 
@@ -14,6 +15,24 @@ namespace PCGDynMeshToPointsConstants
 {
 	const FName InDynamicMeshLabel = TEXT("In Dynamic Mesh");
 }
+
+/** One UV channel DynMesh | To Points writes as a point attribute. */
+USTRUCT(BlueprintType)
+struct PCGUTILSDYNMESH_API FPCGDynMeshToPointsUVChannel
+{
+	GENERATED_BODY()
+
+	/** The mesh UV channel to read, from 0. A channel the mesh does not have is reported and skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(ClampMin="0"))
+	int32 Channel = 0;
+
+	/**
+	 * Point attribute, Vector2, that receives the UV. Optional: None skips this entry. A vertex on a UV seam takes
+	 * the UV of its lowest-ID triangle; a triangle takes the average of its three corners.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV")
+	FName AttributeName = TEXT("UV0");
+};
 
 /** Which mesh element DynMesh | To Points makes a point for. */
 UENUM(BlueprintType)
@@ -71,7 +90,7 @@ public:
 	/** Vertices mode. Add the source dynamic-mesh vertex ID to every generated point. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable,
 		EditCondition = "Mode == EPCGDynMeshToPointsMode::Vertices", EditConditionHides))
-	bool bOutputVertexIndex = false;
+	bool bOutputVertexIndex = true;
 
 	/** Attribute (int32) that receives the source dynamic-mesh vertex ID. Optional; written only in Vertices mode with Output Vertex Index on. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable,
@@ -90,6 +109,80 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable,
 		EditCondition = "Mode == EPCGDynMeshToPointsMode::Triangles && bOutputTriangleId", EditConditionHides))
 	FName TriangleIdAttribute = TEXT("TriangleId");
+
+	/**
+	 * Copy the mesh's @Data attributes onto the points' @Data, so what upstream nodes recorded about the mesh
+	 * (DynMesh | Properties results, your own attributes) travels with the points.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable))
+	bool bCopyDataAttributes = true;
+
+	/**
+	 * Write the mesh's ID and operation count (see Identity) onto the points' @Data. On by default: it is how a later
+	 * node (the Groups pin of DynMesh | Merge at First / Last / Center) knows which mesh these points were read from.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable))
+	bool bWriteMeshID = true;
+
+	/** The two @Data attributes the mesh identity is kept in. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", AdvancedDisplay, meta = (PCG_Overridable, ShowOnlyInnerProperties, EditCondition = "bWriteMeshID"))
+	FPCGUtilsDynMeshIdentityNames Identity;
+
+	/** Tag the points of a closed mesh (triangles, and no boundary edge) with Tag Is Closed. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable))
+	bool bTagIsClosed = false;
+
+	/** The tag the points of a closed mesh get. Removed from the points of an open one. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable, EditCondition = "bTagIsClosed", EditConditionHides))
+	FString TagIsClosed = TEXT("IsClosed");
+
+	/** Tag the points of an open mesh (at least one boundary edge, or no triangles) with Tag Is Open. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable))
+	bool bTagIsOpen = false;
+
+	/** The tag the points of an open mesh get. Removed from the points of a closed one. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Mesh Data", meta = (PCG_Overridable, EditCondition = "bTagIsOpen", EditConditionHides))
+	FString TagIsOpen = TEXT("IsOpen");
+
+	/** Write whether each point's vertex is on an open boundary (Triangles mode: whether the triangle has a boundary edge). */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable))
+	bool bWriteIsBoundary = false;
+
+	/** Point attribute, bool, optional: true on an open boundary. Written only with Write Is Boundary on. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteIsBoundary", EditConditionHides))
+	FName IsBoundaryAttribute = TEXT("IsBoundary");
+
+	/** Off: the boundary attribute is only created for an open mesh, so a closed mesh's points do not carry an all-false attribute. On: always created. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteIsBoundary", EditConditionHides))
+	bool bAlwaysWriteIsBoundary = false;
+
+	/** Write each point's material. A vertex takes the material of its lowest-ID triangle. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable))
+	bool bWriteMaterialAttribute = false;
+
+	/** Write the material ID (the index into the mesh's material list). */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteMaterialAttribute", EditConditionHides))
+	bool bWriteMaterialID = false;
+
+	/** Point attribute, int32, optional: the material ID. -1 for a vertex with no triangle. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteMaterialAttribute && bWriteMaterialID", EditConditionHides))
+	FName MaterialIDAttribute = TEXT("MaterialID");
+
+	/** Write the material itself: the entry of the mesh's material list the ID points at. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteMaterialAttribute", EditConditionHides))
+	bool bWriteMaterialAssignments = false;
+
+	/** Point attribute, soft object path, optional: the material. Empty when the ID has no entry in the mesh's material list. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable, EditCondition = "bWriteMaterialAttribute && bWriteMaterialAssignments", EditConditionHides))
+	FName MaterialAssignmentAttribute = TEXT("Material");
+
+	/** Write the UV channels listed in UV Channel Attributes as point attributes. */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (PCG_Overridable))
+	bool bWriteUVChannelAttributes = false;
+
+	/** One entry per UV channel to write: the channel and the Vector2 point attribute it goes to. Not overridable (an array of structs). */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Element Properties", meta = (EditCondition = "bWriteUVChannelAttributes", EditConditionHides, TitleProperty = "AttributeName"))
+	TArray<FPCGDynMeshToPointsUVChannel> UVChannelAttributes = {FPCGDynMeshToPointsUVChannel()};
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

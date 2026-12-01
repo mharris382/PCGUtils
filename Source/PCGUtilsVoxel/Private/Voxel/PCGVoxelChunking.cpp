@@ -274,8 +274,10 @@ namespace PCGVoxelChunking
 		}
 	}
 
-	void RandomBoxes(const FPCGVoxelGrid& Grid, const FRandomPlan& Plan, int32 Seed, FEqual Equal, TArray<FBox>& Out)
+	void RandomBoxes(const FPCGVoxelGrid& Grid, const FRandomPlan& Plan, int32 Seed, FEqual Equal, TArray<FBox>& Out,
+		const TBitArray<>* Eligible)
 	{
+		auto IsEligible = [Eligible](int32 Cell) { return !Eligible || (*Eligible)[Cell]; };
 		FRandomStream Stream(Seed);
 		TArray<bool> Taken;
 		Taken.Init(false, Grid.NumCells());
@@ -294,7 +296,7 @@ namespace PCGVoxelChunking
 					for (int32 X = 0; X < Size.X; ++X)
 					{
 						const int32 Cell = Grid.FindCellIndex(Lo + FIntVector(X, Y, Z));
-						if (Cell == INDEX_NONE || Taken[Cell] || !Equal(Rep, Grid.CellPoint[Cell]))
+						if (Cell == INDEX_NONE || Taken[Cell] || !IsEligible(Cell) || !Equal(Rep, Grid.CellPoint[Cell]))
 						{
 							return false;
 						}
@@ -312,6 +314,13 @@ namespace PCGVoxelChunking
 			}
 			const FIntVector First = Grid.Cells[Start];
 			const int32 Rep = Grid.CellPoint[Start];
+			if (!IsEligible(Start))
+			{
+				// Not eligible: a single cell, drawing nothing from the stream.
+				Taken[Start] = true;
+				Out.Add({ First, FIntVector(1), Rep });
+				continue;
+			}
 			const FIntVector MaxSpan = Plan.SpanOf(Rep);
 
 			FIntVector Span(1);

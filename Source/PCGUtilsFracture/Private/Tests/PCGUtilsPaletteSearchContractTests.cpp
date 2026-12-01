@@ -84,7 +84,7 @@ namespace PCGUtilsPaletteSearchContract
 	{
 		static const TSet<FString> Packages = {
 			TEXT("/Script/PCGUtilsDynMesh"), TEXT("/Script/PCGUtilsFracture"), TEXT("/Script/PCGUtilsPainter"),
-			TEXT("/Script/PCGUtilsVoxel"), TEXT("/Script/PCGUtilsSelectors")};
+			TEXT("/Script/PCGUtilsVoxel"), TEXT("/Script/PCGUtilsSelectors"), TEXT("/Script/PCGUtilsNiagara")};
 
 		TArray<FEntry> Entries;
 		for (TObjectIterator<UClass> It; It; ++It)
@@ -169,7 +169,9 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	bool bFoundSwizzleBounds = false;
 	bool bFoundGetMPCValues = false;
 	bool bFoundBitPack = false;
+	bool bFoundPaintPoints = false;
 	int32 VoxelCount = 0;
+	int32 NiagaraCount = 0;
 	int32 SelectorEntryCount = 0;
 	int32 SelectorVoxelCount = 0;
 	int32 SelectorDynMeshCount = 0;
@@ -185,6 +187,19 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestEqual(TEXT("Point category"), Entry.Category, FString(TEXT("PCGUtils|Points")));
 			TestEqual(TEXT("Swizzle Bounds palette label"), Entry.Label, FString(TEXT("Point | Swizzle Bounds")));
 			TestTrue(TEXT("Point search finds Swizzle Bounds"), Matches(Entry.SearchText, TEXT("Point Swizzle")));
+			continue;
+		}
+		if (Entry.ClassName == TEXT("PCGPaintPointsSettings"))
+		{
+			// The Painter consumer for point data: a Point node, still found by the DynMesh and Painter searches
+			// that return the rest of the Painter library.
+			bFoundPaintPoints = true;
+			TestEqual(TEXT("Paint Points category"), Entry.Category, FString(TEXT("PCGUtils|Points")));
+			TestEqual(TEXT("Paint Points palette label"), Entry.Label, FString(TEXT("Point | Paint")));
+			TestTrue(TEXT("Point search finds Paint Points"), Matches(Entry.SearchText, TEXT("Point Paint")));
+			TestTrue(TEXT("Painter search finds Paint Points"), Matches(Entry.SearchText, TEXT("Painter")));
+			TestTrue(TEXT("DynMesh search finds Paint Points"), Matches(Entry.SearchText, TEXT("DynMesh")));
+			TestFalse(TEXT("Paint Points subtitle is not a qualified enum value"), Entry.Subtitle.Contains(TEXT("::")));
 			continue;
 		}
 		if (Entry.ClassName == TEXT("PCGGetMPCValuesSettings"))
@@ -211,6 +226,17 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
             TestTrue(TEXT("Path search finds decomposition"), Matches(Entry.SearchText, TEXT("Path Decompose")));
             continue;
         }
+		// The Niagara family has its own category and prefix.
+		if (Entry.Package == TEXT("/Script/PCGUtilsNiagara"))
+		{
+			++NiagaraCount;
+			TestEqual(*FString::Printf(TEXT("%s has the Niagara category"), *Where), Entry.Category, FString(TEXT("PCGUtils|Niagara")));
+			TestTrue(*FString::Printf(TEXT("%s carries the Niagara | prefix"), *Where), Entry.Label.StartsWith(TEXT("Niagara | ")));
+			TestTrue(*FString::Printf(TEXT("'Niagara' finds %s"), *Where), Matches(Entry.SearchText, TEXT("Niagara")));
+			const FString Name = Entry.Label.RightChop(FString(TEXT("Niagara | ")).Len()).ToLower();
+			TestFalse(*FString::Printf(TEXT("%s name omits Niagara"), *Where), Name.Contains(TEXT("niagara")));
+			continue;
+		}
 		// The Voxel family has its own category and prefix and is not part of the DynMesh family.
 		if (Entry.Package == TEXT("/Script/PCGUtilsVoxel"))
 		{
@@ -377,11 +403,13 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(TEXT("Swizzle Bounds is registered"), bFoundSwizzleBounds);
 	TestTrue(TEXT("Get MPC Values is registered"), bFoundGetMPCValues);
 	TestTrue(TEXT("Bit Pack Attributes is registered"), bFoundBitPack);
-	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Air Flow, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner)"), VoxelCount, 29);
-	TestEqual(TEXT("Every Selector entry is present (In Bounds, once per domain)"), SelectorEntryCount, 3);
-	TestEqual(TEXT("Every Selector node has a Voxel entry"), SelectorVoxelCount, 1);
-	TestEqual(TEXT("Every Selector node has a DynMesh entry"), SelectorDynMeshCount, 1);
-	TestEqual(TEXT("Every Selector node has a GC entry"), SelectorGCCount, 1);
+	TestTrue(TEXT("Point | Paint is registered"), bFoundPaintPoints);
+	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Air Flow, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler)"), VoxelCount, 30);
+	TestEqual(TEXT("Every Niagara entry is present (Write User Parameters)"), NiagaraCount, 1);
+	TestEqual(TEXT("Every Selector entry is present (In Bounds, All, None, each once per domain)"), SelectorEntryCount, 9);
+	TestEqual(TEXT("Every Selector entry has a Voxel entry"), SelectorVoxelCount, 3);
+	TestEqual(TEXT("Every Selector entry has a DynMesh entry"), SelectorDynMeshCount, 3);
+	TestEqual(TEXT("Every Selector entry has a GC entry"), SelectorGCCount, 3);
 	return true;
 }
 

@@ -21,6 +21,7 @@ namespace
 		{PCGUtilsSettingsCategories::EValue::Params, TEXT("PCGUtilsParams"), TEXT("PCGUtils|Params")},
 		{PCGUtilsSettingsCategories::EValue::Voxel, TEXT("PCGUtilsVoxel"), TEXT("PCGUtils|Voxel")},
 		{PCGUtilsSettingsCategories::EValue::Selectors, TEXT("PCGUtilsSelectors"), TEXT("PCGUtils|Selectors")},
+		{PCGUtilsSettingsCategories::EValue::Niagara, TEXT("PCGUtilsNiagara"), TEXT("PCGUtils|Niagara")},
 		{PCGUtilsSettingsCategories::EValue::DynMesh, TEXT("PCGUtilsDynMesh"), TEXT("PCGUtils|DynMesh")},
 		{PCGUtilsSettingsCategories::EValue::DynMeshSelection, TEXT("PCGUtilsDynMeshSelection"), TEXT("PCGUtils|DynMesh|Selection")},
 		{PCGUtilsSettingsCategories::EValue::DynMeshTopology, TEXT("PCGUtilsDynMeshTopology"), TEXT("PCGUtils|DynMesh|Topology")},

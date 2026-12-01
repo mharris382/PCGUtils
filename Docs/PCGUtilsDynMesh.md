@@ -114,6 +114,9 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   separate prisms instead of a connected shell, use `Average Face Normal` with `Area Mode` Per Triangle or Per
   Polygroup. Direction Mode used to be Geometry Script's two-value enum; nodes saved before
   `FPCGUtilsCustomVersion::ExtrudePerFaceNormal` are migrated in PostLoad, under the same override-pin label.
+  `Vertex Scale` (off by default) varies Distance per vertex from a vertex colour channel or a Painter on the
+  optional `Painter` pin, in every Direction Mode; the cap then follows the per-vertex distances. A Painter source
+  refuses Builders. See [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
 - **DynMesh | Inset Faces** uses the corresponding inset/outset operation, with inner faces as its default result.
   Border-only and combined results are also available. Negative distance outsets. UV Scale applies to the border.
   `Distance` is an input shorthand (default attribute `InsetDistance`); its old Geometry Script options struct is
@@ -761,9 +764,34 @@ Topology, Triangle Count, Vertex Count, Geometric Tolerance, Edge Length, and Cl
 the standard unified DynMesh/Selection input plus optional Selector, and the same immutable operation supports
 deferred Builder chains. Selection regions are restored before optional ID compaction.
 
-**DynMesh | Merge by Distance** replaces the deprecated legacy PCGUtils element. It can weld the whole mesh or
-only vertices resolved by a DynMesh Selection/Selector, and quietly discards duplicate triangles created as a
-normal consequence of welding rather than turning successful execution into a warning.
+**DynMesh | Merge** welds vertices, like Blender's Merge menu. It is one node with four palette entries, set by
+`Mode`:
+
+- **DynMesh | Merge by Distance** welds vertices closer than `Merge Distance` (chained: A near B and B near C welds
+  all three). `Average Position` puts the welded vertex at the average; off, at the lowest-ID vertex.
+- **DynMesh | Merge at First**, **at Last** and **at Center** weld groups of vertices, however far apart. These modes
+  add a required **Groups** pin between `In` and `Selector`. Each point data on it is one group; each point names a
+  mesh vertex through `Vertex Index Attribute` (default `VertexIndex`, what To Points and Selection To Points write);
+  point order is selection order, so sort the points to choose which vertex is first or last. The welded vertex
+  ends up at the group's first vertex, its last vertex, or the average of its vertices.
+
+A DynMesh Selection or Selector limits which vertices may be welded in every mode. `Average Colors` gives a welded
+vertex the average vertex color of its group.
+
+**Matching groups to meshes.** With one mesh on `In`, groups without a mesh ID apply to it. With several, each
+group's `@Data` mesh ID (see [Mesh identity](#mesh-identity)) says which mesh it belongs to; a group with no ID is
+an error naming the group, and a group whose ID matches no mesh is a warning. A group read off its mesh before a
+topology-changing node has a different operation count from the mesh: the weld is still done and a warning says so
+(`Warn On Stale Groups`). Vertex IDs that are not vertices of the mesh are skipped and counted in a warning. Group
+modes do not accept Builders (a Builder has no `@Data` until it is realized).
+
+**How the weld works.** The shared core is `PCGUtilsMeshWeld` (`PCGUtils/Public/DynamicMesh/PCGUtilsMeshWeld.h`):
+every vertex of a group is moved to the group's position, then welded to the kept vertex with
+`FDynamicMesh3::MergeVertices`, which carries UVs, normals, colors, material IDs and PolyGroups along. A weld the
+mesh cannot hold (three triangles on one edge, or two triangles on the same three vertices) is refused by the mesh
+and leaves those vertices separate at the same position, reported in a warning in group modes. No triangle is
+removed and re-added, which is what used to open triangular holes and strip UV layers. Coverage:
+`PCGUtils.DynMesh.Merge`.
 
 **DynMesh | Decimate** offers Blender's three Decimate modifier modes on the standard DynMesh/Selection input
 and Selector, with Builder support:
@@ -873,6 +901,12 @@ properties are split by cost, and each has its own `bOutput<Thing>` flag and `<T
 
 Properties always describe the whole mesh; a selection input passes through and does not narrow them.
 
+**Is Closed as tags.** `Is Closed Output Mode` picks where closedness goes: `Data Attribute` (default, a Boolean in
+`@Data`) or `Tag`. In Tag mode a closed mesh gets `Tag Is Closed` (default `IsClosed`) and an open one gets
+`Tag Is Open` (default `IsOpen`); each has its own on/off switch, and the opposite tag is removed so a stale tag
+from upstream never survives. Filter By Tag can then route open and closed meshes. A mesh with no triangles counts
+as open. The other Boolean properties are attribute-only for now.
+
 **Inline writes.** The reading and writing live in `PCGUtilsDynMeshProperties` (`Geometry/PCGUtilsDynMeshProperties.h`),
 not on the node. A process node exposes a `FPCGUtilsDynMeshFreeProperties` UPROPERTY and returns it from
 `GetInlineFreeProperties()`; the process base validates the names once and writes after each successful input.
@@ -882,6 +916,36 @@ default. Default names match the Properties node, so a renamed write before an o
 default-named write after it can be subtracted. Builder results are the exception: realizing a Builder keeps the
 mesh but not intermediate `@Data`, so a node given a Builder with inline writes on logs a note instead. Boolean
 uses its own operand executor and does not offer inline writes yet. Coverage: `PCGUtils.DynMesh.Properties`.
+
+## Offset Surface and Displace
+
+**DynMesh | Offset Surface** grows or shrinks a mesh along its faces, with per-direction flags like the voxel node: see [Offset Surface](PCGUtilsDynMesh/OffsetSurface.md). **DynMesh | Displace** moves vertices by a texture, with mesh-UV, triplanar or planar mapping, a per-axis scale and a per-vertex Magnitude from vertex color or a Painter: see [Displace](PCGUtilsDynMesh/Displace.md).
+
+**Per-vertex amounts.** Displace (Magnitude) and Extrude Faces (Distance) can vary their amount per vertex with the
+shared Vertex Scale modifier: a value from a vertex colour channel or from a Painter on the node's own `Painter`
+pin (evaluated only for the affected vertices, never written to the mesh), remapped through a curve and combined by
+Multiply, Add, Subtract, Max or Min. The Painter pin is typed to `UPCGUtilsDynMeshVertexValueFactoryData`, an
+abstract base the Painter data derives from, so this module needs no Painter dependency. How a node adopts it, and
+why Inset and Bevel do not have it yet: [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
+
+## Mesh identity
+
+Every DynMesh has an **ID** and an **operation count**, kept in two `@Data` attributes (`DynMeshID`, int64, and
+`DynMeshOpCount`, int32; both names are settings, under *Identity* on every process node).
+
+- The ID of a mesh is its `DynMeshID` attribute when it has one, otherwise the UID of its PCG data object. So a
+  mesh has an ID before any node has written one, and data read off it at any point can refer to it.
+- A process node stamps its output with its input's ID: the output of Extrude answers to the ID its input had.
+  `Write Mesh ID` (Advanced, on by default) turns the stamp off.
+- A node that adds, removes or reconnects vertices or triangles (`ChangesMeshTopology()`: the Topology nodes) also
+  raises the operation count by one. Moving vertices, UV edits and attribute edits do not. Vertex and triangle
+  IDs read off a mesh are only good for a mesh at the same count.
+- **DynMesh | To Points** and **Selection To Points** stamp their points with the ID and count of the mesh they read.
+
+It exists so point data can be paired with the mesh it was read from when several meshes share a pin; the Groups
+pin of DynMesh | Merge is the first reader. The code is `PCGUtilsDynMeshIdentity` (`Data/PCGUtilsDynMeshIdentity.h`).
+Limits: Builders carry no identity until realized, and nodes outside the process base (Boolean's operand executor,
+Append) pass through whatever `@Data` their output inherits without raising the count.
 
 ## Node colors
 
@@ -1147,6 +1211,23 @@ them, and the color is the average of its three corners (white where the triangl
 writes the triangle ID to `Triangle Id Attribute` (default `TriangleId`, the attribute `Select | From Triangle IDs`
 reads), so points filtered or edited in the graph can select their triangles again. Each mode shows only its own
 ID settings.
+
+`Output Vertex Index` is on by default (new nodes and existing ones that never changed it), so points can always
+find their vertices again.
+
+**Mesh Data.** `Copy Data Attributes` (on) copies the mesh's `@Data` attributes onto the points' `@Data`.
+`Write Mesh ID` (on) stamps the points with the mesh's ID and operation count (see [Mesh identity](#mesh-identity)).
+`Tag Is Closed` / `Tag Is Open` (off) tag the points of a closed or open mesh, as DynMesh | Properties does.
+
+**Element Properties**, all off by default, each with its own attribute name:
+
+- `Write Is Boundary`: Boolean `IsBoundary`, true for a vertex on an open boundary (a triangle with a boundary
+  edge). It is only created for an open mesh unless `Always Write Is Boundary` is on.
+- `Write Material Attribute`, then `Write Material ID` (int32 `MaterialID`) and/or `Write Material Assignments`
+  (soft object path `Material`, the entry of the mesh's material list). A vertex takes its lowest-ID triangle's.
+- `Write UV Channel Attributes`: one Vector2 attribute per entry of `UV Channel Attributes` (default channel 0 to
+  `UV0`). A vertex on a seam takes its lowest-ID triangle's UV; a triangle takes its corner average. A channel the
+  mesh does not have is a warning naming the entry.
 
 `Selector From Points` uses the same compact conversion icon as `DynMesh | To Points`.
 

@@ -11,6 +11,7 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Elements/PCGSelectorConstant.h"
 #include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Selections/PCGDynMeshBoundsSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
@@ -294,6 +295,60 @@ bool FPCGUtilsSelectorsDynMeshPinsTest::RunTest(const FString&)
 		Build(Placed, { WrapForDynMesh(MakeInBounds(FVector(900.0, 300.0, 0.0), FVector(120.0, 110.0, 10.0), EContain::FullyInside)) }, EPCGUtilsDynMeshSelectionElementType::Triangle), TArray<int32>({ 2, 3 }));
 	TestEqual(TEXT("The same box selects nothing on the mesh left at the origin"),
 		Build(Strip, { WrapForDynMesh(WorldBox) }, EPCGUtilsDynMeshSelectionElementType::Vertex).Num(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsSelectorsConstantDynMeshTest,
+	"PCGUtils.Selectors.Constant.DynMesh", PCGUtilsSelectorsTests::Flags)
+
+bool FPCGUtilsSelectorsConstantDynMeshTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsSelectorsDynMeshTests;
+	using EContain = EPCGUtilsSelectorContainment;
+	using EType = EPCGUtilsDynMeshSelectionElementType;
+	FTestWorldWrapper WorldWrapper;
+	if (!WorldWrapper.CreateTestWorld(EWorldType::Editor))
+	{
+		AddError(TEXT("Failed to create test world"));
+		return false;
+	}
+	ON_SCOPE_EXIT { WorldWrapper.DestroyTestWorld(true); };
+	const int32 BuildsBefore = FPCGUtilsElementPoints::GetTotalPointDataBuildCount();
+
+	UPCGDynamicMeshData* Strip = MakeStrip();
+	Strip->TargetActor = SpawnActor(WorldWrapper.GetTestWorld(), FTransform::Identity);
+	const FDynamicMesh3& Mesh = *Strip->GetDynamicMesh()->GetMeshPtr();
+	const TArray<int32> AllTriangles = { 0, 1, 2, 3, 4, 5, 6, 7 };
+	const TArray<int32> AllVertices = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+
+	// Alone: every element of the domain asked for, or none.
+	TestEqual(TEXT("All: every triangle"), Evaluate(WrapForDynMesh(MakeConstant(true)), Strip, EGeometryElementType::Face), AllTriangles);
+	TestEqual(TEXT("All: every vertex"), Evaluate(WrapForDynMesh(MakeConstant(true)), Strip, EGeometryElementType::Vertex), AllVertices);
+	TestEqual(TEXT("All: every edge"), Evaluate(WrapForDynMesh(MakeConstant(true)), Strip, EGeometryElementType::Edge).Num(), Mesh.EdgeCount());
+	TestEqual(TEXT("None: no triangle"), Evaluate(WrapForDynMesh(MakeConstant(false)), Strip, EGeometryElementType::Face), TArray<int32>());
+	TestEqual(TEXT("None inverted: every triangle"),
+		Evaluate(WrapForDynMesh(MakeConstant(false), FPCGUtilsDynMeshPointConversion(), true), Strip, EGeometryElementType::Face), AllTriangles);
+
+	// Beside another selector on Realize Selection's pin, where an element must pass every selector.
+	TestEqual(TEXT("All alone on the pin: every triangle"), Build(Strip, { WrapForDynMesh(MakeConstant(true)) }, EType::Triangle), AllTriangles);
+	TestEqual(TEXT("All beside In Bounds: what In Bounds selects"),
+		Build(Strip, { WrapForDynMesh(MakeConstant(true)), WrapForDynMesh(StripBounds(EContain::Center)) }, EType::Triangle), TArray<int32>({ 0, 2, 3 }));
+	TestEqual(TEXT("None beside In Bounds: nothing"),
+		Build(Strip, { WrapForDynMesh(MakeConstant(false)), WrapForDynMesh(StripBounds(EContain::Center)) }, EType::Triangle), TArray<int32>());
+
+	// The node puts out the DynMesh wrapper holding the constant point selector.
+	{
+		UPCGSelectorConstantSettings* Settings = NewObject<UPCGSelectorConstantSettings>();
+		Settings->Domain = EPCGUtilsSelectorDomain::DynMesh;
+		Settings->Selects = EPCGUtilsSelectorConstant::None;
+		const UPCGUtilsDynMeshPointSelectorData* Wrapper = FirstOutput<UPCGUtilsDynMeshPointSelectorData>(Run(Settings, {}));
+		if (TestNotNull(TEXT("Selector | None (DynMesh) emits a DynMesh selector"), Wrapper))
+		{
+			TestEqual(TEXT("Which selects nothing"), Evaluate(Wrapper, Strip, EGeometryElementType::Face), TArray<int32>());
+		}
+	}
+
+	TestEqual(TEXT("All and None never made point data"), FPCGUtilsElementPoints::GetTotalPointDataBuildCount(), BuildsBefore);
 	return true;
 }
 

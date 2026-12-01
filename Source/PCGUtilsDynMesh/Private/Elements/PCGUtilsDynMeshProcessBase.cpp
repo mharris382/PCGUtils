@@ -632,9 +632,16 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		{
 			PCGUtilsDynMeshProperties::Write(*OutputData, *FreeProperties);
 		}
+		if (Settings->bWriteMeshID && Slot.SourceData)
+		{
+			PCGUtilsDynMeshIdentity::Stamp(*OutputData, *Slot.SourceData, Settings->Identity, Settings->ChangesMeshTopology());
+		}
+
+		// Tag-mode properties (Is Closed) land on the output's tags, which start as the input's.
+		TSet<FString> OutputTags = Input.Tags;
 		if (ComputedProperties)
 		{
-			PCGUtilsDynMeshProperties::Write(*OutputData, *ComputedProperties);
+			PCGUtilsDynMeshProperties::Write(*OutputData, *ComputedProperties, &OutputTags);
 		}
 
 		// Immediate output follows the same selection contract as the deferred Builder decorator.
@@ -648,6 +655,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+		Output.Tags = MoveTemp(OutputTags);
 		if (Settings->bOutputSelectionData)
 		{
 			UE::Geometry::FGeometrySelection OutputSelection;

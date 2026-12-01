@@ -90,6 +90,13 @@ public:
 
 	virtual void PostLoad() override;
 
+	/**
+	 * The optional Selector pin chooses which cells may be compressed: selected cells join chunks only with other
+	 * selected cells, and every unselected cell comes out as a single cell (span 1) with its own values, even when it
+	 * was part of a chunk in the input. Nothing connected: every cell may be compressed, as before.
+	 */
+	virtual bool UsesVoxelSelector() const override { return true; }
+
 protected:
 	/** Older graphs: the largest random box, now Random Span. Zero means it was not saved (the old default). */
 	UPROPERTY()

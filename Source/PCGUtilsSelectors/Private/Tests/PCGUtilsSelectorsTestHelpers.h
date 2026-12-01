@@ -9,6 +9,7 @@
 #include "Data/PCGPointArrayData.h"
 #include "PCGContext.h"
 #include "PCGSettings.h"
+#include "Selectors/PCGUtilsConstantPointSelector.h"
 #include "Selectors/PCGUtilsInBoundsPointSelector.h"
 #include "Selectors/PCGUtilsPointSelectorWrappers.h"
 
@@ -44,6 +45,14 @@ namespace PCGUtilsSelectorsTests
 		Selector->Containment = Containment;
 		Selector->Expand = Expand;
 		Selector->Prepare(nullptr);
+		return Selector;
+	}
+
+	/** The Selector | All (true) or Selector | None (false) point selector, as its node makes it. */
+	inline UPCGUtilsConstantPointSelectorData* MakeConstant(bool bSelectAll)
+	{
+		UPCGUtilsConstantPointSelectorData* Selector = NewObject<UPCGUtilsConstantPointSelectorData>();
+		Selector->bSelectAll = bSelectAll;
 		return Selector;
 	}
 

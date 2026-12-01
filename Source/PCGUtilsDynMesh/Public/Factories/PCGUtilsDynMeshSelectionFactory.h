@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
 #include "Selections/GeometrySelection.h"
@@ -53,6 +54,9 @@ struct FPCGUtilsDynMeshSelectionFactoryDataTypeInfo : public FPCGUtilsDynMeshFac
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSDYNMESH_API);
+
+	/** Other plugins may register data that converts to a DynMesh Selector when wired onto its pin (PCGUtilsConversions). */
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSDYNMESH_API);
 };
 
 class FPCGUtilsDynMeshSelectionOperation;

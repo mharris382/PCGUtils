@@ -33,8 +33,7 @@ TArray<FPCGPinProperties> UPCGDynMeshComponentOutputSettings::InputPinProperties
 
 TArray<FPCGPinProperties> UPCGDynMeshComponentOutputSettings::OutputPinProperties() const
 {
-	return IsDebugOutput() ? TArray<FPCGPinProperties>()
-		: TArray<FPCGPinProperties>{FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, EPCGDataType::DynamicMesh, true, true)};
+	return {FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, EPCGDataType::DynamicMesh, true, true)};
 }
 
 FPCGElementPtr UPCGDynMeshComponentOutputSettings::CreateElement() const
@@ -47,12 +46,6 @@ bool FPCGDynMeshComponentOutputElement::ExecuteInternal(FPCGContext* Context) co
 	check(Context);
 	const auto* Settings = Context->GetInputSettings<UPCGDynMeshComponentOutputSettings>();
 	check(Settings);
-#if !WITH_EDITOR
-	if (Settings->IsDebugOutput())
-	{
-		return true;
-	}
-#endif
 	UPCGComponent* SourceComponent = Cast<UPCGComponent>(Context->ExecutionSource.Get());
 	if (!SourceComponent)
 	{
@@ -97,17 +90,13 @@ bool FPCGDynMeshComponentOutputElement::ExecuteInternal(FPCGContext* Context) co
 			auto* Component = PCGUtilsAsyncObjects::NewObject<UDynamicMeshComponent>(Context, Owner);
 			Component->ComponentTags.AddUnique(SourceComponent->GetFName());
 			Component->ComponentTags.AddUnique(PCGHelpers::DefaultPCGTag);
-			if (Settings->IsDebugOutput())
-			{
-				Component->ComponentTags.AddUnique(PCGHelpers::DefaultPCGDebugTag);
-			}
 			Owner->AddInstanceComponent(Component);
 			Component->AttachToComponent(Owner->GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
 			Resource->SetComponent(Component);
 		}
 		Resource->MarkAsUsed();
 #if WITH_EDITOR
-		Resource->ChangeTransientState(Settings->IsDebugOutput() ? EPCGEditorDirtyMode::Preview : SourceComponent->GetEditingMode());
+		Resource->ChangeTransientState(SourceComponent->GetEditingMode());
 #endif
 		Resource->MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bInputIsActorLocal);
 		Resource->FrameActor = Settings->bInputIsActorLocal ? Context->GetTargetActor(MeshData) : nullptr;
@@ -123,15 +112,11 @@ bool FPCGDynMeshComponentOutputElement::ExecuteInternal(FPCGContext* Context) co
 			Component->ComponentTags.SetNum(0);
 			Component->ComponentTags.AddUnique(SourceComponent->GetFName());
 			Component->ComponentTags.AddUnique(PCGHelpers::DefaultPCGTag);
-			if (Settings->IsDebugOutput()) Component->ComponentTags.AddUnique(PCGHelpers::DefaultPCGDebugTag);
 			for (const FString& Tag : Inputs[Index].Tags) Component->ComponentTags.AddUnique(FName(*Tag));
 			Component->RegisterComponent();
 		});
-		if (!Settings->IsDebugOutput())
-		{
-			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Inputs[Index]);
-			Output.Pin = PCGPinConstants::DefaultOutputLabel;
-		}
+		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Inputs[Index]);
+		Output.Pin = PCGPinConstants::DefaultOutputLabel;
 	}
 	return true;
 }

@@ -5,8 +5,10 @@
 #include "Algo/Sort.h"
 #include "Async/ParallelFor.h"
 #include "Data/PCGBasePointData.h"
+#include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "Serialization/ArchiveCrc32.h"
 #include "Spatial/PointHashGrid3.h"
 #include "Utils/PCGLogErrors.h"
 #include "Voxel/PCGVoxelGrid.h"
@@ -28,6 +30,85 @@ namespace PCGVoxelBooleanPrivate
 	{
 		return FText::FromString(FString::Printf(TEXT("(%g, %g, %g)"), V.X, V.Y, V.Z));
 	}
+
+	/** Boolean selector regions prepared against one grid: per region, its cells and how to reach them from the grid. */
+	class FVoxelBooleanSelectorOperation final : public FPCGVoxelSelectorOperation
+	{
+	public:
+		struct FPrepared
+		{
+			TSet<FIntVector> Cells;
+			/** The consumer's grid is the region's grid: cells are looked up as they are. */
+			bool bSameGrid = false;
+			FVector VoxelSize = FVector(100.0);
+			FTransform GridToWorld = FTransform::Identity;
+		};
+		TArray<FPrepared> Regions;
+		FVector GridVoxelSize = FVector(100.0);
+		FTransform GridToWorld = FTransform::Identity;
+
+		virtual bool Test(const FIntVector& Cell) override
+		{
+			for (const FPrepared& Region : Regions)
+			{
+				if (Region.bSameGrid)
+				{
+					if (Region.Cells.Contains(Cell))
+					{
+						return true;
+					}
+					continue;
+				}
+				// Another grid: the cell is selected when its centre lands on a held cell's centre.
+				const FVector World = GridToWorld.TransformPositionNoScale(FVector(Cell) * GridVoxelSize);
+				const FVector Local = Region.GridToWorld.InverseTransformPositionNoScale(World) / Region.VoxelSize;
+				const FIntVector Nearest(FMath::RoundToInt32(Local.X), FMath::RoundToInt32(Local.Y), FMath::RoundToInt32(Local.Z));
+				if (((Local - FVector(Nearest)) * Region.VoxelSize).Size() <= 0.01 * Region.VoxelSize.GetMin() && Region.Cells.Contains(Nearest))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+	};
+}
+
+TSharedPtr<FPCGVoxelSelectorOperation> UPCGVoxelBooleanSelectorData::CreateOperation(FPCGContext* Context, const FPCGVoxelGrid& Grid) const
+{
+	using namespace PCGVoxelBooleanPrivate;
+	TSharedPtr<FVoxelBooleanSelectorOperation> Operation = MakeShared<FVoxelBooleanSelectorOperation>();
+	Operation->GridVoxelSize = Grid.VoxelSize;
+	Operation->GridToWorld = Grid.GridToWorld;
+	const double Tolerance = 0.01 * Grid.VoxelSize.GetMin();
+	for (const FPCGVoxelBooleanSelectorRegion& Region : Regions)
+	{
+		FVoxelBooleanSelectorOperation::FPrepared& Prepared = Operation->Regions.Emplace_GetRef();
+		Prepared.Cells.Append(Region.Cells);
+		Prepared.VoxelSize = Region.VoxelSize;
+		Prepared.GridToWorld = Region.GridToWorld;
+		Prepared.bSameGrid = Region.VoxelSize.Equals(Grid.VoxelSize, Tolerance)
+			&& FVector::Dist(Region.GridToWorld.GetLocation(), Grid.GridToWorld.GetLocation()) <= Tolerance
+			&& Region.GridToWorld.GetRotation().Equals(Grid.GridToWorld.GetRotation(), 1e-4);
+	}
+	return Operation;
+}
+
+void UPCGVoxelBooleanSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
+{
+	Super::AddToCrc(Ar, bFullDataCrc);
+	bool bLocalOverlapping = bOverlapping;
+	Ar << bLocalOverlapping;
+	int32 NumRegions = Regions.Num();
+	Ar << NumRegions;
+	for (const FPCGVoxelBooleanSelectorRegion& Region : Regions)
+	{
+		FVector Size = Region.VoxelSize;
+		FVector Location = Region.GridToWorld.GetLocation();
+		FQuat Rotation = Region.GridToWorld.GetRotation();
+		Ar << Size << Location << Rotation;
+		TArray<FIntVector> Cells = Region.Cells;
+		Ar << Cells;
+	}
 }
 
 #if WITH_EDITOR
@@ -41,7 +122,8 @@ FText UPCGVoxelBooleanSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"Union, intersect or subtract voxel sets cell by cell: cells are matched by grid index, so touching faces and rounding "
 		"never matter. Out is each In set with Operand's cells added, kept or cut out; all Operand inputs count as one set and "
-		"must share In's cell size and line up with its grid.");
+		"must share In's cell size and line up with its grid. With nothing on Operand, In passes through unchanged. Output Selectors "
+		"adds Voxel Selectors for the Overlapping cells and the Effected cells (what the operation added or exposed).");
 }
 #endif
 
@@ -51,10 +133,9 @@ TArray<FPCGPinProperties> UPCGVoxelBooleanSettings::InputPinProperties() const
 	Pins.Emplace_GetRef(PCGPinConstants::DefaultInputLabel, EPCGDataType::Point, true, true,
 		LOCTEXT("InTooltip", "Voxel sets to change. One output per input, keeping its metadata, tags and @Data."))
 		.SetRequiredPin();
-	Pins.Emplace_GetRef(PCGVoxelBooleanPins::Operand, EPCGDataType::Point, true, true,
+	Pins.Emplace(PCGVoxelBooleanPins::Operand, EPCGDataType::Point, true, true,
 		LOCTEXT("OperandTooltip", "Voxel sets added to, kept from or cut out of every In set; together they count as one set of cells. "
-			"Same cell size as In, lined up with its grid."))
-		.SetRequiredPin();
+			"Same cell size as In, lined up with its grid. Optional: with nothing here every In set passes through unchanged, whatever the operation."));
 	return Pins;
 }
 
@@ -63,6 +144,12 @@ TArray<FPCGPinProperties> UPCGVoxelBooleanSettings::OutputPinProperties() const
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace(PCGPinConstants::DefaultOutputLabel, EPCGDataType::Point, true, true,
 		LOCTEXT("OutTooltip", "Each In set with its cells changed. Chunks stay whole where no cell of theirs changed; cut chunks become plain cells."));
+	if (bOutputSelectors)
+	{
+		Pins.Emplace(PCGVoxelSelectorPins::SelectorLabel, FPCGVoxelSelectorDataTypeInfo::AsId(), true, true,
+			LOCTEXT("SelectorTooltip", "One Voxel Selector per enabled region (Overlapping, Effected), each covering every In set and tagged with its "
+				"category tag. Filter by tag before connecting to a voxel Selector input."));
+	}
 	return Pins;
 }
 
@@ -86,8 +173,57 @@ bool FPCGVoxelBooleanElement::ExecuteInternal(FPCGContext* Context) const
 		PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(Title, InputIndex, Message), Context);
 	};
 
-	// ---- Operand sets, read once ----
+	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	const TArray<FPCGTaggedData> OperandInputs = Context->InputData.GetInputsByPin(PCGVoxelBooleanPins::Operand);
+
+	// ---- Selector outputs: one selector per enabled region, covering every In set ----
+	TArray<FPCGVoxelBooleanSelectorRegion> OverlapRegions;
+	TArray<FPCGVoxelBooleanSelectorRegion> EffectedRegions;
+	auto EmitSelectors = [&]()
+	{
+		if (!Settings->bOutputSelectors || Inputs.IsEmpty())
+		{
+			return;
+		}
+		TSet<FString> InTags;
+		for (const FPCGTaggedData& Input : Inputs)
+		{
+			InTags.Append(Input.Tags);
+		}
+		for (const bool bOverlap : { true, false })
+		{
+			if (bOverlap ? !Settings->bOverlappingSelector : !Settings->bEffectedSelector)
+			{
+				continue;
+			}
+			UPCGVoxelBooleanSelectorData* Selector = PCGUtilsAsyncObjects::NewObject<UPCGVoxelBooleanSelectorData>(Context);
+			Selector->bOverlapping = bOverlap;
+			Selector->Regions = bOverlap ? OverlapRegions : EffectedRegions;
+			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
+			Output.Data = Selector;
+			Output.Pin = PCGVoxelSelectorPins::SelectorLabel;
+			Output.Tags = InTags;
+			const FName Tag = bOverlap ? Settings->OverlappingSelectorTag : Settings->EffectedSelectorTag;
+			if (!Tag.IsNone())
+			{
+				Output.Tags.Add(Tag.ToString());
+			}
+		}
+	};
+
+	// ---- No operand: nothing to add, keep or cut, so every In set passes through as it is (DynMesh | Boolean's rule) ----
+	if (OperandInputs.IsEmpty())
+	{
+		for (const FPCGTaggedData& Input : Inputs)
+		{
+			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+			Output.Pin = PCGPinConstants::DefaultOutputLabel;
+		}
+		EmitSelectors();
+		return true;
+	}
+
+	// ---- Operand sets, read once ----
 	TArray<const UPCGBasePointData*> OperandPoints;
 	TArray<FPCGVoxelGrid> OperandGrids;
 	OperandGrids.SetNum(OperandInputs.Num());
@@ -106,7 +242,6 @@ bool FPCGVoxelBooleanElement::ExecuteInternal(FPCGContext* Context) const
 		OperandPoints.Add(Points);
 	}
 
-	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	for (int32 InputIndex = 0; InputIndex < Inputs.Num(); ++InputIndex)
 	{
 		const UPCGBasePointData* Points = Cast<const UPCGBasePointData>(Inputs[InputIndex].Data);
@@ -296,6 +431,52 @@ bool FPCGVoxelBooleanElement::ExecuteInternal(FPCGContext* Context) const
 			}
 		}
 
+		// ---- Selector regions on this set's grid ----
+		if (Settings->bOutputSelectors)
+		{
+			FPCGVoxelBooleanSelectorRegion& Overlap = OverlapRegions.Emplace_GetRef();
+			FPCGVoxelBooleanSelectorRegion& Effected = EffectedRegions.Emplace_GetRef();
+			Overlap.VoxelSize = Effected.VoxelSize = Grid.VoxelSize;
+			Overlap.GridToWorld = Effected.GridToWorld = Grid.GridToWorld;
+			for (const FIntVector& Cell : Grid.Cells)
+			{
+				if (Lookup.IsOccupied(Cell))
+				{
+					Overlap.Cells.Add(Cell);
+				}
+			}
+			if (Settings->Operation == EPCGVoxelBooleanOperation::Union)
+			{
+				for (const int32 Index : AddedFrom)
+				{
+					Effected.Cells.Add(OperandCells[Index].Cell);
+				}
+			}
+			else
+			{
+				// The cells this set lost, and the cells it kept: an Out cell sharing a face with a lost cell is new surface.
+				const bool bKeepShared = Settings->Operation == EPCGVoxelBooleanOperation::Intersect;
+				auto Lost = [&](const FIntVector& Cell) { return Grid.IsOccupied(Cell) && Lookup.IsOccupied(Cell) != bKeepShared; };
+				static const FIntVector FaceSteps[6] = { FIntVector(1, 0, 0), FIntVector(-1, 0, 0), FIntVector(0, 1, 0),
+					FIntVector(0, -1, 0), FIntVector(0, 0, 1), FIntVector(0, 0, -1) };
+				for (const FIntVector& Cell : Grid.Cells)
+				{
+					if (Lost(Cell))
+					{
+						continue;
+					}
+					for (const FIntVector& Step : FaceSteps)
+					{
+						if (Lost(Cell + Step))
+						{
+							Effected.Cells.Add(Cell);
+							break;
+						}
+					}
+				}
+			}
+		}
+
 		UPCGBasePointData* Out = PCGVoxelPointIO::WriteCells(Context, Points, Grid, Outs, Settings->Grid.SpanAttribute, Grid.bChunked);
 
 		// ---- Union: values of the added cells ----
@@ -381,6 +562,7 @@ bool FPCGVoxelBooleanElement::ExecuteInternal(FPCGContext* Context) const
 		Output.Data = Out;
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
 	}
+	EmitSelectors();
 	return true;
 }
 

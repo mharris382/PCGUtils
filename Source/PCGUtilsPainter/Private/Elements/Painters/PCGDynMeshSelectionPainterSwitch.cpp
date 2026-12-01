@@ -73,6 +73,17 @@ namespace
 				return false;
 			}
 
+			// Selectors classify mesh elements; a non-native target with vertices but no triangles is point data
+			// (Point | Paint), where they would quietly select nothing and paint every point Unselected.
+			if (!InPainterContext.bIsNativeDynMeshTarget && InPainterContext.Mesh->TriangleCount() == 0
+				&& InPainterContext.Mesh->VertexCount() > 0)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("NoTriangles", "Selection Painter Switch needs a mesh target for its Selector; this target has {0} vertices and no triangles (point data cannot be classified by a DynMesh Selector)."),
+					FText::AsNumber(InPainterContext.Mesh->VertexCount())), Context);
+				return false;
+			}
+
 			// Evaluate the Value Selection once, in the vertex domain, over the COMPLETE canonical mesh. The
 			// DynMesh Selector infrastructure converts any native selector domain (vertex/edge/face) and any
 			// composite Selection Logic to vertices here.

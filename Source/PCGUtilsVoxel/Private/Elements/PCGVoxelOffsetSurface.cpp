@@ -274,7 +274,7 @@ FText UPCGVoxelOffsetSurfaceSettings::GetNodeTooltipText() const
 		"attribute or an @Data value). The whole part adds or removes layers of cells; the fraction is a part cell (its point bounds): "
 		"growing 3.5 adds three cells and then cells half deep. No box ever leaves its cell. Corners stay square; an inside corner "
 		"grown, or carved on a shrink with Split Inner Corners, is several boxes on one cell (flagged). Axes limits the offset to "
-		"some grid axes (X | Y leaves Z alone).");
+		"some grid axes (X | Y leaves Z alone). The optional Selector pin limits which cells are offset; the rest stay as they were.");
 }
 #endif
 
@@ -284,6 +284,11 @@ TArray<FPCGPinProperties> UPCGVoxelOffsetSurfaceSettings::InputPinProperties() c
 	Pins.Emplace_GetRef(PCGPinConstants::DefaultInputLabel, EPCGDataType::Point, true, true,
 		LOCTEXT("InTooltip", "Voxel sets to offset. One output per input, keeping its metadata, tags and @Data."))
 		.SetRequiredPin();
+	AddVoxelSelectorPin(Pins, LOCTEXT("SelectorTooltip",
+		"Optional. Voxel selectors choosing which cells are offset (a cell is selected when any of them selects it). Every "
+		"input cell is tested: a selected cell's own offset applies (layers removed, growth, face movement); an unselected "
+		"cell stays exactly as it was, as if its Amount were 0. Selected cells still grow into empty cells beside it. "
+		"Nothing connected: every cell is offset."));
 	return Pins;
 }
 
@@ -344,6 +349,7 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 		return false;
 	};
 
+	const TArray<TObjectPtr<const UPCGVoxelSelectorData>> Selectors = Settings->GetVoxelSelectors(Context);
 	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	for (int32 InputIndex = 0; InputIndex < Inputs.Num(); ++InputIndex)
 	{
@@ -363,6 +369,15 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 			Context->OutputData.TaggedData.Emplace_GetRef(Inputs[InputIndex]).Pin = PCGPinConstants::DefaultOutputLabel;
 			continue;
 		}
+
+		// The cells that are offset: one bit per grid cell, or empty for every cell (nothing on the Selector pin). An
+		// unselected cell keeps a zero offset, so everything below leaves it exactly as it was.
+		TBitArray<> Selected;
+		if (!PCGVoxelSelectors::SelectGridCells(Context, Selectors, Grid, Title, InputIndex, Selected))
+		{
+			continue;
+		}
+		auto IsOffsetCell = [&Selected](int32 CellIndex) { return Selected.IsEmpty() || Selected[CellIndex]; };
 
 		// ---- Amount and Amount Scale: a constant, one @Data value for the set, or one value per point ----
 		TPCGUtilsPointValues<double> AmountValues;
@@ -415,6 +430,10 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 		bool bBadScale = false;
 		for (int32 Index = 0; Index < Grid.NumCells() && !bBadScale; ++Index)
 		{
+			if (!IsOffsetCell(Index))
+			{
+				continue; // unselected: no offset at all
+			}
 			const int32 Point = Grid.CellPoint[Index];
 			const FVector Scale = ScaleValues.Get(Point);
 			FCellOffset& Offset = Offsets[Index];
@@ -643,7 +662,8 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 			if (Source.Bits[I])
 			{
 				const int32 Index = Grid.FindCellIndex(Cell);
-				const bool bExposed = bPush && IsSurface(Result, Cell) && !IsSurface(Source, Cell);
+				// An unselected cell keeps its own values even when a neighbour's shrink exposes it.
+				const bool bExposed = bPush && IsOffsetCell(Index) && IsSurface(Result, Cell) && !IsSurface(Source, Cell);
 				ResultCells.Add(Cell);
 				OffsetOf.Add(Index);
 				Own.Add(bExposed ? INDEX_NONE : Grid.CellPoint[Index]);
@@ -745,6 +765,11 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 			}
 			auto MinOf = [&](int32 Index, int32 Axis)
 			{
+				// An unselected input cell has no minimum, so it is never clamped or removed.
+				if (OffsetOf[Index] != INDEX_NONE && !Added[Index] && !IsOffsetCell(OffsetOf[Index]))
+				{
+					return 0.0;
+				}
 				return Own[Index] == INDEX_NONE ? 0.0 : MinThicknessValues.Get(Own[Index]) * UnitToCells[Axis];
 			};
 			const bool bRemove = Settings->ThinResult == EPCGVoxelOffsetThinResult::Remove;

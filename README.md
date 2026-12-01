@@ -650,6 +650,10 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtilsVoxel.md` | The voxel contract, chunks, and the Voxel nodes |
 | `Docs/PCGUtilsSelectors.md` | Point selectors (`Selector \| In Bounds`), each domain's conversion to points, the per-domain wrappers, and how to add a selector or a domain |
 | `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md` | Builder fitting, padding and alignment |
+| `Docs/PCGUtilsDynMesh/OffsetSurface.md` | `DynMesh \| Offset Surface`: growing or shrinking a mesh along its faces, per-direction flags |
+| `Docs/PCGUtilsDynMesh/Displace.md` | `DynMesh \| Displace`: texture displacement, triplanar mapping, the per-vertex scale modifier |
+| `Docs/PCGUtilsNiagara.md` | `Niagara \| Write User Parameters`: writing attribute values and arrays to Niagara components |
+| `Docs/PCGUtils/CaptureRestorePointProperties.md` | Capture / Restore point properties, several per node |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
 
 Full node and API reference documentation is planned for a dedicated documentation site; this README is an

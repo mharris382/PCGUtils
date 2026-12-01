@@ -3,14 +3,20 @@
 #include "Data/PCGBasePointData.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttribute.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
 #include "PCGContext.h"
+#include "Utils/PCGLogErrors.h"
+
+#include <type_traits>
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(PCGUtilsCaptureRestorePointProperty)
 
 #define LOCTEXT_NAMESPACE "PCGUtilsCaptureRestorePointProperty"
 
-namespace
+namespace PCGUtilsCaptureRestore
 {
+	using EFlags = EPCGUtilsCapturedPointProperties;
+
 	enum class EAlias : int32
 	{
 		CaptureDensity,
@@ -20,68 +26,346 @@ namespace
 		CaptureBounds,
 		RestoreBounds,
 		CapturePosition,
-		RestorePosition
+		RestorePosition,
+		CaptureRotation,
+		RestoreRotation,
+		CaptureScale,
+		RestoreScale,
+		CaptureColor,
+		RestoreColor,
+		CaptureSteepness,
+		RestoreSteepness,
+		Count
 	};
 
-	FText PropertyText(EPCGUtilsCapturedPointProperty Property)
+	/** Display order, which is also the order of the palette aliases (two per property). */
+	static const EFlags OrderedFlags[] = {
+		EFlags::Density, EFlags::PositionZ, EFlags::Bounds, EFlags::Position,
+		EFlags::Rotation, EFlags::Scale, EFlags::Color, EFlags::Steepness };
+
+	static FText FlagText(EFlags Flag)
 	{
-		switch (Property)
+		switch (Flag)
 		{
-		case EPCGUtilsCapturedPointProperty::Density: return LOCTEXT("Density", "Density");
-		case EPCGUtilsCapturedPointProperty::PositionZ: return LOCTEXT("Z", "Z");
-		case EPCGUtilsCapturedPointProperty::Bounds: return LOCTEXT("Bounds", "Bounds");
-		case EPCGUtilsCapturedPointProperty::Position: return LOCTEXT("Position", "Position");
+		case EFlags::Density: return LOCTEXT("Density", "Density");
+		case EFlags::PositionZ: return LOCTEXT("Z", "Z");
+		case EFlags::Bounds: return LOCTEXT("Bounds", "Bounds");
+		case EFlags::Position: return LOCTEXT("Position", "Position");
+		case EFlags::Rotation: return LOCTEXT("Rotation", "Rotation");
+		case EFlags::Scale: return LOCTEXT("Scale", "Scale");
+		case EFlags::Color: return LOCTEXT("Color", "Color");
+		case EFlags::Steepness: return LOCTEXT("Steepness", "Steepness");
 		default: return FText::GetEmpty();
 		}
 	}
 
-	void LogTypeConflict(FPCGContext* Context, FName Name, const TCHAR* ExpectedType)
+	static EFlags FlagFromLegacy(EPCGUtilsCapturedPointProperty Property)
 	{
-		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("TypeConflict", "Capture/Restore Point Property: temporary attribute '{0}' has an incompatible type; expected {1}. The input was not modified."),
-			FText::FromName(Name), FText::FromString(ExpectedType)), Context);
+		switch (Property)
+		{
+		case EPCGUtilsCapturedPointProperty::PositionZ: return EFlags::PositionZ;
+		case EPCGUtilsCapturedPointProperty::Bounds: return EFlags::Bounds;
+		case EPCGUtilsCapturedPointProperty::Position: return EFlags::Position;
+		default: return EFlags::Density;
+		}
 	}
 
-	template<typename T>
-	FPCGMetadataAttribute<T>* FindOrCreateCaptureAttribute(FPCGContext* Context, UPCGMetadata* Metadata,
-		FName Name, const TCHAR* ExpectedType)
+	static FString JoinFlagNames(EFlags Flags)
 	{
-		if (Name.IsNone() || !FPCGMetadataAttributeBase::IsValidName(Name))
+		TArray<FString> Names;
+		for (const EFlags Flag : OrderedFlags)
+		{
+			if (EnumHasAnyFlags(Flags, Flag))
+			{
+				Names.Add(FlagText(Flag).ToString());
+			}
+		}
+		return FString::Join(Names, TEXT(", "));
+	}
+
+	/** One attribute a chosen property needs: which setting names it, and the name. */
+	struct FNamedAttribute
+	{
+		const TCHAR* SettingName = nullptr;
+		FName AttributeName;
+	};
+
+	/** The typed attributes of one input, const for Restore. Null where the property is not chosen. */
+	template<bool bConst>
+	struct TAttributes
+	{
+		template<typename T>
+		using TPtr = std::conditional_t<bConst, const FPCGMetadataAttribute<T>*, FPCGMetadataAttribute<T>*>;
+
+		TPtr<float> Density = nullptr;
+		TPtr<float> Z = nullptr;
+		TPtr<FVector> BoundsMin = nullptr;
+		TPtr<FVector> BoundsMax = nullptr;
+		TPtr<FVector> Position = nullptr;
+		TPtr<FQuat> Rotation = nullptr;
+		TPtr<FVector> Scale = nullptr;
+		TPtr<FVector4> Color = nullptr;
+		TPtr<float> Steepness = nullptr;
+	};
+
+	template<typename T>
+	static FPCGMetadataAttribute<T>* FindOrCreateCaptureAttribute(FPCGContext* Context, UPCGMetadata* Metadata,
+		const FNamedAttribute& Named, const TCHAR* ExpectedType, int32 InputIndex)
+	{
+		if (Metadata->GetConstAttribute(Named.AttributeName) && !Metadata->GetConstTypedAttribute<T>(Named.AttributeName))
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
-				LOCTEXT("InvalidCaptureName", "Capture attribute name '{0}' must be a valid, non-empty point attribute name."),
-				FText::FromName(Name)), Context);
+				LOCTEXT("CaptureTypeConflict", "Capture: input {0} already has an attribute '{1}' ({2}) that is not of type {3}. The input was not modified."),
+				FText::AsNumber(InputIndex), FText::FromName(Named.AttributeName), FText::FromString(Named.SettingName),
+				FText::FromString(ExpectedType)), Context);
 			return nullptr;
 		}
-		if (Metadata->GetConstAttribute(Name) && !Metadata->GetConstTypedAttribute<T>(Name))
-		{
-			LogTypeConflict(Context, Name, ExpectedType);
-			return nullptr;
-		}
-		return Metadata->FindOrCreateAttribute<T>(Name, T{}, true, true, false);
+		return Metadata->FindOrCreateAttribute<T>(Named.AttributeName, T{}, true, true, false);
 	}
 
 	template<typename T>
-	const FPCGMetadataAttribute<T>* FindRestoreAttribute(FPCGContext* Context, const UPCGMetadata* Metadata,
-		FName Name, const TCHAR* ExpectedType, const FText& Property)
+	static const FPCGMetadataAttribute<T>* FindRestoreAttribute(FPCGContext* Context, const UPCGMetadata* Metadata,
+		const FNamedAttribute& Named, const TCHAR* ExpectedType, int32 InputIndex)
 	{
-		const FPCGMetadataAttribute<T>* Attribute = Metadata->GetConstTypedAttribute<T>(Name);
-		if (Attribute)
+		if (const FPCGMetadataAttribute<T>* Attribute = Metadata->GetConstTypedAttribute<T>(Named.AttributeName))
 		{
 			return Attribute;
 		}
-		if (Metadata->GetConstAttribute(Name))
+		if (Metadata->GetConstAttribute(Named.AttributeName))
 		{
-			LogTypeConflict(Context, Name, ExpectedType);
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("RestoreTypeConflict", "Restore: attribute '{1}' ({2}) on input {0} is not of type {3}. The input was not modified."),
+				FText::AsNumber(InputIndex), FText::FromName(Named.AttributeName), FText::FromString(Named.SettingName),
+				FText::FromString(ExpectedType)), Context);
 		}
 		else
 		{
 			PCGLog::LogWarningOnGraph(FText::Format(
-				LOCTEXT("MissingCapture", "Restore {0} could not find expected temporary attribute '{1}'. The input was not modified."),
-				Property, FText::FromName(Name)), Context);
+				LOCTEXT("MissingCapture", "Restore: input {0} has no attribute '{1}' ({2}). The input was not modified."),
+				FText::AsNumber(InputIndex), FText::FromName(Named.AttributeName), FText::FromString(Named.SettingName)), Context);
 		}
 		return nullptr;
 	}
+
+	/** The attributes the chosen properties need, in display order. */
+	static TArray<FNamedAttribute> GatherNames(const UPCGUtilsCaptureRestorePointPropertySettings& Settings, EFlags Flags)
+	{
+		TArray<FNamedAttribute> Names;
+		if (EnumHasAnyFlags(Flags, EFlags::Density)) Names.Add({ TEXT("Density Attribute Name"), Settings.DensityAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::PositionZ)) Names.Add({ TEXT("Z Attribute Name"), Settings.ZAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::Bounds))
+		{
+			Names.Add({ TEXT("Bounds Min Attribute Name"), Settings.BoundsMinAttributeName });
+			Names.Add({ TEXT("Bounds Max Attribute Name"), Settings.BoundsMaxAttributeName });
+		}
+		if (EnumHasAnyFlags(Flags, EFlags::Position)) Names.Add({ TEXT("Position Attribute Name"), Settings.PositionAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::Rotation)) Names.Add({ TEXT("Rotation Attribute Name"), Settings.RotationAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::Scale)) Names.Add({ TEXT("Scale Attribute Name"), Settings.ScaleAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::Color)) Names.Add({ TEXT("Color Attribute Name"), Settings.ColorAttributeName });
+		if (EnumHasAnyFlags(Flags, EFlags::Steepness)) Names.Add({ TEXT("Steepness Attribute Name"), Settings.SteepnessAttributeName });
+		return Names;
+	}
+
+	/** Each name valid, and no two chosen properties sharing one. One message per failed name or pair. */
+	static bool ValidateNames(FPCGContext* Context, const TArray<FNamedAttribute>& Names)
+	{
+		bool bValid = true;
+		for (int32 Index = 0; Index < Names.Num(); ++Index)
+		{
+			const FNamedAttribute& Named = Names[Index];
+			if (Named.AttributeName.IsNone() || !FPCGMetadataAttributeBase::IsValidName(Named.AttributeName))
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("InvalidName", "{0} is '{1}', which is not a valid point attribute name."),
+					FText::FromString(Named.SettingName), FText::FromName(Named.AttributeName)), Context);
+				bValid = false;
+				continue;
+			}
+			for (int32 Other = 0; Other < Index; ++Other)
+			{
+				if (Names[Other].AttributeName == Named.AttributeName)
+				{
+					PCGLog::LogErrorOnGraph(FText::Format(
+						LOCTEXT("SharedName", "{0} and {1} are both '{2}'. Each chosen property needs its own attribute name."),
+						FText::FromString(Names[Other].SettingName), FText::FromString(Named.SettingName),
+						FText::FromName(Named.AttributeName)), Context);
+					bValid = false;
+				}
+			}
+		}
+		return bValid;
+	}
+
+	template<bool bConst, typename T, typename MetadataType, typename PtrType>
+	static bool ResolveOne(FPCGContext* Context, MetadataType* Metadata, const TCHAR* SettingName, FName Name,
+		const TCHAR* TypeName, int32 InputIndex, PtrType& OutAttribute)
+	{
+		const FNamedAttribute Named{ SettingName, Name };
+		if constexpr (bConst)
+		{
+			OutAttribute = FindRestoreAttribute<T>(Context, Metadata, Named, TypeName, InputIndex);
+		}
+		else
+		{
+			OutAttribute = FindOrCreateCaptureAttribute<T>(Context, Metadata, Named, TypeName, InputIndex);
+		}
+		return OutAttribute != nullptr;
+	}
+
+	/** Finds (Restore) or makes (Capture) every chosen attribute. False, with a message, on the first that fails. */
+	template<bool bConst, typename MetadataType>
+	static bool ResolveAttributes(FPCGContext* Context, MetadataType* Metadata,
+		const UPCGUtilsCaptureRestorePointPropertySettings& Settings, EFlags Flags, int32 InputIndex, TAttributes<bConst>& Out)
+	{
+		if (EnumHasAnyFlags(Flags, EFlags::Density) && !ResolveOne<bConst, float>(Context, Metadata, TEXT("Density Attribute Name"), Settings.DensityAttributeName, TEXT("Float"), InputIndex, Out.Density)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::PositionZ) && !ResolveOne<bConst, float>(Context, Metadata, TEXT("Z Attribute Name"), Settings.ZAttributeName, TEXT("Float"), InputIndex, Out.Z)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::Bounds))
+		{
+			if (!ResolveOne<bConst, FVector>(Context, Metadata, TEXT("Bounds Min Attribute Name"), Settings.BoundsMinAttributeName, TEXT("Vector"), InputIndex, Out.BoundsMin)) return false;
+			if (!ResolveOne<bConst, FVector>(Context, Metadata, TEXT("Bounds Max Attribute Name"), Settings.BoundsMaxAttributeName, TEXT("Vector"), InputIndex, Out.BoundsMax)) return false;
+		}
+		if (EnumHasAnyFlags(Flags, EFlags::Position) && !ResolveOne<bConst, FVector>(Context, Metadata, TEXT("Position Attribute Name"), Settings.PositionAttributeName, TEXT("Vector"), InputIndex, Out.Position)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::Rotation) && !ResolveOne<bConst, FQuat>(Context, Metadata, TEXT("Rotation Attribute Name"), Settings.RotationAttributeName, TEXT("Quaternion"), InputIndex, Out.Rotation)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::Scale) && !ResolveOne<bConst, FVector>(Context, Metadata, TEXT("Scale Attribute Name"), Settings.ScaleAttributeName, TEXT("Vector"), InputIndex, Out.Scale)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::Color) && !ResolveOne<bConst, FVector4>(Context, Metadata, TEXT("Color Attribute Name"), Settings.ColorAttributeName, TEXT("Vector4"), InputIndex, Out.Color)) return false;
+		if (EnumHasAnyFlags(Flags, EFlags::Steepness) && !ResolveOne<bConst, float>(Context, Metadata, TEXT("Steepness Attribute Name"), Settings.SteepnessAttributeName, TEXT("Float"), InputIndex, Out.Steepness)) return false;
+		return true;
+	}
+
+	static void Capture(UPCGBasePointData& Points, const UPCGUtilsCaptureRestorePointPropertySettings& Settings,
+		const TAttributes<false>& Attributes)
+	{
+		const int32 NumPoints = Points.GetNumPoints();
+		const auto Entries = Points.GetConstMetadataEntryValueRange();
+
+		if (Attributes.Density)
+		{
+			auto Values = Points.GetDensityValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Attributes.Density->SetValue(Entries[Index], Values[Index]);
+			if (Settings.bSetDensity) Values.Set(Settings.DensityValue);
+		}
+		if (Attributes.Steepness)
+		{
+			const auto Values = Points.GetConstSteepnessValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Attributes.Steepness->SetValue(Entries[Index], Values[Index]);
+		}
+		if (Attributes.Color)
+		{
+			const auto Values = Points.GetConstColorValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Attributes.Color->SetValue(Entries[Index], Values[Index]);
+		}
+		if (Attributes.BoundsMin && Attributes.BoundsMax)
+		{
+			auto MinValues = Points.GetBoundsMinValueRange();
+			auto MaxValues = Points.GetBoundsMaxValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index)
+			{
+				Attributes.BoundsMin->SetValue(Entries[Index], MinValues[Index]);
+				Attributes.BoundsMax->SetValue(Entries[Index], MaxValues[Index]);
+			}
+			if (Settings.bSetBounds)
+			{
+				const FVector Extents(Settings.BoundsExtent);
+				MinValues.Set(-Extents);
+				MaxValues.Set(Extents);
+			}
+		}
+		if (Attributes.Position || Attributes.Z || Attributes.Rotation || Attributes.Scale)
+		{
+			// Every transform part is stored before Set Z changes anything, so Position holds the original Z.
+			auto Values = Points.GetTransformValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index)
+			{
+				FTransform Transform = Values[Index];
+				FVector Location = Transform.GetLocation();
+				if (Attributes.Position) Attributes.Position->SetValue(Entries[Index], Location);
+				if (Attributes.Z) Attributes.Z->SetValue(Entries[Index], static_cast<float>(Location.Z));
+				if (Attributes.Rotation) Attributes.Rotation->SetValue(Entries[Index], Transform.GetRotation());
+				if (Attributes.Scale) Attributes.Scale->SetValue(Entries[Index], Transform.GetScale3D());
+				if (Attributes.Z && Settings.bSetZ)
+				{
+					Location.Z = Settings.ZValue;
+					Transform.SetLocation(Location);
+					Values[Index] = Transform;
+				}
+			}
+		}
+	}
+
+	static void Restore(UPCGBasePointData& Points, const TAttributes<true>& Attributes)
+	{
+		const int32 NumPoints = Points.GetNumPoints();
+		const auto Entries = Points.GetConstMetadataEntryValueRange();
+
+		if (Attributes.Density)
+		{
+			auto Values = Points.GetDensityValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Values[Index] = Attributes.Density->GetValueFromItemKey(Entries[Index]);
+		}
+		if (Attributes.Steepness)
+		{
+			auto Values = Points.GetSteepnessValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Values[Index] = Attributes.Steepness->GetValueFromItemKey(Entries[Index]);
+		}
+		if (Attributes.Color)
+		{
+			auto Values = Points.GetColorValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index) Values[Index] = Attributes.Color->GetValueFromItemKey(Entries[Index]);
+		}
+		if (Attributes.BoundsMin && Attributes.BoundsMax)
+		{
+			auto MinValues = Points.GetBoundsMinValueRange();
+			auto MaxValues = Points.GetBoundsMaxValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index)
+			{
+				MinValues[Index] = Attributes.BoundsMin->GetValueFromItemKey(Entries[Index]);
+				MaxValues[Index] = Attributes.BoundsMax->GetValueFromItemKey(Entries[Index]);
+			}
+		}
+		if (Attributes.Position || Attributes.Z || Attributes.Rotation || Attributes.Scale)
+		{
+			// Position first, then Z: with both chosen, the Z attribute decides the height.
+			auto Values = Points.GetTransformValueRange();
+			for (int32 Index = 0; Index < NumPoints; ++Index)
+			{
+				FTransform Transform = Values[Index];
+				FVector Location = Transform.GetLocation();
+				if (Attributes.Position) Location = Attributes.Position->GetValueFromItemKey(Entries[Index]);
+				if (Attributes.Z) Location.Z = Attributes.Z->GetValueFromItemKey(Entries[Index]);
+				Transform.SetLocation(Location);
+				if (Attributes.Rotation) Transform.SetRotation(Attributes.Rotation->GetValueFromItemKey(Entries[Index]));
+				if (Attributes.Scale) Transform.SetScale3D(Attributes.Scale->GetValueFromItemKey(Entries[Index]));
+				Values[Index] = Transform;
+			}
+		}
+	}
+}
+
+void UPCGUtilsCaptureRestorePointPropertySettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!bUsesPropertyFlags)
+	{
+		// Saved with one property: it becomes the one flag, and its Set Value pair moves to that property's pair.
+		const EPCGUtilsCapturedPointProperties Flag = PCGUtilsCaptureRestore::FlagFromLegacy(Property);
+		Properties = static_cast<int32>(Flag);
+		switch (Flag)
+		{
+		case EPCGUtilsCapturedPointProperties::Density: bSetDensity = bSetValue; DensityValue = SetValue; break;
+		case EPCGUtilsCapturedPointProperties::PositionZ: bSetZ = bSetValue; ZValue = SetValue; break;
+		case EPCGUtilsCapturedPointProperties::Bounds: bSetBounds = bSetValue; BoundsExtent = SetValue; break;
+		default: break;
+		}
+		bUsesPropertyFlags = true;
+	}
+}
+
+void UPCGUtilsCaptureRestorePointPropertySettings::Configure(EPCGUtilsPointPropertyOperation InOperation,
+	EPCGUtilsCapturedPointProperties InProperties)
+{
+	Operation = InOperation;
+	Properties = static_cast<int32>(InProperties);
+	bUsesPropertyFlags = true;
 }
 
 TArray<FPCGPinProperties> UPCGUtilsCaptureRestorePointPropertySettings::InputPinProperties() const
@@ -94,6 +378,18 @@ TArray<FPCGPinProperties> UPCGUtilsCaptureRestorePointPropertySettings::OutputPi
 	return {FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, EPCGDataType::Point)};
 }
 
+FString UPCGUtilsCaptureRestorePointPropertySettings::GetAdditionalTitleInformation() const
+{
+	// One property is already in the title. Several are listed here; none is worth saying.
+	const EPCGUtilsCapturedPointProperties Flags = GetProperties();
+	const int32 Count = FMath::CountBits(static_cast<uint32>(Flags));
+	if (Count == 1)
+	{
+		return FString();
+	}
+	return Count == 0 ? FString(TEXT("None")) : PCGUtilsCaptureRestore::JoinFlagNames(Flags);
+}
+
 #if WITH_EDITOR
 FName UPCGUtilsCaptureRestorePointPropertySettings::GetDefaultNodeName() const
 {
@@ -102,63 +398,47 @@ FName UPCGUtilsCaptureRestorePointPropertySettings::GetDefaultNodeName() const
 
 FText UPCGUtilsCaptureRestorePointPropertySettings::GetDefaultNodeTitle() const
 {
+	const EPCGUtilsCapturedPointProperties Flags = GetProperties();
+	const FText Subject = FMath::CountBits(static_cast<uint32>(Flags)) == 1
+		? PCGUtilsCaptureRestore::FlagText(Flags) : LOCTEXT("Several", "Properties");
 	return FText::Format(Operation == EPCGUtilsPointPropertyOperation::Capture
-		? LOCTEXT("CaptureTitle", "Capture {0}") : LOCTEXT("RestoreTitle", "Restore {0}"), PropertyText(Property));
+		? LOCTEXT("CaptureTitle", "Capture {0}") : LOCTEXT("RestoreTitle", "Restore {0}"), Subject);
 }
 
 FText UPCGUtilsCaptureRestorePointPropertySettings::GetNodeTooltipText() const
 {
-	if (Operation == EPCGUtilsPointPropertyOperation::Capture)
-	{
-		switch (Property)
-		{
-		case EPCGUtilsCapturedPointProperty::Density: return LOCTEXT("CaptureDensityTip", "Stores each point's density in temporary metadata and can optionally replace the density with a new value.");
-		case EPCGUtilsCapturedPointProperty::PositionZ: return LOCTEXT("CaptureZTip", "Stores each point's position Z in temporary metadata and can optionally replace it without changing X or Y.");
-		case EPCGUtilsCapturedPointProperty::Bounds: return LOCTEXT("CaptureBoundsTip", "Stores each point's bounds and can optionally replace them with uniform extents.");
-		case EPCGUtilsCapturedPointProperty::Position: return LOCTEXT("CapturePositionTip", "Stores each point's XYZ location in temporary metadata.");
-		}
-	}
-	else
-	{
-		switch (Property)
-		{
-		case EPCGUtilsCapturedPointProperty::Density: return LOCTEXT("RestoreDensityTip", "Restores point density previously stored by Capture Density and removes the temporary metadata.");
-		case EPCGUtilsCapturedPointProperty::PositionZ: return LOCTEXT("RestoreZTip", "Restores position Z previously stored by Capture Z without changing X or Y.");
-		case EPCGUtilsCapturedPointProperty::Bounds: return LOCTEXT("RestoreBoundsTip", "Restores bounds previously stored by Capture Bounds and removes the temporary metadata.");
-		case EPCGUtilsCapturedPointProperty::Position: return LOCTEXT("RestorePositionTip", "Restores the XYZ location stored by Capture Position and removes the temporary attribute.");
-		}
-	}
-	return FText::GetEmpty();
+	return Operation == EPCGUtilsPointPropertyOperation::Capture
+		? LOCTEXT("CaptureTip", "Stores the chosen point properties in point attributes, one attribute name per property, and can then set Density, Z or Bounds to a new value. Restore with the same Properties and names puts them back.")
+		: LOCTEXT("RestoreTip", "Writes the chosen point properties back from the attributes a Capture node stored, then deletes those attributes (unless told to keep them).");
 }
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsCaptureRestorePointPropertySettings::GetPreconfiguredInfo() const
 {
-	return {
-		{static_cast<int32>(EAlias::CaptureDensity), LOCTEXT("CaptureDensity", "Capture Density"), LOCTEXT("CaptureDensityAliasTip", "Stores each point's density in temporary metadata and can optionally replace the density with a new value.")},
-		{static_cast<int32>(EAlias::RestoreDensity), LOCTEXT("RestoreDensity", "Restore Density"), LOCTEXT("RestoreDensityAliasTip", "Restores point density previously stored by Capture Density and removes the temporary metadata.")},
-		{static_cast<int32>(EAlias::CaptureZ), LOCTEXT("CaptureZ", "Capture Z"), LOCTEXT("CaptureZAliasTip", "Stores each point's position Z in temporary metadata and can optionally replace it without changing X or Y.")},
-		{static_cast<int32>(EAlias::RestoreZ), LOCTEXT("RestoreZ", "Restore Z"), LOCTEXT("RestoreZAliasTip", "Restores position Z previously stored by Capture Z without changing X or Y.")},
-		{static_cast<int32>(EAlias::CaptureBounds), LOCTEXT("CaptureBounds", "Capture Bounds"), LOCTEXT("CaptureBoundsAliasTip", "Stores each point's bounds and can optionally replace them with uniform extents.")},
-		{static_cast<int32>(EAlias::RestoreBounds), LOCTEXT("RestoreBounds", "Restore Bounds"), LOCTEXT("RestoreBoundsAliasTip", "Restores bounds previously stored by Capture Bounds and removes the temporary metadata.")},
-		{static_cast<int32>(EAlias::CapturePosition), LOCTEXT("CapturePosition", "Capture Position"), LOCTEXT("CapturePositionTip", "Stores each point's XYZ location in temporary metadata.")},
-		{static_cast<int32>(EAlias::RestorePosition), LOCTEXT("RestorePosition", "Restore Position"), LOCTEXT("RestorePositionTip", "Restores the XYZ location stored by Capture Position and removes the temporary attribute.")}
-	};
+	// Two aliases per property, Capture then Restore, in the order of EAlias. Each is this node with one flag set;
+	// more flags can be switched on in the node's Properties.
+	TArray<FPCGPreConfiguredSettingsInfo> Infos;
+	int32 Index = 0;
+	for (const EPCGUtilsCapturedPointProperties Flag : PCGUtilsCaptureRestore::OrderedFlags)
+	{
+		const FText Name = PCGUtilsCaptureRestore::FlagText(Flag);
+		Infos.Emplace(Index++, FText::Format(LOCTEXT("CaptureAlias", "Capture {0}"), Name),
+			FText::Format(LOCTEXT("CaptureAliasTip", "Stores each point's {0} in a point attribute. More properties can be added in the node's Properties."), Name));
+		Infos.Emplace(Index++, FText::Format(LOCTEXT("RestoreAlias", "Restore {0}"), Name),
+			FText::Format(LOCTEXT("RestoreAliasTip", "Writes each point's {0} back from the attribute Capture {0} stored, and deletes the attribute."), Name));
+	}
+	return Infos;
 }
 
 void UPCGUtilsCaptureRestorePointPropertySettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& Info)
 {
-	switch (static_cast<EAlias>(Info.PreconfiguredIndex))
+	const int32 Index = Info.PreconfiguredIndex;
+	if (!ensureMsgf(Index >= 0 && Index < static_cast<int32>(PCGUtilsCaptureRestore::EAlias::Count),
+		TEXT("Unknown Capture/Restore Point Property preconfiguration index: %d"), Index))
 	{
-	case EAlias::CaptureDensity: Operation = EPCGUtilsPointPropertyOperation::Capture; Property = EPCGUtilsCapturedPointProperty::Density; break;
-	case EAlias::RestoreDensity: Operation = EPCGUtilsPointPropertyOperation::Restore; Property = EPCGUtilsCapturedPointProperty::Density; break;
-	case EAlias::CaptureZ: Operation = EPCGUtilsPointPropertyOperation::Capture; Property = EPCGUtilsCapturedPointProperty::PositionZ; break;
-	case EAlias::RestoreZ: Operation = EPCGUtilsPointPropertyOperation::Restore; Property = EPCGUtilsCapturedPointProperty::PositionZ; break;
-	case EAlias::CaptureBounds: Operation = EPCGUtilsPointPropertyOperation::Capture; Property = EPCGUtilsCapturedPointProperty::Bounds; break;
-	case EAlias::RestoreBounds: Operation = EPCGUtilsPointPropertyOperation::Restore; Property = EPCGUtilsCapturedPointProperty::Bounds; break;
-	case EAlias::CapturePosition: Operation = EPCGUtilsPointPropertyOperation::Capture; Property = EPCGUtilsCapturedPointProperty::Position; break;
-	case EAlias::RestorePosition: Operation = EPCGUtilsPointPropertyOperation::Restore; Property = EPCGUtilsCapturedPointProperty::Position; break;
-	default: ensureMsgf(false, TEXT("Unknown Capture/Restore Point Property preconfiguration index: %d"), Info.PreconfiguredIndex); break;
+		return;
 	}
+	Configure((Index % 2) == 0 ? EPCGUtilsPointPropertyOperation::Capture : EPCGUtilsPointPropertyOperation::Restore,
+		PCGUtilsCaptureRestore::OrderedFlags[Index / 2]);
 }
 #endif
 
@@ -173,27 +453,30 @@ bool FPCGUtilsCaptureRestorePointPropertyElement::ExecuteInternal(FPCGContext* C
 	const UPCGUtilsCaptureRestorePointPropertySettings* Settings = Context->GetInputSettings<UPCGUtilsCaptureRestorePointPropertySettings>();
 	check(Settings);
 
-	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel))
+	const EPCGUtilsCapturedPointProperties Flags = Settings->GetProperties();
+	const bool bCapture = Settings->GetOperation() == EPCGUtilsPointPropertyOperation::Capture;
+	const TArray<PCGUtilsCaptureRestore::FNamedAttribute> Names = PCGUtilsCaptureRestore::GatherNames(*Settings, Flags);
+	// A bad name is the node's fault, not one input's: say it once and pass everything through.
+	const bool bNamesValid = PCGUtilsCaptureRestore::ValidateNames(Context, Names);
+
+	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
+	for (int32 InputIndex = 0; InputIndex < Inputs.Num(); ++InputIndex)
 	{
-		if (Context->ShouldStop()) return false;
+		const FPCGTaggedData& Input = Inputs[InputIndex];
 		const UPCGBasePointData* InputPoints = Cast<const UPCGBasePointData>(Input.Data);
 		if (!InputPoints)
 		{
-			PCGLog::LogWarningOnGraph(LOCTEXT("InvalidInput", "Capture/Restore Point Property only accepts point data."), Context);
+			PCGLog::LogWarningOnGraph(FText::Format(
+				LOCTEXT("InvalidInput", "Capture/Restore: input {0} is not point data and was skipped."),
+				FText::AsNumber(InputIndex)), Context);
 			continue;
 		}
 
+		// Until the work succeeds the output is the input itself, unmodified.
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
-
-		const EPCGUtilsCapturedPointProperty Property = Settings->GetProperty();
-		const FName BoundsMinName = Settings->BoundsMinAttributeName;
-		const FName BoundsMaxName = Settings->BoundsMaxAttributeName;
-		if (Property == EPCGUtilsCapturedPointProperty::Bounds && BoundsMinName == BoundsMaxName)
+		if (!bNamesValid || Names.IsEmpty())
 		{
-			PCGLog::LogErrorOnGraph(FText::Format(
-				LOCTEXT("IdenticalBoundsNames", "Bounds Min and Bounds Max must use distinct attribute names. Both are set to '{0}'."),
-				FText::FromName(BoundsMinName)), Context);
 			continue;
 		}
 
@@ -201,152 +484,35 @@ bool FPCGUtilsCaptureRestorePointPropertyElement::ExecuteInternal(FPCGContext* C
 		// Materialize inherited metadata so restore can remove temporary attributes from the output.
 		OutputPoints->Flatten();
 		UPCGMetadata* Metadata = OutputPoints->MutableMetadata();
-		const int32 NumPoints = OutputPoints->GetNumPoints();
 
-		if (Settings->GetOperation() == EPCGUtilsPointPropertyOperation::Capture)
+		if (bCapture)
 		{
+			PCGUtilsCaptureRestore::TAttributes<false> Attributes;
+			if (!PCGUtilsCaptureRestore::ResolveAttributes<false>(Context, Metadata, *Settings, Flags, InputIndex, Attributes))
+			{
+				continue;
+			}
 			// Points with no metadata still need distinct entries for their captured values.
-			auto Entries = OutputPoints->GetMetadataEntryValueRange();
-			for (int64& Entry : Entries)
+			for (int64& Entry : OutputPoints->GetMetadataEntryValueRange())
 			{
 				Metadata->InitializeOnSet(Entry);
 			}
-
-			switch (Property)
-			{
-			case EPCGUtilsCapturedPointProperty::Density:
-			{
-				auto* Attribute = FindOrCreateCaptureAttribute<float>(Context, Metadata, Settings->DensityAttributeName, TEXT("float"));
-				if (!Attribute) continue;
-				auto Values = OutputPoints->GetDensityValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					Attribute->SetValue(Entries[Index], Values[Index]);
-				}
-				if (Settings->bSetValue) Values.Set(Settings->SetValue);
-				break;
-			}
-			case EPCGUtilsCapturedPointProperty::PositionZ:
-			{
-				auto* Attribute = FindOrCreateCaptureAttribute<float>(Context, Metadata, Settings->ZAttributeName, TEXT("float"));
-				if (!Attribute) continue;
-				auto Values = OutputPoints->GetTransformValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					FTransform Transform = Values[Index];
-					FVector Location = Transform.GetLocation();
-					Attribute->SetValue(Entries[Index], Location.Z);
-					if (Settings->bSetValue)
-					{
-						Location.Z = Settings->SetValue;
-						Transform.SetLocation(Location);
-						Values[Index] = Transform;
-					}
-				}
-				break;
-			}
-			case EPCGUtilsCapturedPointProperty::Position:
-			{
-				auto* Attribute = FindOrCreateCaptureAttribute<FVector>(Context, Metadata, Settings->PositionAttributeName, TEXT("vector"));
-				if (!Attribute) continue;
-				const auto Values = OutputPoints->GetConstTransformValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					Attribute->SetValue(Entries[Index], Values[Index].GetLocation());
-				}
-				break;
-			}
-			case EPCGUtilsCapturedPointProperty::Bounds:
-			{
-				auto* MinAttribute = FindOrCreateCaptureAttribute<FVector>(Context, Metadata, BoundsMinName, TEXT("vector"));
-				if (!MinAttribute) continue;
-				auto* MaxAttribute = FindOrCreateCaptureAttribute<FVector>(Context, Metadata, BoundsMaxName, TEXT("vector"));
-				if (!MaxAttribute) continue;
-				auto MinValues = OutputPoints->GetBoundsMinValueRange();
-				auto MaxValues = OutputPoints->GetBoundsMaxValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					MinAttribute->SetValue(Entries[Index], MinValues[Index]);
-					MaxAttribute->SetValue(Entries[Index], MaxValues[Index]);
-				}
-				if (Settings->bSetValue)
-				{
-					const FVector Extents(Settings->SetValue);
-					MinValues.Set(-Extents);
-					MaxValues.Set(Extents);
-				}
-				break;
-			}
-			}
+			PCGUtilsCaptureRestore::Capture(*OutputPoints, *Settings, Attributes);
 		}
 		else
 		{
-			const auto Entries = OutputPoints->GetConstMetadataEntryValueRange();
-			const FText DisplayProperty = PropertyText(Property);
-			switch (Property)
+			PCGUtilsCaptureRestore::TAttributes<true> Attributes;
+			if (!PCGUtilsCaptureRestore::ResolveAttributes<true>(Context, static_cast<const UPCGMetadata*>(Metadata), *Settings, Flags, InputIndex, Attributes))
 			{
-			case EPCGUtilsCapturedPointProperty::Density:
-			{
-				const FName Name = Settings->DensityAttributeName;
-				const auto* Attribute = FindRestoreAttribute<float>(Context, Metadata, Name, TEXT("float"), DisplayProperty);
-				if (!Attribute) continue;
-				auto Values = OutputPoints->GetDensityValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					Values[Index] = Attribute->GetValueFromItemKey(Entries[Index]);
-				}
-				Metadata->DeleteAttribute(Name);
-				break;
+				continue;
 			}
-			case EPCGUtilsCapturedPointProperty::PositionZ:
+			PCGUtilsCaptureRestore::Restore(*OutputPoints, Attributes);
+			if (Settings->bDeleteAttributesAfterRestore)
 			{
-				const FName Name = Settings->ZAttributeName;
-				const auto* Attribute = FindRestoreAttribute<float>(Context, Metadata, Name, TEXT("float"), DisplayProperty);
-				if (!Attribute) continue;
-				auto Values = OutputPoints->GetTransformValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
+				for (const PCGUtilsCaptureRestore::FNamedAttribute& Named : Names)
 				{
-					FTransform Transform = Values[Index];
-					FVector Location = Transform.GetLocation();
-					Location.Z = Attribute->GetValueFromItemKey(Entries[Index]);
-					Transform.SetLocation(Location);
-					Values[Index] = Transform;
+					Metadata->DeleteAttribute(Named.AttributeName);
 				}
-				Metadata->DeleteAttribute(Name);
-				break;
-			}
-			case EPCGUtilsCapturedPointProperty::Position:
-			{
-				const FName Name = Settings->PositionAttributeName;
-				const auto* Attribute = FindRestoreAttribute<FVector>(Context, Metadata, Name, TEXT("vector"), DisplayProperty);
-				if (!Attribute) continue;
-				auto Values = OutputPoints->GetTransformValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					FTransform Transform = Values[Index];
-					Transform.SetLocation(Attribute->GetValueFromItemKey(Entries[Index]));
-					Values[Index] = Transform;
-				}
-				Metadata->DeleteAttribute(Name);
-				break;
-			}
-			case EPCGUtilsCapturedPointProperty::Bounds:
-			{
-				const auto* MinAttribute = FindRestoreAttribute<FVector>(Context, Metadata, BoundsMinName, TEXT("vector"), DisplayProperty);
-				if (!MinAttribute) continue;
-				const auto* MaxAttribute = FindRestoreAttribute<FVector>(Context, Metadata, BoundsMaxName, TEXT("vector"), DisplayProperty);
-				if (!MaxAttribute) continue;
-				auto MinValues = OutputPoints->GetBoundsMinValueRange();
-				auto MaxValues = OutputPoints->GetBoundsMaxValueRange();
-				for (int32 Index = 0; Index < NumPoints; ++Index)
-				{
-					MinValues[Index] = MinAttribute->GetValueFromItemKey(Entries[Index]);
-					MaxValues[Index] = MaxAttribute->GetValueFromItemKey(Entries[Index]);
-				}
-				Metadata->DeleteAttribute(BoundsMinName);
-				Metadata->DeleteAttribute(BoundsMaxName);
-				break;
-			}
 			}
 		}
 

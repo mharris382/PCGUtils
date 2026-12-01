@@ -33,6 +33,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshDecimateSettings : public UPCGUtilsDynMeshP
 {
 	GENERATED_BODY()
 
+
+public:
+	/** Adds, removes or reconnects mesh elements: the DynMesh operation count goes up by one. */
+	virtual bool ChangesMeshTopology() const override { return true; }
+
 public:
 	UPCGDynMeshDecimateSettings();
 

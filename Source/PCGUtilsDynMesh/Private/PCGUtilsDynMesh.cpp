@@ -9,6 +9,7 @@
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
+#include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 #include "Geometry/PCGUtilsStaticMeshBrushCache.h"
 #include "Misc/CoreDelegates.h"
 #include "Modules/ModuleManager.h"
@@ -82,6 +83,15 @@ void FPCGUtilsDynMeshModule::RegisterPinColors()
 		FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(),
 		[](const FPCGDataTypeIdentifier&) { return BuilderPinColor; });
 
+	// A Vertex Value pin is fed by Painters, so it shows the Painter violet (FPCGUtilsPainterModule registers
+	// the same value on the Painter type itself; the registry checks children first, so neither overrides
+	// the other).
+	static const FLinearColor VertexValuePinColor =
+		FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("9B7BFFFF")));
+	FPCGModule::GetMutableDataTypeRegistry().RegisterPinColorFunction(
+		FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId(),
+		[](const FPCGDataTypeIdentifier&) { return VertexValuePinColor; });
+
 	bPinColorsRegistered = true;
 }
 
@@ -107,6 +117,7 @@ void FPCGUtilsDynMeshModule::OnPreExit()
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGDataTypeInfoDynamicMeshSelection::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
+	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId());
 	bPinColorsRegistered = false;
 }
 #endif

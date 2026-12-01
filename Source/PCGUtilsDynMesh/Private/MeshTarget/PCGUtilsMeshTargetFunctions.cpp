@@ -761,6 +761,13 @@ void FPCGUtilsMeshTargetFunctions::EmitOutput(
 	}
 	OutputData->Initialize(Handle.GetTargetMesh(), /*bCanTakeOwnership=*/true, Handle.GetMaterials());
 
+	// Handle-based nodes stamp the mesh identity here, as the default process executor does for the others.
+	const UPCGUtilsDynMeshProcessBaseSettings* ProcessSettings = Context->GetInputSettings<UPCGUtilsDynMeshProcessBaseSettings>();
+	if (SourceData && ProcessSettings && ProcessSettings->bWriteMeshID)
+	{
+		PCGUtilsDynMeshIdentity::Stamp(*OutputData, *SourceData, ProcessSettings->Identity, ProcessSettings->ChangesMeshTopology());
+	}
+
 	FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 	Output.Data = OutputData;
 	Output.Pin = OutputPin;

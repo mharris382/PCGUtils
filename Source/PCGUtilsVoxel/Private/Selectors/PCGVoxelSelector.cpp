@@ -4,9 +4,11 @@
 
 #include "Points/PCGUtilsElementPoints.h"
 #include "Serialization/ArchiveCrc32.h"
+#include "Utils/PCGLogErrors.h"
 #include "Voxel/PCGVoxelGrid.h"
 
 PCG_DEFINE_TYPE_INFO(FPCGVoxelSelectorDataTypeInfo, UPCGVoxelSelectorData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGVoxelSelectorDataTypeInfo)
 
 void UPCGVoxelSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
 {
@@ -64,6 +66,33 @@ bool PCGVoxelSelectors::FSet::Prepare(FPCGContext* Context, TConstArrayView<TObj
 			return false;
 		}
 		Operations.Add({ MoveTemp(Operation), Selector->bInvert });
+	}
+	return true;
+}
+
+bool PCGVoxelSelectors::SelectGridCells(FPCGContext* Context, TConstArrayView<TObjectPtr<const UPCGVoxelSelectorData>> Selectors,
+	const FPCGVoxelGrid& Grid, const FText& NodeTitle, int32 InputIndex, TBitArray<>& OutSelected)
+{
+	OutSelected.Reset();
+	if (Selectors.IsEmpty())
+	{
+		return true;
+	}
+	FSet Set;
+	const UPCGVoxelSelectorData* Failed = nullptr;
+	if (!Set.Prepare(Context, Selectors, Grid, &Failed))
+	{
+		const int32 FailedIndex = Selectors.IndexOfByPredicate([Failed](const TObjectPtr<const UPCGVoxelSelectorData>& Each) { return Each.Get() == Failed; });
+		PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(NodeTitle, InputIndex, FText::Format(
+			NSLOCTEXT("PCGVoxelSelector", "SelectorNotPrepared",
+				"Selector input {0} (a {1}) could not be evaluated against this input's grid (see that selector's own error)."),
+			FText::AsNumber(FailedIndex), FText::FromString(Failed ? Failed->GetClass()->GetName() : FString(TEXT("missing selector"))))), Context);
+		return false;
+	}
+	OutSelected.Init(false, Grid.NumCells());
+	for (int32 Index = 0; Index < Grid.NumCells(); ++Index)
+	{
+		OutSelected[Index] = Set.Test(Grid.Cells[Index]);
 	}
 	return true;
 }

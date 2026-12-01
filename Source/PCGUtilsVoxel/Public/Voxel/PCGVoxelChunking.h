@@ -131,7 +131,9 @@ namespace PCGVoxelChunking
 	/**
 	 * Random tiling of a grid's cells (labels are points): cells in Z, Y, X order; each cell not yet taken starts a box,
 	 * sized by the plan from that start cell's span and chance, and grown only over cells that are occupied, free and
-	 * equal to the start cell. Appends to Out.
+	 * equal to the start cell. Appends to Out. Eligible (optional, one bit per entry of Grid.Cells): a cell whose bit is
+	 * off is never part of a bigger box and comes out as a single cell, drawing nothing from the seed.
 	 */
-	PCGUTILSVOXEL_API void RandomBoxes(const FPCGVoxelGrid& Grid, const FRandomPlan& Plan, int32 Seed, FEqual Equal, TArray<FBox>& Out);
+	PCGUTILSVOXEL_API void RandomBoxes(const FPCGVoxelGrid& Grid, const FRandomPlan& Plan, int32 Seed, FEqual Equal, TArray<FBox>& Out,
+		const TBitArray<>* Eligible = nullptr);
 }

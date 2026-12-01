@@ -28,6 +28,11 @@ class PCGUTILSDYNMESH_API UPCGRemeshSettings : public UPCGUtilsDynMeshProcessBas
 {
 	GENERATED_BODY()
 
+
+public:
+	/** Adds, removes or reconnects mesh elements: the DynMesh operation count goes up by one. */
+	virtual bool ChangesMeshTopology() const override { return true; }
+
 public:
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))

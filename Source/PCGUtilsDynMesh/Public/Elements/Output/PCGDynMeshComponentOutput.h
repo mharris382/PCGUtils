@@ -25,7 +25,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<AActor> TargetActor;
 
-	virtual bool IsDebugOutput() const { return false; }
 #if WITH_EDITOR
 	virtual EPCGSettingsType GetType() const override { return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::DynMesh); }
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
@@ -34,20 +33,6 @@ protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual FPCGElementPtr CreateElement() const override;
-};
-
-/** Preview-only display for PCGUtils full actor-local DynMeshes. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh debug display preview actor local rotation scale"))
-class PCGUTILSDYNMESH_API UPCGDynMeshDebugSettings : public UPCGDynMeshComponentOutputSettings
-{
-	GENERATED_BODY()
-public:
-	virtual bool IsDebugOutput() const override { return true; }
-#if WITH_EDITOR
-	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshDebug"); }
-	virtual FText GetDefaultNodeTitle() const override { return NSLOCTEXT("PCGUtils", "DynMeshDebugTitle", "DynMesh | Debug"); }
-	virtual FText GetNodeTooltipText() const override { return NSLOCTEXT("PCGUtils", "DynMeshDebugTooltip", "Preview PCGUtils DynMeshes using their full actor transform, including rotation and scale. Unreal's standard DynMesh Debug uses a translation-only frame. No components are created in cooked games."); }
-#endif
 };
 
 /** Managed component output for PCGUtils full actor-local DynMeshes. */
@@ -72,7 +57,7 @@ protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 };
 
-/** Separate resource identity prevents Debug and Spawn (or two output nodes) sharing one component. */
+/** Separate resource identity prevents two output nodes sharing one component. */
 UCLASS()
 class PCGUTILSDYNMESH_API UPCGDynMeshOutputManagedComponent : public UPCGDynamicMeshManagedComponent
 {

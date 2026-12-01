@@ -70,6 +70,11 @@
             "Name": "PCGUtilsSelectors",
             "Type": "Runtime",
             "LoadingPhase": "PreDefault"
+        },
+        {
+            "Name": "PCGUtilsNiagara",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault"
         }
     ],
     "Plugins": [
@@ -98,6 +103,10 @@
         },
         {
             "Name": "PlanarCut",
+            "Enabled": true
+        },
+        {
+            "Name": "Niagara",
             "Enabled": true
         }
     ]

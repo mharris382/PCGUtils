@@ -4,7 +4,13 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGPointData.h"
 #include "Data/PCGPointArrayData.h"
+#include "Geometry/PCGUtilsDynMeshProperties.h"
+#include "Helpers/PCGUtilsDataDomainHelpers.h"
+#include "Materials/MaterialInterface.h"
 #include "Metadata/PCGMetadata.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
+#include "Metadata/PCGMetadataDomain.h"
+#include "Utils/PCGLogErrors.h"
 #include "UDynamicMesh.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
@@ -246,37 +252,164 @@ bool FPCGDynMeshToPointsElement::ExecuteInternal(FPCGContext* InContext) const
 		}
 		PointArrayData->SetPointsFrom(PointData, PointIndices);
 
-		const bool bOutputElementID = bTriangles ? Settings->bOutputTriangleId : Settings->bOutputVertexIndex;
-		const FName ElementIDAttributeName = bTriangles ? Settings->TriangleIdAttribute : Settings->VertexIndexAttribute;
-		if (bOutputElementID)
+		UPCGMetadata* Metadata = PointArrayData->MutableMetadata();
+		FPCGMetadataDomain* ElementsDomain = Metadata ? Metadata->GetMetadataDomain(PCGMetadataDomainID::Elements) : nullptr;
+
+		// Writes one point attribute, a value per point from the mesh element (vertex or triangle) the point stands for.
+		auto WriteAttribute = [&](const FText& SettingName, FName Name, auto DefaultValue, auto&& GetValue)
 		{
-			if (ElementIDAttributeName.IsNone())
+			using ValueType = decltype(DefaultValue);
+			if (!ElementsDomain)
 			{
-				PCGLog::LogWarningOnGraph(bTriangles
-					? LOCTEXT("EmptyTriangleIdAttribute", "DynMesh | To Points: Output Triangle Id is on, but Triangle Id Attribute is None; no triangle ID attribute was written.")
-					: LOCTEXT("EmptyVertexIndexAttribute", "DynMeshToPoints cannot output an unnamed Vertex Index attribute."), InContext);
+				return;
 			}
-			else if (UPCGMetadata* Metadata = PointArrayData->MutableMetadata())
+			if (Name.IsNone())
 			{
-				FPCGMetadataDomain* ElementsDomain = Metadata->GetMetadataDomain(PCGMetadataDomainID::Elements);
-				FPCGMetadataAttribute<int32>* ElementIDAttribute = ElementsDomain
-					? ElementsDomain->FindOrCreateAttribute<int32>(ElementIDAttributeName, INDEX_NONE, false, true)
-					: nullptr;
-				if (ElementIDAttribute)
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AttributeNameNone",
+					"DynMesh | To Points: {0} is None while its switch is on; that attribute was not written."), SettingName), InContext);
+				return;
+			}
+			FPCGMetadataAttribute<ValueType>* Attribute = ElementsDomain->FindOrCreateAttribute<ValueType>(Name, DefaultValue, false, true);
+			if (!Attribute)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AttributeNotCreated",
+					"DynMesh | To Points: could not create point attribute '{1}' ({0}): the name is not a valid attribute name, or another setting of this node already writes it with a different type."),
+					SettingName, FText::FromName(Name)), InContext);
+				return;
+			}
+			auto MetadataEntries = PointArrayData->GetMetadataEntryValueRange();
+			for (int32 PointIndex = 0; PointIndex < ElementIDs.Num(); ++PointIndex)
+			{
+				ElementsDomain->InitializeOnSet(MetadataEntries[PointIndex]);
+				Attribute->SetValue(MetadataEntries[PointIndex], GetValue(ElementIDs[PointIndex]));
+			}
+		};
+
+		// The triangle a point's material and UVs come from: itself, or a vertex's lowest-ID triangle.
+		auto ElementTriangle = [Mesh, bTriangles](int32 ElementID)
+		{
+			if (bTriangles)
+			{
+				return ElementID;
+			}
+			int32 Lowest = INDEX_NONE;
+			Mesh->EnumerateVertexTriangles(ElementID, [&Lowest](int32 TID)
+			{
+				Lowest = Lowest == INDEX_NONE ? TID : FMath::Min(Lowest, TID);
+			});
+			return Lowest;
+		};
+
+		if (bTriangles ? Settings->bOutputTriangleId : Settings->bOutputVertexIndex)
+		{
+			WriteAttribute(bTriangles ? LOCTEXT("TriangleIdSetting", "Triangle Id Attribute") : LOCTEXT("VertexIndexSetting", "Vertex Index Attribute"),
+				bTriangles ? Settings->TriangleIdAttribute : Settings->VertexIndexAttribute, int32(INDEX_NONE),
+				[](int32 ElementID) { return ElementID; });
+		}
+
+		const bool bMeshIsClosed = PCGUtilsDynMeshProperties::IsClosed(*Mesh);
+		if (Settings->bWriteIsBoundary && (Settings->bAlwaysWriteIsBoundary || !bMeshIsClosed))
+		{
+			WriteAttribute(LOCTEXT("IsBoundarySetting", "Is Boundary Attribute"), Settings->IsBoundaryAttribute, false,
+				[Mesh, bTriangles](int32 ElementID)
 				{
-					auto MetadataEntries = PointArrayData->GetMetadataEntryValueRange();
-					for (int32 PointIndex = 0; PointIndex < ElementIDs.Num(); ++PointIndex)
+					if (!bTriangles)
 					{
-						ElementsDomain->InitializeOnSet(MetadataEntries[PointIndex]);
-						ElementIDAttribute->SetValue(MetadataEntries[PointIndex], ElementIDs[PointIndex]);
+						return Mesh->IsBoundaryVertex(ElementID);
 					}
-				}
+					const FIndex3i Edges = Mesh->GetTriEdges(ElementID);
+					return Mesh->IsBoundaryEdge(Edges.A) || Mesh->IsBoundaryEdge(Edges.B) || Mesh->IsBoundaryEdge(Edges.C);
+				});
+		}
+
+		const FDynamicMeshAttributeSet* MeshAttributes = Mesh->HasAttributes() ? Mesh->Attributes() : nullptr;
+		if (Settings->bWriteMaterialAttribute && (Settings->bWriteMaterialID || Settings->bWriteMaterialAssignments))
+		{
+			const FDynamicMeshMaterialAttribute* MaterialIDs = MeshAttributes && MeshAttributes->HasMaterialID() ? MeshAttributes->GetMaterialID() : nullptr;
+			// A mesh without material IDs has every triangle on material 0.
+			auto MaterialIDOf = [&ElementTriangle, MaterialIDs](int32 ElementID)
+			{
+				const int32 TID = ElementTriangle(ElementID);
+				return TID == INDEX_NONE ? int32(INDEX_NONE) : (MaterialIDs ? MaterialIDs->GetValue(TID) : 0);
+			};
+			if (Settings->bWriteMaterialID)
+			{
+				WriteAttribute(LOCTEXT("MaterialIDSetting", "Material ID Attribute"), Settings->MaterialIDAttribute, int32(INDEX_NONE), MaterialIDOf);
+			}
+			if (Settings->bWriteMaterialAssignments)
+			{
+				const TArray<TObjectPtr<UMaterialInterface>>& Materials = InMeshData->GetMaterials();
+				WriteAttribute(LOCTEXT("MaterialAssignmentSetting", "Material Assignment Attribute"), Settings->MaterialAssignmentAttribute, FSoftObjectPath(),
+					[&MaterialIDOf, &Materials](int32 ElementID)
+					{
+						const int32 MaterialID = MaterialIDOf(ElementID);
+						return Materials.IsValidIndex(MaterialID) ? FSoftObjectPath(Materials[MaterialID].Get()) : FSoftObjectPath();
+					});
 			}
 		}
 
+		if (Settings->bWriteUVChannelAttributes)
+		{
+			const int32 NumUVLayers = MeshAttributes ? MeshAttributes->NumUVLayers() : 0;
+			for (int32 EntryIndex = 0; EntryIndex < Settings->UVChannelAttributes.Num(); ++EntryIndex)
+			{
+				const FPCGDynMeshToPointsUVChannel& Entry = Settings->UVChannelAttributes[EntryIndex];
+				if (Entry.AttributeName.IsNone())
+				{
+					continue;
+				}
+				if (Entry.Channel < 0 || Entry.Channel >= NumUVLayers)
+				{
+					PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("MissingUVChannel",
+						"DynMesh | To Points: UV Channel Attributes[{0}] asks for UV channel {1}, but the mesh has {2} UV channels; attribute '{3}' was not written."),
+						FText::AsNumber(EntryIndex), FText::AsNumber(Entry.Channel), FText::AsNumber(NumUVLayers), FText::FromName(Entry.AttributeName)), InContext);
+					continue;
+				}
+				const FDynamicMeshUVOverlay* UVOverlay = MeshAttributes->GetUVLayer(Entry.Channel);
+				WriteAttribute(FText::Format(LOCTEXT("UVSetting", "UV Channel Attributes[{0}]"), FText::AsNumber(EntryIndex)), Entry.AttributeName, FVector2D::ZeroVector,
+					[Mesh, UVOverlay, bTriangles, &ElementTriangle](int32 ElementID)
+					{
+						const int32 TID = ElementTriangle(ElementID);
+						if (TID == INDEX_NONE || !UVOverlay->IsSetTriangle(TID))
+						{
+							return FVector2D::ZeroVector;
+						}
+						const FIndex3i Elements = UVOverlay->GetTriangle(TID);
+						if (bTriangles)
+						{
+							return FVector2D((UVOverlay->GetElement(Elements.A) + UVOverlay->GetElement(Elements.B) + UVOverlay->GetElement(Elements.C)) / 3.0f);
+						}
+						const FIndex3i Vertices = Mesh->GetTriangle(TID);
+						const int32 Corner = Vertices.A == ElementID ? 0 : (Vertices.B == ElementID ? 1 : 2);
+						return FVector2D(UVOverlay->GetElement(Elements[Corner]));
+					});
+			}
+		}
+
+		// The points are made from the mesh: carry what is known about it, then say which mesh it was.
+		if (Settings->bCopyDataAttributes && Metadata)
+		{
+			if (FPCGMetadataDomain* DataDomain = Metadata->GetMetadataDomain(PCGMetadataDomainID::Data))
+			{
+				PCGUtilsDataDomain::CopyDataAttributes(InMeshData, *DataDomain);
+			}
+		}
+		if (Settings->bWriteMeshID)
+		{
+			PCGUtilsDynMeshIdentity::Stamp(*PointArrayData, *InMeshData, Settings->Identity, /*bTopologyChanged=*/false);
+		}
 
 		FPCGTaggedData& Output = InContext->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = PointArrayData;
+		if (Settings->bTagIsClosed && Settings->TagIsClosed.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(LOCTEXT("EmptyClosedTag", "DynMesh | To Points: Tag Is Closed is empty while its switch is on; no closed tag was written."), InContext);
+		}
+		if (Settings->bTagIsOpen && Settings->TagIsOpen.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(LOCTEXT("EmptyOpenTag", "DynMesh | To Points: Tag Is Open is empty while its switch is on; no open tag was written."), InContext);
+		}
+		PCGUtilsDynMeshProperties::ApplyClosedTags(Output.Tags, bMeshIsClosed, Settings->bTagIsClosed, Settings->TagIsClosed, Settings->bTagIsOpen, Settings->TagIsOpen);
 	}
 
 	return true;

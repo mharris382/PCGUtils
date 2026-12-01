@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/PCGUtilsDynMeshIdentity.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
 #include "Elements/PCGUtilsDynMeshProcessOperation.h"
 #include "PCGUtilsDynMeshNodeColor.h"
@@ -113,6 +114,25 @@ public:
 
 	/** As GetInlineFreeProperties(), for properties that need a pass over the mesh. */
 	virtual const FPCGUtilsDynMeshComputedProperties* GetInlineComputedProperties() const { return nullptr; }
+
+	/**
+	 * True for a node that adds, removes or reconnects vertices or triangles. Its results get their DynMesh operation
+	 * count raised by one (see PCGUtilsDynMeshIdentity), which is how a later node can tell that vertex or triangle
+	 * IDs read off the mesh before this node no longer apply. Moving vertices or editing attributes is not a change.
+	 */
+	virtual bool ChangesMeshTopology() const { return false; }
+
+	/**
+	 * Stamp each result with its mesh ID and operation count (see Identity). On by default: it is what lets data made
+	 * from a mesh earlier in the graph find that mesh again after it has been processed. Immediate results only; a
+	 * Builder has no @Data until it is realized.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	bool bWriteMeshID = true;
+
+	/** The two @Data attributes the mesh identity is kept in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", AdvancedDisplay, meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="bWriteMeshID"))
+	FPCGUtilsDynMeshIdentityNames Identity;
 
 	//~Begin UObject interface
 	/** Records FPCGUtilsCustomVersion so derived PostLoad migrations can tell old assets from new ones. */

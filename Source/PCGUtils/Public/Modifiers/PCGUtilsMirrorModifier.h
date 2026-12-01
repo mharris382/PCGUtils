@@ -8,10 +8,24 @@
 
 struct FPCGUtilsModifierPath;
 
+/** Which frame Mirror Plane is relative to. */
+UENUM(BlueprintType)
+enum class EPCGUtilsMirrorSpace : uint8
+{
+	/** The modifier's own component. A marker centred on its component mirrors onto itself here. */
+	Component,
+	/** The component this one is attached to. */
+	AttachParent UMETA(DisplayName="Attach Parent"),
+	/** The actor's root component, which is the actor transform. */
+	ActorRoot UMETA(DisplayName="Actor (Root Component)"),
+	/** A scene component on the same actor, found by name (Mirror Component Name). */
+	NamedComponent UMETA(DisplayName="Named Component")
+};
+
 /**
  * Blender's Mirror modifier for PCG components: adds a reflected copy across a plane, per enabled axis, applied
- * X then Y then Z. The plane passes through Mirror Plane's origin with its normal along Mirror Plane's own axis;
- * all of it is in the component's frame.
+ * X then Y then Z. The plane passes through Mirror Plane's origin with its normal along Mirror Plane's own axis. Mirror Plane is
+ * relative to Mirror Space: the component itself, its attach parent, the actor root, or a named sibling component.
  *
  * Paths can be fused. Draw half a shape as an OPEN path with its ends on the plane: each end within Merge
  * Distance of the plane is joined to its mirror twin, and when both ends join the result is a closed path even
@@ -33,9 +47,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(DisplayName="Z"))
 	bool bMirrorZ = false;
 
-	/** Where the mirror planes are, in component space (Blender's Mirror Object). Identity mirrors across the component's own planes. The scene gizmo edits it. */
+	/**
+	 * The frame Mirror Plane is relative to (Blender's Mirror Object). Component mirrors across the component's own
+	 * planes; Actor (Root Component) mirrors across the actor's, which suits markers centred on their component.
+	 * If the frame can't be found (no attach parent, no component with that name) the modifier warns and uses the
+	 * component.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror")
+	EPCGUtilsMirrorSpace MirrorSpace = EPCGUtilsMirrorSpace::Component;
+
+	/** Named Component only: the name of a scene component on the same actor (its variable name in a Blueprint). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(EditCondition="MirrorSpace == EPCGUtilsMirrorSpace::NamedComponent", EditConditionHides))
+	FName MirrorComponentName;
+
+	/** Where the mirror planes are, relative to Mirror Space. Identity mirrors across that frame's own planes. Its scale is ignored. The scene gizmo edits it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror")
 	FTransform MirrorPlane = FTransform::Identity;
+
+	/**
+	 * Paths only (Blender's Clip). Path points past a mirror plane are moved onto it, so a half shape doesn't have to
+	 * be drawn exactly on the plane. The side kept is the side most of the path is on (the mean distance of its
+	 * points). Runs before Fuse, so clipped ends always join.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror")
+	bool bClip = false;
 
 	/**
 	 * Paths only. Open path: join each end within Merge Distance of the plane to its twin; both ends joined gives
@@ -75,20 +110,32 @@ public:
 	/** The axes in use, X Y Z order (0, 1, 2). */
 	TArray<int32> GetActiveAxes() const;
 
-	/** Component-space reflection across one plane (row-vector convention). */
-	FMatrix GetReflection(int32 Axis) const;
+	/**
+	 * The frame Mirror Plane is relative to, in world space, for a modifier on Owner (a scene component). False, with
+	 * the reason in OutProblem, when Mirror Space names a frame that doesn't exist; OutFrame is then ModifierToWorld.
+	 */
+	bool GetMirrorFrameToWorld(const UObject* Owner, const FTransform& ModifierToWorld, FTransform& OutFrame, FText& OutProblem) const;
 
-	/** Signed distance of a component-space point from one plane. */
-	double PlaneDistance(int32 Axis, const FVector& Point) const;
+	/** Mirror Plane resolved into modifier (component) space, scale removed. Warns through Context if its frame is missing. */
+	FTransform ResolvePlane(const FPCGUtilsModifierContext& Context) const;
 
-	/** The plane's normal in component space. */
-	FVector PlaneNormal(int32 Axis) const;
+	/** Modifier-space reflection across one plane of a resolved plane (row-vector convention). */
+	static FMatrix GetReflection(const FTransform& Plane, int32 Axis);
+
+	/** Signed distance of a modifier-space point from one plane. */
+	static double PlaneDistance(const FTransform& Plane, int32 Axis, const FVector& Point);
+
+	/** One plane's normal in modifier space. */
+	static FVector PlaneNormal(const FTransform& Plane, int32 Axis);
+
+	/** Blender's Clip on one plane: points on the side the path mostly isn't on are moved onto the plane. */
+	static void ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path);
 
 	/** A path reflected by one plane, reversed so it winds the same way as the original. */
 	static FPCGUtilsModifierPath ReflectReversed(const FPCGUtilsModifierPath& Path, const FMatrix& Reflection);
 
 private:
-	void MirrorPathOnce(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path, int32 Side, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
-	bool FuseOpen(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
-	bool UnionClosed(const FPCGUtilsModifierContext& Context, int32 Axis, const FPCGUtilsModifierPath& Path, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
+	void MirrorPathOnce(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& Path, int32 Side, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
+	bool FuseOpen(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& Path, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
+	bool UnionClosed(const FPCGUtilsModifierContext& Context, const FTransform& Plane, int32 Axis, const FPCGUtilsModifierPath& Path, TArray<TPair<FPCGUtilsModifierPath, int32>>& Out) const;
 };

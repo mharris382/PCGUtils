@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Dataflow/DataflowSelection.h"
 #include "Elements/PCGUtilsFractureElementBase.h"
 #include "Factories/PCGUtilsGeometryCollectionFactoryData.h"
@@ -24,6 +25,9 @@ struct FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo : public FPCGUtil
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSFRACTURE_API);
+
+	/** Other plugins may register data that converts to a GC Selection when wired onto its pin (PCGUtilsConversions). */
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSFRACTURE_API);
 };
 
 /** Read-only collection state shared by every factory in one selection evaluation. */

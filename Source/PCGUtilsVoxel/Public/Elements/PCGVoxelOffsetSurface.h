@@ -222,6 +222,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
 	int64 MaxCells = 64 * 1024 * 1024;
 
+	/**
+	 * The optional Selector pin chooses which input cells are offset. Every input cell is tested, not only the surface:
+	 * a selected cell's own offset applies (the layers it may lose, how far it grows, how far its open faces move);
+	 * an unselected cell is left exactly as it was, as if its Amount were 0: it is never removed, never grows, its
+	 * faces do not move, Push does not repaint it and Min Thickness never clamps or removes it. Selected cells still
+	 * grow into empty cells next to unselected ones. Nothing connected: every cell is offset, as before.
+	 */
+	virtual bool UsesVoxelSelector() const override { return true; }
+
 protected:
 	/** Older graphs: the axes the offset moved along (an EPCGVoxelAxes mask), now both directions of each in Directions. */
 	UPROPERTY()

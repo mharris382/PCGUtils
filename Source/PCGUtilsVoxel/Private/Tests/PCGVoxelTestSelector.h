@@ -20,8 +20,15 @@ class UPCGVoxelTestCellSelectorData : public UPCGVoxelSelectorData
 public:
 	TFunction<bool(const FIntVector& Cell)> Predicate;
 
+	/** Make CreateOperation fail, as a selector that cannot be evaluated against a grid does. */
+	bool bFailToPrepare = false;
+
 	virtual TSharedPtr<FPCGVoxelSelectorOperation> CreateOperation(FPCGContext* Context, const FPCGVoxelGrid& Grid) const override
 	{
+		if (bFailToPrepare)
+		{
+			return nullptr;
+		}
 		class FOperation final : public FPCGVoxelSelectorOperation
 		{
 		public:

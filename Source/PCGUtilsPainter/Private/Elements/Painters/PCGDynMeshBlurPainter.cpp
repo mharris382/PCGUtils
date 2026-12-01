@@ -76,6 +76,18 @@ namespace
 			}
 
 			const FDynamicMesh3& Mesh = *InPainterContext.Mesh;
+
+			// Keep Islands Separate on point data (a non-native target with no triangles) would make every point its
+			// own island, so the blur would silently do nothing.
+			if (Factory->bKeepIslandsSeparate && !InPainterContext.bIsNativeDynMeshTarget
+				&& Mesh.TriangleCount() == 0 && Mesh.VertexCount() > 0)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("KeepIslandsNoTriangles",
+					"Painter | Blur: Keep Islands Separate needs a target with triangles; this target has {0} vertices and no triangles (point data has no islands). Turn Keep Islands Separate off to blur points."),
+					FText::AsNumber(Mesh.VertexCount())), Context);
+				return false;
+			}
+
 			TArray<int32> VertexIDs;
 			VertexIDs.Reserve(Mesh.VertexCount());
 			for (const int32 VertexID : Mesh.VertexIndicesItr())

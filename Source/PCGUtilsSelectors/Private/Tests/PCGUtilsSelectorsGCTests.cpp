@@ -299,4 +299,47 @@ bool FPCGUtilsSelectorsGCTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsSelectorsConstantGCTest,
+	"PCGUtils.Selectors.Constant.GC", PCGUtilsSelectorsTests::Flags)
+
+bool FPCGUtilsSelectorsConstantGCTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsSelectorsGCTests;
+	const UPCGGeometryCollectionData* Fractured = MakeEightPieces();
+	if (!TestNotNull(TEXT("The eight-piece collection is made"), Fractured))
+	{
+		return false;
+	}
+	const int32 BuildsBefore = FPCGUtilsElementPoints::GetTotalPointDataBuildCount();
+	const TArray<int32> Pieces = AllPieces(Fractured);
+	TestEqual(TEXT("Eight pieces"), Pieces.Num(), 8);
+
+	// Alone: every piece (never a cluster) or none.
+	TestEqual(TEXT("All: every piece"), Resolve(WrapForGC(MakeConstant(true)), Fractured), Pieces);
+	TestEqual(TEXT("None: nothing"), Resolve(WrapForGC(MakeConstant(false)), Fractured), TArray<int32>());
+	TestEqual(TEXT("None inverted: every piece"), Resolve(WrapForGC(MakeConstant(false), FPCGUtilsGeometryCollectionPointConversion(), true), Fractured), Pieces);
+	TestEqual(TEXT("All inverted: nothing"), Resolve(WrapForGC(MakeConstant(true), FPCGUtilsGeometryCollectionPointConversion(), true), Fractured), TArray<int32>());
+
+	// Beside another selection on one pin, where the selections are joined.
+	auto Union = [Fractured](const UPCGUtilsGeometryCollectionSelectionFactoryData* A, const UPCGUtilsGeometryCollectionSelectionFactoryData* B)
+	{
+		const FPCGUtilsGeometryCollectionSelectionEvaluationContext EvaluationContext(*Fractured, Fractured->GetCollection());
+		FDataflowTransformSelection Result;
+		const TArray<TObjectPtr<const UPCGUtilsGeometryCollectionSelectionFactoryData>> Selections = { A, B };
+		TArray<int32> Bones;
+		if (PCGUtilsGeometryCollectionSelectionFactories::EvaluateAndUnion(Selections, EvaluationContext, nullptr, Result))
+		{
+			Bones = Result.AsArrayValidated(Fractured->GetCollection());
+		}
+		Bones.Sort();
+		return Bones;
+	};
+	const TArray<int32> Half = Resolve(WrapForGC(HalfBounds(EPCGUtilsSelectorContainment::Center)), Fractured);
+	TestEqual(TEXT("None beside In Bounds: what In Bounds selects"), Union(WrapForGC(MakeConstant(false)), WrapForGC(HalfBounds(EPCGUtilsSelectorContainment::Center))), Half);
+	TestEqual(TEXT("All beside In Bounds: every piece"), Union(WrapForGC(MakeConstant(true)), WrapForGC(HalfBounds(EPCGUtilsSelectorContainment::Center))), Pieces);
+
+	TestEqual(TEXT("All and None never made point data"), FPCGUtilsElementPoints::GetTotalPointDataBuildCount(), BuildsBefore);
+	return true;
+}
+
 #endif // WITH_AUTOMATION_TESTS

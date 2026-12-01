@@ -8,8 +8,10 @@
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
+#include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
+#include "Selectors/PCGVoxelSelector.h"
 #include "Visualizers/PCGMarkerComponentVisualizer.h"
 #include "Visualizers/PCGVolumeComponentVisualizer.h"
 #include "Visualizers/PCGSplineComponentVisualizer.h"
@@ -104,6 +106,18 @@ void FPCGUtilsEditor::RegisterPinIcons()
 			return MakeTuple(Brush, Brush);
 		});
 
+	// A Vertex Value pin is fed by Painters and looks like a Painter pin.
+	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
+		FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId(),
+		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties&, const bool bIsInput)
+		{
+			const FSlateBrush* Brush = FPCGUtilsEditorStyle::Get().GetBrush(
+				bIsInput
+					? FPCGUtilsEditorStyle::PainterFactoryInputPinIcon
+					: FPCGUtilsEditorStyle::PainterFactoryOutputPinIcon);
+			return MakeTuple(Brush, Brush);
+		});
+
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
 		FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(),
 		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties& PinProperties, const bool bIsInput)
@@ -144,6 +158,18 @@ void FPCGUtilsEditor::RegisterPinIcons()
 			return MakeTuple(Brush, Brush);
 		});
 
+	// A Voxel Selector pin looks like the other selector pins.
+	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
+		FPCGVoxelSelectorDataTypeInfo::AsId(),
+		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties&, const bool bIsInput)
+		{
+			const FSlateBrush* Brush = FPCGUtilsEditorStyle::Get().GetBrush(
+				bIsInput
+					? FPCGUtilsEditorStyle::SelectionFactoryInputPinIcon
+					: FPCGUtilsEditorStyle::SelectionFactoryOutputPinIcon);
+			return MakeTuple(Brush, Brush);
+		});
+
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
 		FPCGVoxelPatternDataTypeInfo::AsId(),
 		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties& PinProperties, const bool bIsInput)
@@ -178,9 +204,13 @@ void FPCGUtilsEditor::UnregisterPinIcons()
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGUtilsDynMeshPainterFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
+		FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId());
+	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGUtilsFractureFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId());
+	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
+		FPCGVoxelSelectorDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGVoxelPatternDataTypeInfo::AsId());
 	bPinIconsRegistered = false;
