@@ -56,5 +56,7 @@ protected:
 
 public:
 	virtual bool CanExecuteOnlyOnMainThread(FPCGContext* Context) const override;
+	/** Inputs reach the node as they are. PCGEx filters and other foreign data are point array data underneath, and the engine would otherwise turn them into plain point data before the node sees them. */
+	virtual bool SupportsBasePointDataInputs(FPCGContext* Context) const override { return true; }
 	virtual void DisabledPassThroughData(FPCGContext* Context) const override;
 };

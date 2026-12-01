@@ -213,11 +213,11 @@ TArray<FPCGPinProperties> UPCGPaintPointsSettings::InputPinProperties() const
 #if WITH_EDITOR
 	InPin.Tooltip = LOCTEXT("InPinTooltip", "Points to paint. Each data is painted on its own and emitted on Out.");
 #endif
-	FPCGPinProperties& PainterPin = Pins.Emplace_GetRef(
+	FPCGPinProperties& PaintPointsPin = Pins.Emplace_GetRef(
 		PCGPaintPointsPrivate::PaintPointsPainterPin, FPCGUtilsDynMeshPainterFactoryDataTypeInfo::AsId(), false, false);
-	PainterPin.SetRequiredPin();
+	PaintPointsPin.SetRequiredPin();
 #if WITH_EDITOR
-	PainterPin.Tooltip = LOCTEXT("PainterPinTooltip", "The one Painter evaluated at every point.");
+	PaintPointsPin.Tooltip = LOCTEXT("PainterPinTooltip", "The one Painter evaluated at every point.");
 #endif
 	return Pins;
 }
