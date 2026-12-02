@@ -35,6 +35,10 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
 8. **No header named after an internal idea** (`Free`, `Computed`, `Result`, `Process`). Name what the user gets.
 9. **Reorganising never changes behaviour.** Only `Category`, `AdvancedDisplay` and declaration order change. Property names, types, defaults, `DisplayName`, tooltips, `EditCondition` and `PCG_Overridable` stay as they are. Do not add `PCG_Overridable` while reorganising: each one adds an override pin to the node.
 
+## Node Documentation button
+
+Every PCGUtils node shows `Tools > Node Documentation` at the top of its panel. It is added by one details customization in `PCGUtilsEditor` (`Customizations/PCGUtilsNodeDocs`), not by each node. A node's page is chosen in this order: `PCGUtilsDoc` class metadata (path relative to `Docs/`, inherited from the nearest parent that has it), then the table of node pages in `PCGUtilsNodeDocs.cpp`, then the overview page of the node's module. The site address is built in that one file. The test `PCGUtils.NodeDocs.EveryNodeLinksToAnExistingPage` fails if a node points at a page that is not in the repository.
+
 ## Not covered
 
 Actors, components, data assets and Blueprint function categories keep their own categories. The class-level `Category="PCGUtils|..."` on `UCLASS` is the palette path, not a panel header.

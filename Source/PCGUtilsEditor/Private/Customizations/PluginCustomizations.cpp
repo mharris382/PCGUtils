@@ -3,6 +3,8 @@
 #include "Customizations/PCGUtilsDotComparisonCustomization.h"
 #include "Customizations/PCGUtilsInputShorthandCustomization.h"
 #include "Customizations/PCGVoxelRuleCustomization.h"
+#include "Customizations/PCGUtilsNodeDocs.h"
+#include "PCGSettings.h"
 #include "Customizations/Enums/PCGUtilsInlineEnumCustomization.h"
 #include "PropertyEditorModule.h"
 #include "AssetToolsModule.h"
@@ -85,6 +87,10 @@ namespace PluginCustomizations
 			UPCGUtilsDynMeshProcessBaseSettings::StaticClass()->GetFName(),
 			FOnGetDetailCustomizationInstance::CreateStatic(
 				&FPCGUtilsDynMeshProcessBaseCustomization::MakeInstance));
+		// One registration on the engine base: it adds the Node Documentation button to PCGUtils nodes only.
+		PropEd.RegisterCustomClassLayout(
+			UPCGSettings::StaticClass()->GetFName(),
+			FOnGetDetailCustomizationInstance::CreateStatic(&PCGUtilsNodeDocs::MakeCustomization));
 		PropEd.NotifyCustomizationModuleChanged();
 	}
 
@@ -112,6 +118,7 @@ namespace PluginCustomizations
 
 			PropertyEditor.UnregisterCustomClassLayout(
 				UPCGUtilsDynMeshProcessBaseSettings::StaticClass()->GetFName());
+			PropertyEditor.UnregisterCustomClassLayout(TEXT("PCGSettings"));
 			PropertyEditor.NotifyCustomizationModuleChanged();
 		}
 	}
