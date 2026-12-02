@@ -98,26 +98,26 @@ public:
 	double ConnectDistance = 0.01;
 
 	/** Write each island's number (0, 1, 2... in order of the island's lowest triangle ID) to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteIslandIndex = true;
 
 	/**
 	 * Optional output. @Data attribute (int32) that receives the island's number, counted per input mesh. Written
 	 * only when the toggle is on.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bWriteIslandIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteIslandIndex"))
 	FName IslandIndexAttribute = TEXT("IslandIndex");
 
 	/** Write how many islands the input mesh had to @Data on every island. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteIslandCount = false;
 
 	/** Optional output. @Data attribute (int32) that receives the input mesh's island count. Written only when the toggle is on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bWriteIslandCount"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteIslandCount"))
 	FName IslandCountAttribute = TEXT("IslandCount");
 
 	/** Mesh properties written to @Data on each island and on Unselected, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

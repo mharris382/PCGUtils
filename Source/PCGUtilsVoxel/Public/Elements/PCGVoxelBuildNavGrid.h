@@ -89,12 +89,39 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bEnableDiagonals = false;
 
+	/** The node stops with an error when the box of cells it works over has more cells than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
+	int64 MaxCells = 64 * 1024 * 1024;
+
+	/** Flying: which empty space to fill. Bounds, when connected, limits it further. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable))
+	EPCGVoxelNavFlyingSpace FlyingSpace = EPCGVoxelNavFlyingSpace::PaddedBox;
+
+	/** Flying: cells of empty space added round the set's bounds on every side (no Bounds connected). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
+	int32 Padding = 2;
+
+	/**
+	 * Flying: how far, in cells, the agent's box keeps from each filled cell's box (0: it may touch; 1: never in a cell
+	 * next to one, diagonals included). Per filled point (an attribute gives hazardous cells a wider berth), or constant.
+	 * Optional attribute: Double, 0 or greater, default name SurfaceClearance.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable))
+	FPCGUtilsPointShorthandDoubleAbs SurfaceClearance = FPCGUtilsPointShorthandDoubleAbs(1.0, TEXT("SurfaceClearance"));
+
+	/**
+	 * Flying: how far, in cells, a cell's box lies from every filled cell's box (Euclidean, box to box) to count as
+	 * aerial. 0: every empty cell is aerial.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
+	int32 AerialCellDistance = 2;
+
 	/**
 	 * Merge the cells the agent fits in into boxes instead of one vertex per cell: each box gets a centre vertex, the
 	 * faces boxes share get portal vertices (one per Compression Size tile), and every edge is a straight line inside
 	 * one box, so it never leaves free space. Two boxes with the same face meet centre to centre with no portal.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable))
 	bool bEnableCompression = true;
 
 	/**
@@ -102,7 +129,7 @@ public:
 	 * widest portal tile on a shared face. Rounded to whole cells, 1 or greater. Constant, or one value per input from
 	 * @Data (Double, default attribute CompressionSize).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression"))
 	FPCGUtilsInputShorthandDoubleAbs CompressionSize = FPCGUtilsInputShorthandDoubleAbs(4.0, TEXT("CompressionSize"));
 
 	/**
@@ -113,104 +140,77 @@ public:
 	 * point (every point tied for nearest). 0: portals join only the centre. Each cube adds up to 8 vertices and about 20
 	 * edges per box at 1 subdivision; keep it low.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression", ClampMin=0, UIMin=0, UIMax=3))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression", ClampMin=0, UIMin=0, UIMax=3))
 	int32 HubCubes = 1;
 
 	/**
 	 * Compression: steps along each side of a hub cube's surface (1: just its corners). A cube of n steps has
 	 * 6 n^2 + 2 points and more edges; it gives portals a closer point to join.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression && HubCubes > 0", ClampMin=1, UIMin=1, UIMax=4))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression && HubCubes > 0", ClampMin=1, UIMin=1, UIMax=4))
 	int32 HubSubdivisions = 1;
 
 	/**
 	 * Flying, compression: cells at least Aerial Cell Distance from every filled cell are aerial; merge them into boxes
 	 * up to Aerial Cell Collapse Size instead of Compression Size. Aerial and near cells never share a box.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable, EditCondition="bEnableCompression"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression"))
 	bool bCollapseAerialCells = true;
 
-	/**
-	 * Flying: how far, in cells, a cell's box lies from every filled cell's box (Euclidean, box to box) to count as
-	 * aerial. 0: every empty cell is aerial.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
-	int32 AerialCellDistance = 2;
-
 	/** Flying, aerial collapse: the largest box of aerial cells, in cells along X, Y and Z (each 1 or greater). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable, EditCondition="bEnableCompression && bCollapseAerialCells"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bEnableCompression && bCollapseAerialCells"))
 	FIntVector AerialCellCollapseSize = FIntVector(16);
 
-	/** Flying: which empty space to fill. Bounds, when connected, limits it further. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable))
-	EPCGVoxelNavFlyingSpace FlyingSpace = EPCGVoxelNavFlyingSpace::PaddedBox;
-
-	/** Flying: cells of empty space added round the set's bounds on every side (no Bounds connected). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
-	int32 Padding = 2;
-
-	/**
-	 * Flying: how far, in cells, the agent's box keeps from each filled cell's box (0: it may touch; 1: never in a cell
-	 * next to one, diagonals included). Per filled point (an attribute gives hazardous cells a wider berth), or constant.
-	 * Optional attribute: Double, 0 or greater, default name SurfaceClearance.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Flying", meta=(PCG_Overridable))
-	FPCGUtilsPointShorthandDoubleAbs SurfaceClearance = FPCGUtilsPointShorthandDoubleAbs(1.0, TEXT("SurfaceClearance"));
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputSurfaceDistance = true;
 
 	/** Optional output on Vtx, Double: distance in world units from the vertex's cell centre to the nearest filled cell's box. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputSurfaceDistance"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputSurfaceDistance"))
 	FName SurfaceDistanceAttribute = TEXT("SurfaceDistance");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputNearestVoxelIndex = false;
 
 	/**
 	 * Optional output on Vtx, Integer32: index in the input of the point filling the nearest filled cell (a chunk's own
 	 * point for a chunked set); -1 when the set is empty. Gaps Ignore Gaps fills are not counted as filled here.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputNearestVoxelIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputNearestVoxelIndex"))
 	FName NearestVoxelIndexAttribute = TEXT("NearestVoxelIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	/** When two filled cells are equally near, the one lying further along the first axis wins, then the second, then the third. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputNearestVoxelIndex"))
+	EPCGUtilsAxisOrder NearestVoxelAxisPriority = EPCGUtilsAxisOrder::XYZ;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputIsAerial = true;
 
 	/**
 	 * Optional output on Vtx, Boolean: true for a vertex in aerial space (Aerial Cell Distance from every filled cell).
 	 * A box centre takes its box's cells; a portal is aerial when the boxes on both sides are.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputIsAerial"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputIsAerial"))
 	FName IsAerialAttribute = TEXT("IsAerial");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputIsPortal = true;
 
 	/**
 	 * Optional output on Vtx, Boolean: true on a portal vertex (on a face two boxes share). Portals keep paths in free
 	 * space between boxes; downstream they can be dropped from a found path to smooth it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputIsPortal"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputIsPortal"))
 	FName IsPortalAttribute = TEXT("IsPortal");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputChunkSize = true;
 
 	/**
 	 * Optional output on Vtx, Vector: the size in cells of the box a centre vertex stands for ((1, 1, 1) uncompressed);
 	 * (0, 0, 0) on portals and hub cube points, which tells centres from the rest.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputChunkSize"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputChunkSize"))
 	FName ChunkSizeAttribute = TEXT("ChunkSize");
-
-	/** When two filled cells are equally near, the one lying further along the first axis wins, then the second, then the third. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bOutputNearestVoxelIndex"))
-	EPCGUtilsAxisOrder NearestVoxelAxisPriority = EPCGUtilsAxisOrder::XYZ;
-
-	/** The node stops with an error when the box of cells it works over has more cells than this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
-	int64 MaxCells = 64 * 1024 * 1024;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

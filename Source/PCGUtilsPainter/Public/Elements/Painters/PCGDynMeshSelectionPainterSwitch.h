@@ -74,7 +74,7 @@ public:
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 protected:
@@ -108,11 +108,11 @@ public:
 #endif
 
 	/** Value returned for vertices the Selector selects. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float SelectedValue = 1.0f;
 
 	/** Value returned for vertices the Selector does not select. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UnselectedValue = 0.0f;
 
 protected:
@@ -137,17 +137,17 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selected Branch", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsPainterBranchSource SelectedSource = EPCGUtilsPainterBranchSource::Constant;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selected Branch",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="SelectedSource==EPCGUtilsPainterBranchSource::Constant", EditConditionHides))
 	float SelectedValue = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Unselected Branch", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsPainterBranchSource UnselectedSource = EPCGUtilsPainterBranchSource::Constant;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Unselected Branch",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="UnselectedSource==EPCGUtilsPainterBranchSource::Constant", EditConditionHides))
 	float UnselectedValue = 0.0f;
 

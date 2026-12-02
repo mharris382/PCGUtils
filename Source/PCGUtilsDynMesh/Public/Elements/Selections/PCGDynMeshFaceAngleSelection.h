@@ -39,10 +39,10 @@ public:
 	 * from 45 to 135 degrees. Opposite normals count as aligned.
 	 * Attribute thresholds are required numeric @Data values on the mesh. Boundaries and degenerate faces are excluded.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsDynMeshDotComparison Comparison;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(FPCGContext* Context, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;

@@ -39,38 +39,38 @@ public:
 	 * without it, or with a non-numeric value, fails with an error and is skipped; the constant is never used as a
 	 * fallback. Builder inputs are refused in @Data mode, because a Builder has no @Data until it is realized.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDouble Distance;
 
 	/** Project the inset border back onto the original surface. Inset only; ignored when outsetting. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bReproject = true;
 
 	/** Move only the border vertices, leaving the region's interior vertices in place. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bBoundaryOnly = false;
 
 	/** Smooths the interior of the region after the border moves. 0 leaves it as is. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float Softness = 0.0f;
 
 	/** Area correction applied while solving the interior. 1 keeps the default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float AreaScale = 1.0f;
 
 	/** Inset the selection as one region, or each connected area / polygon separately. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EGeometryScriptPolyOperationArea AreaMode = EGeometryScriptPolyOperationArea::EntireSelection;
 
 	/** PolyGroup assignment for the inner faces. Shared result grouping, when enabled, overrides this for the result region. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FGeometryScriptMeshEditPolygroupOptions GroupOptions;
 
 	/** UV scale applied to the new border faces. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UVScale = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override

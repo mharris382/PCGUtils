@@ -41,21 +41,21 @@ public:
 	}
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPainterBaseColorMode BaseColorMode =
 		EPCGUtilsDynMeshPainterBaseColorMode::Existing;
 
 	/** Used for unconnected channels, and as the fallback when Existing is selected but no color exists. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="BaseColorMode==EPCGUtilsDynMeshPainterBaseColorMode::Constant", EditConditionHides))
 	FLinearColor ConstantBaseColor = FLinearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
 	/** Destination channels this node is allowed to modify. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptColorFlags WriteChannels;
 
 	/** Mesh positions are actor-local by convention; enable this to populate world-space Painter samples. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Coordinate Space", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bMeshIsActorLocal = true;
 
 	/**
@@ -64,14 +64,14 @@ public:
 	 * so a random-per-island tint does not jump when the LOD switches. Inputs are grouped by LOD Source
 	 * Attribute and ranked by LOD Attribute; an input missing either is painted on its own, with a warning.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, DisplayName="Paint LODs From Highest Detail"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|LODs", meta=(PCG_Overridable, DisplayName="Paint LODs From Highest Detail"))
 	bool bPaintLODsFromHighest = false;
 
 	/**
 	 * Required with Paint LODs From Highest Detail. @Data attribute (int32 or int64) holding each input's LOD
 	 * number. The lowest number in a group (LOD 0) is the one painted. DynMesh | From Static Mesh writes it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
 	FName LODAttribute = TEXT("LOD");
 
 	/**
@@ -79,7 +79,7 @@ public:
 	 * soft object path, string, name or integer. Inputs with equal values are one group. DynMesh | From Static
 	 * Mesh writes it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
 	FName LODSourceAttribute = TEXT("SourceMesh");
 
 	/**
@@ -87,7 +87,7 @@ public:
 	 * land on, so a leaf never picks up its neighbour's color where the two pass close together. Turn off to
 	 * project every vertex to the nearest painted surface regardless of island.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|LODs", meta=(PCG_Overridable, EditCondition="bPaintLODsFromHighest"))
 	bool bKeepIslandsTogether = true;
 
 	virtual bool GetRequiredSelectionDomain(

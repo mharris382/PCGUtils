@@ -42,15 +42,15 @@ protected:
 
 public:
 	/** Vertices closer than this world-space distance will be merged. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Merge", meta = (PCG_Overridable, ClampMin = "0.0001"))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0.0001"))
 	float MergeDistance = 1.0f;
 
 	/** Collapsed position = centroid of cluster. If false, uses the lowest vertex ID position (cheaper). */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Merge", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bAveragePosition = true;
 
 	/** Average vertex colors of merged vertices. Requires Primary Color overlay. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Merge", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bAverageColors = true;
 };
 

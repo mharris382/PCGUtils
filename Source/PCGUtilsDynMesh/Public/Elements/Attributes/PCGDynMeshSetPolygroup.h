@@ -33,17 +33,17 @@ public:
 	 * Which PolyGroup layer to write. The default layer always exists; an extended layer at the given index is
 	 * created if the mesh does not already have it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroup", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptGroupLayer GroupLayer;
 
+	/** Allocate a fresh unused PolyGroup ID for the selection instead of using PolyGroup ID. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bGenerateNewPolygroup = false;
+
 	/** PolyGroup ID assigned to every selected triangle. Ignored when Generate New PolyGroup is enabled. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroup",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="!bGenerateNewPolygroup"))
 	int32 PolygroupID = 0;
-
-	/** Allocate a fresh unused PolyGroup ID for the selection instead of using PolyGroup ID. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroup", meta=(PCG_Overridable))
-	bool bGenerateNewPolygroup = false;
 
 	virtual bool GetRequiredSelectionDomain(
 		UE::Geometry::EGeometryElementType& OutElementType) const override;

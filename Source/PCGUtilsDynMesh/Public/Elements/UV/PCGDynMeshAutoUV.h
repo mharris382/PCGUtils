@@ -44,15 +44,15 @@ public:
 #endif
 
 	/** The unwrap method. Shown under the node title. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshAutoUVMethod Method = EPCGUtilsDynMeshAutoUVMethod::PatchBuilder;
 
 	/** Patch Builder's settings, as Geometry Script names them. Auto Pack packs the patches into the unit square. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Patch Builder", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshAutoUVMethod::PatchBuilder", EditConditionHides))
 	FGeometryScriptPatchBuilderOptions PatchBuilderOptions;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="XAtlas", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshAutoUVMethod::XAtlas", EditConditionHides))
 	FGeometryScriptXAtlasOptions XAtlasOptions;
 
@@ -60,25 +60,25 @@ public:
 	 * What the per-island methods treat as an island. PolyGroups works on any mesh; UV Islands needs the triangles to
 	 * have UVs already, and keeps their seams.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method!=EPCGUtilsDynMeshAutoUVMethod::PatchBuilder && Method!=EPCGUtilsDynMeshAutoUVMethod::XAtlas", EditConditionHides))
 	EGeometryScriptUVIslandSource IslandSource = EGeometryScriptUVIslandSource::PolyGroups;
 
 	/** The polygroup layer that defines islands when Island Source is PolyGroups. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method!=EPCGUtilsDynMeshAutoUVMethod::PatchBuilder && Method!=EPCGUtilsDynMeshAutoUVMethod::XAtlas", EditConditionHides))
 	FGeometryScriptGroupLayer GroupLayer;
 
 	/** Turn each flattened island so its longest extent runs along U or V. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method!=EPCGUtilsDynMeshAutoUVMethod::PatchBuilder && Method!=EPCGUtilsDynMeshAutoUVMethod::XAtlas", EditConditionHides))
 	bool bAutoAlignIslandsWithAxes = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshAutoUVMethod::ExpMap", EditConditionHides))
 	FGeometryScriptExpMapUVOptions ExpMapOptions;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshAutoUVMethod::SpectralConformal", EditConditionHides))
 	FGeometryScriptSpectralConformalUVOptions SpectralConformalOptions;
 
@@ -86,7 +86,7 @@ public:
 	 * Pack the flattened islands into the unit square afterwards, as Pack UV Islands does with its defaults (Average
 	 * Island Scale, Rotation Any, Scaled margin 0.001). Off leaves the islands overlapping where they were flattened.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Per Island", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method!=EPCGUtilsDynMeshAutoUVMethod::PatchBuilder && Method!=EPCGUtilsDynMeshAutoUVMethod::XAtlas", EditConditionHides))
 	bool bPackIslands = true;
 

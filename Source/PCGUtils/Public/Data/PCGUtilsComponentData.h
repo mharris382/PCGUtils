@@ -81,57 +81,57 @@ struct PCGUTILS_API FGetPathElementSettingsConfiguration
 	GENERATED_BODY()
 
 	/** Write the authored PathName as an optional Name attribute in @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bExtractPathName = false;
 
 	/** Name of the optional @Data Name attribute containing the authored path label. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bExtractPathName", EditConditionHides))
 	FName PathNameAttributeName = TEXT("PathName");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (InlineEditConditionToggle))
 	bool bExtractProcessPathGraph = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bExtractProcessPathGraph"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bExtractProcessPathGraph"))
 	FString ProcessPathGraphAttributeName = TEXT("ProcessPathGraph");
 
 
 	
 		
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	bool bExtractGroup = true;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition = "bExtractGroup"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition = "bExtractGroup"))
 	FString GroupAttributeName = TEXT("PathGroup");
 	
 	
 	
 	
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	bool bExtractDensity = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition = "bExtractDensity"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition = "bExtractDensity"))
 	FString PathDensityAttributeName = TEXT("PathDensity");
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	bool bExtractColor = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition = "bExtractColor"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition = "bExtractColor"))
 	FString ColorAttributeName = TEXT("PathColor");
 
 	
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (InlineEditConditionToggle))
 	bool bExtractHeight = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bExtractHeight"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bExtractHeight"))
 	FString HeightAttributeName = TEXT("PathHeight");
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (InlineEditConditionToggle))
 	bool bExtractWidth = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bExtractWidth"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bExtractWidth"))
 	FString WidthAttributeName = TEXT("PathWidth");
 };
 
@@ -191,35 +191,35 @@ struct PCGUTILS_API FGetPointElementSettingsConfiguration
 	GENERATED_BODY()
 
 	/** Write the authored MarkerName as an optional Name attribute in the selected Attribute Domain. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bExtractMarkerName = false;
 
 	/** Name of the optional Name attribute containing the authored marker label, shared by its output points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bExtractMarkerName", EditConditionHides))
 	FName MarkerNameAttributeName = TEXT("MarkerName");
 
 	/** Domain used for per-point attributes. Process Point Graph is always written to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output")
 	EPCGUtilsPointMetadataDomain AttributeDomain = EPCGUtilsPointMetadataDomain::Elements;
 
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (InlineEditConditionToggle))
 	bool bExtractProcessPointGraph = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bExtractProcessPointGraph"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bExtractProcessPointGraph"))
 	FString ProcessPointGraphAttributeName = TEXT("PointOverride");
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	bool bExtractGroup = true;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition = "bExtractGroup"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition = "bExtractGroup"))
 	FString GroupAttributeName = TEXT("GroupID");
 	
-	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	//bool bExtractFalloff = false;
 	//
-	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition = "bExtractFalloff"))
+	//UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition = "bExtractFalloff"))
 	//FString FalloffAttributeName = TEXT("PointFalloff");
 };
 
@@ -228,22 +228,22 @@ struct PCGUTILS_API FGetComponentDataSettings
 {
 	GENERATED_BODY()
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output")
 	bool bOutputActorReference = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bOutputActorReference", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bOutputActorReference", EditConditionHides))
 	FString ActorReferenceAttributeName = TEXT("ActorReference");
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output")
 	bool bOutputComponentReference = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bOutputComponentReference", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bOutputComponentReference", EditConditionHides))
 	FString ComponentReferenceAttributeName = TEXT("ComponentReference");
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (DisplayName = "Output Component Relative Transform"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (DisplayName = "Output Component Relative Transform"))
 	bool bOutputComponentTransform = false;
 	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (EditCondition = "bOutputComponentTransform", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bOutputComponentTransform", EditConditionHides))
 	FString RelativeTransformAttributeName = TEXT("RelativeTransform");
 };
 

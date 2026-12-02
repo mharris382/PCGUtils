@@ -69,11 +69,11 @@ public:
 #endif
 
 	/** How edge and triangle vertices are tested against each oriented point bound. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshBoundsTestMode BoundsTestMode = EPCGDynMeshBoundsTestMode::ElementCenterInside;
 
 	/** Convert world-space point bounds into the target actor's local mesh space before evaluating them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertPointsToLocalSpace = true;
 
 	/**
@@ -81,7 +81,7 @@ public:
 	 * Each point supplies its own direction, so one node can select the faces facing one way under one point
 	 * and the faces facing another way under the next.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Normal", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal", meta=(PCG_Overridable))
 	bool bCompareNormal = false;
 
 	/**
@@ -90,7 +90,7 @@ public:
 	 * Defaults to the point's forward axis ($Rotation.Forward). Required when Compare Normal is on, unused
 	 * otherwise.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Normal",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal",
 		meta=(PCG_Overridable, EditCondition="bCompareNormal", EditConditionHides))
 	FPCGAttributePropertyInputSelector NormalDirectionAttribute;
 
@@ -98,16 +98,16 @@ public:
 	 * How closely an element's normal must agree with its point's direction. By default the dot product of the
 	 * two must be at least 0.9. A threshold attribute is read from the Points input, one value per point.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Normal",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal",
 		meta=(PCG_Overridable, EditCondition="bCompareNormal", EditConditionHides))
 	FPCGUtilsDynMeshDotComparison NormalComparison;
 
 	/** Whether an element lying in several points' bounds must pass the normal comparison for any or for all of them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Normal",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal",
 		meta=(PCG_Overridable, EditCondition="bCompareNormal", EditConditionHides))
 	EPCGDynMeshBoundsNormalOverlapMode NormalOverlapMode = EPCGDynMeshBoundsNormalOverlapMode::Any;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	UPCGDynMeshBoundsSelectionFactoryProviderSettings();

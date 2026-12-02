@@ -56,20 +56,20 @@ public:
 #endif
 
 	/** Number of connected-neighbour growth or shrink steps. Zero passes the selection through unchanged. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", ClampMax="100", UIMin="0", UIMax="10"))
 	int32 Iterations = 1;
 
 	/** Shrink the selection instead of growing it. Set by the Expand/Contract palette preset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bContract = false;
 
 	/** For triangle selections, grow only across shared edges instead of any shared vertex. Ignored when contracting. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="!bContract", EditConditionHides))
 	bool bOnlyExpandToFaceNeighbours = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 protected:

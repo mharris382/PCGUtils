@@ -24,7 +24,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIdentityNames
 	 * every DynMesh process node unless Write Mesh ID is off; read by nodes that pair other data with a mesh (the
 	 * Groups pin of DynMesh | Merge). A mesh without the attribute counts as having its data's own unique ID.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", meta=(PCG_Overridable))
 	FName MeshIDAttributeName = TEXT("DynMeshID");
 
 	/**
@@ -32,7 +32,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIdentityNames
 	 * reconnect vertices and triangles; moving vertices or editing UVs does not count). Vertex and triangle IDs read
 	 * off a mesh are only good for a mesh with the same count. A mesh without the attribute counts as 0.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", meta=(PCG_Overridable))
 	FName OperationCountAttributeName = TEXT("DynMeshOpCount");
 };
 

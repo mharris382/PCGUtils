@@ -66,7 +66,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelOffsetAddedValues AddedValues = EPCGVoxelOffsetAddedValues::Nearest;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	/** The node stops with an error on a set whose cells would add or remove more cells than this in total. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
+	int64 MaxCells = 64 * 1024 * 1024;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteExtrudeStep = false;
 
 	/**
@@ -75,12 +79,8 @@ public:
 	 * step is its largest per-axis distance. Where several cells grow into one, the smallest step wins. Only positive
 	 * extrudes write steps.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteExtrudeStep"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteExtrudeStep"))
 	FName ExtrudeStepAttribute = TEXT("ExtrudeStep");
-
-	/** The node stops with an error on a set whose cells would add or remove more cells than this in total. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
-	int64 MaxCells = 64 * 1024 * 1024;
 
 	/**
 	 * The optional Selector pin chooses which cells extrude: only a selected cell grows (or, with a negative Amount,

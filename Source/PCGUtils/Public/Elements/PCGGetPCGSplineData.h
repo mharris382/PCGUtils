@@ -29,16 +29,16 @@ protected:
 
 public:
 	/** Bool attribute produced on the @Data domain indicating whether each spline is closed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (
 		PCG_Overridable,
 		ToolTip = "Name of the required output Bool attribute on the @Data domain. Its value is true when the source spline is closed."))
 	FName IsClosedAttributeName = TEXT("IsClosed");
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
+	FGetPathElementSettingsConfiguration PathSettings;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetPathElementSettingsConfiguration PathSettings;
+	FGetComponentDataSettings ComponentSettings;
 };
 
 class PCGUTILS_API FPCGGetPCGSplineDataElement : public FPCGDataFromActorElement

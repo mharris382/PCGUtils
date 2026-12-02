@@ -5,13 +5,17 @@ and writes them back later (Restore), so a graph can change a property for a few
 
 ## Settings
 
+Everything sits in the one **Settings** header. Each chosen property's controls appear together, directly below
+**Properties**, in flag order.
+
 - **Properties** is a set of flags: Density, Z, Bounds, Position, Rotation, Scale, Color, Steepness. Any number can
   be on. Each chosen property shows its attribute name; the others stay hidden.
 - **Attribute names** default to `PrevDensity`, `PrevZ`, `PrevPosition`, `PrevBoundsMin` / `PrevBoundsMax`,
   `PrevRotation`, `PrevScale`, `PrevColor`, `PrevSteepness`. Capture and Restore must agree on them.
-- **Set Value After Capture** (Capture only): Density, Z and Bounds can each be set to a constant once stored
-  (`Set Density` + `Density Value`, `Set Z` + `Z Value`, `Set Bounds` + `Bounds Extent`).
-- **Delete Attributes After Restore** (Restore only, on).
+- **Set a value after capture** (Capture only): Density, Z and Bounds can each be set to a constant once stored
+  (`Set Density` + `Density Value`, `Set Z` + `Z Value`, `Set Bounds` + `Bounds Extent`). Each pair sits under its
+  property's attribute name.
+- **Delete Attributes After Restore** (Restore only, on), last.
 
 ## Palette entries
 

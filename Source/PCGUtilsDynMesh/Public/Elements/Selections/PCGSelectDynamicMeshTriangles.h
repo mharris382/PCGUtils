@@ -60,27 +60,27 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title;	}
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynamicMeshTriangleSelectionMode Mode = EPCGDynamicMeshTriangleSelectionMode::EdgeLength;
 
 	/** Edge length threshold in mesh-local Unreal units. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Edge Length",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", UIMin="0", EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::EdgeLength", EditConditionHides))
 	double EdgeLengthThreshold = 100.0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Edge Length",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="1", ClampMax="3", UIMin="1", UIMax="3", EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::EdgeLength", EditConditionHides))
 	int32 MinimumMatchingEdges = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Face Normal",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::FaceNormal", EditConditionHides))
 	FVector ReferenceNormal = FVector::UpVector;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection|Face Normal",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="-1", ClampMax="1", UIMin="-1", UIMax="1", EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::FaceNormal", EditConditionHides))
 	double MinimumDotProduct = 0.0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

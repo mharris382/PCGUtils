@@ -65,7 +65,7 @@ public:
 	 * Only matters in a hierarchy of mixed depth - a piece touching a cluster's worth of geometry. Matches the
 	 * engine's own default.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bIncludeNeighborsInParentLevels = true;
 
 	/**
@@ -74,7 +74,7 @@ public:
 	 * Proximity is computed once and reused across iterations, so raising this is far cheaper than chaining
 	 * several of these nodes.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, ClampMin="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
 	int32 Iterations = 1;
 
 protected:

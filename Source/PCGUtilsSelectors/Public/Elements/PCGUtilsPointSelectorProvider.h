@@ -33,7 +33,7 @@ enum class EPCGUtilsSelectorDomain : uint8
  * conversion settings, and puts one palette entry per domain in the menu: "Selector | <Name> (Voxel)",
  * "(DynMesh)" and "(GC)". An entry only sets Domain, which can be changed afterwards.
  */
-UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors", PrioritizeCategories="Domain")
+UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors")
 class PCGUTILSSELECTORS_API UPCGUtilsPointSelectorProviderSettings : public UPCGUtilsFactoryProviderSettings
 {
 	GENERATED_BODY()
@@ -59,26 +59,26 @@ public:
 	 * Voxel Selector, a DynMesh Selector or a GC Selection) and which conversion settings are shown. Changing it
 	 * changes the output pin, so existing wires from it are dropped.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Domain")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGUtilsSelectorDomain Domain = EPCGUtilsSelectorDomain::Voxel;
 
 	/** How a voxel cell is shown to the selector as a point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Domain",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, DisplayName="Voxel Conversion", EditCondition="Domain == EPCGUtilsSelectorDomain::Voxel", EditConditionHides))
 	FPCGVoxelPointConversion VoxelConversion;
 
 	/** How DynMesh vertices, edges and triangles are shown to the selector as points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Domain",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, DisplayName="DynMesh Conversion", EditCondition="Domain == EPCGUtilsSelectorDomain::DynMesh", EditConditionHides))
 	FPCGUtilsDynMeshPointConversion DynMeshConversion;
 
 	/** How GC pieces are shown to the selector as points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Domain",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, DisplayName="GC Conversion", EditCondition="Domain == EPCGUtilsSelectorDomain::GC", EditConditionHides))
 	FPCGUtilsGeometryCollectionPointConversion GCConversion;
 
 	/** Select everything the selector does not, among the same candidates (cells; mesh elements; GC pieces, never clusters). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bInvert = false;
 
 	/**
@@ -87,7 +87,7 @@ public:
 	 * Priority is tested first. Voxel and GC: several selectors on a pin select what any of them selects, so
 	 * Priority has no effect.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 protected:

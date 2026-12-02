@@ -50,11 +50,11 @@ public:
 #endif
 
 	/** Treat split vertices within this mesh-local distance as the same geometric vertex. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0"))
 	double CoincidentVertexTolerance = UE_DOUBLE_KINDA_SMALL_NUMBER;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

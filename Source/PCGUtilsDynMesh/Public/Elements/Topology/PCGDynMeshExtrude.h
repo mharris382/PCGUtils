@@ -59,7 +59,7 @@ public:
 	 * and is skipped; the constant is never used as a fallback. Builder inputs are refused in @Data mode, because
 	 * a Builder has no @Data until it is realized.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDouble Distance;
 
 	/**
@@ -68,18 +68,18 @@ public:
 	 * faces' vertices are evaluated. The cap follows the per-vertex distances, so it is no longer flat or parallel to
 	 * the original faces where they differ. Off by default. See Docs/PCGUtilsDynMesh/VertexValueModifier.md.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
 	/**
 	 * Which way the faces move: all along Direction, all along each area's average normal, or each face along its
 	 * own normal (Per Face Normal), with the area kept connected.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable, DisplayName="Direction Mode"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Direction Mode"))
 	EPCGUtilsDynMeshExtrudeDirection ExtrudeDirection = EPCGUtilsDynMeshExtrudeDirection::FixedDirection;
 
 	/** Extrusion direction for Fixed Direction mode, and the fallback when an average normal is degenerate. Mesh-local. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="ExtrudeDirection != EPCGUtilsDynMeshExtrudeDirection::FaceNormals", EditConditionHides))
 	FVector Direction = FVector(0, 0, 1);
 
@@ -88,28 +88,28 @@ public:
 	 * parallel. Where faces meet at a sharp angle the exact push grows without limit (a 90 degree edge needs 1.41,
 	 * a 150 degree fold almost 4), so it is capped here; past the cap those faces end up nearer than Distance.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="1.0", EditCondition="ExtrudeDirection == EPCGUtilsDynMeshExtrudeDirection::FaceNormals", EditConditionHides))
 	double MaxCornerStretch = 4.0;
 
 	/** Extrude the selection as one region, or each connected area / polygon separately. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EGeometryScriptPolyOperationArea AreaMode = EGeometryScriptPolyOperationArea::EntireSelection;
 
 	/** PolyGroup assignment for the cap faces. Shared result grouping, when enabled, overrides this for the result region. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FGeometryScriptMeshEditPolygroupOptions GroupOptions;
 
 	/** UV scale applied to the new side faces. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UVScale = 1.0f;
 
 	/** Extruding a whole closed component offsets it as a solid shell rather than opening it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSolidsToShells = true;
 
 	/** Faces retained as the active selection, and used for result PolyGroup assignment and the Result Selector. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override

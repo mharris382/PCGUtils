@@ -91,30 +91,30 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
-	/**
-	 * Treat the site points as world-space and convert them into the collection's local space using the PCG
-	 * target actor's transform. Disable only if the points are already authored in the mesh's own space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable))
-	bool bSitesAreWorldSpace = true;
-
 	/** Drives which bones survive Chance To Fracture, and jitters the cut geometry. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 RandomSeed = 0;
 
 	/** Probability that each targeted bone is actually fractured. 1 fractures every target. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0"))
 	float ChanceToFracture = 1.0f;
 
 	/** Gap left between neighbouring pieces. Larger values shrink each piece away from its neighbours. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	float Grout = 0.0f;
 
 	/** Split a fractured piece into separate bones when the cut leaves it in disconnected parts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSplitIslands = true;
+
+	/**
+	 * Treat the site points as world-space and convert them into the collection's local space using the PCG
+	 * target actor's transform. Disable only if the points are already authored in the mesh's own space.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bSitesAreWorldSpace = true;
 
 	/**
 	 * Displace the fracture surfaces with noise instead of leaving them planar.
@@ -123,10 +123,10 @@ public:
 	 * to disable noise, so enabling it also subdivides every cut face down to Surface Resolution. That is
 	 * where the triangle count comes from, not the displacement.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise", meta=(PCG_Overridable))
 	bool bAddSurfaceNoise = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise",
 		meta=(EditCondition="bAddSurfaceNoise"))
 	FPCGFractureNoiseSettings Noise;
 

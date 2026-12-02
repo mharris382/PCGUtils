@@ -79,7 +79,7 @@ Ordered by role: mutated data, required dependency, optional.
 | Coincident Tolerance | 0.01 | Mesh units (minimum 0.0001). |
 | Recompute Normals | on | After moving: overlay normals recomputed keeping hard edges (whole mesh), or only around the selection. Geometry Script's own displace does not recompute. |
 | Selection Restoration | Hard | Process-wide blend of the selected region into the rest (hard or feathered). |
-| Output Properties | all off | The inline `@Data` mesh properties, as DynMesh \| Properties writes them. |
+| Mesh Stats (group) | all off | The inline `@Data` mesh properties, as DynMesh \| Properties writes them. |
 
 Plus the process base's Selector and Advanced settings.
 

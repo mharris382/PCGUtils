@@ -81,18 +81,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="SocketSelection == EPCGUtilsSocketSelectionMode::SocketTag", EditConditionHides))
 	FString SocketTag;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputSocketName = true;
 
 	/** Optional. Per point Name: the socket each point came from. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, EditCondition="bOutputSocketName"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputSocketName"))
 	FName SocketNameAttributeName = TEXT("SocketName");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputSocketTag = false;
 
 	/** Optional. Per point String: the Tag of the socket each point came from (empty when the socket has none). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, EditCondition="bOutputSocketTag"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputSocketTag"))
 	FName SocketTagAttributeName = TEXT("SocketTag");
 
 	/** Load meshes on the game thread instead of asynchronously. */

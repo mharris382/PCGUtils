@@ -37,7 +37,7 @@ class PCGUTILSDYNMESH_API UPCGUtilsDynMeshSelectionOperationSettings
 
 public:
 	/** Choose whether this element emits a reusable deferred Selector or materializes a mesh-bound Selection. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, DisplayName="Representation"))
 	EPCGUtilsDynMeshSelectionOperationMode OperationMode = EPCGUtilsDynMeshSelectionOperationMode::Selection;
 

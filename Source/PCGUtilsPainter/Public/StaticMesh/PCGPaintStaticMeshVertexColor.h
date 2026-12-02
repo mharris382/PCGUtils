@@ -86,11 +86,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGPaintStaticMeshLODMode LODMode = EPCGPaintStaticMeshLODMode::AllLODs;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGPaintStaticMeshBaseColor BaseColor = EPCGPaintStaticMeshBaseColor::White;
 
 	/** Destination channels the Painter is allowed to modify. Other channels keep their base color. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptColorFlags WriteChannels;
 
 	/**
@@ -98,7 +98,7 @@ public:
 	 * mask / gradient-lookup workflows where the material expects the literal 0..1 value; enable when painting a
 	 * perceptual color.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Color", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertToSRGB = false;
 
 	/**

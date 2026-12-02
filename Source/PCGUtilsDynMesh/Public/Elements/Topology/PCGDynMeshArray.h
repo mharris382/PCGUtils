@@ -58,13 +58,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshArray"); }
 	virtual FText GetDefaultNodeTitle() const override;
@@ -73,57 +66,63 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Array", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshArrayMode Mode = EPCGUtilsDynMeshArrayMode::Count;
 
 	/** Total number of copies in Count mode, including the unchanged source copy. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Array",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="1", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count", EditConditionHides))
 	int32 Count = 2;
 
 	/** Translation per copy in Unreal units, expressed in Space. Combined with Relative Offset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	FVector ConstantOffset = FVector::ZeroVector;
 
 	/** Translation per copy as a component-wise multiple of the source bounds size, matching Blender Relative Offset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	FVector RelativeOffset = FVector(1.0, 0.0, 0.0);
 
 	/** Coordinate frame for Count/Bounds offsets and for the source pivot used by Point/Spline placement. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshTransformSpace Space = EPCGUtilsDynMeshTransformSpace::BuilderLocal;
 
 	/** Retains the source at its current transform in addition to Point or Spline placements. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Placement",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Points || Mode==EPCGUtilsDynMeshArrayMode::Spline", EditConditionHides))
 	bool bKeepOriginal = false;
 
 	/** Distance between spline copies. Must be greater than zero. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spline",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.001", Units="cm", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Spline", EditConditionHides))
 	double SplineSpacing = 100.0;
 
 	/** Redistributes the spline copies so the first and last land exactly at the spline endpoints. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spline",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Spline", EditConditionHides))
 	bool bFitSplineSpacing = false;
 
 	/** Applies spline scale to placed copies. Rotation/roll always orient each copy. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spline",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Spline", EditConditionHides))
 	bool bUseSplineScale = false;
 
 	/** In Bounds mode, enlarges the computed step so the last copy touches the opposite usable bound exactly. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	bool bFitBoundsPerfectly = false;
 
 	/** Safety ceiling for generated copies in every mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="1"))
 	int32 MaxCopies = 10000;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override;
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* InContext) const override;

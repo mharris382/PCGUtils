@@ -35,38 +35,38 @@ public:
 	virtual EPCGDataType GetDataFilter() const override { return EPCGDataType::Point; }
 
 	/** Skip components tagged "PCG Generated Debug Component" (the ones PCG spawns for debug display). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSkipPCGDebugComponents = true;
 
+	/** Give each point the static mesh's local bounding box. Off, points keep the default unit bounds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bBoundsFromMesh = true;
+
 	/** Write the component's static mesh (Soft Object Path) under Mesh Attribute Name. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputMesh = true;
 
 	/**
 	 * Optional. Soft Object Path to the component's static mesh. A plain name ("Mesh") writes it on every point;
 	 * "@Data.Mesh" writes it once for the data set.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, EditCondition="bOutputMesh"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputMesh"))
 	FName MeshAttributeName = TEXT("Mesh");
 
 	/** Write the component's material for Material Slot under Material Attribute Name. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bOutputMaterial = false;
 
 	/**
 	 * Optional. Soft Object Path to the material the component renders in Material Slot (its override if it has
 	 * one, otherwise the mesh's). "@Data.Material" writes it once for the data set; a plain name writes it on every point.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, EditCondition="bOutputMaterial"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputMaterial"))
 	FName MaterialAttributeName = TEXT("@Data.Material");
 
 	/** The material slot read for the material attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable, EditCondition="bOutputMaterial", EditConditionHides, ClampMin="0", UIMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputMaterial", EditConditionHides, ClampMin="0", UIMin="0"))
 	int32 MaterialSlot = 0;
-
-	/** Give each point the static mesh's local bounding box. Off, points keep the default unit bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable))
-	bool bBoundsFromMesh = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

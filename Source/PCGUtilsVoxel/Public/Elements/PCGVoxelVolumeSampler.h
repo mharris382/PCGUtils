@@ -44,7 +44,7 @@ public:
 #endif
 
 	/** Cell size along the grid's X, Y and Z. Every axis must be greater than 0. Written to @Data as Voxel Size Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampler Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector VoxelSize = FVector(100.0);
 
 	/**
@@ -52,7 +52,7 @@ public:
 	 * their own grid transform. Identity puts cell centres at whole multiples of Voxel Size in world space, exactly
 	 * where the engine's Volume Sampler puts them.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampler Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FTransform GridTransform = FTransform::Identity;
 
 	/**
@@ -60,7 +60,7 @@ public:
 	 * sampled on that grid instead of Grid Transform. Inputs are grouped by grid: one output per distinct grid
 	 * transform among the inputs (inputs without one share Grid Transform's grid). Off: every input uses Grid Transform.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampler Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bUseInputGridTransform = true;
 
 	/**
@@ -68,21 +68,46 @@ public:
 	 * Voxel Size axis) and their rotations agree to within about 0.01 degrees. A grid moved by a whole cell is still a
 	 * different grid transform, so it is a separate output.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampler Grid", meta=(PCG_Overridable, ClampMin="0", ClampMax="0.5"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="0.5"))
 	double GridMatchTolerance = 0.01;
 
 	/**
 	 * Off (default): inputs on the same grid are joined into one voxel set whatever their tags. On: inputs are only
 	 * joined when their tag sets are identical (the same tags, in any order; no tags matches only no tags).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampler Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bKeepTagsSeparate = false;
+
+	/** The node stops with an error naming the input when the box of cells it would scan for one input has more cells than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
+	int64 MaxCells = 64 * 1024 * 1024;
+
+	/** DynMesh inputs: Fill (cells whose centre is inside), Intersect (cells the faces pass through), Surround (a shell just outside). At least one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh",
+		meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelRasterizeModes"))
+	uint8 MeshModes = static_cast<uint8>(EPCGVoxelRasterizeModes::Fill | EPCGVoxelRasterizeModes::Intersect);
+
+	/** DynMesh inputs: Voxel | Rasterize's Touch Margin (a fraction of a cell, above -0.5 and at most 1). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable, ClampMin="-0.49", ClampMax="1"))
+	double MeshTouchMargin = 0.0;
+
+	/** DynMesh inputs with Surround on: how many cells thick the shell is. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable, ClampMin="1", ClampMax="64"))
+	int32 MeshSurroundCells = 1;
+
+	/** DynMesh inputs with Surround on: which cells count as next to each other when growing the shell. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable))
+	EPCGVoxelRasterizeNeighbors MeshSurroundNeighbors = EPCGVoxelRasterizeNeighbors::All;
+
+	/** DynMesh data is in the PCG target actor's local space by convention. Off reads the mesh as world space. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable))
+	bool bMeshInLocalSpace = true;
 
 	/**
 	 * Required @Data output (Vector): the cell size, written on every output. It is the voxel contract's Voxel Size,
 	 * so its name must match what downstream Voxel | nodes read (Grid > Voxel Size, 'VoxelSize' by default).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName VoxelSizeAttribute = TEXT("VoxelSize");
 
 	/**
@@ -90,40 +115,15 @@ public:
 	 * that input is sampled on; its scale must be 1. Written (always) on every output: the output's grid. It is the voxel
 	 * contract's grid transform, so its name must match downstream Voxel | nodes (Grid > Grid Transform Attribute).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName GridTransformAttribute = TEXT("VoxelGridTransform");
 
 	/**
 	 * Every output point's steepness, as on the engine's Volume Sampler (1, the default, makes each cell a hard box when
 	 * it is sampled again).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
 	float PointSteepness = 1.0f;
-
-	/** DynMesh inputs: Fill (cells whose centre is inside), Intersect (cells the faces pass through), Surround (a shell just outside). At least one. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh",
-		meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelRasterizeModes"))
-	uint8 MeshModes = static_cast<uint8>(EPCGVoxelRasterizeModes::Fill | EPCGVoxelRasterizeModes::Intersect);
-
-	/** DynMesh inputs: Voxel | Rasterize's Touch Margin (a fraction of a cell, above -0.5 and at most 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh", meta=(PCG_Overridable, ClampMin="-0.49", ClampMax="1"))
-	double MeshTouchMargin = 0.0;
-
-	/** DynMesh inputs with Surround on: how many cells thick the shell is. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh", meta=(PCG_Overridable, ClampMin="1", ClampMax="64"))
-	int32 MeshSurroundCells = 1;
-
-	/** DynMesh inputs with Surround on: which cells count as next to each other when growing the shell. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh", meta=(PCG_Overridable))
-	EPCGVoxelRasterizeNeighbors MeshSurroundNeighbors = EPCGVoxelRasterizeNeighbors::All;
-
-	/** DynMesh data is in the PCG target actor's local space by convention. Off reads the mesh as world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh", meta=(PCG_Overridable))
-	bool bMeshInLocalSpace = true;
-
-	/** The node stops with an error naming the input when the box of cells it would scan for one input has more cells than this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable, ClampMin="1"))
-	int64 MaxCells = 64 * 1024 * 1024;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

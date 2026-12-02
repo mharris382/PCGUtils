@@ -96,6 +96,10 @@ protected:
 	//~End UPCGSettings interface
 
 public:
+	/** The fields to pack, lowest bits first. Each names a required input attribute and how many bits it gets. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (TitleProperty = "{AttributeName} ({BitCount} bits)"))
+	TArray<FPCGUtilsBitPackEntry> AttributesToPack;
+
 	/**
 	 * Required. Name of the attribute the packed value is written to; created if missing, replaced if it exists
 	 * with another type. Its type is set by Output Type. Accepts '@Data.Name' to write one value for the whole data.
@@ -106,10 +110,6 @@ public:
 	/** Type of the output attribute. Float is exact up to 24 bits in total, which is what Per Instance Custom Data can carry. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (PCG_Overridable))
 	EPCGUtilsBitPackOutputType OutputType = EPCGUtilsBitPackOutputType::Float;
-
-	/** The fields to pack, lowest bits first. Each names a required input attribute and how many bits it gets. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (TitleProperty = "{AttributeName} ({BitCount} bits)"))
-	TArray<FPCGUtilsBitPackEntry> AttributesToPack;
 
 	/** Warn on the graph when values had to be clamped to fit their field. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, AdvancedDisplay)

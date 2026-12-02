@@ -80,63 +80,59 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection",
-		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
-	FPCGUtilsSelectionBlendOptions SelectionBlend;
-
 	// --- Deformation ---
 
 	/** Which source mesh axis is longitudinal (mapped along the spline). The other two axes become the cross-section. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deformation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	TEnumAsByte<ESplineMeshAxis::Type> ForwardAxis = ESplineMeshAxis::X;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deformation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bReverseDirection = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deformation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EPCGUtilsSplineDeformMappingMode MappingMode = EPCGUtilsSplineDeformMappingMode::FitToSpline;
 
 	/** Which part of the source mesh's longitudinal extent anchors to the spline range. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deformation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "MappingMode==EPCGUtilsSplineDeformMappingMode::PreserveLength", EditConditionHides))
 	EPCGUtilsSplineDeformAnchor Anchor = EPCGUtilsSplineDeformAnchor::Center;
 
 	/** Shifts the resulting mapping along the spline (in spline distance units) after the anchor/mapping calculation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deformation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	float DistanceOffset = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
+	bool bRecomputeNormals = true;
 
 	// --- Spline Range ---
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spline Range", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
 	EPCGUtilsSplineDeformRangeMode RangeMode = EPCGUtilsSplineDeformRangeMode::EntireSpline;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spline Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline",
 		meta = (PCG_Overridable, EditCondition = "RangeMode==EPCGUtilsSplineDeformRangeMode::DistanceRange", EditConditionHides))
 	float StartDistance = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spline Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline",
 		meta = (PCG_Overridable, EditCondition = "RangeMode==EPCGUtilsSplineDeformRangeMode::DistanceRange", EditConditionHides))
 	float EndDistance = 100.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
+	EPCGUtilsSplineDeformOutOfRangeMode OutOfRangeMode = EPCGUtilsSplineDeformOutOfRangeMode::ExtendAlongTangent;
 
 	// --- Spline ---
 
 	/** If disabled (default), spline rotation/roll orients the cross section but spline scale does not affect its size. If enabled, the evaluated spline's transverse (Y/Z) scale also scales the cross-section offsets. Spline scale never affects distance along the spline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spline", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
 	bool bUseSplineScale = false;
 
 	/** Converts the spline's world-space evaluation into the PCG target actor's local space before deforming, matching the coordinate space Dynamic Mesh data is expected to be in (see the existing Spline To Dynamic Mesh node). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Spline", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
 	bool bConvertSplineToLocalSpace = true;
 
-	// --- Out Of Range ---
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Out Of Range", meta = (PCG_Overridable))
-	EPCGUtilsSplineDeformOutOfRangeMode OutOfRangeMode = EPCGUtilsSplineDeformOutOfRangeMode::ExtendAlongTangent;
-
-	// --- Attributes ---
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Attributes", meta = (PCG_Overridable))
-	bool bRecomputeNormals = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
+	FPCGUtilsSelectionBlendOptions SelectionBlend;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
 		FPCGContext* InContext) const override;

@@ -153,7 +153,7 @@ public:
 	 * Solid (default): the Grid is a body and points pack into the empty cells against it, never into its cells.
 	 * Targets: the Grid's cells are the slots to fill (how older graphs worked; they load with Targets).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelPackGridCells GridCells = EPCGVoxelPackGridCells::Solid;
 
 	/**
@@ -163,7 +163,7 @@ public:
 	 * Attribute (a number, required in that mode; default 'PackMaxRadius'): a point attribute or property gives each
 	 * point its own radius; '@Data.PackMaxRadius' gives one per input. The constant is not a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsPointShorthandDoubleAbs MaxRadius = FPCGUtilsPointShorthandDoubleAbs(1000.0, TEXT("PackMaxRadius"));
 
 	/**
@@ -173,7 +173,7 @@ public:
 	 * Attribute (a number, required in that mode; default 'PackMinRadius'): a point attribute or property gives each
 	 * point its own; '@Data.PackMinRadius' gives one per input. The constant is not a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsPointShorthandDoubleAbs MinRadius = FPCGUtilsPointShorthandDoubleAbs(0.0, TEXT("PackMinRadius"));
 
 	/**
@@ -182,68 +182,68 @@ public:
 	 * them up or down, so no height is added. In Solid, a cell only counts as against the body across an allowed axis
 	 * (with X | Y, resting on top of a cell is not enough). Leaving all out lets a point take only its own cell.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelAxes"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelAxes"))
 	int32 Axes = static_cast<int32>(EPCGVoxelAxes::All);
 
 	/** Keep (default) leaves a point with no free cell in range where it is; Remove drops it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelUnpackedPoints UnpackedPoints = EPCGVoxelUnpackedPoints::Keep;
 
 	/** Whole Piece (default): a point with a span in In claims a box of that many cells. One Cell: spans are ignored. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelInChunks InChunks = EPCGVoxelInChunks::WholePiece;
 
 	/** Write bounds the size of the cells a point fills, and scale 1. Bounds are never blended by the settle amount. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Packing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSetBounds = true;
 
 	/** How far each point moves from its position to its cell centre. Default: all the way. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settle", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Settle", meta=(PCG_Overridable))
 	FPCGVoxelSettleAmount PositionSettle;
 
 	/** How far each point turns from its rotation to the grid's. Default: all the way. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settle", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Settle", meta=(PCG_Overridable))
 	FPCGVoxelSettleAmount RotationSettle;
 
 	/**
 	 * Keep output boxes (cell-sized, as placed) from intersecting. Fully settled boxes are placed first; a part-way box
 	 * that collides is pushed further into its cell until it is free. Unresolved Overlap decides the rest.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Overlaps", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable))
 	bool bPreventOverlaps = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Overlaps", meta=(PCG_Overridable, EditCondition="bPreventOverlaps"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable, EditCondition="bPreventOverlaps"))
 	EPCGVoxelUnresolvedOverlap UnresolvedOverlap = EPCGVoxelUnresolvedOverlap::Remove;
+
+	/** Bool written per point when Unresolved Overlap is Keep: whether it still overlaps another box. None to skip. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable))
+	FName OverlappingAttribute = TEXT("Overlapping");
 
 	/**
 	 * Show the Unfilled Cells output pin: the Grid cells no point claimed, as a voxel set. Off by default. It is only
 	 * useful with Grid Cells = Targets; in Solid no point claims a Grid cell, so it holds the whole Grid.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputUnfilledCells = false;
 
 	/** How the Unfilled Cells output writes grid chunks. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bOutputUnfilledCells"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputUnfilledCells"))
 	EPCGVoxelChunkOutput UnfilledChunks = EPCGVoxelChunkOutput::Expand;
 
 	/** Bool written per point: whether it found a cell. None to skip. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName PackedAttribute = TEXT("Packed");
 
 	/**
 	 * Int32 written per point: the index of the Grid point whose cell it claimed (the first cell for a whole piece), or
 	 * -1. Only Targets claims Grid cells; in Solid it is always -1. None to skip.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName TargetIndexAttribute = TEXT("VoxelTargetIndex");
 
 	/** Float written per point: the position settle amount actually used, after overlap pushing. None to skip. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName SettleAttribute = TEXT("Settle");
-
-	/** Bool written per point when Unresolved Overlap is Keep: whether it still overlaps another box. None to skip. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
-	FName OverlappingAttribute = TEXT("Overlapping");
 
 protected:
 	/** Set by PostLoad on a node saved before 2026-12-01; ApplyDeprecationBeforeUpdatePins reads the old pin and clears it. */

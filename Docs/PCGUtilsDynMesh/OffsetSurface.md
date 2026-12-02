@@ -27,7 +27,7 @@ to keep the top from widening.
 | `Treat Coincident As One` | on | Vertices at the same position share one offset, worked out from the faces around all of them. Without this, a mesh with split vertices along its hard edges (a flat-shaded box, an imported mesh) tears open: each copy moves along its own face only. With a selection, a coincident group moves when any of its vertices is selected. |
 | `Coincident Tolerance` (advanced) | 0.001 | Vertices closer than this, in mesh units, count as coincident. 0 means the exact same position. Must be 0 or more. |
 | `Recompute Normals` | on | Recomputes the normal overlay on the triangles around moved vertices (hard edges stay hard), and per-vertex normals if the mesh has them. |
-| `Output Properties` | all off | Inline `DynMesh \| Properties` writes to `@Data`, as on other process nodes. |
+| `Mesh Stats` (group) | all off | Inline `DynMesh \| Properties` writes to `@Data`, as on other process nodes. |
 
 **Axes.** The axes are the mesh's own coordinate space. DynMesh data is target-actor-local by convention, so on a
 rotated actor +Z is the actor's up, not world up. Use `DynMesh | To World` first if you want world axes.

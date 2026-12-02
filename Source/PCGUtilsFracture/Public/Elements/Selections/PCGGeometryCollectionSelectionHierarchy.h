@@ -131,7 +131,7 @@ public:
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionHierarchyOperation Operation = EPCGGeometryCollectionHierarchyOperation::Parent;
 
 	/**
@@ -140,24 +140,24 @@ public:
 	 * All Children Selected is what turns a per-piece test into a per-cluster one: run a geometric selector
 	 * over the pieces, then keep only the clusters it matched completely.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable,
 			EditCondition="Operation == EPCGGeometryCollectionHierarchyOperation::Parent", EditConditionHides))
 	EPCGGeometryCollectionParentMode ParentMode = EPCGGeometryCollectionParentMode::AnyChild;
 
 	/** Keep only the pieces among the descendants, skipping the clusters between them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable,
 			EditCondition="Operation == EPCGGeometryCollectionHierarchyOperation::Descendants", EditConditionHides))
 	bool bPiecesOnly = false;
 
 	/** Depth below the root: 0 is the root itself, 1 its children, and so on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0",
 			EditCondition="Operation == EPCGGeometryCollectionHierarchyOperation::ToLevel", EditConditionHides))
 	int32 Level = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable,
 			EditCondition="Operation == EPCGGeometryCollectionHierarchyOperation::Invert", EditConditionHides))
 	EPCGGeometryCollectionInvertDomain InvertDomain = EPCGGeometryCollectionInvertDomain::AllBones;

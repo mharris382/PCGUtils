@@ -83,11 +83,11 @@ public:
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionBoneSelectionMode Mode = EPCGGeometryCollectionBoneSelectionMode::Pieces;
 
 	/** Depth below the root: 0 is the root itself, 1 its children, and so on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0",
 			EditCondition="Mode == EPCGGeometryCollectionBoneSelectionMode::AtLevel", EditConditionHides))
 	int32 Level = 1;
@@ -97,12 +97,12 @@ public:
 	 *
 	 * Nothing in this module creates one, so this only matters for a collection that came from elsewhere.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable,
 			EditCondition="Mode == EPCGGeometryCollectionBoneSelectionMode::AtLevel", EditConditionHides))
 	bool bExcludeEmbedded = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

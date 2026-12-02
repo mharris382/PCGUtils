@@ -47,12 +47,6 @@ public:
 	/** Adds, removes or reconnects mesh elements: the DynMesh operation count goes up by one. */
 	virtual bool ChangesMeshTopology() const override { return true; }
 
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshMergeByDistance"); }
@@ -70,28 +64,24 @@ public:
 	 * By Distance welds near vertices. At First / At Last / At Center weld the groups on the Groups pin, which only
 	 * exists in those modes. Not overridable: it changes the node's pins.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGDynMeshMergeMode Mode = EPCGDynMeshMergeMode::ByDistance;
 
 	/** By Distance: the largest mesh-local distance between two vertices that are welded. Chains: A near B and B near C welds all three. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge", meta=(PCG_Overridable, ClampMin="0.0001",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0001",
 		EditCondition="Mode == EPCGDynMeshMergeMode::ByDistance", EditConditionHides))
 	float MergeDistance = 1.0f;
 
 	/** By Distance: place each welded vertex at the average position of its vertices; otherwise at the lowest-ID vertex. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode == EPCGDynMeshMergeMode::ByDistance", EditConditionHides))
 	bool bAveragePosition = true;
-
-	/** Give each welded vertex the average vertex color of its vertices. Off: it keeps the color of the vertex that survives. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge", meta=(PCG_Overridable))
-	bool bAverageColors = true;
 
 	/**
 	 * Group modes. Point attribute on the Groups pin, an integer, required: the mesh vertex ID each point stands for.
 	 * DynMesh | To Points and DynMesh | Selection To Points write it under this name (Output Vertex Index).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge|Groups", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode != EPCGDynMeshMergeMode::ByDistance", EditConditionHides))
 	FName VertexIndexAttribute = TEXT("VertexIndex");
 
@@ -99,9 +89,19 @@ public:
 	 * Group modes: warn when a group was read off its mesh before a node that changed the mesh's topology (the group's
 	 * operation count differs from the mesh's), because its vertex IDs may then name other vertices. The weld is still done.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Merge|Groups", AdvancedDisplay, meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable,
 		EditCondition="Mode != EPCGDynMeshMergeMode::ByDistance", EditConditionHides))
 	bool bWarnOnStaleGroups = true;
+
+	/** Give each welded vertex the average vertex color of its vertices. Off: it keeps the color of the vertex that survives. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bAverageColors = true;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override;
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext*) const override;

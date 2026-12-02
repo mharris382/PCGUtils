@@ -154,26 +154,26 @@ struct PCGUTILSDYNMESH_API FPCGUtilsScaleToFitDetails
 	GENERATED_BODY()
 
 	/** How scaling is applied to fit within the seed's (padded) bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
 	EPCGUtilsFitMode ScaleToFitMode = EPCGUtilsFitMode::Uniform;
 
 	/** Uniform scaling strategy. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
 		meta = (PCG_Overridable, EditCondition = "ScaleToFitMode == EPCGUtilsFitMode::Uniform", EditConditionHides))
 	EPCGUtilsScaleToFit ScaleToFit = EPCGUtilsScaleToFit::Min;
 
 	/** Scaling strategy for the X axis when using Individual mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
 		meta = (PCG_Overridable, EditCondition = "ScaleToFitMode == EPCGUtilsFitMode::Individual", EditConditionHides))
 	EPCGUtilsScaleToFit ScaleToFitX = EPCGUtilsScaleToFit::None;
 
 	/** Scaling strategy for the Y axis when using Individual mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
 		meta = (PCG_Overridable, EditCondition = "ScaleToFitMode == EPCGUtilsFitMode::Individual", EditConditionHides))
 	EPCGUtilsScaleToFit ScaleToFitY = EPCGUtilsScaleToFit::None;
 
 	/** Scaling strategy for the Z axis when using Individual mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
 		meta = (PCG_Overridable, EditCondition = "ScaleToFitMode == EPCGUtilsFitMode::Individual", EditConditionHides))
 	EPCGUtilsScaleToFit ScaleToFitZ = EPCGUtilsScaleToFit::None;
 
@@ -187,20 +187,20 @@ struct PCGUTILSDYNMESH_API FPCGUtilsSingleJustifyDetails
 	GENERATED_BODY()
 
 	/** Reference point on the primitive being positioned. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable))
 	EPCGUtilsJustifyFrom From = EPCGUtilsJustifyFrom::Center;
 
 	/** Fixed 'From' position (0 = bounds min, 0.5 = center, 1 = bounds max). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment",
 		meta = (PCG_Overridable, DisplayName = " |- From Value", EditCondition = "From == EPCGUtilsJustifyFrom::Custom", EditConditionHides))
 	double FromValue = 0.5;
 
 	/** Target point in the seed's bounds to align to. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable))
 	EPCGUtilsJustifyTo To = EPCGUtilsJustifyTo::Same;
 
 	/** Fixed 'To' position (0 = bounds min, 0.5 = center, 1 = bounds max). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment",
 		meta = (PCG_Overridable, DisplayName = " |- To Value", EditCondition = "To == EPCGUtilsJustifyTo::Custom", EditConditionHides))
 	double ToValue = 0.5;
 
@@ -213,27 +213,27 @@ struct PCGUTILSDYNMESH_API FPCGUtilsJustificationDetails
 	GENERATED_BODY()
 
 	/** Enable justification on the X axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bDoJustifyX = true;
 
 	/** X axis justification settings. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, EditCondition = "bDoJustifyX"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, EditCondition = "bDoJustifyX"))
 	FPCGUtilsSingleJustifyDetails JustifyX;
 
 	/** Enable justification on the Y axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bDoJustifyY = true;
 
 	/** Y axis justification settings. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, EditCondition = "bDoJustifyY"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, EditCondition = "bDoJustifyY"))
 	FPCGUtilsSingleJustifyDetails JustifyY;
 
 	/** Enable justification on the Z axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bDoJustifyZ = true;
 
 	/** Z axis justification settings. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, EditCondition = "bDoJustifyZ"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Alignment", meta = (PCG_Overridable, EditCondition = "bDoJustifyZ"))
 	FPCGUtilsSingleJustifyDetails JustifyZ;
 
 	/** Resolves the translation that moves FittedBounds' justification anchor onto TargetBounds' anchor. */
@@ -252,15 +252,15 @@ struct PCGUTILSDYNMESH_API FPCGUtilsFittingDetails
 	GENERATED_BODY()
 
 	/** Reorients fitting axes while preserving the target volume. Padding uses target axes; fitting uses remapped axes. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fitting", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Fitting", meta=(PCG_Overridable))
 	FPCGUtilsFittingOrientation Orientation;
 
 	/** How to scale the primitive to fit within the seed's bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsScaleToFitDetails ScaleToFit;
 
 	/** How to align the primitive within the seed's bounds after scaling. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsJustificationDetails Justification;
 
 	/**
@@ -272,15 +272,15 @@ struct PCGUTILSDYNMESH_API FPCGUtilsFittingDetails
 	 * bounds can differ only by how far each side is inset - a window frame, a wall of consistent thickness, or
 	 * a stacked column section that starts partway up its seed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
 	FVector PaddingMin = FVector::ZeroVector;
 
 	/** Moves the seed's local bounds *maximum* corner inwards (positive) or outwards (negative) per axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
 	FVector PaddingMax = FVector::ZeroVector;
 
 	/** Offset/rotation/scale applied to the primitive's own local geometry before fitting is computed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
 	FTransform LocalTransform = FTransform::Identity;
 
 	/**
@@ -301,19 +301,19 @@ struct PCGUTILSDYNMESH_API FPCGUtilsBoundsRelativeTransformDetails
 	GENERATED_BODY()
 
 	/** Which point of the padded target bounds receives the frame origin, independently on each axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Placement", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Alignment", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsJustificationDetails Alignment;
 
 	/** Moves the target bounds minimum corner inward (positive) or outward (negative) before alignment. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Placement", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Alignment", meta=(PCG_Overridable))
 	FVector PaddingMin = FVector::ZeroVector;
 
 	/** Moves the target bounds maximum corner inward (positive) or outward (negative) before alignment. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Placement", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Alignment", meta=(PCG_Overridable))
 	FVector PaddingMax = FVector::ZeroVector;
 
 	/** Offset and rotation applied after alignment. For a plane, local Z is its normal. Scale is preserved. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Placement", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Alignment", meta=(PCG_Overridable))
 	FTransform LocalTransform = FTransform::Identity;
 
 	/** Resolves a frame in the same local coordinate space as TargetBounds. */

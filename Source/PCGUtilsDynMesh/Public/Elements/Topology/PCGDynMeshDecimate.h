@@ -42,7 +42,7 @@ public:
 	UPCGDynMeshDecimateSettings();
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
@@ -56,7 +56,7 @@ public:
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshDecimateMode Mode = EPCGUtilsDynMeshDecimateMode::Collapse;
 
 	/**
@@ -66,7 +66,7 @@ public:
 	 * @Data domain. The @Data. prefix is optional on DynMesh data. Required on every input when Mode is Collapse;
 	 * the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Collapse", EditConditionHides))
 	FPCGUtilsInputShorthandDouble01 Ratio;
 
@@ -76,7 +76,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Collapse; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Collapse", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bUseWeightMap;
 
@@ -87,7 +87,7 @@ public:
 	 * @Data mode reads one Name or String per input from the input's @Data domain, naming a weight map on that
 	 * input's mesh. Required on every input that uses a weight map; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Collapse", EditConditionHides))
 	FPCGUtilsInputShorthandName WeightMapName;
 
@@ -98,12 +98,12 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) per input from the input's @Data domain.
 	 * Required on every input that uses a weight map; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Collapse", EditConditionHides))
 	FPCGUtilsInputShorthandDouble WeightFactor;
 
 	/** Geometry Script simplifier options used by Collapse. Its weight-map handles are replaced by Weight Map Name. An engine options struct, so it stays a plain constant. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", AdvancedDisplay, meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Collapse", EditConditionHides))
 	FGeometryScriptSimplifyMeshOptions CollapseOptions;
 
@@ -113,7 +113,7 @@ public:
 	 * @Data mode reads one integer (Integer32 or Integer64, not negative) per input from the input's @Data domain.
 	 * Required on every input when Mode is Un-Subdivide; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable, UIMax="10",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, UIMax="10",
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::UnSubdivide", EditConditionHides))
 	FPCGUtilsInputShorthandInteger32Abs Iterations;
 
@@ -123,7 +123,7 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) per input from the input's @Data domain,
 	 * between 0 and 180. Required on every input when Mode is Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs AngleLimit;
 
@@ -134,7 +134,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bAllBoundaries;
 
@@ -144,7 +144,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate|Delimit", meta=(PCG_Overridable, DisplayName="Material",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Delimit", meta=(PCG_Overridable, DisplayName="Material",
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bDelimitMaterial;
 
@@ -154,7 +154,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate|Delimit", meta=(PCG_Overridable, DisplayName="Polygroup",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Delimit", meta=(PCG_Overridable, DisplayName="Polygroup",
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bDelimitPolygroup;
 
@@ -164,7 +164,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate|Delimit", meta=(PCG_Overridable, DisplayName="UV Seams",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Delimit", meta=(PCG_Overridable, DisplayName="UV Seams",
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bDelimitUVSeams;
 
@@ -174,7 +174,7 @@ public:
 	 * @Data mode reads one Boolean per input from the input's @Data domain. Required on every input when Mode is
 	 * Planar; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Decimate|Delimit", meta=(PCG_Overridable, DisplayName="Normal Seams",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Delimit", meta=(PCG_Overridable, DisplayName="Normal Seams",
 		EditCondition="Mode==EPCGUtilsDynMeshDecimateMode::Planar", EditConditionHides))
 	FPCGUtilsInputShorthandBoolean bDelimitNormalSeams;
 

@@ -94,6 +94,10 @@ or DynMesh Selection when **Output Selection Data** is on, and a Builder pin whe
 applies even when nothing is connected and on nodes that cannot take Builders. Turn off **Show Concrete DynMesh
 Output Pin Types** (Project Settings > Plugins > PCG Utils DynMesh) to get the old grey union pin back.
 
+> **Output Selection Data is deprecated.** It is no longer offered on new nodes: the row sits under a
+> `Deprecated` header and only shows on a node that already has it on. Existing graphs keep working. For new
+> work use a node's Selection Outputs or a Selector.
+
 This is a mesh-attribute region, not an arbitrary topology-history system. Surviving membership follows the
 engine's attribute propagation through subsequent edits. Deleting faces removes them; operations that discard
 or regenerate PolyGroup layers can lose the region. Automatic names change if the node/asset path changes.
@@ -295,7 +299,7 @@ Both meshes must already be in the same coordinate space (normally target-actor-
   `FPCGUtilsDynMeshProcessOutcome::AuxiliaryMeshOutputs` channel, so it is a reusable secondary-output mechanism
   rather than a Boolean-specific one.
 
-**Output Selectors** (off by default) adds one `Selector` output. It requires concrete DynMesh inputs;
+**Output Selectors** (Settings > Selection Outputs; off by default) adds one `Selector` output. It requires concrete DynMesh inputs;
 realize Builders before enabling it. The Boolean still operates on whole solids. This output does not add a
 Selector input or enable partial Boolean operations.
 
@@ -348,7 +352,7 @@ changing topology or positions, regenerate the selectors from a Boolean result. 
 write PCG attributes, recolor the mesh, or replace existing PolyGroups. With output disabled, the ordinary
 Geometry Script execution and deferred Builder support are unchanged.
 
-**DynMesh | Planar Cut** has the same **Output Selectors** option, with the same pin, tagging, bundling and
+**DynMesh | Planar Cut** has the same **Output Selectors** option (Settings > Selection Outputs), with the same pin, tagging, bundling and
 concrete-mesh requirement. Its categories are **Cut** (tag `Cut`): the edges the plane left on the mesh, which is
 the outline of the cross section, with their vertices and the faces touching them; and **Fill** (tag `Fill`): the
 faces capping the cut, offered and output only while Fill Holes is on. For a cross-section path, filter `Selector`
@@ -640,7 +644,7 @@ on **Islands**, like Blender's Separate by Loose Parts. Islands are numbered by 
 | Connectivity | Shared Vertices (default, as Blender) joins triangles that share a vertex. Shared Edges needs a shared edge, so a bowtie becomes two islands. Proximity also joins vertices within Connect Distance, for parts that touch but were never welded. Intersecting also joins parts whose triangles cross each other (leaves pushed into a trunk), plus vertices within Connect Distance when it is above 0; parts that only overlap flat (coplanar) or sit wholly inside another without crossing its surface stay apart |
 | Island Index Attribute | Optional, on by default. `@Data` int32 named `IslandIndex` that receives the island's number, counted per input mesh |
 | Island Count Attribute | Optional, off by default. `@Data` int32 named `IslandCount` that receives the input mesh's island count |
-| Output Properties | The DynMesh &#124; Properties outputs, written to each island |
+| Mesh Stats (group) | The DynMesh &#124; Properties outputs, written to each island |
 
 Every island keeps the input's metadata (`@Data` included), tags and target actor, plus every per-element value:
 UVs, normals, colors, material IDs, polygroup IDs (not renumbered) and weight layers.
@@ -889,11 +893,12 @@ plain average of its neighbours, which on a boolean's uneven triangles can lie o
 **DynMesh | Properties** writes facts about each mesh to its `@Data` domain and passes the mesh through. The
 properties are split by cost, and each has its own `bOutput<Thing>` flag and `<Thing>AttributeName`:
 
-- **Free** (`FPCGUtilsDynMeshFreeProperties`, constant time): triangle, vertex and edge counts, Euler
+- **Mesh Stats** (`FPCGUtilsDynMeshFreeProperties`, constant time; group Settings > Mesh Stats): triangle, vertex and edge counts, Euler
   characteristic (V − E + T; 2 per closed piece without handles), whether IDs are compact, material slot count and
   slot materials, UV channel count, whether normals / vertex colors / default PolyGroups exist, and the extended
   PolyGroup layer count. Triangle and vertex count are on by default on this node.
-- **Computed** (`FPCGUtilsDynMeshComputedProperties`, one pass): bounds min/max, surface area, volume, closed,
+- **Measurements** (`FPCGUtilsDynMeshComputedProperties`, one pass; groups Settings > Measurements and Settings >
+  Quality): bounds min/max, surface area, volume, closed,
   open edge count, connected pieces, distinct PolyGroup count, and quality checks: degenerate triangles (area at
   or below a threshold), smallest triangle angle, triangles whose winding disagrees with their stored normals
   (*inverted normal* triangles — the dark facets left by a fold-over or stale normals), hard (normal seam) edges,
@@ -911,7 +916,7 @@ as open. The other Boolean properties are attribute-only for now.
 not on the node. A process node exposes a `FPCGUtilsDynMeshFreeProperties` UPROPERTY and returns it from
 `GetInlineFreeProperties()`; the process base validates the names once and writes after each successful input.
 Simplify, Remesh, Self Union, Merge by Distance, Delete, Planar Cut, Mirror, Array, Separate (both outputs) and
-every topology-base node (Extrude, Extrude to Paths, Inset, Bevel, Fill Holes) offer this under *Output Properties*, all off by
+every topology-base node (Extrude, Extrude to Paths, Inset, Bevel, Fill Holes) offer this under *Settings > Mesh Stats*, all off by
 default. Default names match the Properties node, so a renamed write before an operation (`PrevTriCount`) and a
 default-named write after it can be subtracted. Builder results are the exception: realizing a Builder keeps the
 mesh but not intermediate `@Data`, so a node given a Builder with inline writes on logs a note instead. Boolean
@@ -1215,11 +1220,12 @@ ID settings.
 `Output Vertex Index` is on by default (new nodes and existing ones that never changed it), so points can always
 find their vertices again.
 
-**Mesh Data.** `Copy Data Attributes` (on) copies the mesh's `@Data` attributes onto the points' `@Data`.
-`Write Mesh ID` (on) stamps the points with the mesh's ID and operation count (see [Mesh identity](#mesh-identity)).
+**Settings > Output.** `Copy Data Attributes` (on) copies the mesh's `@Data` attributes onto the points' `@Data`.
 `Tag Is Closed` / `Tag Is Open` (off) tag the points of a closed or open mesh, as DynMesh | Properties does.
+Under **Advanced**, `Write Mesh ID` (on) stamps the points with the mesh's ID and operation count (see
+[Mesh identity](#mesh-identity)).
 
-**Element Properties**, all off by default, each with its own attribute name:
+**Settings > Element Properties**, all off by default, each with its own attribute name:
 
 - `Write Is Boundary`: Boolean `IsBoundary`, true for a vertex on an open boundary (a triangle with a boundary
   edge). It is only created for an open mesh unless `Always Write Is Boundary` is on.

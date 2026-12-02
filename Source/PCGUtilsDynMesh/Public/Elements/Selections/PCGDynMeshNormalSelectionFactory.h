@@ -53,7 +53,7 @@ public:
 #endif
 
 	/** Reference direction used for both triangle and vertex evaluation domains. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector ReferenceDirection = FVector::UpVector;
 
 	/**
@@ -61,7 +61,7 @@ public:
 	 * the two must be at least 0.9. A threshold attribute is read from the mesh the selector is evaluated on, so
 	 * it must be a Data-domain attribute (@Data.Name).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsDynMeshDotComparison Comparison;
 
 	/** The threshold this node had before Comparison existed. Moved into Comparison when the node is loaded. */
@@ -70,7 +70,7 @@ public:
 
 	virtual void PostLoad() override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

@@ -78,6 +78,10 @@ public:
 		return OutputMode == EPCGUtilsStaticMeshOutput::DynMesh ? EPCGDataType::DynamicMesh : EPCGDataType::Point;
 	}
 
+	/** Static mesh mode excludes ISMs; instanced mode emits one point per instance. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsStaticMeshSource MeshSource = EPCGUtilsStaticMeshSource::StaticMeshComponents;
+
 	/**
 	 * Points (default) gives one point data per mesh component. DynMesh gives the meshes themselves, grouped by
 	 * Merge Behavior. Not overridable: it decides the type of the output pin.
@@ -86,7 +90,7 @@ public:
 	EPCGUtilsStaticMeshOutput OutputMode = EPCGUtilsStaticMeshOutput::Points;
 
 	/** DynMesh output only. Which meshes end up in the same DynMesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="OutputMode == EPCGUtilsStaticMeshOutput::DynMesh", EditConditionHides))
 	EPCGUtilsStaticMeshMergeBehavior MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::None;
 
@@ -94,7 +98,7 @@ public:
 	 * By Overlapping only. Grows every mesh's bounding box by this distance (cm) on each side before testing, so
 	 * meshes that nearly touch still count as one island. Negative values require a deeper overlap.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="OutputMode == EPCGUtilsStaticMeshOutput::DynMesh && MergeBehavior == EPCGUtilsStaticMeshMergeBehavior::ByOverlapping", EditConditionHides))
 	double OverlapPadding = 0.0;
 
@@ -104,58 +108,54 @@ public:
 	 * relative to each other and these options stay the same; reimporting or editing one of the Static Meshes
 	 * rebuilds only the groups that use it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="OutputMode == EPCGUtilsStaticMeshOutput::DynMesh", EditConditionHides))
 	bool bSelfUnion = false;
 
 	/** Geometry Script self-union options, as on DynMesh | Self Union. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="OutputMode == EPCGUtilsStaticMeshOutput::DynMesh && bSelfUnion", EditConditionHides))
 	FGeometryScriptMeshSelfUnionOptions SelfUnionOptions;
 
 	/** DynMesh output only. The meshes are found in world space and DynMesh data is in the PCG target actor's local space by convention: convert each DynMesh into that space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="DynMesh Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="OutputMode == EPCGUtilsStaticMeshOutput::DynMesh", EditConditionHides))
 	bool bConvertToLocalSpace = true;
 
-	/** Static mesh mode excludes ISMs; instanced mode emits one point per instance. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsStaticMeshSource MeshSource = EPCGUtilsStaticMeshSource::StaticMeshComponents;
-
 	/** Excludes components tagged "PCG Generated Debug Component". */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
 	bool bFilterPCGDebugComponents = true;
 
 	/** Requires the component to be visible and not hidden in game. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
 	bool bFilterHiddenComponents = false;
 
 	/** Enables collision matching for both static and instanced mesh components. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
 	bool bFilterByCollision = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
 	EPCGUtilsMeshCollisionRequirement CollisionRequirement = EPCGUtilsMeshCollisionRequirement::AnyEnabled;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
 	bool bMatchCollisionProfile = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchCollisionProfile", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchCollisionProfile", EditConditionHides))
 	FName CollisionProfileName = NAME_None;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
 	bool bMatchObjectType = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchObjectType", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchObjectType", EditConditionHides))
 	TEnumAsByte<ECollisionChannel> ObjectType = ECC_WorldStatic;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision", EditConditionHides))
 	bool bMatchTraceResponse = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchTraceResponse", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchTraceResponse", EditConditionHides))
 	TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Visibility;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Filters|Collision", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchTraceResponse", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable, EditCondition="bFilterByCollision && bMatchTraceResponse", EditConditionHides))
 	TEnumAsByte<ECollisionResponse> TraceResponse = ECR_Block;
 
 	/**
@@ -163,16 +163,16 @@ public:
 	 * it is what DynMesh | From Points reads. On a DynMesh it is written to @Data when every mesh in it is the same
 	 * asset. Material attributes below are written to points only; a DynMesh carries its materials itself.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output")
 	FName MeshOutputAttributeName = FName(TEXT("Mesh"));
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(InlineEditConditionToggle))
 	bool bExtractMeshMaterials = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition="bExtractMeshMaterials", ClampMin="1", UIMin="1", ToolTip="Maximum number of mesh materials to extract. When greater than one, a zero-based number is appended to the material attribute name. When set to one, the attribute name is used as-is."))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition="bExtractMeshMaterials", ClampMin="1", UIMin="1", ToolTip="Maximum number of mesh materials to extract. When greater than one, a zero-based number is appended to the material attribute name. When set to one, the attribute name is used as-is."))
 	int32 MaxMaterialCount = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition="bExtractMeshMaterials", ToolTip="Base attribute name for extracted materials. When Max Material Count is greater than one, a zero-based number is appended to this name. When set to one, this name is used as-is."))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(EditCondition="bExtractMeshMaterials", ToolTip="Base attribute name for extracted materials. When Max Material Count is greater than one, a zero-based number is appended to this name. When set to one, this name is used as-is."))
 	FName MaterialOutputAttributeName = FName(TEXT("Material"));
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))

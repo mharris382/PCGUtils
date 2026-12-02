@@ -81,15 +81,15 @@ public:
 	EPCGMetadataStepOperation Operation = EPCGMetadataStepOperation::SmoothStep;
 
 	/** The value to remap or threshold. Also the pin whose data is forwarded to the output by default. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Input, meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable))
 	FPCGAttributePropertyInputSelector InputSource1;
 
 	/** Smooth Step / Multi Step: lower edge of the transition, at or below which the result is 0. Step: the threshold edge. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Input, meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (PCG_Overridable))
 	FPCGAttributePropertyInputSelector InputSource2;
 
 	/** Smooth Step / Multi Step: upper edge of the transition, at or above which the result is 1. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Input, meta = (EditCondition = "Operation != EPCGMetadataStepOperation::Step", EditConditionHides, PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = Settings, meta = (EditCondition = "Operation != EPCGMetadataStepOperation::Step", EditConditionHides, PCG_Overridable))
 	FPCGAttributePropertyInputSelector InputSource3;
 
 	/**

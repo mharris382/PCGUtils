@@ -52,7 +52,7 @@ Builder describes, and appends all of them into a single output Dynamic Mesh.
 
 - **Primitive**: the same inline, `Instanced` primitive-type picker `Create Primitive` has always had (Box,
   Sphere, Cylinder, ...). Nothing about the 11 existing primitive types changed.
-- **Fitting**: controls how that primitive is sized, aligned, offset, and padded relative to each seed's own
+- **Fitting** (panel: Settings > Fitting, with the per-axis Justification under Settings > Alignment): controls how that primitive is sized, aligned, offset, and padded relative to each seed's own
   bounds. This is new and considerably more capable than the old Transform/Bounds toggle:
 
   - **Scale To Fit** — `None` (keep native size), `Uniform` (one scale factor for all axes), or `Individual`

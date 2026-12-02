@@ -67,26 +67,26 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionRandomSelectionMode Mode = EPCGGeometryCollectionRandomSelectionMode::Percentage;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
-	EPCGGeometryCollectionRandomSelectionDomain Domain = EPCGGeometryCollectionRandomSelectionDomain::Pieces;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", ClampMax="100",
 			EditCondition="Mode == EPCGGeometryCollectionRandomSelectionMode::Percentage", EditConditionHides))
 	int32 Percentage = 50;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0",
 			EditCondition="Mode == EPCGGeometryCollectionRandomSelectionMode::BoneCount", EditConditionHides))
 	int32 BoneCount = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGGeometryCollectionRandomSelectionDomain Domain = EPCGGeometryCollectionRandomSelectionDomain::Pieces;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 RandomSeed = 42;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

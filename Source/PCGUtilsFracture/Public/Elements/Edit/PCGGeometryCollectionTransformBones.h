@@ -82,43 +82,14 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
-	// --- Space ----------------------------------------------------------------------------------------
-
-	/**
-	 * The incoming points are in the PCG target actor's world space rather than the collection's local space.
-	 *
-	 * Must match the setting GC | Bones To Points emitted them with, which also defaults to world space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable))
-	bool bPointsAreWorldSpace = true;
-
-	/** Which transform on the bone the incoming point is measured against. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", AdvancedDisplay, meta=(PCG_Overridable))
-	EPCGGeometryCollectionBonePointPivot PointPivot = EPCGGeometryCollectionBonePointPivot::PieceCentre;
-
-	// --- Identity -------------------------------------------------------------------------------------
-
-	/** Integer point attribute holding Geometry Collection bone indices, as written by GC Bones To Points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
-	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
-
-	/**
-	 * Require the points' recorded source collection state to match the collection being transformed.
-	 *
-	 * Leave this on. Bone indices are only meaningful against one exact collection state - fracture and prune
-	 * both reindex them - so applying stale indices does not fail, it silently moves the wrong pieces.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", AdvancedDisplay, meta=(PCG_Overridable))
-	bool bValidateSourceIdentity = true;
-
 	// --- Transform ------------------------------------------------------------------------------------
 
 	/** Apply the change in position. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bApplyTranslation = true;
 
 	/** Apply the change in orientation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bApplyRotation = true;
 
 	/**
@@ -128,20 +99,47 @@ public:
 	 * which a transform cannot represent - so the result would silently differ from what the points asked for.
 	 * Safe on leaf pieces; think before enabling it on a cluster.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bApplyScale = false;
 
 	// --- Targets --------------------------------------------------------------------------------------
 
 	/** What to do when a point names a bone and another point names one of its ancestors. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Targets", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionNestedBoneHandling NestedBoneHandling =
 		EPCGGeometryCollectionNestedBoneHandling::Topmost;
 
 	/** What to do when two points name the same bone. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Targets", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionDuplicateBoneHandling DuplicateBoneHandling =
 		EPCGGeometryCollectionDuplicateBoneHandling::Error;
+
+	// --- Points ---------------------------------------------------------------------------------------
+
+	/**
+	 * The incoming points are in the PCG target actor's world space rather than the collection's local space.
+	 *
+	 * Must match the setting GC | Bones To Points emitted them with, which also defaults to world space.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", meta=(PCG_Overridable))
+	bool bPointsAreWorldSpace = true;
+
+	/** Which transform on the bone the incoming point is measured against. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay, meta=(PCG_Overridable))
+	EPCGGeometryCollectionBonePointPivot PointPivot = EPCGGeometryCollectionBonePointPivot::PieceCentre;
+
+	/** Integer point attribute holding Geometry Collection bone indices, as written by GC Bones To Points. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", meta=(PCG_Overridable))
+	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
+
+	/**
+	 * Require the points' recorded source collection state to match the collection being transformed.
+	 *
+	 * Leave this on. Bone indices are only meaningful against one exact collection state - fracture and prune
+	 * both reindex them - so applying stale indices does not fail, it silently moves the wrong pieces.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay, meta=(PCG_Overridable))
+	bool bValidateSourceIdentity = true;
 
 	/** True when the node would change nothing, so the whole input can be passed through untouched. */
 	bool AppliesNothing() const { return !bApplyTranslation && !bApplyRotation && !bApplyScale; }

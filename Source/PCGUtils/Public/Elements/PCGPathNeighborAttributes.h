@@ -112,18 +112,18 @@ public:
 	TArray<FPCGUtilsPathNeighborAttributeEntry> Attributes = { FPCGUtilsPathNeighborAttributeEntry() };
 
 	/** How to tell whether a path is closed. Closed paths wrap around; open ones follow End Mode at their ends. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Path, meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (PCG_Overridable))
 	EPCGUtilsPathClosedMode ClosedMode = EPCGUtilsPathClosedMode::FromAttribute;
 
 	/**
 	 * Optional input. Data-domain bool marking a closed path (@Data.IsClosed in PCGEx). Read when Closed Mode is
 	 * From Attribute; a missing attribute means open, an attribute of another type is an error.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Path, meta = (PCG_Overridable, EditCondition = "ClosedMode == EPCGUtilsPathClosedMode::FromAttribute", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (PCG_Overridable, EditCondition = "ClosedMode == EPCGUtilsPathClosedMode::FromAttribute", EditConditionHides))
 	FName ClosedAttributeName = TEXT("IsClosed");
 
 	/** What an open path's end points read when the neighbor does not exist. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Path, meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (PCG_Overridable))
 	EPCGUtilsPathNeighborEndMode EndMode = EPCGUtilsPathNeighborEndMode::OwnValue;
 };
 

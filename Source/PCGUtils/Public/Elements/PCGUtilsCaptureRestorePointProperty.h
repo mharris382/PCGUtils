@@ -75,76 +75,76 @@ public:
 	int32 Properties = static_cast<int32>(EPCGUtilsCapturedPointProperties::Density);
 
 	/** Point attribute, Float, required while Density is chosen: written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Density", EditConditionHides))
 	FName DensityAttributeName = TEXT("PrevDensity");
 
+	/** Capture: after storing the density, set every point's density to Density Value. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Density)", EditConditionHides))
+	bool bSetDensity = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Density) && bSetDensity", EditConditionHides))
+	float DensityValue = 0.0f;
+
 	/** Point attribute, Float, required while Z is chosen: the position's Z, written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::PositionZ", EditConditionHides, DisplayName="Z Attribute Name"))
 	FName ZAttributeName = TEXT("PrevZ");
 
-	/** Point attribute, Vector, required while Position is chosen: the XYZ location, written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
-		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Position", EditConditionHides))
-	FName PositionAttributeName = TEXT("PrevPosition");
+	/** Capture: after storing Z, set every point's Z to Z Value (X and Y stay). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::PositionZ)", EditConditionHides, DisplayName="Set Z"))
+	bool bSetZ = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::PositionZ) && bSetZ", EditConditionHides, DisplayName="Z Value"))
+	float ZValue = 0.0f;
 
 	/** Point attribute, Vector, required while Bounds is chosen: the lower bounds, written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Bounds", EditConditionHides))
 	FName BoundsMinAttributeName = TEXT("PrevBoundsMin");
 
 	/** Point attribute, Vector, required while Bounds is chosen: the upper bounds, written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Bounds", EditConditionHides))
 	FName BoundsMaxAttributeName = TEXT("PrevBoundsMax");
 
+	/** Capture: after storing the bounds, set every point's bounds to a cube of Bounds Extent each way from its centre. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Bounds)", EditConditionHides))
+	bool bSetBounds = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Bounds) && bSetBounds", EditConditionHides))
+	float BoundsExtent = 0.0f;
+
+	/** Point attribute, Vector, required while Position is chosen: the XYZ location, written by Capture, read by Restore. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Position", EditConditionHides))
+	FName PositionAttributeName = TEXT("PrevPosition");
+
 	/** Point attribute, Quaternion, required while Rotation is chosen: written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Rotation", EditConditionHides))
 	FName RotationAttributeName = TEXT("PrevRotation");
 
 	/** Point attribute, Vector, required while Scale is chosen: written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Scale", EditConditionHides))
 	FName ScaleAttributeName = TEXT("PrevScale");
 
 	/** Point attribute, Vector4, required while Color is chosen: written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Color", EditConditionHides))
 	FName ColorAttributeName = TEXT("PrevColor");
 
 	/** Point attribute, Float, required while Steepness is chosen: written by Capture, read by Restore. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Properties & EPCGUtilsCapturedPointProperties::Steepness", EditConditionHides))
 	FName SteepnessAttributeName = TEXT("PrevSteepness");
-
-	/** Capture: after storing the density, set every point's density to Density Value. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Density)", EditConditionHides))
-	bool bSetDensity = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Density) && bSetDensity", EditConditionHides))
-	float DensityValue = 0.0f;
-
-	/** Capture: after storing Z, set every point's Z to Z Value (X and Y stay). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::PositionZ)", EditConditionHides, DisplayName="Set Z"))
-	bool bSetZ = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::PositionZ) && bSetZ", EditConditionHides, DisplayName="Z Value"))
-	float ZValue = 0.0f;
-
-	/** Capture: after storing the bounds, set every point's bounds to a cube of Bounds Extent each way from its centre. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Bounds)", EditConditionHides))
-	bool bSetBounds = false;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Set Value After Capture",
-		meta=(PCG_Overridable, EditCondition="Operation == EPCGUtilsPointPropertyOperation::Capture && (Properties & EPCGUtilsCapturedPointProperties::Bounds) && bSetBounds", EditConditionHides))
-	float BoundsExtent = 0.0f;
 
 	/** Restore: delete the attributes read once their values are back on the points (on by default). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",

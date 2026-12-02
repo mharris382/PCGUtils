@@ -34,21 +34,6 @@ public:
 #endif
 
 	/**
-	 * Reassign the material slot of every interior (fracture-generated) face after the operations run.
-	 *
-	 * Lives here rather than on each Fracture operation because it is a property of the result, not of any one
-	 * fracture algorithm - Unreal's fracture entry points do not expose an internal material id at all.
-	 * Note it retags every internal face, including ones produced by an earlier fracture in the same chain.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Materials", meta=(PCG_Overridable))
-	bool bOverrideInternalMaterial = false;
-
-	/** Index into the collection's material array. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Materials",
-		meta=(PCG_Overridable, EditCondition="bOverrideInternalMaterial", ClampMin="0"))
-	int32 InternalMaterialID = 0;
-
-	/**
 	 * Keep the un-fractured shape of every bone that was cut, hidden inside the collection.
 	 *
 	 * Unreal's cutters do not delete the geometry they replace - they mark every one of its faces invisible
@@ -59,11 +44,26 @@ public:
 	 * Leave this off. Turn it on only if you specifically need the pre-fracture surface still present in the
 	 * collection, and expect the vertex and face counts to grow with every fracture.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bKeepHiddenSourceGeometry = false;
 
+	/**
+	 * Reassign the material slot of every interior (fracture-generated) face after the operations run.
+	 *
+	 * Lives here rather than on each Fracture operation because it is a property of the result, not of any one
+	 * fracture algorithm - Unreal's fracture entry points do not expose an internal material id at all.
+	 * Note it retags every internal face, including ones produced by an earlier fracture in the same chain.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable))
+	bool bOverrideInternalMaterial = false;
+
+	/** Index into the collection's material array. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials",
+		meta=(PCG_Overridable, EditCondition="bOverrideInternalMaterial", ClampMin="0"))
+	int32 InternalMaterialID = 0;
+
 	/** Emit a reusable Selector containing every bone created by this fracture execution. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	bool bOutputResultSelector = false;
 
 	virtual bool HasDynamicPins() const override { return true; }

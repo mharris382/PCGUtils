@@ -58,7 +58,7 @@ class PCGUTILSPAINTER_API UPCGUtilsDynMeshPainterDecoratorProviderSettings : pub
 	GENERATED_BODY()
 
 public:
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

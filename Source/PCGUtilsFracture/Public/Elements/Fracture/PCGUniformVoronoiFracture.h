@@ -91,25 +91,25 @@ public:
 	 * Fewest sites to scatter. The count for each diagram is chosen at random between Min and Max, so setting
 	 * both to the same value gives an exact piece count.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Uniform Voronoi",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="1", UIMax="5000"))
 	int32 MinVoronoiSites = 20;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Uniform Voronoi",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="1", UIMax="5000"))
 	int32 MaxVoronoiSites = 20;
 
 	/** Drives site placement, the piece count within the Min/Max range, and Chance To Fracture. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 RandomSeed = 0;
 
 	/** Probability that each targeted bone is fractured. 1 fractures every target. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0"))
 	float ChanceToFracture = 1.0f;
 
 	/** Gap left between neighbouring pieces. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	float Grout = 0.0f;
 
@@ -117,19 +117,19 @@ public:
 	 * Generate one fracture pattern spanning every targeted bone, rather than an independent pattern per bone.
 	 * With this off, each piece is fractured separately and gets its own site count and seed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bGroupFracture = true;
 
 	/** Split a fractured piece into separate bones when the cut leaves it in disconnected parts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands", meta=(PCG_Overridable))
 	bool bSplitIslands = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float CloseVertexDistance = 0.001f;
 
 	/** If > 0, bridge separate islands whose surfaces are within this vertex-to-triangle distance. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
 
@@ -140,10 +140,10 @@ public:
 	 * disable noise, so enabling it also subdivides every cut face down to Surface Resolution. That is where
 	 * the triangle count comes from, not the displacement.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Noise", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise", meta=(PCG_Overridable))
 	bool bAddSurfaceNoise = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Noise", meta=(PCG_Overridable,EditCondition="bAddSurfaceNoise"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise", meta=(PCG_Overridable,EditCondition="bAddSurfaceNoise"))
 	FPCGFractureNoiseSettings Noise;
 
 protected:

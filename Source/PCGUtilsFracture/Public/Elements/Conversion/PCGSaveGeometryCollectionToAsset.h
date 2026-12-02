@@ -32,81 +32,81 @@ struct PCGUTILSFRACTURE_API FPCGGeometryCollectionAssetBakeSettings
 	/** Applies these settings and invalidates the asset's derived render/simulation data. */
 	void ApplyTo(UGeometryCollection& Asset) const;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering")
 	bool bEnableNanite = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering",
 		meta=(EditCondition="bEnableNanite", EditConditionHides))
 	bool bEnableNaniteFallback = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering",
 		meta=(EditCondition="bEnableNanite", EditConditionHides))
 	int32 NaniteMinimumResidencyInKB = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering")
 	bool bUseFullPrecisionUVs = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering")
 	bool bConvertVertexColorsToSRGB = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Rendering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Rendering")
 	bool bSupportRayTracing = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cooking")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay)
 	bool bStripSourceDataOnCook = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cooking")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay)
 	bool bStripRenderDataOnCook = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clustering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clustering")
 	bool bEnableClustering = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clustering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clustering")
 	int32 ClusterGroupIndex = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clustering", meta=(ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clustering", meta=(ClampMin="0"))
 	int32 MaxClusterLevel = 100;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clustering")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clustering")
 	EClusterConnectionTypeEnum ClusterConnectionType =
 		EClusterConnectionTypeEnum::Chaos_MinimalSpanningSubsetDelaunayTriangulation;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Clustering", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clustering", meta=(ClampMin="0.0"))
 	float ConnectionGraphBoundsFilteringMargin = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Damage")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Damage")
 	EDamageModelTypeEnum DamageModel = EDamageModelTypeEnum::Chaos_Damage_Model_UserDefined_Damage_Threshold;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Damage",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Damage",
 		meta=(EditCondition="DamageModel == EDamageModelTypeEnum::Chaos_Damage_Model_UserDefined_Damage_Threshold"))
 	TArray<float> DamageThreshold = {500000.0f, 50000.0f, 5000.0f};
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Damage",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Damage",
 		meta=(EditCondition="DamageModel == EDamageModelTypeEnum::Chaos_Damage_Model_UserDefined_Damage_Threshold"))
 	bool bUseSizeSpecificDamageThreshold = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Damage",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Damage",
 		meta=(EditCondition="DamageModel == EDamageModelTypeEnum::Chaos_Damage_Model_UserDefined_Damage_Threshold"))
 	bool bUseMaterialDamageModifiers = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Damage", AdvancedDisplay)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Damage", AdvancedDisplay)
 	bool bPerClusterOnlyDamageThreshold = false;
 
 	/** Treat Mass as density in kg/m^3; otherwise it is the collection's total mass in kg. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mass")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Physics")
 	bool bMassAsDensity = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mass", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Physics", meta=(ClampMin="0.0"))
 	float Mass = 2500.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mass", meta=(ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Physics", meta=(ClampMin="0.0"))
 	float MinimumMassClamp = 0.1f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Collision", AdvancedDisplay)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Physics", AdvancedDisplay)
 	bool bOptimizeConvexes = true;
 
 	/** Size-dependent collision shapes and, optionally, size-dependent damage thresholds. */
-	UPROPERTY(EditAnywhere, Category="Collision")
+	UPROPERTY(EditAnywhere, Category="Settings|Physics")
 	TArray<FGeometryCollectionSizeSpecificData> SizeSpecificData;
 };
 
@@ -126,16 +126,16 @@ public:
 #endif
 
 	/** Standard PCG asset name, path, save-dialog, and save-on-export controls. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(ShowOnlyInnerProperties, PCG_Overridable))
 	FPCGAssetExporterParameters ExportParams;
 
 	/** Copy the material slots carried by the GC data into the asset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bExportMaterials = true;
 
 	/** Rendering, collision, mass, clustering, and damage settings baked onto the GC asset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(ShowOnlyInnerProperties, PCG_Overridable))
 	FPCGGeometryCollectionAssetBakeSettings BakeSettings;
 

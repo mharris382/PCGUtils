@@ -134,51 +134,51 @@ public:
 #endif
 
 	/** Scalar value read once per input point while the Painter is prepared. Defaults to $Density. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGAttributePropertyInputSelector ValueSelector;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshPainterPointReduction Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Clamp Value"))
+	bool bClampValue = true;
+
 	/** Point Bounds creates an oriented ellipsoid from each point's transform and local bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Radius", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Radius", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPainterRadiusSource RadiusSource =
 		EPCGUtilsDynMeshPainterRadiusSource::Bounds;
 
 	/** Per-point uniform world-space outer radius. Defaults to the Radius attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Radius",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Radius",
 		meta=(PCG_Overridable, EditCondition="RadiusSource==EPCGUtilsDynMeshPainterRadiusSource::Attribute", EditConditionHides))
 	FPCGAttributePropertyInputSelector RadiusSelector;
 
 	/** Enable a solid inner core before the falloff begins. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Radius", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Radius", meta=(PCG_Overridable))
 	bool bUseInnerRadius = false;
 
 	/** Per-point world-space inner radius. Defaults to the InnerRadius attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Radius",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Radius",
 		meta=(PCG_Overridable, EditCondition="bUseInnerRadius", EditConditionHides))
 	FPCGAttributePropertyInputSelector InnerRadiusSelector;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPainterFalloff Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
 
 	/** Read a per-point exponent for the falloff curve. Defaults to $Steepness. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
 		meta=(PCG_Overridable, EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard"))
 	bool bUseFalloffPowerAttribute = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
 		meta=(PCG_Overridable, EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard && bUseFalloffPowerAttribute", EditConditionHides))
 	FPCGAttributePropertyInputSelector FalloffPowerSelector;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
 		meta=(PCG_Overridable, ClampMin="0.0001", EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard && !bUseFalloffPowerAttribute", EditConditionHides))
 	float ConstantFalloffPower = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPainterPointReduction Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable, DisplayName="Clamp Value"))
-	bool bClampValue = true;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

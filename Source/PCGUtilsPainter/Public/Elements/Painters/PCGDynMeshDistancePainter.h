@@ -158,70 +158,70 @@ public:
 #endif
 
 	/** Which part of each point distance is measured to. A vertex has no bounds, so there is no Source setting. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distance", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsPainterDistanceShape Target = EPCGUtilsPainterDistanceShape::Center;
 
 	/** How distance is measured. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distance", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsPainterDistanceMetric Type = EPCGUtilsPainterDistanceMetric::Euclidean;
 
 	/** A vertex inside a point's bounds sphere is at distance 0. Off, it is measured to the sphere's surface from inside. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distance",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Target==EPCGUtilsPainterDistanceShape::SphereBounds", EditConditionHides))
 	bool bOverlapIsZero = true;
 
 	/** Distance at which the falloff starts (Value At Min Radius). Must be at most Max Radius. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable, ClampMin="0"))
 	double MinRadius = 0.0;
 
 	/** Distance at which the falloff ends (Value At Max Radius). Points farther away are out of range. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable, ClampMin="0"))
 	double MaxRadius = 200.0;
 
 	/** What a vertex closer to a point than Min Radius gets from that point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	EPCGUtilsPainterDistanceInsideMin InsideMinRadius = EPCGUtilsPainterDistanceInsideMin::SolidCore;
 
 	/** Shape of the blend from Value At Min Radius to Value At Max Radius. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	EPCGUtilsPainterDistanceFalloff Falloff = EPCGUtilsPainterDistanceFalloff::Linear;
 
 	/** Blend = t ^ Exponent. Above 1 holds the start value longer, below 1 leaves it sooner. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
 		meta=(PCG_Overridable, ClampMin="0.0001", EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Power", EditConditionHides))
 	float Exponent = 2.0f;
 
 	/** Exponential rate. Positive changes fast near Min Radius, negative changes fast near Max Radius, 0 is linear. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
 		meta=(PCG_Overridable, EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Exponential", EditConditionHides))
 	float Steepness = 4.0f;
 
 	/** X is 0 at Min Radius and 1 at Max Radius. Y is the blend: 0 is Value At Min Radius, 1 is Value At Max Radius. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
 		meta=(EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Curve", EditConditionHides))
 	FRuntimeFloatCurve FalloffCurve;
 
 	/** Value a point gives at Min Radius. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Value", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable))
 	float ValueAtMinRadius = 1.0f;
 
 	/** Value a point gives at Max Radius. 1 to 0 is a soft dot, 0 to 1 a ring, 1 to 1 a hard dot. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Value", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable))
 	float ValueAtMaxRadius = 0.0f;
 
 	/** Value of a vertex with no point in range. Separate from the in-range values. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Value", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable))
 	float OutOfRangeValue = 0.0f;
 
 	/** How the values of several points in range of one vertex combine. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Value", meta=(PCG_Overridable, DisplayName="Overlapping Points"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable, DisplayName="Overlapping Points"))
 	EPCGUtilsPainterDistanceBlend Blend = EPCGUtilsPainterDistanceBlend::Nearest;
 
 	/** Clamp the final value to [0,1]. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Value", meta=(PCG_Overridable, DisplayName="Clamp Value"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable, DisplayName="Clamp Value"))
 	bool bClampValue = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

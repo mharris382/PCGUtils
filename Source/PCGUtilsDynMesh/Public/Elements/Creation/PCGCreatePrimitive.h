@@ -52,13 +52,21 @@ public:
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
 
+	/**
+	 * Reverts to the original single-primitive, inline-configured behavior above (Primitive/bUseSeedPoints/
+	 * Placement) for backwards compatibility with existing graphs. Disable to instead drive this node from a
+	 * Builder pin, which supports fitting/padding/alignment and (eventually) composing several primitives.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
+	bool bUseLegacyMode = true;
+
 	/** The primitive type to generate. Pick a type in the dropdown to reveal its Geometry Script options. */
-	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Primitive",
+	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Settings",
 		meta = (EditCondition = "bUseLegacyMode", EditConditionHides))
 	TObjectPtr<UPCGCreatePrimitiveSettingsBase> Primitive;
 
 	/** If disabled, generates exactly one primitive at the local origin and the Seeds pin is hidden. If enabled, generates one copy per point connected to Seeds, all appended into a single output Dynamic Mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Seeds",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "bUseLegacyMode", EditConditionHides))
 	bool bUseSeedPoints = false;
 
@@ -68,12 +76,12 @@ public:
 	 * seed points are already expressed in that local space. In non-legacy (Builder) mode this always applies,
 	 * since the Builder's Fitting settings assume seed-local space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Seeds",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "bUseSeedPoints || !bUseLegacyMode", EditConditionHides))
 	bool bConvertSeedsToLocalSpace = true;
 
 	/** Transform: places the primitive at its native size using each seed's transform. Bounds: fits the primitive's native bounds snugly inside each seed's bounds (may non-uniformly scale it). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Seeds",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "bUseSeedPoints && bUseLegacyMode", EditConditionHides))
 	EPCGCreatePrimitiveSeedPlacement Placement = EPCGCreatePrimitiveSeedPlacement::Transform;
 
@@ -85,17 +93,9 @@ public:
 	 * the older merge-everything behaviour and is cheaper downstream when the seeds are only ever consumed as
 	 * one piece of geometry.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Seeds",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "!bUseLegacyMode", EditConditionHides))
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode = EPCGUtilsDynMeshBuilderOutputMode::PerSeed;
-
-	/**
-	 * Reverts to the original single-primitive, inline-configured behavior above (Primitive/bUseSeedPoints/
-	 * Placement) for backwards compatibility with existing graphs. Disable to instead drive this node from a
-	 * Builder pin, which supports fitting/padding/alignment and (eventually) composing several primitives.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive", AdvancedDisplay, meta = (PCG_Overridable))
-	bool bUseLegacyMode = true;
 
 protected:
 #if WITH_EDITOR

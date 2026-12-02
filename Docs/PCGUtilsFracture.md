@@ -139,8 +139,8 @@ or `Subtract`; the longer `GC | Select | ...` labels exist only in the palette.
 independent collections: the selected piece branches and their complement. Use it when both halves must continue
 through the graph; use `GC | Prune` when only one side is needed.
 
-`GC | Fracture` can expose an opt-in **Result** selector containing every bone created by its operation sequence.
-The pin is hidden while disabled. Result membership is stored by stable Bone ID and tied to the output GC lineage,
+`GC | Fracture` can expose an opt-in **Result** selector containing every bone created by its operation sequence
+(**Output Result Selector**, in the **Settings > Selection Outputs** group). The pin is hidden while disabled. Result membership is stored by stable Bone ID and tied to the output GC lineage,
 so it survives later bone reindexing without matching an unrelated collection.
 
 ---
@@ -247,8 +247,10 @@ Fractured `GC` in. One point per fracture piece, at the piece's centre, carrying
 orientation, plus:
 
 Every attribute has its own toggle and its own name field in the details panel, so what this node can produce
-is visible without running the graph. Only identity is written unconditionally - it is the contract with
-`Select Bones From Points`, which cannot resolve a selection without it:
+is visible without running the graph. They sit in three groups inside the **Settings** header: **Output**
+(hierarchy and size, plus the identity names under its advanced fold), **Surface**, and **Cluster**. Only
+identity is written unconditionally - it is the contract with `Select Bones From Points`, which cannot resolve
+a selection without it:
 
 ```
 always:   GC_BoneIndex  GC_SourceId  GC_SourceRevision  GC_SourceStateId
@@ -354,13 +356,14 @@ Pruned `GC` in. Defaults are what you want:
 - **Set Polygroup Per Bone** writes each source bone index into the named PolyGroup layer `GC_Bone`.
 - **Tag Internal Faces** keeps the engine's `GeometryCollectionInternalFaces` layer.
 
-**Output** chooses how many meshes come out:
+**Output Mode**, the first setting in the panel, chooses how many meshes come out:
 
 - **Combined** (default) appends every piece into one mesh. This is the round-trip form — one solid with a real
   cavity in it — and the `GC_Bone` layer is what keeps the individual pieces selectable inside it.
 - **Per Piece** emits one DynMesh per fracture piece. Each output carries, on its data domain, the bone it came
   from plus the collection's identity (`GC_BoneIndex`, `GC_SourceId`, `GC_SourceRevision`, `GC_SourceStateId`),
-  so a piece can still be traced back to the collection it was cut from. Opt-in attributes add
+  so a piece can still be traced back to the collection it was cut from (identity names are in the advanced
+  fold of the **Settings > Output** group, which only shows in Per Piece mode). Opt-in attributes add
   `GC_GeometryIndex`, `GC_ParentIndex`, `GC_HierarchyLevel`, `GC_IsExterior` and `GC_ExposureRatio` — the
   surface values are measured the same way `GC Bones To Points` measures them, so the two nodes always agree
   about a given piece.

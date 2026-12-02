@@ -75,7 +75,7 @@ public:
 	 * matching the coordinate space the generated DynMesh is expected to be in. Disable if the incoming seed
 	 * points are already expressed in that local space. The Builder's Fitting settings assume seed-local space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Seeds", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertSeedsToLocalSpace = true;
 
 	/**
@@ -85,7 +85,7 @@ public:
 	 * as its own object - and what makes a DynMesh-local transform mean something per seed. Single merges
 	 * everything and is cheaper downstream when the seeds are only ever consumed as one piece of geometry.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Seeds", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode = EPCGUtilsDynMeshBuilderOutputMode::PerSeed;
 
 protected:

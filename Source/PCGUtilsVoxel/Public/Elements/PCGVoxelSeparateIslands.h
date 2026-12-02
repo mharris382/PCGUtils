@@ -44,7 +44,7 @@ public:
 	 * Transform Attribute. No point moves; only which cell is the origin changes. Off: every island keeps the input's
 	 * grid transform.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Anchor", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Anchor", meta=(PCG_Overridable))
 	bool bReanchorGrid = true;
 
 	/**
@@ -53,43 +53,43 @@ public:
 	 * spot: on an axis where the island is an even number of cells wide, the centre is half a cell off (rounded toward
 	 * the max side). @Data mode reads a Vector (default @Data.AnchorAlignment) from each input set.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Anchor", meta=(PCG_Overridable, EditCondition="bReanchorGrid"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Anchor", meta=(PCG_Overridable, EditCondition="bReanchorGrid"))
 	FPCGUtilsInputShorthandVector AnchorAlignment;
 
 	// ---- Outputs, written to each island's @Data.
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteIslandIndex = true;
 
 	/**
 	 * Optional output (on by default), @Data Integer32: the island's number within its input set, from 0, in cell order
 	 * (Z, then Y, then X, by each island's lowest cell). Dropped islands are not counted, so numbers have no gaps.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteIslandIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteIslandIndex"))
 	FName IslandIndexAttribute = TEXT("IslandIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteIslandCount = false;
 
 	/** Optional output, @Data Integer32: how many islands its input set gave (after Min Cells), for spreading values over islands. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteIslandCount"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteIslandCount"))
 	FName IslandCountAttribute = TEXT("IslandCount");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteCellCount = false;
 
 	/** Optional output, @Data Integer32: how many cells the island has. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteCellCount"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteCellCount"))
 	FName CellCountAttribute = TEXT("IslandCellCount");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteBoundsCenter = false;
 
 	/**
 	 * Optional output, @Data Vector: the world position of the exact centre of the island's cell bounds (not snapped to
 	 * a cell, unlike the re-anchored origin).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteBoundsCenter"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteBoundsCenter"))
 	FName BoundsCenterAttribute = TEXT("IslandCenter");
 
 protected:

@@ -1,6 +1,6 @@
 # Builder orientation and refitting
 
-Primitive Builders expose Fitting > Orientation, using the PCGEx axis-order and rotation-construction icon controls (ported assets, MIT). Identity XYZ / XY preserves the default orientation. Axis Order permutes the target axes; Rotation Construction selects which remapped axes determine the rotation. Two-axis construction retains deterministic roll. Odd permutations correct the unused axis sign rather than mirroring geometry. Bounds, including asymmetric minima and maxima, are inverse-remapped so the physical fitting volume stays fixed.
+Primitive Builders expose Settings > Fitting > Orientation, using the PCGEx axis-order and rotation-construction icon controls (ported assets, MIT). Identity XYZ / XY preserves the default orientation. Axis Order permutes the target axes; Rotation Construction selects which remapped axes determine the rotation. Two-axis construction retains deterministic roll. Odd permutations correct the unused axis sign rather than mirroring geometry. Bounds, including asymmetric minima and maxima, are inverse-remapped so the physical fitting volume stays fixed.
 
 Padding is applied in the original target axes before remapping. Scale and alignment then use the remapped axes: after ZYX, primitive Z follows target X (with its resolved sign). These are local reference axes, not world axes. Local Transform remains an additional transform; it is not the orientation swizzle.
 

@@ -39,11 +39,11 @@ public:
 #endif
 
 	/** Complement the selector in whichever vertex, edge, or face domain consumes it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bInvertSelection = false;
 
 	/** Deferred selectors compose without a mesh; materialized selections evaluate immediately against Candidates. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, DisplayName="Representation"))
 	EPCGUtilsDynMeshSelectionRepresentation Representation =
 		EPCGUtilsDynMeshSelectionRepresentation::Selector;
@@ -53,7 +53,7 @@ public:
 	bool bSupportsMaterializedElementTypeOverride = true;
 
 	/** Vertex, edge, or triangle domain used only when materializing this selector inline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, DisplayName="Element Type",
 			EditCondition="Representation==EPCGUtilsDynMeshSelectionRepresentation::Selection && bSupportsMaterializedElementTypeOverride",
 			EditConditionHides))

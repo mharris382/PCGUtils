@@ -52,23 +52,23 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 #endif
 	/** Fits completed geometry. Retarget uses only orientation and padding; the source recipe retains its own fit and
 	 * alignment. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Fitting",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
 	FPCGUtilsFittingDetails Fitting;
 	/** Reorders the reference frame without changing its physical volume before reevaluating the source recipe. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
 	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
 	FPCGUtilsFittingOrientation TargetOrientation;
 	/** Insets the target minimum in its original axes before orientation. Positive is inward, negative outward. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
 	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
 	FVector TargetPaddingMin = FVector::ZeroVector;
 	/** Insets the target maximum in its original axes before orientation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
 	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
 	FVector TargetPaddingMax = FVector::ZeroVector;
 	/** Measure Target in its own rigid Builder frame. Disable to keep incoming target axes (for example parent up). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target", meta = (PCG_Overridable))
 	bool bUseTargetFrame = true;
 	UPROPERTY() bool bRetarget = false;
 	virtual FName GetMainOutputPin() const override

@@ -38,12 +38,6 @@ public:
 	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
 	virtual bool SupportsParallelInputs() const override { return false; }
 
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
 public:
 	virtual bool RequiresSelection() const override { return true; }
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
@@ -63,6 +57,12 @@ public:
 	/** Whether to split along the exact selected elements, or every vertex the selection touches (and, transitively, every triangle incident to those vertices). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshSeparationMode SeparationMode = EPCGDynMeshSeparationMode::Triangles;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

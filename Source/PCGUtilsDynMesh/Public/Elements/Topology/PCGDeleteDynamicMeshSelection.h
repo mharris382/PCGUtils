@@ -29,13 +29,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 	virtual bool RequiresSelection() const override { return true; }
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
 	{
@@ -66,6 +59,12 @@ public:
 	/** Whether to delete the selected triangles only, or every vertex the selection touches (and, transitively, every triangle incident to those vertices). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	EPCGDeleteDynamicMeshSelectionMode DeleteMode = EPCGDeleteDynamicMeshSelectionMode::Triangles;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 };
 
 /** Uses the process base's default executor: all the work lives in the reusable operation. */

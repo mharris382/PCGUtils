@@ -42,11 +42,11 @@ public:
 #endif
 
 	/** Type of mesh element to select. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshBoundsSelectionElementType ElementType = EPCGDynMeshBoundsSelectionElementType::Edge;
 
 	/** How an element's vertices are tested against each point's oriented bounds. Vertices are always tested by exact position, so this is ignored for Vertex elements. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="ElementType!=EPCGDynMeshBoundsSelectionElementType::Vertex", EditConditionHides))
 	EPCGDynMeshBoundsTestMode BoundsTestMode = EPCGDynMeshBoundsTestMode::ElementCenterInside;
 
@@ -56,7 +56,7 @@ public:
 	 * PCGDynMeshActorSpaceTransform's ToWorld/ToLocal). PCG points are always authored in world space, so this
 	 * should stay enabled unless the Dynamic Mesh input has already been converted to world space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertPointsToLocalSpace = true;
 
 protected:

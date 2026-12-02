@@ -91,7 +91,7 @@ public:
 #endif
 
 	/** Offset, rotation, and scale applied to the mesh, expressed in Space below. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FTransform Transform;
 
 	/**
@@ -99,11 +99,11 @@ public:
 	 * about the pivot its Builder placed it at, so scaling makes the shape bigger where it stands rather than
 	 * pushing it away from the actor origin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshTransformSpace Space = EPCGUtilsDynMeshTransformSpace::ActorLocal;
 
 	/** Flips triangle orientation when the transform's scale is negative, so the mesh does not end up inside out. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bFixOrientationForNegativeScale = true;
 
 	/**
@@ -111,7 +111,7 @@ public:
 	 * leaving the rest of the mesh's shading untouched. Has no effect on a whole-mesh transform, which already
 	 * carries normals through natively.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bRecomputeSelectionNormals = true;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(

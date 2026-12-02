@@ -84,11 +84,11 @@ public:
 	 * @Data attribute in Input Data mode. Always written, it is what the node is for. Default AssetName, the name
 	 * the save nodes read.
 	 */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Output", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (PCG_Overridable))
 	FName AssetNameAttributeName = TEXT("AssetName");
 
 	/** String attribute that receives the asset's folder, such as /Game/Meshes. Written like Asset Name Attribute Name. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Output", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (PCG_Overridable))
 	FName AssetPathAttributeName = TEXT("AssetPath");
 };
 

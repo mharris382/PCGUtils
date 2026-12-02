@@ -13,21 +13,21 @@ USTRUCT(BlueprintType)
 struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIssueChecks
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable))
 	bool bIntersections = true;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable))
 	bool bDegenerateTriangles = true;
 	/** Thin triangles can be intentional. Enable only when they should be replaced. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable))
 	bool bSliverTriangles = false;
 	/** Distance tolerance for intersection/contact tests. @Data requires a numeric attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs IntersectionTolerance = FPCGUtilsInputShorthandDoubleAbs(1.e-6, TEXT("IntersectionTolerance"));
 	/** Triangles at or below this area are degenerate. @Data requires a numeric attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable, EditCondition="bDegenerateTriangles", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable, EditCondition="bDegenerateTriangles", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs MinimumArea = FPCGUtilsInputShorthandDoubleAbs(1.e-4, TEXT("MinimumTriangleArea"));
 	/** 4*sqrt(3)*area/sum(squared edge lengths): 1 = equilateral, 0 = collapsed. @Data requires a number in [0,1]. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Checks", meta=(PCG_Overridable, EditCondition="bSliverTriangles", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Checks", meta=(PCG_Overridable, EditCondition="bSliverTriangles", EditConditionHides))
 	FPCGUtilsInputShorthandDouble01 MinimumQuality = FPCGUtilsInputShorthandDouble01(0.01, TEXT("MinimumTriangleQuality"));
 };
 

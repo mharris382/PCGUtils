@@ -44,18 +44,18 @@ public:
 	 * World-space normal of each projector plane. Defaults to the projector point's rotation Forward vector.
 	 * Point properties such as $Rotation.Up and Vector metadata attributes are also supported.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV Project", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGAttributePropertyInputSelector ProjectDirection;
 
 	/**
 	 * UV units per Unreal world unit along the projector U/V axes. The default 0.01 maps one meter to one UV unit.
 	 * Projector point scale and bounds do not affect this value.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV Project", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector2D UVScale = FVector2D(0.01, 0.01);
 
 	/** UV-space translation applied after projection and UV Scale. UVs are not clamped. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV Project", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector2D UVOffset = FVector2D::ZeroVector;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(

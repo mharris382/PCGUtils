@@ -75,43 +75,23 @@ public:
 	 * each output carries the bone it came from, so a later selection can still be resolved against the
 	 * collection. Combined is the round-trip form: one solid with a cavity in it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionToDynMeshOutputMode OutputMode = EPCGGeometryCollectionToDynMeshOutputMode::Combined;
 
 	/**
 	 * Piece Local re-centres each piece on its own bone origin, discarding where it sat in the collection.
 	 * Use it when the pieces are about to be placed somewhere else anyway.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	EPCGGeometryCollectionToDynMeshSpace Space = EPCGGeometryCollectionToDynMeshSpace::Collection;
 
-	/**
-	 * Write each source bone's index into a named PolyGroup layer, so fracture pieces stay individually
-	 * selectable in the DynMesh ecosystem. Values are indices into the *incoming* collection state - after a
-	 * Prune, bones are reindexed, so these are post-prune indices.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroups", meta=(PCG_Overridable))
-	bool bSetPolygroupPerBone = true;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroups",
-		meta=(PCG_Overridable, EditCondition="bSetPolygroupPerBone"))
-	FName BonePolygroupLayerName = PCGGeometryCollectionToDynMeshConstants::DefaultBonePolygroupLayer;
-
-	/**
-	 * Keep the interior/exterior face tagging as the named PolyGroup layer
-	 * "GeometryCollectionInternalFaces". This is what makes "select only the walls of the cavity I carved"
-	 * work through the existing Select by PolyGroup node.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroups", meta=(PCG_Overridable))
-	bool bTagInternalFaces = true;
-
 	/** Weld edges at normal/UV/colour seams so they behave as one edge during later processing. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Conversion", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bWeldVertices = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Conversion", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bPreserveIsolatedVertices = false;
 
 	/**
@@ -120,8 +100,28 @@ public:
 	 * Off by default and normally correct: hidden faces are surface nothing is meant to see. Turning it on
 	 * also keeps the "GeometryCollectionVisibleFaces" PolyGroup layer, so they can be told apart afterwards.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Conversion", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bIncludeHiddenFaces = false;
+
+	/**
+	 * Write each source bone's index into a named PolyGroup layer, so fracture pieces stay individually
+	 * selectable in the DynMesh ecosystem. Values are indices into the *incoming* collection state - after a
+	 * Prune, bones are reindexed, so these are post-prune indices.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))
+	bool bSetPolygroupPerBone = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups",
+		meta=(PCG_Overridable, EditCondition="bSetPolygroupPerBone"))
+	FName BonePolygroupLayerName = PCGGeometryCollectionToDynMeshConstants::DefaultBonePolygroupLayer;
+
+	/**
+	 * Keep the interior/exterior face tagging as the named PolyGroup layer
+	 * "GeometryCollectionInternalFaces". This is what makes "select only the walls of the cavity I carved"
+	 * work through the existing Select by PolyGroup node.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))
+	bool bTagInternalFaces = true;
 
 	// --- Per-piece identity ---------------------------------------------------------------------------
 	// Written on the data domain of each output, so an output mesh can be traced back to its piece. Always
@@ -129,22 +129,22 @@ public:
 	// collection, which is the same contract GC Bones To Points has with Select Bones From Points. Their
 	// names are still exposed so they can be matched or renamed to avoid a collision.
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	FName SourceIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	FName SourceRevisionAttributeName = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
@@ -153,46 +153,46 @@ public:
 	// One toggle and one name each, defaulting off, so the details panel is the list of what this node can
 	// produce and nothing is computed that was not asked for.
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	bool bOutputGeometryIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition=
 			"bOutputGeometryIndex && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))
 	FName GeometryIndexAttributeName = PCGUtilsGeometryCollectionIdentity::GeometryIndexAttribute;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	bool bOutputParentIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition=
 			"bOutputParentIndex && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))
 	FName ParentIndexAttributeName = PCGUtilsGeometryCollectionIdentity::ParentIndexAttribute;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	bool bOutputHierarchyLevel = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition=
 			"bOutputHierarchyLevel && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))
 	FName HierarchyLevelAttributeName = PCGUtilsGeometryCollectionIdentity::HierarchyLevelAttribute;
 
 	/** True when the piece has at least one face from the original mesh surface. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	bool bOutputIsExterior = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition=
 			"bOutputIsExterior && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))
@@ -204,12 +204,12 @@ public:
 	 * Measured on the piece's whole surface, so it describes the piece rather than whatever this node chose
 	 * to emit - which keeps it identical to the value GC Bones To Points reports for the same piece.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	bool bOutputExposureRatio = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition=
 			"bOutputExposureRatio && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))

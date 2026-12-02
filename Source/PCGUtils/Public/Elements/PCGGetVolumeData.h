@@ -32,32 +32,32 @@ public:
 		meta=(PCG_Overridable, EditCondition="OutputMode == EPCGVolumeDataOutputMode::DynMesh", EditConditionHides))
 	bool bConvertWorldToActorLocal = true;
 
-	/** Shared optional actor/component references and component relative transform, in the Data domain. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Component",
-		meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputVolumeColor = false;
 
 	/** RGBA vector in the Data domain (@Data). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputVolumeColor", EditConditionHides))
 	FName VolumeColorAttributeName = TEXT("VolumeColor");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputVolumeDensity = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputVolumeDensity", EditConditionHides))
 	FName VolumeDensityAttributeName = TEXT("VolumeDensity");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputVolumeID = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Volume",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputVolumeID", EditConditionHides))
 	FName VolumeIDAttributeName = TEXT("VolumeID");
+
+	/** Shared optional actor/component references and component relative transform, in the Data domain. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FGetComponentDataSettings ComponentSettings;
 
 	virtual EPCGDataType GetDataFilter() const override
 	{

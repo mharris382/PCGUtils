@@ -140,11 +140,11 @@ public:
 	 * intersects itself - the cutter has surfaces *inside* its own volume. The cut would treat each of those as a
 	 * real boundary and leave slivers along them. Self-union resolves the overlaps into one closed volume.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cutter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
 	bool bSelfUnionInput = true;
 
 	/** Static Mesh attribute (a soft object path) on the Points input. Each point places one instance of it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cutter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
 	FPCGAttributePropertyInputSelector MeshAttribute;
 
 	/**
@@ -153,16 +153,16 @@ public:
 	 * Leave this on. PCG authors points in world space by convention while the collection lives in its source
 	 * DynMesh's local space. DynMesh cutters are never converted - they already share the collection's space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cutter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
 	bool bConvertPointsToLocalSpace = true;
 
 	/** Use a Static Mesh's Nanite hi-res source when it has one. Editor only; ignored at runtime. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cutter", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", AdvancedDisplay,
 		meta=(PCG_Overridable, DisplayName="Use HiRes"))
 	bool bUseHiRes = false;
 
 	/** Static Mesh LOD to cut with when not using the hi-res source. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cutter", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="0", DisplayName="LOD Level"))
 	int32 LODLevel = 0;
 
@@ -171,81 +171,81 @@ public:
 	 * through the target's bounds, positioning the cutter's own origin - the DynMesh pivot, or the collection
 	 * origin for a cutter built from points - just as Fracture Mode positions a static mesh's pivot.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable))
 	EMeshCutterCutDistribution CutDistribution = EMeshCutterCutDistribution::SingleCut;
 
 	/** Number of cutter copies to scatter. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, ClampMin="1", UIMax="5000",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, ClampMin="1", UIMax="5000",
 		EditCondition="CutDistribution == EMeshCutterCutDistribution::UniformRandom", EditConditionHides))
 	int32 NumberToScatter = 10;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="Grid Width",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="Grid Width",
 		ClampMin="1", UIMax="100", ClampMax="5000", EditCondition="CutDistribution == EMeshCutterCutDistribution::Grid",
 		EditConditionHides))
 	int32 GridX = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="Grid Depth",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="Grid Depth",
 		ClampMin="1", UIMax="100", ClampMax="5000", EditCondition="CutDistribution == EMeshCutterCutDistribution::Grid",
 		EditConditionHides))
 	int32 GridY = 2;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="Grid Height",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="Grid Height",
 		ClampMin="1", UIMax="100", ClampMax="5000", EditCondition="CutDistribution == EMeshCutterCutDistribution::Grid",
 		EditConditionHides))
 	int32 GridZ = 2;
 
 	/** Magnitude of random displacement applied to each grid position. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, ClampMin="0.0", Units="cm",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, ClampMin="0.0", Units="cm",
 		EditCondition="CutDistribution == EMeshCutterCutDistribution::Grid", EditConditionHides))
 	float Variability = 0.0f;
 
 	/** A random uniform scale is chosen between Min and Max for each copy. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, ClampMin="0.001",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, ClampMin="0.001",
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut", EditConditionHides))
 	float MinScaleFactor = 0.5f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, ClampMin="0.001",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, ClampMin="0.001",
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut", EditConditionHides))
 	float MaxScaleFactor = 1.5f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable,
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut", EditConditionHides))
 	bool bRandomOrientation = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="+/- Roll Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="+/- Roll Range",
 		ClampMin="0", ClampMax="180", Units="deg",
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut && bRandomOrientation", EditConditionHides))
 	float RollRange = 180.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="+/- Pitch Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="+/- Pitch Range",
 		ClampMin="0", ClampMax="180", Units="deg",
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut && bRandomOrientation", EditConditionHides))
 	float PitchRange = 180.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Distribution", meta=(PCG_Overridable, DisplayName="+/- Yaw Range",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Distribution", meta=(PCG_Overridable, DisplayName="+/- Yaw Range",
 		ClampMin="0", ClampMax="180", Units="deg",
 		EditCondition="CutDistribution != EMeshCutterCutDistribution::SingleCut && bRandomOrientation", EditConditionHides))
 	float YawRange = 180.0f;
 
 	/** Drives scatter placement, scale/orientation variation, and Chance To Fracture. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 RandomSeed = 0;
 
 	/** Probability that each targeted bone is fractured. 1 fractures every target. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0"))
 	float ChanceToFracture = 1.0f;
 
 	/** Split a fractured piece into separate bones when the cut leaves it in disconnected parts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands", meta=(PCG_Overridable))
 	bool bSplitIslands = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float CloseVertexDistance = 0.001f;
 
 	/** If > 0, bridge separate islands whose surfaces are within this vertex-to-triangle distance. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
 

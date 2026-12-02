@@ -69,52 +69,52 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshBoundsProjection Projection = EPCGUtilsDynMeshBoundsProjection::Planar;
 
 	/** The axis Planar projects along. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=1,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=1,
 		EditCondition="Projection==EPCGUtilsDynMeshBoundsProjection::Planar", EditConditionHides))
 	EPCGUtilsDynMeshProjectionAxis Axis = EPCGUtilsDynMeshProjectionAxis::Z;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshProjectionBounds BoundsSource = EPCGUtilsDynMeshProjectionBounds::EachInput;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="BoundsSource==EPCGUtilsDynMeshProjectionBounds::Custom", EditConditionHides))
 	FBox CustomBounds = FBox(FVector(-500.0), FVector(500.0));
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshProjectionSpace Space = EPCGUtilsDynMeshProjectionSpace::World;
 
 	/** Grows the box by this much on every side, in cm, before mapping. Leaves room around the mesh's edge. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds", meta=(PCG_Overridable, ClampMin=0, UIMin=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=0, UIMin=0))
 	double Padding = 0.0;
 
 	/**
 	 * Grow the box's shorter projected side, about its centre, to match the longer, so a square texture gets square
 	 * texels. Off stretches the box to fill both UV axes.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bounds", meta=(PCG_Overridable, DisplayName="Square"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Square"))
 	bool bSquare = false;
 
 	/** V runs from the box's maximum to its minimum instead, for tools whose image rows start at the top. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bFlipV = false;
 
 	/** Write the box used to @Data, so the texture-to-world mapping can be read downstream. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bWriteBoundsAttributes = true;
 
 	/**
 	 * Optional output. @Data attribute (Vector) receiving the minimum corner of the box mapped to UV 0, after Padding
 	 * and Square, in the projection Space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bWriteBoundsAttributes"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteBoundsAttributes"))
 	FName ProjectionMinAttribute = TEXT("UVProjectionMin");
 
 	/** Optional output. @Data attribute (Vector) receiving the maximum corner of the box mapped to UV 1. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bWriteBoundsAttributes"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteBoundsAttributes"))
 	FName ProjectionMaxAttribute = TEXT("UVProjectionMax");
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* InContext) const override;

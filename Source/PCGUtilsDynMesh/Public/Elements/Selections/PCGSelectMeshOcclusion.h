@@ -89,51 +89,51 @@ public:
 #endif
 
 	/** Native mesh element sampled at its position (vertex) or centroid (triangle). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, DisplayName="Occlusion Sample Type"))
 	EPCGDynMeshSelfOcclusionElementType ElementType = EPCGDynMeshSelfOcclusionElementType::Vertex;
 
 	/** Whether the output contains blocked candidates or candidates with a clear ray. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshSelfOcclusionResult Result = EPCGDynMeshSelfOcclusionResult::Occluded;
 
 	/** Direction from each element toward the light or visibility source. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	FVector TraceDirection = FVector::UpVector;
 
 	/** World: Trace Direction is a world direction. Mesh Local: it turns with the tested mesh's target actor. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
 
 	/** Maximum ray length in world units (the shared space when Meshes Are Actor Local is off). Zero means unlimited. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double MaximumDistance = 0.0;
 
 	/** Also let the tested mesh block its own rays, as Select | By Self Occlusion does. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	bool bIncludeSelf = false;
 
+	/** With Include Self, skip the source triangle (or every triangle around the source vertex) for its own ray. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace",
+		meta=(PCG_Overridable, EditCondition="bIncludeSelf"))
+	bool bIgnoreSourceTriangles = true;
+
 	/** Moves the ray origin along the element normal, so an occluder touching the surface is not hit at distance zero. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", AdvancedDisplay, meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double NormalOffset = 0.1;
 
 	/** Moves the ray origin forward along Trace Direction, for the same reason. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", AdvancedDisplay, meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double DirectionOffset = 0.1;
-
-	/** With Include Self, skip the source triangle (or every triangle around the source vertex) for its own ray. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention",
-		meta=(PCG_Overridable, EditCondition="bIncludeSelf"))
-	bool bIgnoreSourceTriangles = true;
 
 	/**
 	 * The tested mesh and every occluder use the module's actor-local convention, so each is placed by its own
 	 * target actor before tracing. Disable when they already share one coordinate space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bMeshesAreActorLocal = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

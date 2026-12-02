@@ -66,11 +66,11 @@ public:
 	 * Expressed in whichever space is being traced: world space when tracing level collision, or the
 	 * collection's own space when a Target mesh is connected. Normalised before use.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Projection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector Direction = FVector(0.0, 0.0, -1.0);
 
 	/** How far a piece may travel before the projection gives up and leaves it alone. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Projection", meta=(PCG_Overridable, ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0"))
 	double MaximumDistance = 10000.0;
 
 	/**
@@ -80,27 +80,27 @@ public:
 	 * trace begins above the sample, so a contact behind it registers as a negative distance. Raise it if
 	 * fragments start deeply buried.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Projection", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="0.0"))
 	double StartOffset = 10.0;
 
 	/** Which bones move, and therefore what settles as one rigid unit. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Projection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionProjectionResolution Resolution = EPCGGeometryCollectionProjectionResolution::Selection;
 
 	/** How much of each piece's shape is taken into account. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Projection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionProjectionAccuracy Accuracy = EPCGGeometryCollectionProjectionAccuracy::Bounds;
 
 	// --- Collision ------------------------------------------------------------------------------------
 	// Only used when nothing is connected to the Target pin; a Target mesh is traced directly, with no
 	// physics scene involved at all.
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Collision", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Collision", meta=(PCG_Overridable))
 	TEnumAsByte<ECollisionChannel> CollisionChannel = ECC_WorldStatic;
 
 	/** Trace against render geometry rather than simplified collision. Accurate, and markedly slower. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Collision", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Collision", meta=(PCG_Overridable))
 	bool bTraceComplex = false;
 
 	/**
@@ -109,7 +109,7 @@ public:
 	 * Leave this on. The target actor is where this graph's own output lands, so letting fragments hit it is
 	 * how a projection ends up settling pieces onto a previous run of itself.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Collision", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Collision", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bIgnoreTargetActor = true;
 
 protected:

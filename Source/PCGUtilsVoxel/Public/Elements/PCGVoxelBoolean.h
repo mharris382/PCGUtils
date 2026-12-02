@@ -123,15 +123,15 @@ public:
 	 * every In set. Filter by category tag before connecting to a voxel Selector input. Changes the node's pins, so
 	 * it cannot be overridden. With nothing on Operand the selectors are still output, empty (they select nothing).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
 	bool bOutputSelectors = false;
 
 	/** Select the cells In and Operand share (for Subtract, the cells cut out, now empty; for Intersect, all of Out). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
 	bool bOverlappingSelector = true;
 
 	/** Tag added to the Overlapping selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs",
 		meta=(PCG_Overridable, EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
 	FName OverlappingSelectorTag = TEXT("Overlapping");
 
@@ -139,11 +139,11 @@ public:
 	 * Select what the operation made: Union, the cells it added; Subtract, the cavity walls (Out cells sharing a face
 	 * with a cell it cut out); Intersect, the new surface (Out cells sharing a face with a cell it removed).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
 	bool bEffectedSelector = true;
 
 	/** Tag added to the Effected selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs",
 		meta=(PCG_Overridable, EditCondition="bOutputSelectors && bEffectedSelector", EditConditionHides))
 	FName EffectedSelectorTag = TEXT("Effected");
 

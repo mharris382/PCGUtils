@@ -37,10 +37,11 @@ public:
 
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
 	FGetPointElementSettingsConfiguration PointSettings;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
+	FGetComponentDataSettings ComponentSettings;
+
 protected:
 #if WITH_EDITOR
 	virtual bool DisplayModeSettings() const override { return false; }

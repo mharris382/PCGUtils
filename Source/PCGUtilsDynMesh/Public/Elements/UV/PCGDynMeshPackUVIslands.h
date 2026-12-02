@@ -53,34 +53,34 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshUVPackMethod Method = EPCGUtilsDynMeshUVPackMethod::Blender;
 
 	/** Scale every island to the same UV area per unit of surface area first, so texel density is even. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::Blender", EditConditionHides))
 	bool bAverageIslandScale = true;
 
 	/** Scale the packed islands to fill the unit square. Off keeps their size, filling rows one unit wide upwards. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable, DisplayName="Scale",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Scale",
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::Blender", EditConditionHides))
 	bool bScale = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::Blender", EditConditionHides))
 	EPCGUtilsDynMeshUVPackRotation Rotation = EPCGUtilsDynMeshUVPackRotation::Any;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::Blender", EditConditionHides))
 	EPCGUtilsDynMeshUVPackMargin MarginMethod = EPCGUtilsDynMeshUVPackMargin::Scaled;
 
 	/** Space between islands, read as Margin Method says. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=0.1,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=0.1,
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::Blender", EditConditionHides))
 	double Margin = 0.001;
 
 	/** Geometry Script Repack's settings: the margin is sized for Target Image Width. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pack", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Method==EPCGUtilsDynMeshUVPackMethod::GeometryScript", EditConditionHides))
 	FGeometryScriptRepackUVsOptions RepackOptions;
 

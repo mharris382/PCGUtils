@@ -23,7 +23,7 @@ class PCGUTILSDYNMESH_API UPCGDynamicMeshUVProcessBaseSettings
 
 public:
 	/** Zero-based UV layer to create or update. Other UV layers are preserved. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, ClampMin="0", UIMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", UIMin="0"))
 	int32 UVLayer = 0;
 
 	virtual bool GetRequiredSelectionDomain(

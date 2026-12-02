@@ -72,34 +72,34 @@ public:
 
 	// ---- Outputs, written to each slice's @Data.
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteSliceIndex = true;
 
 	/**
 	 * Optional output (on by default), @Data Integer32: which slice this is, counted from Start (from 0 at the set's
 	 * bottom with Set Bounds; can be negative with Grid Origin). Slices with no cells are not output, but still counted.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteSliceIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteSliceIndex"))
 	FName SliceIndexAttribute = TEXT("SliceIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteSliceFraction = true;
 
 	/**
 	 * Optional output (on by default), @Data Double: where the slice sits among its input set's slices, 0 for the
 	 * lowest to 1 for the highest (0 when there is only one). Multiply it by a total angle for a twist.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteSliceFraction"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteSliceFraction"))
 	FName SliceFractionAttribute = TEXT("SliceFraction");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteSliceCount = false;
 
 	/** Optional output, @Data Integer32: how many slices its input set spans (lowest to highest index, empty ones included). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteSliceCount"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteSliceCount"))
 	FName SliceCountAttribute = TEXT("SliceCount");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteSliceDistance = false;
 
 	/**
@@ -107,7 +107,7 @@ public:
 	 * index times Voxel Size). The same height gives the same value across sets that share a grid, so a twist driven
 	 * by it lines up between columns.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteSliceDistance"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteSliceDistance"))
 	FName SliceDistanceAttribute = TEXT("SliceDistance");
 
 protected:

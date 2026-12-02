@@ -126,7 +126,7 @@ it increases memory and face counts after every fracture stage.
 
 ### 6. Preview the result in the level
 
-Add **GC | To DynMesh** and connect the fractured `GC` to it. Keep **Output** set to **Combined**.
+Add **GC | To DynMesh** and connect the fractured `GC` to it. Keep **Output Mode** set to **Combined**.
 
 Add Unreal's **Spawn Dynamic Mesh** node and connect the resulting `DynMesh`. Generate the PCG component. The
 fractured object should appear in the level as one generated Dynamic Mesh component.
@@ -298,7 +298,7 @@ the object passes through unchanged when the volume hits no pieces.
 
 ## Using the pieces separately
 
-On **GC | To DynMesh**, set **Output** to **Per Piece** when each chunk should become its own output mesh.
+On **GC | To DynMesh**, set **Output Mode** to **Per Piece** when each chunk should become its own output mesh.
 
 - Use **Collection** space when the pieces should remain assembled where the fracture placed them.
 - Use **Piece Local** when the pieces will be independently placed, instanced, or handed to another system.

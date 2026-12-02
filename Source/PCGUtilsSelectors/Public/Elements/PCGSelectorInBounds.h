@@ -17,7 +17,7 @@ namespace PCGSelectorInBoundsPins
  * Selector | In Bounds: selects what lies in the bounds of any point on the Bounds pin. In the palette as
  * Selector | In Bounds (Voxel), (DynMesh) and (GC); Domain on the node says which, and so what comes out.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors", PrioritizeCategories="Domain",
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
 	meta=(Keywords="Selector Select Bounds Box Inside"))
 class PCGUTILSSELECTORS_API UPCGSelectorInBoundsSettings : public UPCGUtilsPointSelectorProviderSettings
 {
@@ -36,11 +36,11 @@ public:
 	 * position, so all three are then the same test. Whether a point has bounds is set by the domain's
 	 * Conversion (for example a voxel cell as Center With Bounds, or a DynMesh triangle as its three Vertices).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsSelectorContainment Containment = EPCGUtilsSelectorContainment::Center;
 
 	/** Grows (or, negative, shrinks) every bound on all sides before testing, in world units. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	double Expand = 0.0;
 
 protected:

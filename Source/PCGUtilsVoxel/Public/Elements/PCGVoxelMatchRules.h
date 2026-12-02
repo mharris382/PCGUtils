@@ -88,14 +88,14 @@ public:
 	EPCGVoxelUnmatchedCells Unmatched = EPCGVoxelUnmatchedCells::Pin;
 
 	/** Written (int32): the matching entry's Mesh Index, -1 when no entry fits. Required. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName MeshIndexAttribute = TEXT("MeshIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteRuleIndex = true;
 
 	/** Written (int32) when on: the matching entry's position in the mapping (from 0), -1 when no entry fits. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteRuleIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteRuleIndex"))
 	FName RuleIndexAttribute = TEXT("RuleIndex");
 
 protected:

@@ -33,10 +33,10 @@ public:
 	virtual EPCGDataType GetDataFilter() const override { return EPCGDataType::Point; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
 	FGetPathElementSettingsConfiguration PathSettings;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
+	FGetComponentDataSettings ComponentSettings;
 
 protected:
 #if WITH_EDITOR

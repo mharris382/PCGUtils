@@ -39,7 +39,7 @@ public:
 	 * skipped; the constant is never used as a fallback. Builder inputs are refused in @Data mode, because a
 	 * Builder has no @Data until it is realized.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs BevelDistance;
 
 	/** Automatically reduce Bevel Distance to preserve nearby face/edge clearance and reject new overlaps.
@@ -48,14 +48,14 @@ public:
 	 * If the remaining selection is empty or the backend cannot solve it, the mesh passes through unchanged.
 	 * Disable to use the requested distance directly. Enabled by default, including on existing nodes.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clamping", meta=(PCG_Overridable))
 	bool bClampOverlap = true;
 
 	/** Per Vertex reduces only conflicting endpoints, without a region radius or taper propagation.
 	 * Selection Island shares one amount per connected selected-edge island;
 	 * Whole Mesh uses one amount for the complete selection. Unselected connectivity does not join islands.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, EditCondition="bClampOverlap", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clamping", meta=(PCG_Overridable, EditCondition="bClampOverlap", EditConditionHides))
 	EPCGUtilsDynMeshAmountClampMode ClampMode = EPCGUtilsDynMeshAmountClampMode::Regional;
 
 	/** Smallest positive offset retained by Clamp Overlap, in mesh units. Per Vertex omits edges incident
@@ -63,13 +63,13 @@ public:
 	 * coincident bevel vertices or zero-area faces. @Data mode requires a non-negative numeric
 	 * MinimumBevelDistance on each realized mesh; Builders require a constant while clamping is enabled.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, EditCondition="bClampOverlap", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clamping", meta=(PCG_Overridable, EditCondition="bClampOverlap", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs MinimumBevelDistance;
 
 	/** Restrict the incoming edge selection to edges passing a comparison of their adjacent face normals.
 	 * Boundary edges and degenerate faces are excluded while enabled. Off preserves the incoming selection.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
 	bool bFilterByFaceAngle = false;
 
 	/** Same normal-agreement comparison and visual preview as Select By Normal, applied between adjacent faces.
@@ -77,25 +77,25 @@ public:
 	 * 45 degrees (raw turns from 45 to 135 degrees). Opposite normals count as aligned.
 	 * Attribute thresholds are required numeric @Data values on each input mesh; realize Builders first in that mode.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable,
 		EditCondition="bFilterByFaceAngle", EditConditionHides, DisplayName="Face Normal Comparison"))
 	FPCGUtilsDynMeshDotComparison FaceAngleComparison;
 
 	/** Number of edge loops added along the bevel faces. 0 produces a single planar chamfer face per edge - eg for a golf ramp rather than a rounded decorative bevel. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
 	int32 Subdivisions = 0;
 
 	/** Roundness of the bevel. Ignored when Subdivisions is 0. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0",
 		EditCondition="Subdivisions>0", EditConditionHides))
 	float RoundWeight = 1.0f;
 
 	/** If the faces on either side of a beveled edge share a Material ID, the beveled face inherits it instead of using Set Material ID. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bInferMaterialID = false;
 
 	/** Material ID assigned to the new faces introduced by the bevel, unless Infer Material ID applies. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, EditCondition="!bInferMaterialID", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="!bInferMaterialID", EditConditionHides))
 	int32 SetMaterialID = 0;
 
 	/**

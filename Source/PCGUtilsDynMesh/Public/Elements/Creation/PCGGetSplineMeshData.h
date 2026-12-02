@@ -52,14 +52,14 @@ protected:
 
 public:
 	/** Render LOD of each spline mesh component's Static Mesh to bake. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Geometry", meta = (PCG_Overridable, ClampMin = "0", UIMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", UIMin = "0"))
 	int32 RenderLODIndex = 0;
 
 	/**
 	 * Converts each spline mesh component's world-space geometry into the PCG target actor's local space before
 	 * output. Enable this when the resulting Dynamic Mesh will be attached to that actor.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Output", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
 	bool bConvertWorldToActorLocal = true;
 
 	/**
@@ -67,10 +67,10 @@ public:
 	 * If true, every spline mesh component found across the whole actor query is boolean-unioned into a single
 	 * UPCGDynamicMeshData, with materials remapped into one coherent shared material array.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Output", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
 	bool bUnionMeshes = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Output", meta = (PCG_Overridable, EditCondition = "bUnionMeshes", EditConditionHides, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, EditCondition = "bUnionMeshes", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptMeshBooleanOptions UnionOptions;
 };
 

@@ -59,7 +59,7 @@ class PCGUTILSFRACTURE_API UPCGUtilsFractureProviderSettings
 
 public:
 	/** Execution order when several operations share one Fracture pin. Lower runs first; ties keep wiring order. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsGeometryCollectionFactoryData* CreateFactory(

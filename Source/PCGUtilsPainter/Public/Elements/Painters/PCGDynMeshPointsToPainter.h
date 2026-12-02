@@ -57,13 +57,29 @@ public:
 	UPCGDynMeshPointsToPainterProviderSettings();
 	virtual void Serialize(FArchive& Ar) override;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshPointsToPainterMode Mode = EPCGUtilsDynMeshPointsToPainterMode::Scalar;
+
+	/** Scalar source, shown in Scalar mode. Defaults to $Density. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshPointsToPainterMode::Scalar", EditConditionHides))
+	FPCGAttributePropertyInputSelector ScalarValueSelector;
+
+	/** Color source, shown in Color mode. Defaults to $Color. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshPointsToPainterMode::Color", EditConditionHides))
+	FPCGAttributePropertyInputSelector ColorValueSelector;
+
 	/** Use explicit vertex IDs. Disable only for legacy full-mesh point-order correspondence. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mapping", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bUseVertexIDs = true;
 
 	/** Integer point attribute matching the Vertex Index output of DynMesh To Points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mapping", meta=(PCG_Overridable, EditCondition="bUseVertexIDs", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bUseVertexIDs", EditConditionHides))
 	FName VertexIDAttribute = TEXT("VertexIndex");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
+	int32 Priority = 0;
 
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshPointsToPainter"); }
@@ -71,22 +87,6 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPointsToPainterMode Mode = EPCGUtilsDynMeshPointsToPainterMode::Scalar;
-
-	/** Scalar source, shown in Scalar mode. Defaults to $Density. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshPointsToPainterMode::Scalar", EditConditionHides))
-	FPCGAttributePropertyInputSelector ScalarValueSelector;
-
-	/** Color source, shown in Color mode. Defaults to $Color. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshPointsToPainterMode::Color", EditConditionHides))
-	FPCGAttributePropertyInputSelector ColorValueSelector;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
-	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

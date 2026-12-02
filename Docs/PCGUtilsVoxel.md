@@ -897,7 +897,7 @@ out.
   - **None**: attribute defaults; properties from the nearest In cell.
   An In set with no cells has nothing to take values from, so Union outputs it unchanged with a warning.
 - **Speed** (DebugGame): a 216k-cell block against the 85k-cell sphere, Subtract 0.31 s, Union 0.39 s.
-- **Selector outputs** (2026-12-01, mirroring DynMesh | Boolean's Output Selectors). `Output Selectors` (off by default,
+- **Selector outputs** (2026-12-01, mirroring DynMesh | Boolean's Output Selectors). `Output Selectors` (Settings > Selection Outputs; off by default,
   not overridable since it changes the pins) adds one output pin, `Selector`, carrying one Voxel Selector
   (`UPCGVoxelBooleanSelectorData`) per enabled region. Each holds one cell set per In set the node wrote (that set's
   Voxel Size and grid transform plus cell indices), so the pin carries one datum per region whatever the number of In
@@ -1545,8 +1545,8 @@ pattern. Attribute nodes edit a duplicate; `UPCGVoxelPatternData::DuplicateData`
 | `Order` | Integer32 (Integer64, Float, Double also read, as a whole number) | When the pattern runs: lower first. |
 | `Scale` | Vector (one number also read, as the same scale on every axis) | How many cells each cell of the pattern stands for, per pattern axis: whole numbers from 1 to 256. |
 
-Both names are settings on both nodes (`Voxel | Pattern` > `Attributes`, `Voxel | Apply Patterns` >
-`Pattern Attributes`) and must match. Both are optional: None, or an attribute the pattern does not have, leaves
+Both names are settings on both nodes (`Settings` > `Attributes` on both `Voxel | Pattern` and
+`Voxel | Apply Patterns`) and must match. Both are optional: None, or an attribute the pattern does not have, leaves
 what was set on the `Voxel | Pattern` node. A bad value is an error naming the pattern, the attribute and the axis.
 
 **Scale** (`PCGVoxelPatterns::Scaled`). Every cell of the pattern's frame becomes a block: a box of span S covers

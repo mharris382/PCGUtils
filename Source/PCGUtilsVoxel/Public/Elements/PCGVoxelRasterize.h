@@ -105,6 +105,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelRasterizeSource Source = EPCGVoxelRasterizeSource::Mesh;
 
+	/** Mesh: DynMesh data is in the PCG target actor's local space by convention. Off reads the mesh as world space. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bMeshInLocalSpace = true;
+
 	/** Fill: inside. Intersect: touched by the surface. Surround: the shell just outside. Any mix; at least one. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelRasterizeModes"))
@@ -126,20 +130,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelRasterizeNeighbors SurroundNeighbors = EPCGVoxelRasterizeNeighbors::All;
 
+	/** The node stops with an error when the box of cells it would scan (the shape's bounds plus the shell) has more cells than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
+	int64 MaxCells = 64 * 1024 * 1024;
+
 	/**
 	 * Path: Flat fills the shape flat and stacks it over the layers the path spans. Snap, Best Fit and Trim put each
 	 * column at the height of the nearest point on the path, so the cells follow the path's shape in Z.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path", meta=(PCG_Overridable))
 	EPCGVoxelRasterizePathHeight PathHeight = EPCGVoxelRasterizePathHeight::Flat;
 
 	/** Path, Flat height: extra grid layers below the lowest layer its points sit in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path",
 		meta=(PCG_Overridable, ClampMin="0", EditCondition="PathHeight == EPCGVoxelRasterizePathHeight::Flat", EditConditionHides))
 	int32 CellsBelow = 0;
 
 	/** Path, Flat height: extra grid layers above the highest layer its points sit in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path",
 		meta=(PCG_Overridable, ClampMin="0", EditCondition="PathHeight == EPCGVoxelRasterizePathHeight::Flat", EditConditionHides))
 	int32 CellsAbove = 0;
 
@@ -147,7 +155,7 @@ public:
 	 * Path, Snap / Best Fit / Trim height: fill every column down to the lowest cell of the whole shape, so the cells
 	 * are solid under the surface. Off (default): only the surface cells.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path",
 		meta=(PCG_Overridable, EditCondition="PathHeight != EPCGVoxelRasterizePathHeight::Flat", EditConditionHides))
 	bool bExtrudeDown = false;
 
@@ -158,7 +166,7 @@ public:
 	 * gives one value per path. A per-point attribute is not supported yet (planned: read from the nearest path
 	 * segment, interpolated between its two points); it warns and uses 0.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path", meta=(PCG_Overridable))
 	FPCGUtilsPointShorthandInteger32Abs ExtraCellsBelow = FPCGUtilsPointShorthandInteger32Abs(0, TEXT("ExtraCellsBelow"));
 
 	/**
@@ -167,33 +175,29 @@ public:
 	 * segments count when the heights look for the nearest point on the path. Holes output nothing themselves, and a
 	 * Grid with one set per input then means one per shape.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bUseHolePaths = false;
 
 	/** Path, with hole paths on: the tag that marks an input path as a hole (required; default 'Hole'). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Path", meta=(PCG_Overridable, EditCondition="bUseHolePaths"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path", meta=(PCG_Overridable, EditCondition="bUseHolePaths"))
 	FName HoleTag = TEXT("Hole");
-
-	/** Mesh: DynMesh data is in the PCG target actor's local space by convention. Off reads the mesh as world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh", meta=(PCG_Overridable))
-	bool bMeshInLocalSpace = true;
 
 	/**
 	 * Cell size of the new grid when the Grid pin has no data. With data on Grid, its Voxel Size is used instead (read
 	 * through Grid > Voxel Size, @Data.VoxelSize by default).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="New Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|New Grid", meta=(PCG_Overridable))
 	FVector VoxelSize = FVector(100.0);
 
 	/**
 	 * Where the new grid's origin cell centre is and how it is turned, when the Grid pin has no data (scale is ignored).
 	 * Identity puts cell centres at whole multiples of Voxel Size in world space, as the Volume Sampler does.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="New Grid", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|New Grid", meta=(PCG_Overridable))
 	FTransform GridTransform = FTransform::Identity;
 
 	/** Write which modes each cell falls in (Integer32 bits: 1 Fill, 2 Intersect, 4 Surround) to Mode Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteModeAttribute = true;
 
 	/**
@@ -201,11 +205,11 @@ public:
 	 * Intersect bits are set whether or not those modes are on (a surface cell whose centre is inside is 3); the
 	 * Surround bit only when Surround is on.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bWriteModeAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteModeAttribute"))
 	FName ModeAttribute = TEXT("RasterMode");
 
 	/** Path: write the path's height over each cell to Path Z Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWritePathZAttribute = false;
 
 	/**
@@ -213,12 +217,8 @@ public:
 	 * on any segment of the path or its holes, interpolated along the segment) to the cell's column. Every cell of a
 	 * column has the same value. Use it to refine the surface downstream.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bWritePathZAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWritePathZAttribute"))
 	FName PathZAttribute = TEXT("PathZ");
-
-	/** The node stops with an error when the box of cells it would scan (the shape's bounds plus the shell) has more cells than this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, ClampMin="1"))
-	int64 MaxCells = 64 * 1024 * 1024;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

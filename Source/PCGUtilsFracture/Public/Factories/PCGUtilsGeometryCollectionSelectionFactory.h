@@ -109,7 +109,7 @@ class PCGUTILSFRACTURE_API UPCGUtilsGeometryCollectionSelectionFactoryProviderSe
 
 public:
 	/** Select the complement of this selector, avoiding a separate NOT node for the common inside/outside choice. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bInvertSelection = false;
 
 	virtual UPCGUtilsGeometryCollectionFactoryData* CreateFactory(

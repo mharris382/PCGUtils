@@ -29,13 +29,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshMirror"); }
 	virtual FText GetDefaultNodeTitle() const override;
@@ -44,16 +37,22 @@ public:
 #endif
 
 	/** Plane origin and orientation. The plane normal is the transform's local Z axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FTransform MirrorPlane = FTransform::Identity;
 
 	/** Coordinate frame in which Mirror Plane is expressed. Builder Local falls back to DynMesh Local for concrete data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshTransformSpace Space = EPCGUtilsDynMeshTransformSpace::BuilderLocal;
 
 	/** Geometry Script mirror behavior, including optional plane cut, side choice, and seam welding. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptMeshMirrorOptions Options;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override;
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* InContext) const override;

@@ -90,11 +90,11 @@ public:
 #endif
 
 	/** Complement the selector after its native result is converted into the consumer's domain. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bInvertSelection = false;
 
 	/** Include a target element when any incident source element is selected. Disable for full-inclusion conversion. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bAllowPartialInclusion = true;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
@@ -117,7 +117,7 @@ class PCGUTILSDYNMESH_API UPCGUtilsDynMeshDomainSelectionSourceSettings
 
 public:
 	/** Include a target element when any incident source element is selected. Disable for full-inclusion conversion. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bAllowPartialInclusion = true;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

@@ -144,12 +144,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSplitInnerCorners = true;
 
+	/** The node stops with an error when the box of cells it works over (the set's bounds, plus the added layers) has more cells than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
+	int64 MaxCells = 64 * 1024 * 1024;
+
 	/**
 	 * Shrinking: keep the offset from leaving slivers. Along each axis, a run of whole cells whose end faces a shrink
 	 * moves in may not end up thinner than Min Thickness; Thin Result says what happens to a run that would. Only the
 	 * shrink's fraction is limited (whole layers removed stay removed), and only runs the fraction made thinner count.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Thinness", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Thinness", meta=(PCG_Overridable))
 	bool bLimitThinness = false;
 
 	/**
@@ -158,32 +162,22 @@ public:
 	 * its own minimum (0 = this cell is never clamped or removed, the per-cell switch); '@Data.MinThickness' gives one
 	 * per set. A run takes the largest minimum of its cells; only end cells above 0 are clamped.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Thinness", meta=(PCG_Overridable, EditCondition="bLimitThinness"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Thinness", meta=(PCG_Overridable, EditCondition="bLimitThinness"))
 	FPCGUtilsPointShorthandDoubleAbs MinThickness = FPCGUtilsPointShorthandDoubleAbs(0.25, TEXT("MinThickness"));
 
 	/** Clamp (default) shrinks a thin run less; Remove deletes it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Thinness", meta=(PCG_Overridable, EditCondition="bLimitThinness"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Thinness", meta=(PCG_Overridable, EditCondition="bLimitThinness"))
 	EPCGVoxelOffsetThinResult ThinResult = EPCGVoxelOffsetThinResult::Clamp;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Thinness", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteWasClamped = true;
 
 	/**
 	 * Optional output, Boolean (written when Limit Thinness is on): true on each point of a cell Min Thickness clamped
 	 * (its shrink limited on some axis); false on every other point.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteWasClamped"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Thinness", meta=(PCG_Overridable, EditCondition="bWriteWasClamped"))
 	FName WasClampedAttribute = TEXT("WasClamped");
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
-	bool bWriteWasSplit = true;
-
-	/**
-	 * Optional output, Boolean: true on each point of a cell written as several boxes (an inside corner grown, or
-	 * carved with Split Inner Corners) and on a cell carved to one box; false on every other point.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteWasSplit"))
-	FName WasSplitAttribute = TEXT("WasSplit");
 
 	/**
 	 * Write each growing cell's added whole cells as chunks (one point per box of cells, its size in the Span Attribute)
@@ -191,7 +185,7 @@ public:
 	 * it, so nothing is lost. Part cells (the fraction) join only with part cells of exactly their shape, along the axes
 	 * they fill; the input's own cells and split corners stay single points. Voxel | Expand turns chunks back into cells.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable))
 	bool bCompressAdded = false;
 
 	/**
@@ -200,27 +194,33 @@ public:
 	 * value; values not listed are then taken from one cell of each chunk. Part cells join as in Compress Added; split
 	 * corners stay single points.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable))
 	bool bCompressEqualCells = false;
 
 	/** Compress Equal Cells: which values cells must share to join. All loses nothing. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, EditCondition="bCompressEqualCells"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bCompressEqualCells"))
 	EPCGVoxelMatchAttributes MatchAttributes = EPCGVoxelMatchAttributes::All;
 
 	/**
 	 * Compress Equal Cells with Match Attributes Listed: the values cells must share. Point attribute names, or $Color,
 	 * $Density, $Steepness. Each must exist on the input.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, EditCondition="bCompressEqualCells && MatchAttributes == EPCGVoxelMatchAttributes::Listed"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, EditCondition="bCompressEqualCells && MatchAttributes == EPCGVoxelMatchAttributes::Listed"))
 	TArray<FName> ListedAttributes;
 
 	/** The largest chunk along any axis, in cells. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Compression", meta=(PCG_Overridable, ClampMin=1, UIMin=1, UIMax=64))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Compression", meta=(PCG_Overridable, ClampMin=1, UIMin=1, UIMax=64))
 	int32 CompressMaxSpan = 16;
 
-	/** The node stops with an error when the box of cells it works over (the set's bounds, plus the added layers) has more cells than this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
-	int64 MaxCells = 64 * 1024 * 1024;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bWriteWasSplit = true;
+
+	/**
+	 * Optional output, Boolean: true on each point of a cell written as several boxes (an inside corner grown, or
+	 * carved with Split Inner Corners) and on a cell carved to one box; false on every other point.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteWasSplit"))
+	FName WasSplitAttribute = TEXT("WasSplit");
 
 	/**
 	 * The optional Selector pin chooses which input cells are offset. Every input cell is tested, not only the surface:

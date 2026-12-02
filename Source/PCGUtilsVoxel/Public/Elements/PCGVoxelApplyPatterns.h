@@ -46,42 +46,42 @@ public:
 	 * Voxel | Pattern and may be changed by attribute nodes on the way here. Both are optional: a name set to None,
 	 * or an attribute a pattern does not have, leaves what was set on that pattern's Voxel | Pattern node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Inputs", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Attributes", meta=(ShowOnlyInnerProperties))
 	FPCGVoxelPatternAttributeNames PatternAttributes;
 
 	/**
 	 * Written (int32) on every output point: the Mesh Index of the pattern box that made it, -1 for a cell no pattern
 	 * took. Required: it is what the mesh collection downstream picks by.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName MeshIndexAttribute = TEXT("MeshIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWritePatternIndex = true;
 
 	/** Written (int32) when on: which pattern made the point, counted from 0 in the order the patterns ran; -1 for a cell no pattern took. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWritePatternIndex"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWritePatternIndex"))
 	FName PatternIndexAttribute = TEXT("PatternIndex");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWritePatternName = false;
 
 	/** Written (Name) when on: the Name of the pattern that made the point; None for a cell no pattern took. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWritePatternName"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWritePatternName"))
 	FName PatternNameAttribute = TEXT("PatternName");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWritePatternColor = false;
 
 	/** Written (Vector4) when on: the Debug Color of the pattern that made the point, for when $Color is in use; zero for a cell no pattern took. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWritePatternColor"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWritePatternColor"))
 	FName PatternColorAttribute = TEXT("PatternColor");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteIsAdded = false;
 
 	/** Written (Boolean) when on: true on a point an Add pattern made (a new cell), false on every other point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Outputs", meta=(PCG_Overridable, EditCondition="bWriteIsAdded"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteIsAdded"))
 	FName IsAddedAttribute = TEXT("IsAdded");
 
 protected:

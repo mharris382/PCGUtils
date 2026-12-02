@@ -105,7 +105,7 @@ public:
 	 * A piece with no eligible elements is never selected, under either mode - an empty set is not a vacuous
 	 * truth here, it means the predicate had nothing to say about that piece.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGGeometryCollectionMeshPredicateAggregation Aggregation =
 		EPCGGeometryCollectionMeshPredicateAggregation::Any;
 
@@ -117,10 +117,10 @@ public:
 	 * always what a predicate about an outside-facing surface means on a fractured solid. Hidden faces are
 	 * never eligible under any setting.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsGeometryCollectionSurfaceTarget SurfaceTarget = EPCGUtilsGeometryCollectionSurfaceTarget::All;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

@@ -66,7 +66,7 @@ public:
 	virtual bool RequiresSelection() const { return bRequireSelection; }
 
 	/** Skip an input with a warning when neither Selection data nor a Selector is supplied. An empty selection is valid. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
 	bool bRequireSelection = false;
 
 	/** Conversion policy used whenever the base implicitly converts an incoming selection domain. */
@@ -127,11 +127,11 @@ public:
 	 * from a mesh earlier in the graph find that mesh again after it has been processed. Immediate results only; a
 	 * Builder has no @Data until it is realized.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bWriteMeshID = true;
 
 	/** The two @Data attributes the mesh identity is kept in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", AdvancedDisplay, meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="bWriteMeshID"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", AdvancedDisplay, meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="bWriteMeshID"))
 	FPCGUtilsDynMeshIdentityNames Identity;
 
 	//~Begin UObject interface
@@ -140,7 +140,7 @@ public:
 	//~End UObject interface
 
 	/** Evaluation domain for the optional Selector when the derived process does not require a domain. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshProcessSelectionEvaluationDomain SelectionFactoryEvaluationDomain =
 		EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Triangle;
 
@@ -148,8 +148,13 @@ public:
 	 * Output the effective selection tied to the processed mesh so it can be reused downstream.
 	 * This controls PCG *pin presentation* in immediate mode only. It never decides whether a Builder chain
 	 * keeps an internal active selection - that is the operation's own SelectionOutcome.
+	 *
+	 * Deprecated: no longer offered on new nodes. The row only shows on a node that already has it on, so an
+	 * existing graph keeps its behaviour and the option can be turned off there. Use the Selection Outputs
+	 * of a node, or a Selector, instead.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(PCG_Overridable, EditCondition="bOutputSelectionData", EditConditionHides, HideEditConditionToggle))
 	bool bOutputSelectionData = false;
 
 	/**

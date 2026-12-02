@@ -40,7 +40,7 @@ struct PCGUTILSVOXEL_API FPCGVoxelPatternAttributeNames
 	 * When the pattern runs among the others: lower first. Optional: None, or an attribute that is not on the
 	 * pattern, leaves the Order set on the Voxel | Pattern node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern Attributes")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Attributes")
 	FName OrderAttribute = TEXT("Order");
 
 	/**
@@ -48,7 +48,7 @@ struct PCGUTILSVOXEL_API FPCGVoxelPatternAttributeNames
 	 * many cells each cell of the pattern stands for along the pattern's X, Y and Z: whole numbers from 1 to 256.
 	 * Optional: None, or an attribute that is not on the pattern, leaves the Scale set on the Voxel | Pattern node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern Attributes")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Attributes")
 	FName ScaleAttribute = TEXT("Scale");
 };
 
@@ -153,15 +153,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGVoxelPatternSource PatternSource = EPCGVoxelPatternSource::Inline;
 
-	/** Written in the pattern's own frame, which is the frame of the mesh it places. The origin cell (0,0,0) is always a filled cell. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(EditCondition="PatternSource == EPCGVoxelPatternSource::Inline", EditConditionHides, ShowOnlyInnerProperties))
-	FPCGVoxelPattern Pattern;
-
 	/** Required when Pattern Source is Asset. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="PatternSource == EPCGVoxelPatternSource::Asset", EditConditionHides))
 	TSoftObjectPtr<UPCGVoxelPatternAsset> PatternAsset;
+
+	/** Written in the pattern's own frame, which is the frame of the mesh it places. The origin cell (0,0,0) is always a filled cell. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(EditCondition="PatternSource == EPCGVoxelPatternSource::Inline", EditConditionHides, ShowOnlyInnerProperties))
+	FPCGVoxelPattern Pattern;
 
 	/**
 	 * When this pattern runs among the patterns on one Apply Patterns node: lower first. An earlier pattern takes its
@@ -191,7 +191,7 @@ public:
 	 * adds must be selected. Origin: only the cell it starts on. Both: both. Selectors never change what probes
 	 * read: an unselected cell still counts as filled.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
 	EPCGVoxelPatternSelectorScope SelectorScope = EPCGVoxelPatternSelectorScope::Cells;
 
 protected:

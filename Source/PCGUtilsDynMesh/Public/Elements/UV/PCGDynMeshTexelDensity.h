@@ -40,7 +40,7 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshTexelDensityMode Mode = EPCGUtilsDynMeshTexelDensityMode::EachIsland;
 
 	/**
@@ -49,7 +49,7 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double, above 0) per input from its @Data domain
 	 * (default TexelDensity). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Texel Density", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs TexelDensity;
 
 	/**
@@ -58,7 +58,7 @@ public:
 	 * @Data mode reads one integer (Integer32 or Integer64, above 0) per input from its @Data domain (default
 	 * TextureResolution). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Texel Density", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandInteger32Abs TextureResolution;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* InContext) const override;

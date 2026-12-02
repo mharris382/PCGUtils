@@ -66,18 +66,10 @@ public:
 #endif
 
 	/**
-	 * Treat the incoming seed positions and directions as world space and emit the traced paths in world space,
-	 * converting through the DynMesh's target actor transform. Disable when the seeds are already in the mesh's
-	 * own coordinate space. Follows the PCGUtilsDynMesh world/local convention.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable))
-	bool bWorldSpace = true;
-
-	/**
 	 * How far the trace may travel across the surface, in mesh-local units. The resulting path can be shorter
 	 * when it reaches a mesh (or selection) boundary first.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
 	double MaxPathLength = 500.0;
 
 	/**
@@ -85,49 +77,57 @@ public:
 	 * matching the module's existing distance-limit convention. A seed beyond this distance produces no path and
 	 * a graph warning, instead of snapping to a far-away part of the mesh.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
 	double MaxProjectionDistance = 0.0;
 
 	/** Read the trace direction from a Vector attribute instead of the seed's transform axis. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bUseDirectionAttribute = false;
 
 	/**
 	 * Vector-valued source for the trace direction, read per seed. It is interpreted in the same space as the
 	 * seed positions (see World Space) and is projected onto the mesh surface at the seed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="bUseDirectionAttribute"))
 	FPCGAttributePropertyInputSelector DirectionAttribute;
 
 	/** Axis of the seed point's own transform used as the trace direction when no attribute is supplied. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="!bUseDirectionAttribute", EditConditionHides))
 	EPCGUtilsDynMeshTraceDirectionAxis DirectionAxis = EPCGUtilsDynMeshTraceDirectionAxis::Forward;
+
+	/**
+	 * Treat the incoming seed positions and directions as world space and emit the traced paths in world space,
+	 * converting through the DynMesh's target actor transform. Disable when the seeds are already in the mesh's
+	 * own coordinate space. Follows the PCGUtilsDynMesh world/local convention.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bWorldSpace = true;
 
 	/**
 	 * Name of the @Data Bool closed-loop attribute written to every traced path. This is a hard contract with the
 	 * rest of the PCGUtils path toolset - a downstream path consumer needs it to tell open from closed - so it is
 	 * always written (as false; a surface trace never closes on itself). Nothing is written when this is None.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName IsClosedAttributeName = TEXT("IsClosed");
 
 	/** Record which seed produced each path, as a @Data Int32 attribute on the path. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputSeedIndex = false;
 
 	/** Name of the @Data Int32 attribute holding the seed's index within its own input point data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputSeedIndex", EditConditionHides))
 	FName SeedIndexAttributeName = TEXT("SeedIndex");
 
 	/** Record whether the trace stopped at a mesh boundary rather than reaching Max Path Length, as a @Data Bool. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputReachedBoundary = false;
 
 	/** Name of the @Data Bool attribute set when the trace terminated on a mesh or selection boundary. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputReachedBoundary", EditConditionHides))
 	FName ReachedBoundaryAttributeName = TEXT("ReachedBoundary");
 
@@ -147,11 +147,11 @@ public:
 	 *
 	 * Disable to emit standalone paths that inherit nothing from the seed data.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bInheritSeedAttributes = true;
 
 	/** Steepness assigned to every generated path point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
 	float PointSteepness = 1.0f;
 
 protected:

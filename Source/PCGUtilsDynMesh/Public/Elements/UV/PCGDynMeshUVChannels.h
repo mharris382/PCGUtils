@@ -35,16 +35,16 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, DisplayPriority=0))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshUVChannelOperation Operation = EPCGUtilsDynMeshUVChannelOperation::Copy;
 
 	/** The layer copied from. Must exist on the mesh and differ from UV Layer. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=7,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=7,
 		EditCondition="Operation==EPCGUtilsDynMeshUVChannelOperation::Copy", EditConditionHides))
 	int32 SourceLayer = 0;
 
 	/** How many UV layers the mesh ends with, 1 to 8. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UV", meta=(PCG_Overridable, ClampMin=1, UIMin=1, ClampMax=8, UIMax=8,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=1, UIMin=1, ClampMax=8, UIMax=8,
 		EditCondition="Operation==EPCGUtilsDynMeshUVChannelOperation::SetCount", EditConditionHides))
 	int32 LayerCount = 2;
 

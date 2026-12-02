@@ -64,24 +64,17 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 	UPCGUtilsDynMeshTopologyProcessBaseSettings();
 
 	virtual bool HasDynamicPins() const override { return true; }
 	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
 
 	/** Put the result faces in one fresh default PolyGroup, and record membership in a named extended layer. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable, EditCondition="!bOutputResultSelector"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="!bOutputResultSelector"))
 	bool bAssignResultPolygroup = false;
 
 	/** Show the Result pin and emit a reusable Selector. Automatically enables result PolyGroup assignment, including on deferred Builders. Changes graph layout, so this option cannot be overridden during execution. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
 	bool bOutputResultSelector = false;
 
 	/**
@@ -89,9 +82,15 @@ public:
 	 * node's path. Explicitly reusing a name replaces that region. Unlike numeric default groups, names can be
 	 * referenced before a Builder runs. Select by PolyGroup can retrieve this named layer with group ID 1.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
 		EditCondition="bAssignResultPolygroup || bOutputResultSelector"))
 	FName ResultPolygroupName = NAME_None;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	FName GetResultPolygroupName() const;
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }

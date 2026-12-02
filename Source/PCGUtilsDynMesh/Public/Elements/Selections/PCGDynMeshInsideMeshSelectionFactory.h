@@ -100,7 +100,7 @@ public:
 #endif
 
 	/** Which relation to the Volume meshes selects an element. Default Is Inside matches the node's original behaviour. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshInclusionCheck CheckType = EPCGDynMeshInclusionCheck::IsInside;
 
 	/**
@@ -111,7 +111,7 @@ public:
 	 * In @Data mode it reads a numeric attribute (default name 'Expansion', optional) from the @Data domain of the
 	 * tested mesh; a missing or negative value is an error.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="CheckType != EPCGDynMeshInclusionCheck::IsInside", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs Expansion = FPCGUtilsInputShorthandDoubleAbs(0.0, TEXT("Expansion"));
 
@@ -120,14 +120,14 @@ public:
 	 * volume within this distance of its surface; negative only selects elements inside by more than this
 	 * distance. 0 is the volume as it is.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, Units="cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, Units="cm"))
 	double Offset = 0.0;
 
 	/**
 	 * Winding number above which a point counts as inside. 0.5 is right for closed meshes; lower it toward 0 to
 	 * treat a badly open volume as more enclosing.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="0.01", ClampMax="0.99", UIMin="0.01", UIMax="0.99"))
 	double WindingThreshold = 0.5;
 
@@ -135,10 +135,10 @@ public:
 	 * Both meshes use the module's actor-local convention, so each is placed by its own target actor before the
 	 * test. Disable when the tested mesh and the Volume meshes already share one coordinate space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bMeshesAreActorLocal = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

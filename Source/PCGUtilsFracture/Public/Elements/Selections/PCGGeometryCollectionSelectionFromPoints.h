@@ -67,7 +67,7 @@ public:
 #endif
 
 	/** Integer point attribute holding Geometry Collection bone indices, as written by GC Bones To Points. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName BoneIndexAttribute = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
 
 	/**
@@ -77,10 +77,10 @@ public:
 	 * both reindex them - so applying stale indices does not fail, it silently selects the wrong pieces.
 	 * Disable only when deliberately re-applying indices to a collection you know is structurally identical.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bValidateSourceIdentity = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

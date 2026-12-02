@@ -20,7 +20,7 @@
  * no meaning to running it on some of the triangles. A selection, whether it arrives as selection data or from a
  * connected Selector, is refused with a warning and that input is skipped.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=(Selector),
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"),
 	meta=(Keywords="DynMesh mesh self union boolean resolve intersections overlap solid merge csg"))
 class PCGUTILSDYNMESH_API UPCGDynMeshSelfUnionSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
@@ -32,13 +32,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshSelfUnion"); }
 	virtual FText GetDefaultNodeTitle() const override;
@@ -47,8 +40,14 @@ public:
 #endif
 
 	/** Fill Holes, Trim Flaps, Simplify Output, Simplify Planar Tolerance and Winding Threshold, as Geometry Script defines them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Union", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptMeshSelfUnionOptions Options;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext*) const override;
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }

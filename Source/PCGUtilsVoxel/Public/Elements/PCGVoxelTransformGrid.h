@@ -71,7 +71,7 @@ public:
 	FPCGUtilsInputShorthandVector Scale;
 
 	/** What the set turns and scales about: a spot in its own cell bounds, or a position. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pivot", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Pivot", meta=(PCG_Overridable))
 	EPCGVoxelTransformPivot Pivot = EPCGVoxelTransformPivot::Bounds;
 
 	/**
@@ -79,7 +79,7 @@ public:
 	 * side (values outside 0-1 put it outside the bounds). @Data mode reads a Vector (default @Data.PivotAlignment)
 	 * from each set, so every set can turn about its own spot.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pivot", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Pivot", meta=(PCG_Overridable,
 		EditCondition="Pivot == EPCGVoxelTransformPivot::Bounds", EditConditionHides))
 	FPCGUtilsInputShorthandVector PivotAlignment;
 
@@ -87,7 +87,7 @@ public:
 	 * Location only. The pivot position, in Space (grid space is measured from the grid origin, a cell centre).
 	 * @Data mode reads a Vector (default @Data.Pivot) from each set.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pivot", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Pivot", meta=(PCG_Overridable,
 		EditCondition="Pivot == EPCGVoxelTransformPivot::Location", EditConditionHides))
 	FPCGUtilsInputShorthandVector PivotLocation;
 

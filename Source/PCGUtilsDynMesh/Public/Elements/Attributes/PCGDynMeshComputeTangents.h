@@ -40,11 +40,11 @@ public:
 	 * is the exact algorithm (slower, falls back to Fast MikkT where unavailable); Per Triangle gives each triangle
 	 * its own unsmoothed frame.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Tangents", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EGeometryScriptTangentTypes TangentType = EGeometryScriptTangentTypes::FastMikkT;
 
 	/** The UV layer the tangents follow: the layer the material samples its normal map with (usually 0). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Tangents", meta=(PCG_Overridable, ClampMin="0", ClampMax="7"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="7"))
 	int32 UVLayer = 0;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(

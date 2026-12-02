@@ -64,11 +64,11 @@ public:
 	 * Attribute holding the static mesh each point places, as a soft object path or a string. Required. Read from
 	 * each point, or from @Data when the points do not have it. Written as Mesh by Get Static Mesh Data.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName MeshAttributeName = TEXT("Mesh");
 
 	/** Points are world-space and DynMesh data is in the PCG target actor's local space by convention: convert each point's transform into that space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertToLocalSpace = true;
 
 	/**
@@ -76,14 +76,14 @@ public:
 	 * From Points paints each placed mesh with its point's color; Blended multiplies the mesh's colors by a point
 	 * value; None leaves the DynMesh without vertex colors.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable))
 	EPCGDynMeshFromPointsVertexColorSource VertexColorSource = EPCGDynMeshFromPointsVertexColorSource::FromMesh;
 
 	/**
 	 * From Points only. The point attribute or property holding the color each placed mesh is painted with: a
 	 * Vector4 (RGBA), or anything that converts to one. Required in From Points mode. Default $Color.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable,
 		EditCondition="VertexColorSource == EPCGDynMeshFromPointsVertexColorSource::FromPoints", EditConditionHides))
 	FPCGAttributePropertyInputSelector PointColorAttribute;
 
@@ -92,7 +92,7 @@ public:
 	 * mode. A scalar (float, double, int) scales RGB and leaves alpha alone; a Vector4 multiplies R, G, B and A
 	 * channel by channel. Default $Density.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable,
 		EditCondition="VertexColorSource == EPCGDynMeshFromPointsVertexColorSource::Blended", EditConditionHides))
 	FPCGAttributePropertyInputSelector BlendAttribute;
 

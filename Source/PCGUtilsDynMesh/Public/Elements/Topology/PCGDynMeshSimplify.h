@@ -22,13 +22,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshSimplify"); }
 	virtual FText GetDefaultNodeTitle() const override;
@@ -36,44 +29,50 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshSimplifyMode Mode = EPCGDynMeshSimplifyMode::Planar;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::Planar", EditConditionHides, ShowOnlyInnerProperties))
-	FGeometryScriptPlanarSimplifyOptions PlanarOptions;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::PolygroupTopology", EditConditionHides, ShowOnlyInnerProperties))
-	FGeometryScriptPolygroupSimplifyOptions PolygroupOptions;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::PolygroupTopology", EditConditionHides))
-	FGeometryScriptGroupLayer GroupLayer;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Target", meta=(PCG_Overridable, ClampMin="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1",
 		EditCondition="Mode==EPCGDynMeshSimplifyMode::TriangleCount", EditConditionHides))
 	int32 TargetTriangleCount = 100;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Target", meta=(PCG_Overridable, ClampMin="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1",
 		EditCondition="Mode==EPCGDynMeshSimplifyMode::VertexCount", EditConditionHides))
 	int32 TargetVertexCount = 100;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Target", meta=(PCG_Overridable, ClampMin="0.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0",
 		EditCondition="Mode==EPCGDynMeshSimplifyMode::Tolerance", EditConditionHides))
 	float GeometricTolerance = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Target", meta=(PCG_Overridable, ClampMin="0.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0",
 		EditCondition="Mode==EPCGDynMeshSimplifyMode::EdgeLength || Mode==EPCGDynMeshSimplifyMode::ClusterEdgeLength", EditConditionHides))
 	double TargetEdgeLength = 10.0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::Planar", EditConditionHides, ShowOnlyInnerProperties))
+	FGeometryScriptPlanarSimplifyOptions PlanarOptions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::PolygroupTopology", EditConditionHides, ShowOnlyInnerProperties))
+	FGeometryScriptPolygroupSimplifyOptions PolygroupOptions;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::PolygroupTopology", EditConditionHides))
+	FGeometryScriptGroupLayer GroupLayer;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::TriangleCount || Mode==EPCGDynMeshSimplifyMode::VertexCount || Mode==EPCGDynMeshSimplifyMode::Tolerance || Mode==EPCGDynMeshSimplifyMode::EdgeLength", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptSimplifyMeshOptions SimplifyOptions;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynMeshSimplifyMode::ClusterEdgeLength", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptClusterSimplifyMeshOptions ClusterOptions;
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext*) const override;
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }

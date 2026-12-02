@@ -24,10 +24,10 @@ public:
 	virtual EPCGDataType GetDataFilter() const override { return EPCGDataType::Point; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
+	FGetPointElementSettingsConfiguration PointSettings;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ShowOnlyInnerProperties))
-	FGetPointElementSettingsConfiguration PointSettings;
+	FGetComponentDataSettings ComponentSettings;
 
 protected:
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

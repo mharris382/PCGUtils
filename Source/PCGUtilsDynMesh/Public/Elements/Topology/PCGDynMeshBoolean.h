@@ -51,7 +51,7 @@ protected:
 };
 
 /** Whole-solid boolean. Partial mesh selections are intentionally unsupported. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=(Selector), meta=(Keywords="DynMesh mesh boolean union subtract intersect csg"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"), meta=(Keywords="DynMesh mesh boolean union subtract intersect csg"))
 class PCGUTILSDYNMESH_API UPCGDynMeshBooleanSettings : public UPCGUtilsDynMeshOperandProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -70,61 +70,6 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual bool HasDynamicPins() const override { return true; }
 	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
-
-	/** Adds one Selector output carrying one routed selector per enabled tagged region, across all result meshes.
-	 * Filter by category tag before connecting to a process Selector input. Requires concrete DynMeshes.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors")
-	bool bOutputSelectors = false;
-
-	/**
-	 * Select the intersection rim: the edges where the two operands meet, their vertices, and incident faces.
-	 * Edges the Boolean only inserted to re-triangulate the cut faces are not part of it.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
-	bool bOverlappingSelector = true;
-
-	/** In vertex selections, also include off-rim corners of triangles touching the intersection rim.
-	 * Off selects only vertices on the rim. Edge selections keep the exact rim in either case.
-	 * Realize Selection must use the Vertex domain to preserve this choice when converting to points.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable,
-		EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
-	bool bIncludeAdjacentVertices = false;
-
-	/** Tag added to each overlapping selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
-	FName OverlappingSelectorTag = TEXT("Overlapping");
-
-	/**
-	 * Select the geometry the operation added: faces that came from InB (for Subtract, the cavity walls), hole-fill
-	 * faces, the faces of a New PolyGroup operation's new groups, and the rim. Deleted geometry cannot be selected.
-	 * Hidden, and not output, when the operation adds nothing: a Trim that does not fill holes, where it would only
-	 * repeat the Overlapping selector.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="ShowEffectedSelector()", EditConditionHides))
-	bool bEffectedSelector = true;
-
-	/**
-	 * Also put InA's faces that were cut and re-triangulated in the Effected selector. Their surface is unchanged;
-	 * only their triangles are. Off by default, because the extra vertices and edges get in the way of processing
-	 * what the Boolean actually made.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
-	bool bIncludeSplitFaces = false;
-
-	/** Tag added to each effected selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Selectors", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
-	FName EffectedSelectorTag = TEXT("Effected");
-
-	/** False when the current operation and options add no geometry for the Effected selector to hold. */
-	bool IsEffectedSelectorRelevant() const;
-
-	UFUNCTION()
-	bool ShowEffectedSelector() const { return bOutputSelectors && IsEffectedSelectorRelevant(); }
-
-	UFUNCTION()
-	bool ShowEffectedSelectorOptions() const { return ShowEffectedSelector() && bEffectedSelector; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable))
 	EGeometryScriptBooleanOperation BooleanOperation = EGeometryScriptBooleanOperation::Intersection;
@@ -161,6 +106,61 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable, EditCondition="bSelfUnionOperand", EditConditionHides))
 	FGeometryScriptMeshSelfUnionOptions OperandSelfUnionOptions;
+
+	/** Adds one Selector output carrying one routed selector per enabled tagged region, across all result meshes.
+	 * Filter by category tag before connecting to a process Selector input. Requires concrete DynMeshes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
+	bool bOutputSelectors = false;
+
+	/**
+	 * Select the intersection rim: the edges where the two operands meet, their vertices, and incident faces.
+	 * Edges the Boolean only inserted to re-triangulate the cut faces are not part of it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	bool bOverlappingSelector = true;
+
+	/** In vertex selections, also include off-rim corners of triangles touching the intersection rim.
+	 * Off selects only vertices on the rim. Edge selections keep the exact rim in either case.
+	 * Realize Selection must use the Vertex domain to preserve this choice when converting to points.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
+		EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
+	bool bIncludeAdjacentVertices = false;
+
+	/** Tag added to each overlapping selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
+	FName OverlappingSelectorTag = TEXT("Overlapping");
+
+	/**
+	 * Select the geometry the operation added: faces that came from InB (for Subtract, the cavity walls), hole-fill
+	 * faces, the faces of a New PolyGroup operation's new groups, and the rim. Deleted geometry cannot be selected.
+	 * Hidden, and not output, when the operation adds nothing: a Trim that does not fill holes, where it would only
+	 * repeat the Overlapping selector.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelector()", EditConditionHides))
+	bool bEffectedSelector = true;
+
+	/**
+	 * Also put InA's faces that were cut and re-triangulated in the Effected selector. Their surface is unchanged;
+	 * only their triangles are. Off by default, because the extra vertices and edges get in the way of processing
+	 * what the Boolean actually made.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
+	bool bIncludeSplitFaces = false;
+
+	/** Tag added to each effected selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
+	FName EffectedSelectorTag = TEXT("Effected");
+
+	/** False when the current operation and options add no geometry for the Effected selector to hold. */
+	bool IsEffectedSelectorRelevant() const;
+
+	UFUNCTION()
+	bool ShowEffectedSelector() const { return bOutputSelectors && IsEffectedSelectorRelevant(); }
+
+	UFUNCTION()
+	bool ShowEffectedSelectorOptions() const { return ShowEffectedSelector() && bEffectedSelector; }
 
 protected:
 	virtual FName GetMainOutputPinLabel() const override

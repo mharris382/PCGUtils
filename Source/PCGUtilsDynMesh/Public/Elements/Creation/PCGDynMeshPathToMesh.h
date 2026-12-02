@@ -64,7 +64,7 @@ public:
 	 * Off: the In pin takes paths (point data, points in path order). On: it takes splines and 2D polygons, like
 	 * the engine's Spline To Mesh. Not overridable, because it changes the In pin's type.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings")
 	bool bInputSplines = false;
 
 	/**
@@ -72,28 +72,28 @@ public:
 	 * without it, or with this name empty, counts as closed. An open path follows Open Curves. The @Data. prefix
 	 * is optional. Splines report their own closed state.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "!bInputSplines", EditConditionHides))
 	FName ClosedAttributeName = TEXT("IsClosed");
 
 	/** Splines only. How far the triangulated outline may stray from the spline curve before more vertices are added. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, ClampMin = 0.001, EditCondition = "bInputSplines", EditConditionHides))
 	double ErrorTolerance = 1.0;
 
 	// ── Triangulation ─────────────────────────────────────────────────────────
 
 	/** Whether and how to flatten the outline before filling it. Offsetting needs a flattened outline. 2D polygons always use Best Fit Plane. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation", meta = (PCG_Overridable))
 	EFlattenCurveMethod FlattenMethod = EFlattenCurveMethod::DoNotFlatten;
 
 	/** Grows (positive) or shrinks (negative) the outline before filling it. Needs a Flatten Method. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
 		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten", EditConditionHides))
 	double CurveOffset = 0.0;
 
 	/** Outer Side grows or shrinks the filled shape; Both Sides makes a band of Curve Offset width along the outline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
 		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
 	EOffsetClosedCurvesMethod OffsetClosedCurves = EOffsetClosedCurvesMethod::OffsetOuterSide;
 
@@ -102,21 +102,21 @@ public:
 	 * and fills it. Offset makes a band of Curve Offset width along it instead, and needs a Flatten Method and a
 	 * Curve Offset; without them the input is treated as closed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation", meta = (PCG_Overridable))
 	EOffsetOpenCurvesMethod OpenCurves = EOffsetOpenCurvesMethod::TreatAsClosed;
 
 	/** The shape of the ends of an offset open curve. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
 		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && OpenCurves != EOffsetOpenCurvesMethod::TreatAsClosed && CurveOffset != 0", EditConditionHides))
 	EOpenCurveEndShapes EndShapes = EOpenCurveEndShapes::Square;
 
 	/** The shape of the corners of an offset outline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
 		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
 	EOffsetJoinMethod JoinMethod = EOffsetJoinMethod::Square;
 
 	/** How far a miter corner may reach before it is squared off. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
 		meta = (PCG_Overridable, ClampMin = 0.0, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0 && JoinMethod == EOffsetJoinMethod::Miter", EditConditionHides))
 	double MiterLimit = 1.0;
 
@@ -126,7 +126,7 @@ public:
 	 * Turn the faces so they point toward Up Direction, whichever way the path winds. Off: faces follow the
 	 * winding (counter-clockwise seen from above faces up), as in the engine node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Facing", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Facing", meta = (PCG_Overridable))
 	bool bFaceUpDirection = true;
 
 	/**
@@ -134,12 +134,12 @@ public:
 	 * each input (default @Data.Normal); a missing or non-Vector attribute fails that input, the constant is not
 	 * a fallback. Its length does not matter, but it must not be zero.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Facing",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Facing",
 		meta = (PCG_Overridable, EditCondition = "bFaceUpDirection", EditConditionHides))
 	FPCGUtilsInputShorthandVector UpDirection;
 
 	/** Reverses the faces. With Face Up Direction on, this makes them face away from Up Direction instead. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Facing", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Facing", meta = (PCG_Overridable))
 	bool bFlipResult = false;
 
 	// ── Extrusion ─────────────────────────────────────────────────────────────
@@ -149,15 +149,15 @@ public:
 	 * required numeric @Data attribute on each input (default @Data.Thickness, must be 0 or more); a missing or
 	 * non-numeric attribute fails that input, the constant is not a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extrusion", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Extrusion", meta = (PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs Thickness;
 
 	/** Extrusion direction. Left at +Z with Extrude In Local Space on, the fill extrudes straight along its normals. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extrusion", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Extrusion", meta = (PCG_Overridable))
 	FVector ExtrusionVector = FVector::ZAxisVector;
 
 	/** On: Extrusion Vector is relative to each vertex normal (+Z is along the normal). Off: it is a world direction. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Extrusion", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Extrusion", meta = (PCG_Overridable))
 	bool bExtrudeInLocalSpace = true;
 
 	// ── Mesh Transform ────────────────────────────────────────────────────────
@@ -167,14 +167,14 @@ public:
 	 * Use Centroid. An input without the attribute falls back to the next option; one with it as a non-Transform
 	 * type falls back too, with a warning.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh Transform", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform", meta = (PCG_Overridable))
 	bool bUseTransformAttribute = true;
 
 	/**
 	 * Optional. The @Data Transform attribute to frame the mesh with, for example the component transform written
 	 * by Get Component Data. The @Data. prefix is optional.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh Transform",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform",
 		meta = (PCG_Overridable, EditCondition = "bUseTransformAttribute", EditConditionHides))
 	FName TransformAttributeName = TEXT("RelativeTransform");
 
@@ -182,7 +182,7 @@ public:
 	 * Frame the mesh at the average of the path's points (a spline's control points), with no rotation or scale.
 	 * Off: a spline or polygon uses its own transform, as in the engine node, and a path uses the world origin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh Transform", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform", meta = (PCG_Overridable))
 	bool bUseCentroid = true;
 
 	/**
@@ -190,17 +190,17 @@ public:
 	 * world space. Always written, because the mesh cannot be placed without it; MeshTransform matches the
 	 * engine's Spline To Mesh, so downstream nodes keep working.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh Transform", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform", meta = (PCG_Overridable))
 	FName MeshTransformAttributeName = TEXT("MeshTransform");
 
 	// ── Data ──────────────────────────────────────────────────────────────────
 
 	/** Copy every @Data attribute of the input onto its output mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Data", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
 	bool bCopyDataAttributes = true;
 
 	/** Paths only. Also copy the Closed Attribute. Off by default: a filled mesh is not a path, so the flag means nothing on it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Data",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output",
 		meta = (PCG_Overridable, EditCondition = "bCopyDataAttributes && !bInputSplines", EditConditionHides))
 	bool bCopyClosedAttribute = false;
 

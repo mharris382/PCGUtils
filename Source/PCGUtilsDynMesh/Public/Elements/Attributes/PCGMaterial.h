@@ -28,7 +28,7 @@ public:
 #endif
 
 	/** Material assigned to the whole mesh or to the supplied selection. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Material", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<UMaterialInterface> Material;
 
 	/**
@@ -36,7 +36,7 @@ public:
 	 * They are given this rather than the selection's material. May be left empty, which leaves those slots
 	 * without a material. Unused when the mesh already has materials, or when there is no selection.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Material", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<UMaterialInterface> DefaultMaterial;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(

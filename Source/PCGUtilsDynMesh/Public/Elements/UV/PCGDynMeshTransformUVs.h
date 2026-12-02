@@ -46,7 +46,7 @@ public:
 	 * @Data mode reads one Vector2 (or Vector, using X and Y) per input from its @Data domain (default UVTranslation).
 	 * Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandVector2 Translation;
 
 	/**
@@ -55,7 +55,7 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) per input from its @Data domain (default
 	 * UVRotation). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDouble Rotation;
 
 	/**
@@ -64,13 +64,13 @@ public:
 	 * @Data mode reads one Vector2 per input from its @Data domain (default UVScale). Required on every input; the
 	 * constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandVector2 Scale;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshUVPivot Pivot = EPCGUtilsDynMeshUVPivot::Origin;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Transform", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Pivot==EPCGUtilsDynMeshUVPivot::Custom", EditConditionHides))
 	FVector2D CustomPivot = FVector2D(0.5, 0.5);
 

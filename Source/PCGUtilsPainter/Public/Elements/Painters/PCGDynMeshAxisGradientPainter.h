@@ -115,8 +115,12 @@ public:
 
 	UPCGDynMeshAxisGradientPainterProviderSettings();
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshPainterCoordinateSpace CoordinateSpace =
+		EPCGUtilsDynMeshPainterCoordinateSpace::Local;
+
 	/** Absolute: Origin is a position. Bounds Relative: Origin Alignment places it on the mesh's bounding box. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsAxisGradientOriginMode OriginMode = EPCGUtilsAxisGradientOriginMode::Absolute;
 
 	/**
@@ -124,16 +128,16 @@ public:
 	 * Max, or Custom (0 = min, 1 = max); an axis that is off stays at 0. The box is the whole mesh's, not the selection's.
 	 * From only matters through To = Same.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative", EditConditionHides))
 	FPCGUtilsJustificationDetails OriginAlignment;
 
 	/** Absolute: the gradient origin. Bounds Relative: an offset added to the aligned point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector Origin = FVector::ZeroVector;
 
 	/** Direction the gradient runs. Normalized. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector Axis = FVector::UpVector;
 
 	/**
@@ -141,34 +145,30 @@ public:
 	 * leaves the mesh's bounding box through the far side. Origin at the bottom with Axis up: 0 = bottom, 1 = top.
 	 * An origin whose line misses the box measures along the nearest parallel line that touches it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	bool bDistancesRelativeToBounds = false;
 
 	/** Distance along Axis where the gradient is 0 (a multiple of the span when Distances Relative To Bounds is on). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	float StartDistance = 0.0f;
 
 	/** Distance along Axis where the gradient is 1 (a multiple of the span when Distances Relative To Bounds is on). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	float EndDistance = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	float GradientStart = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	float GradientEnd = 1.0f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	TSoftObjectPtr<UCurveFloat> Curve;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	bool bInvert = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPainterCoordinateSpace CoordinateSpace =
-		EPCGUtilsDynMeshPainterCoordinateSpace::Local;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

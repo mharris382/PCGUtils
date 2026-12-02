@@ -48,11 +48,11 @@ public:
 #endif
 
 	/** The Geometry Collection asset to import. Read-only: its contents are copied, never modified. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<UGeometryCollection> Asset;
 
 	/** Carry the asset's material list onto the GC data, so a round trip back to DynMesh keeps its materials. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bExtractMaterials = true;
 
 	/**
@@ -63,7 +63,7 @@ public:
 	 * downstream can use it and every later operation carries it along, so it is discarded by default - the
 	 * same choice GC | Fracture makes. Enable this only to inspect what the asset actually contains.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Asset", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bKeepHiddenGeometry = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Debug", AdvancedDisplay)

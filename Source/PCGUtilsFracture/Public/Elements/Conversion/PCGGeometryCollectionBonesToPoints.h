@@ -46,14 +46,14 @@ public:
 	 * Emit points in the PCG target actor's world space rather than the collection's local space. Enable this
 	 * when the points will be compared against world-space PCG geometry, which is the usual case.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bOutputToWorldSpace = true;
 
 	/**
 	 * Also emit structural cluster/root transforms. Off by default: only geometry-bearing leaf bones represent
 	 * an actual fracture piece, and cluster bones would double-count regions during spatial filtering.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bones", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bIncludeClusterBones = false;
 
 	// --- Identity -------------------------------------------------------------------------------------
@@ -62,19 +62,19 @@ public:
 	// avoid collisions.
 
 	/** Bone index this point represents. Must match Select Bones From Points' Bone Index Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
 
 	/** Identifies the collection lineage these bone indices came from. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	FName SourceIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
 
 	/** Revision number, for human-readable staleness diagnostics. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	FName SourceRevisionAttributeName = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
 
 	/** Identifies the exact collection state; this is what makes a stale selection detectable. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
 
 	/**
@@ -85,37 +85,37 @@ public:
 	 * is the right behaviour for a selection. This answers the different question "is this the same bone as
 	 * before". Off by default: only enable it if something downstream follows bones across revisions.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable))
 	bool bOutputBoneId = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Identity", AdvancedDisplay,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
 		meta=(PCG_Overridable, EditCondition="bOutputBoneId", EditConditionHides))
 	FName BoneIdAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIdPointAttribute;
 
 	// --- Hierarchy ------------------------------------------------------------------------------------
 
 	/** Index of this bone's parent, or -1 at the root. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputParentIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputParentIndex", EditConditionHides))
 	FName ParentIndexAttributeName = PCGUtilsGeometryCollectionIdentity::ParentIndexAttribute;
 
 	/** Depth below the root: 0 at the root, 1 for its children, and so on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputHierarchyLevel = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputHierarchyLevel", EditConditionHides))
 	FName HierarchyLevelAttributeName = PCGUtilsGeometryCollectionIdentity::HierarchyLevelAttribute;
 
 	/** Index into the collection's geometry group, for cross-referencing raw collection data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputGeometryIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputGeometryIndex", EditConditionHides))
 	FName GeometryIndexAttributeName = PCGUtilsGeometryCollectionIdentity::GeometryIndexAttribute;
 
@@ -125,10 +125,10 @@ public:
 	 * Volume of this piece's bounding box. Not true mesh volume - the collection's real Volume attribute
 	 * requires convex-hull generation, which is far too heavy for a points node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Size", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputBoundsVolume = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Size",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bOutputBoundsVolume", EditConditionHides))
 	FName BoundsVolumeAttributeName = PCGUtilsGeometryCollectionIdentity::BoundsVolumeAttribute;
 
@@ -146,10 +146,10 @@ public:
 	 * This is what makes random damage safe. A piece with no exterior surface is buried inside the solid:
 	 * pruning it changes nothing visible while leaving behind interior faces nothing will ever see.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputIsExterior = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputIsExterior", EditConditionHides))
 	FName IsExteriorAttributeName = PCGUtilsGeometryCollectionIdentity::IsExteriorAttribute;
 
@@ -160,42 +160,42 @@ public:
 	 * that works on one mesh works on the next. 0 is fully buried, near 1 is a piece the fracture barely
 	 * touched, and the middle is a chunk with real exposure.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputExposureRatio = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExposureRatio", EditConditionHides))
 	FName ExposureRatioAttributeName = PCGUtilsGeometryCollectionIdentity::ExposureRatioAttribute;
 
 	/** Surface area inherited from the original mesh, measured in collection space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputExteriorArea = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExteriorArea", EditConditionHides))
 	FName ExteriorAreaAttributeName = PCGUtilsGeometryCollectionIdentity::ExteriorAreaAttribute;
 
 	/** Surface area created by fracture cuts, measured in collection space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputInteriorArea = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputInteriorArea", EditConditionHides))
 	FName InteriorAreaAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorAreaAttribute;
 
 	/** Number of faces inherited from the original mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputExteriorFaceCount = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExteriorFaceCount", EditConditionHides))
 	FName ExteriorFaceCountAttributeName = PCGUtilsGeometryCollectionIdentity::ExteriorFaceCountAttribute;
 
 	/** Number of faces created by fracture cuts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
 	bool bOutputInteriorFaceCount = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Attributes|Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputInteriorFaceCount", EditConditionHides))
 	FName InteriorFaceCountAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorFaceCountAttribute;
 
@@ -215,7 +215,7 @@ public:
 	 * Adjacency comes from the engine's precise proximity - touching vertices, or touching coplanar
 	 * opposite-facing triangles - which is exactly what fracture cuts produce.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cluster", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cluster", meta=(PCG_Overridable))
 	bool bOutputCluster = false;
 
 	/**
@@ -225,20 +225,20 @@ public:
 	 * to how damage actually propagates. Requires generating convex hulls for every piece, so it is markedly
 	 * slower than adjacency alone.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cluster",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cluster",
 		meta=(PCG_Overridable, EditCondition="bOutputCluster", EditConditionHides))
 	bool bOutputContactArea = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cluster",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cluster",
 		meta=(PCG_Overridable, EditCondition="bOutputCluster && bOutputContactArea", EditConditionHides))
 	FName ContactAreaAttributeName = TEXT("GC_ContactArea");
 
 	/** Width of the contact where it is thin - separates a face-to-face join from a corner touch. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cluster",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cluster",
 		meta=(PCG_Overridable, EditCondition="bOutputCluster", EditConditionHides))
 	bool bOutputSharpContactWidth = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Cluster",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cluster",
 		meta=(PCG_Overridable, EditCondition="bOutputCluster && bOutputSharpContactWidth", EditConditionHides))
 	FName SharpContactWidthAttributeName = TEXT("GC_SharpContactWidth");
 

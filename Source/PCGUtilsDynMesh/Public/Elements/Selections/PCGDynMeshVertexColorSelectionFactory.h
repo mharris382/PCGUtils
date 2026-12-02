@@ -76,36 +76,36 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshVertexColorSelectionMode SelectionMode = EPCGUtilsDynMeshVertexColorSelectionMode::Channel;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel", EditConditionHides))
 	EPCGUtilsDynMeshVertexColorChannel Channel = EPCGUtilsDynMeshVertexColorChannel::Red;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel", EditConditionHides))
 	EPCGUtilsDynMeshDistanceComparison Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, UIMin="0.0", UIMax="1.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, UIMin="0.0", UIMax="1.0",
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel", EditConditionHides))
 	double ChannelValue = 0.5;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, ClampMin="0.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0",
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel && (Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyEqual || Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual)", EditConditionHides))
 	double Tolerance = 0.001;
 
 	/** RGBA reference color used by Linear Color Distance mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::ColorDistance", EditConditionHides))
 	FLinearColor ReferenceColor = FLinearColor::White;
 
 	/** Maximum four-channel Euclidean distance from Reference Color. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, ClampMin="0.0", UIMax="2.0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0", UIMax="2.0",
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::ColorDistance", EditConditionHides))
 	double ColorDistanceThreshold = 0.1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

@@ -94,11 +94,11 @@ public:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshLODMode Mode = EPCGUtilsDynMeshLODMode::List;
 
 	/** What each LOD entry's value means. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::List", EditConditionHides))
 	EPCGUtilsDynMeshLODMetric Metric = EPCGUtilsDynMeshLODMetric::DecimationRatio;
 
@@ -107,17 +107,17 @@ public:
 	 * and 0.8 of the triangles, read in @Data mode from LOD0Ratio, LOD1Ratio and LOD2Ratio. An entry added here
 	 * defaults its attribute to LOD<n>Ratio.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::List", EditConditionHides))
 	TArray<FPCGUtilsDynMeshLODLevel> LODs;
 
 	/** How many LODs each input gives, LOD 0 included. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, ClampMin=1, UIMin=1, UIMax=8,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=1, UIMin=1, UIMax=8,
 		DisplayName="LOD Count", EditCondition="Mode==EPCGUtilsDynMeshLODMode::Automatic", EditConditionHides))
 	int32 LODCount = 3;
 
 	/** What LOD 0's reduction is given as. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, DisplayName="LOD 0 Target",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="LOD 0 Target",
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::Automatic", EditConditionHides))
 	EPCGUtilsDynMeshLOD0Target LOD0Target = EPCGUtilsDynMeshLOD0Target::DecimationRatio;
 
@@ -127,7 +127,7 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) between 0 and 1 per input from that input's
 	 * @Data domain (default LOD0Ratio). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, DisplayName="LOD 0 Decimation Ratio",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="LOD 0 Decimation Ratio",
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::Automatic && LOD0Target==EPCGUtilsDynMeshLOD0Target::DecimationRatio", EditConditionHides))
 	FPCGUtilsInputShorthandDouble01 LOD0DecimationRatio;
 
@@ -138,7 +138,7 @@ public:
 	 * @Data mode reads one integer (Integer32 or Integer64, not negative) per input from that input's @Data domain
 	 * (default LOD0MaxTriangles). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, DisplayName="LOD 0 Max Triangle Count",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="LOD 0 Max Triangle Count",
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::Automatic && LOD0Target==EPCGUtilsDynMeshLOD0Target::MaxTriangleCount", EditConditionHides))
 	FPCGUtilsInputShorthandInteger32Abs LOD0MaxTriangleCount;
 
@@ -149,7 +149,7 @@ public:
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) between 0 and 1 per input from that input's
 	 * @Data domain (default LODReductionPerLOD). Required on every input; the constant is never used as a fallback.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", meta=(PCG_Overridable, DisplayName="Reduction Per LOD",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Reduction Per LOD",
 		EditCondition="Mode==EPCGUtilsDynMeshLODMode::Automatic", EditConditionHides))
 	FPCGUtilsInputShorthandDouble01 ReductionPerLOD;
 
@@ -157,18 +157,18 @@ public:
 	 * Geometry Script simplifier options every LOD is decimated with. Its weight-map handle is used as set. An engine
 	 * options struct, so it stays a plain constant.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LODs", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	FGeometryScriptSimplifyMeshOptions SimplifyOptions;
 
 	/**
 	 * Required output. @Data attribute (int32) receiving each output's LOD number, 0 for the most detailed. The High
 	 * Quality Source output gets -1. Paint Vertex Color's and Save Static Mesh's LOD Attribute read it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName LODAttribute = TEXT("LOD");
 
 	/** Write a value that groups each input's LODs to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteGroupAttribute = true;
 
 	/**
@@ -176,7 +176,7 @@ public:
 	 * can group them. An input that already has this attribute keeps its value, so meshes from DynMesh | From Static
 	 * Mesh keep their SourceMesh path. An input without it gets its index on In (int32).
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, EditCondition="bWriteGroupAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bWriteGroupAttribute"))
 	FName GroupAttribute = TEXT("SourceMesh");
 
 	/**
@@ -185,14 +185,14 @@ public:
 	 * Save High Quality Source From Attribute) writes it to the asset's Hi-Res Source Model in the same call as the
 	 * LODs.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, DisplayName="Output High Quality Source Mesh"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, DisplayName="Output High Quality Source Mesh"))
 	bool bOutputHighQualitySource = false;
 
 	/**
 	 * Required with Output High Quality Source Mesh. @Data attribute (bool) written on every output: true on the
 	 * unchanged source, false on each LOD.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable, DisplayName="High Quality Source Attribute",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, DisplayName="High Quality Source Attribute",
 		EditCondition="bOutputHighQualitySource"))
 	FName HighQualitySourceAttribute = TEXT("IsHighQualitySource");
 

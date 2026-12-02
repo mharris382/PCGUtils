@@ -167,11 +167,11 @@ public:
 	 * If the mesh has no color overlay it will be created and initialized
 	 * (one element per vertex, default white, before values are written).
 	 */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Vertex Colors", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Vertex Colors", meta = (PCG_Overridable))
 	bool bWriteVertexColors = false;
 
 	/** How to source the color data from the point set. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Vertex Colors",
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Vertex Colors",
 		meta = (PCG_Overridable, EditCondition = "bWriteVertexColors"))
 	EApplyPointsVertexColorMode VertexColorMode = EApplyPointsVertexColorMode::FullOverwrite;
 
@@ -179,7 +179,7 @@ public:
 	 * Per-channel source attributes for ComponentWise mode.
 	 * Only used when VertexColorMode == ComponentWise.
 	 */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Vertex Colors",
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Vertex Colors",
 		meta = (PCG_Overridable,
 			EditCondition = "bWriteVertexColors && VertexColorMode == EApplyPointsVertexColorMode::ComponentWise",
 			EditConditionHides))
@@ -193,7 +193,7 @@ public:
 	 * If a specified UV layer doesn't exist it will be created and initialized
 	 * (one element per vertex, UV (0,0), before values are written).
 	 */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "UV Channels", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|UVs", meta = (PCG_Overridable))
 	TArray<FApplyPointsUVChannelMapping> UVChannelMappings;
 };
 

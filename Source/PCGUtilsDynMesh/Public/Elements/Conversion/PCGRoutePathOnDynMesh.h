@@ -79,20 +79,12 @@ public:
 #endif
 
 	/**
-	 * Treat the incoming guide points as world space and emit the routed path in world space, converting through
-	 * the DynMesh's target actor transform. Disable when the guide path is already in the mesh's own coordinate
-	 * space. Follows the PCGUtilsDynMesh world/local convention (see PCGUtilsDynMeshSpaceHelpers).
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable))
-	bool bWorldSpace = true;
-
-	/**
 	 * Farthest a guide point may sit from the mesh and still be accepted as an anchor, in mesh-local units.
 	 * Zero means unlimited, matching the module's existing distance-limit convention, and lets a sparse authored
 	 * guide path float well off the generated geometry. A guide point beyond this distance fails its adjoining
 	 * segments with a graph warning instead of snapping to a far-away part of the mesh.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Routing", meta=(PCG_Overridable, ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
 	double MaxProjectionDistance = 0.0;
 
 	/**
@@ -100,7 +92,7 @@ public:
 	 * Is Closed Attribute Name. The output then repeats no point at the join, matching the closed-path
 	 * convention used by DynMesh Selection To Paths.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Routing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bRouteClosedPaths = true;
 
 	/**
@@ -109,8 +101,16 @@ public:
 	 * output so downstream path consumers can tell open from closed. Optional on input (absent means open);
 	 * nothing is written to the output when this is None.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Routing", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName IsClosedAttributeName = TEXT("IsClosed");
+
+	/**
+	 * Treat the incoming guide points as world space and emit the routed path in world space, converting through
+	 * the DynMesh's target actor transform. Disable when the guide path is already in the mesh's own coordinate
+	 * space. Follows the PCGUtilsDynMesh world/local convention (see PCGUtilsDynMeshSpaceHelpers).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bWorldSpace = true;
 
 	/**
 	 * Where each routed point's attributes and per-point values come from in the guide path.
@@ -124,11 +124,11 @@ public:
 	 * is the whole point of routing, Steepness comes from Point Steepness, and Seed is recomputed from the
 	 * routed position so points sharing a guide point do not share a seed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshRoutePathInheritance MetadataInheritance = EPCGUtilsDynMeshRoutePathInheritance::Interpolate;
 
 	/** Steepness assigned to every generated path point. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Points", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
 	float PointSteepness = 1.0f;
 
 protected:

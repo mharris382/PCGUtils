@@ -33,29 +33,29 @@ struct PCGUTILSFRACTURE_API FPCGPlanarFractureCommonSettings
 	GENERATED_BODY()
 
 	/** Drives plane placement, angle/offset variation, and Chance To Fracture. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 RandomSeed = 0;
 
 	/** Probability that each targeted bone is fractured. 1 fractures every target. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", ClampMax="1.0"))
 	float ChanceToFracture = 1.0f;
 
 	/** Gap left between neighbouring pieces. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	float Grout = 0.0f;
 
 	/** Split a fractured piece into separate bones when the cut leaves it in disconnected parts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands", meta=(PCG_Overridable))
 	bool bSplitIslands = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float CloseVertexDistance = 0.001f;
 
 	/** If > 0, bridge separate islands whose surfaces are within this vertex-to-triangle distance. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
 
@@ -67,10 +67,10 @@ struct PCGUTILSFRACTURE_API FPCGPlanarFractureCommonSettings
 	 * displacement itself. Leaving it off costs nothing here - the plane, slice and brick cutters skip the
 	 * subdivision entirely when the amplitude is zero, unlike the Voronoi entry point.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Noise", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise", meta=(PCG_Overridable))
 	bool bAddSurfaceNoise = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Noise",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise",
 		meta=(PCG_Overridable, EditCondition="bAddSurfaceNoise"))
 	FPCGFractureNoiseSettings Noise;
 
@@ -135,25 +135,20 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
+	/** Preserve point/random plane placement, or resolve one plane against the target collection bounds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsPlaneTransformMode TransformMode = EPCGUtilsPlaneTransformMode::Explicit;
+
 	/**
 	 * How many planes to scatter through the target's bounds.
 	 *
 	 * Ignored when points are connected to Planes: those points become the cut pattern, and no random planes
 	 * are added to it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Planar",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="1", UIMax="100",
 			EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::Explicit", EditConditionHides))
 	int32 NumPlanes = 1;
-
-	/** Preserve point/random plane placement, or resolve one plane against the target collection bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Planar", meta=(PCG_Overridable))
-	EPCGUtilsPlaneTransformMode TransformMode = EPCGUtilsPlaneTransformMode::Explicit;
-
-	/** Builder-style placement of one plane against the target collection's local bounds. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Planar",
-		meta=(PCG_Overridable, EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::BoundsRelative", EditConditionHides, ShowOnlyInnerProperties))
-	FPCGUtilsBoundsRelativeTransformDetails BoundsPlacement;
 
 	/**
 	 * Convert the Planes points from world space into the collection's space before cutting.
@@ -162,11 +157,16 @@ public:
 	 * DynMesh's local space, so without the conversion every plane lands somewhere else entirely. Disable only
 	 * when the points were already authored in the collection's space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Planar", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::Explicit", EditConditionHides))
 	bool bConvertPlanesToLocalSpace = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	/** Builder-style placement of one plane against the target collection's local bounds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::BoundsRelative", EditConditionHides, ShowOnlyInnerProperties))
+	FPCGUtilsBoundsRelativeTransformDetails BoundsPlacement;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGPlanarFractureCommonSettings Common;
 
 	/**
@@ -247,29 +247,29 @@ public:
 	 * count for an axis-aligned grid is (X+1)(Y+1)(Z+1). Set an axis to 0 to leave it uncut; the default of 1
 	 * on each axis halves all three, giving 8 pieces.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Slice",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", UIMax="50"))
 	int32 SlicesX = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Slice",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", UIMax="50"))
 	int32 SlicesY = 1;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Slice",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0", UIMax="50"))
 	int32 SlicesZ = 1;
 
 	/** Random tilt applied to each slicing plane, in degrees. 0 keeps the grid perfectly axis-aligned. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Slice",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", UIMax="90.0", Units="deg"))
 	float SliceAngleVariation = 0.0f;
 
 	/** Random displacement applied to each slicing plane along its normal. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Slice",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	float SliceOffsetVariation = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGPlanarFractureCommonSettings Common;
 
 protected:
@@ -335,23 +335,23 @@ public:
 #endif
 
 	/** Masonry bond pattern, matching Fracture Mode's Brick tool. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brick", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EFractureBrickBondEnum Bond = EFractureBrickBondEnum::Dataflow_FractureBrickBond_Stretcher;
 
 	/** Defaults are a UK metric brick in centimetres. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brick",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.01", Units="cm"))
 	float BrickLength = 194.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brick",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.01", Units="cm"))
 	float BrickHeight = 57.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brick",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.01", Units="cm"))
 	float BrickDepth = 92.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Fracture", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGPlanarFractureCommonSettings Common;
 
 protected:

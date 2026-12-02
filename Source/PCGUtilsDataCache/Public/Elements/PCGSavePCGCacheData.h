@@ -13,12 +13,12 @@ class PCGUTILSDATACACHE_API UPCGSavePCGCacheDataSettings final : public UPCGSett
 public:
 	UPCGSavePCGCacheDataSettings();
 
-	/** Input pins whose data will be stored in the cache asset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Data")
-	TArray<FPCGPinProperties> Pins;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGUtilsDataCache SaveTargetCache = EPCGUtilsDataCache::Offline;
+
+	/** Input pins whose data will be stored in the cache asset. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
+	TArray<FPCGPinProperties> Pins;
 
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("SavePCGCacheData"); }

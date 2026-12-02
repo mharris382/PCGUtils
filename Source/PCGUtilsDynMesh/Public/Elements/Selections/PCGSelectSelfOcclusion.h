@@ -97,39 +97,39 @@ public:
 #endif
 
 	/** Native mesh element sampled at its position (vertex) or centroid (triangle). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, DisplayName="Occlusion Sample Type"))
 	EPCGDynMeshSelfOcclusionElementType ElementType = EPCGDynMeshSelfOcclusionElementType::Vertex;
 
 	/** Whether the output contains blocked candidates or candidates with a clear ray. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshSelfOcclusionResult Result = EPCGDynMeshSelfOcclusionResult::Occluded;
 
 	/** Direction from each element toward the light or visibility source. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	FVector TraceDirection = FVector::UpVector;
 
 	/** Coordinate space in which Trace Direction is expressed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
 
 	/** Maximum ray length in mesh-local units. Zero means unlimited. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Trace", meta=(PCG_Overridable, ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable, ClampMin="0.0"))
 	double MaximumDistance = 0.0;
 
 	/** Moves the ray origin along the element normal to avoid numerical self-intersections. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0"))
 	double NormalOffset = 0.1;
 
 	/** Moves the ray origin forward along Trace Direction to avoid zero-distance intersections. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Self Hit Prevention", meta=(PCG_Overridable, ClampMin="0.0"))
 	double DirectionOffset = 0.1;
 
 	/** Ignore the source triangle, or every triangle incident to the source vertex, during its ray query. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Self Hit Prevention", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Self Hit Prevention", meta=(PCG_Overridable))
 	bool bIgnoreSourceTriangles = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

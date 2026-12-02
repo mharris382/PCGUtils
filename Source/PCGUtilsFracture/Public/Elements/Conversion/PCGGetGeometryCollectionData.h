@@ -65,11 +65,11 @@ public:
 	 * sitting somewhere else. Turning it off imports each collection at the origin, which is only what you want
 	 * when the placement is genuinely irrelevant.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bConvertWorldToActorLocal = true;
 
 	/** Carry each component's material list onto its GC data, respecting component-level overrides. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bExtractMaterials = true;
 
 	/**
@@ -79,7 +79,7 @@ public:
 	 * that was cut. Nothing downstream can use it and every later operation carries it along, so it is discarded
 	 * by default - the same choice GC | Fracture and GC | From Asset make.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bKeepHiddenGeometry = false;
 };
 

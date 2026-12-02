@@ -55,11 +55,11 @@ protected:
 
 public:
 	
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<UMaterialInterface> Material;
 
 	/** The slot the material is put in. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material", meta=(PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Settings", meta=(PCG_Overridable, ClampMin = "0"))
 	int32 MaterialSlot = 0;
 
 	/**
@@ -67,7 +67,7 @@ public:
 	 * with a single surface wants. Off: triangles keep the slots they have and only the material in Material Slot is
 	 * replaced, so a mesh whose regions already carry different surfaces keeps them.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Material", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Settings", meta=(PCG_Overridable))
 	bool bAssignToAllTriangles = true;
 
 	///**

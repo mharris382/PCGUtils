@@ -57,18 +57,18 @@ class PCGUTILSFRACTURE_API UPCGGeometryCollectionDataflowSettings : public UPCGU
 public:
 #if WITH_EDITORONLY_DATA
 	/** Editor-only reference: the settings remain loadable in packaged graphs. */
-	UPROPERTY(EditAnywhere, Category="Dataflow", meta=(AllowedClasses="/Script/DataflowEngine.Dataflow"))
+	UPROPERTY(EditAnywhere, Category="Settings", meta=(AllowedClasses="/Script/DataflowEngine.Dataflow"))
 	TSoftObjectPtr<UObject> DataflowAsset;
 #endif
-	UPROPERTY(EditAnywhere, Category="Interface", meta=(TitleProperty="Name"))
+	UPROPERTY(EditAnywhere, Category="Settings", meta=(TitleProperty="Name"))
 	TArray<FPCGUtilsDataflowInput> Inputs = { FPCGUtilsDataflowInput() };
 	/** Each name binds to a PCG Output GC bridge node in the Dataflow asset. */
-	UPROPERTY(EditAnywhere, Category="Interface")
+	UPROPERTY(EditAnywhere, Category="Settings")
 	TArray<FName> Outputs = { FName(TEXT("GC")) };
-	UPROPERTY(EditAnywhere, Category="Parameters", meta=(TitleProperty="Name"))
+	UPROPERTY(EditAnywhere, Category="Settings", meta=(TitleProperty="Name"))
 	TArray<FPCGUtilsDataflowParameter> Parameters;
 	/** Converts PCG world-space points into the collection's local space. */
-	UPROPERTY(EditAnywhere, Category="Interface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, Category="Settings", meta=(PCG_Overridable))
 	bool bPointsInCollectionSpace = true;
 	UFUNCTION(CallInEditor, Category="Dataflow")
 	void RefreshInterface();

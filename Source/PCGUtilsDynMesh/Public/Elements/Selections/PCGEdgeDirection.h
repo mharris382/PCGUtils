@@ -90,27 +90,27 @@ public:
 #endif
 
 	/** Reference direction axis. Custom uses Custom Direction below. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshDirectionAxis Axis = EPCGDynMeshDirectionAxis::Z;
 
 	/** Reference direction used when Axis is Custom. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Axis==EPCGDynMeshDirectionAxis::Custom", EditConditionHides))
 	FVector CustomDirection = FVector::UpVector;
 
 	/** Whether Axis/Custom Direction is expressed in world space or in the Dynamic Mesh's own local space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshDirectionSpace Space = EPCGDynMeshDirectionSpace::World;
 
 	/** Parallel selects edges aligned with the reference direction; Perpendicular selects edges orthogonal to it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshDirectionRelationship Relationship = EPCGDynMeshDirectionRelationship::Perpendicular;
 
 	/** Angular tolerance, in degrees, around the exact Parallel/Perpendicular angle. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Direction", meta=(PCG_Overridable, ClampMin="0.0", ClampMax="90.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0", ClampMax="90.0"))
 	float AngularToleranceDegrees = 5.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

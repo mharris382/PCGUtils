@@ -42,10 +42,10 @@ public:
 	}
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetComponentDataSettings ComponentSettings;
+	FGetPathElementSettingsConfiguration PathSettings;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ShowOnlyInnerProperties))
-	FGetPathElementSettingsConfiguration PathSettings;
+	FGetComponentDataSettings ComponentSettings;
 
 	/**
 	 * Write the path's index within its provider to @Data (Integer32, optional). Only providers that supply several

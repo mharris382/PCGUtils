@@ -174,11 +174,11 @@ public:
 	TArray<FPCGNiagaraUserParameterMapping> Parameters;
 
 	/** Adds the Arrays pin and writes array user parameters from it. Not overridable: it changes the pins. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Arrays")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Arrays")
 	bool bWriteArrays = false;
 
 	/** Array sets read from the Arrays pin. Every array is written to every component In names. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Arrays", meta=(EditCondition="bWriteArrays", EditConditionHides, TitleProperty="Tag {SourceTag}"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Arrays", meta=(EditCondition="bWriteArrays", EditConditionHides, TitleProperty="Tag {SourceTag}"))
 	TArray<FPCGNiagaraArraySet> ArraySets;
 
 protected:

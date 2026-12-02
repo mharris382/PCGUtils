@@ -37,7 +37,7 @@ public:
 	 * Keep the selected bones and delete everything else instead. Applied to the resolved selection before
 	 * pruning, so all the same root/hierarchy rules still hold.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Prune", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bInvertSelection = false;
 
 protected:

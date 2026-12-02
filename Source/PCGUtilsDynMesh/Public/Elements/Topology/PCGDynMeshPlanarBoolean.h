@@ -98,7 +98,7 @@ enum class EPCGDynMeshPlanarBooleanWeld : uint8
  * inherited per Vertex Attribute Inheritance. Whole-mesh operation: like DynMesh | Boolean, it takes no Selection
  * or Selector (partial application has no meaning for a boolean of two whole surfaces).
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=(Selector),
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"),
 	meta=(Keywords="DynMesh mesh planar boolean 2d polygon clipper union intersect difference subtract exclusive xor trim cut stitch weld surface coplanar project"))
 class PCGUTILSDYNMESH_API UPCGDynMeshPlanarBooleanSettings : public UPCGUtilsDynMeshOperandProcessBaseSettings
 {
@@ -229,7 +229,7 @@ public:
 	EPCGDynMeshPlanarBooleanWeld WeldPosition = EPCGDynMeshPlanarBooleanWeld::KeepB;
 
 	/** How cut triangles are rebuilt. Triangles that are not cut are always kept exactly as they were. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Attributes, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	EPCGDynMeshPlanarBooleanTriangulation Triangulation = EPCGDynMeshPlanarBooleanTriangulation::Delaunay;
 
 	/**
@@ -237,18 +237,18 @@ public:
 	 * always come from the source triangle. Interpolate (default) preserves the most; Nearest copies the nearest
 	 * source corner; None keeps the layers without inheriting values.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Attributes, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	EPCGDynMeshPlanarBooleanInheritance VertexAttributeInheritance = EPCGDynMeshPlanarBooleanInheritance::Interpolate;
 
 	/** Move B's PolyGroup IDs (the default groups and every group layer) past A's, so the two sets stay distinct. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Attributes, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOffsetOperandPolygroups = true;
 
 	/**
 	 * Add B's material slots to the output's slot list (A's slots first; a material A already has is shared) and
 	 * remap B's material IDs to match. Off keeps B's material IDs as they are, which assumes B already uses A's slots.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Attributes, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bMergeOperandMaterials = true;
 
 	/** 2D distance under which two points are treated as one (seam vertices, outline crossings). */

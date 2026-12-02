@@ -66,36 +66,36 @@ public:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 
-	/** Target Static Mesh asset that receives the LODs. Ignored when Use Target Asset Attribute is set. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target", meta = (PCG_Overridable, EditCondition = "!bUseTargetAssetAttribute"))
-	TSoftObjectPtr<UStaticMesh> TargetStaticMesh;
-
 	/** Read the target Static Mesh's soft object path from an FSoftObjectPath attribute on the Target pin instead. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bUseTargetAssetAttribute = false;
 
+	/** Target Static Mesh asset that receives the LODs. Ignored when Use Target Asset Attribute is set. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "!bUseTargetAssetAttribute"))
+	TSoftObjectPtr<UStaticMesh> TargetStaticMesh;
+
 	/** FSoftObjectPath attribute (on the Target Attribute Set) that holds the target Static Mesh path. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target", meta = (PCG_Overridable, EditCondition = "bUseTargetAssetAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "bUseTargetAssetAttribute"))
 	FName TargetAssetAttribute = TEXT("TargetAsset");
 
 	/** If the target path does not resolve, create a new UStaticMesh asset there instead of failing. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Target", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bCreateAssetIfMissing = false;
 
 	/** How each incoming DynMesh is mapped to a LOD index. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Assignment", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LOD Assignment", meta = (PCG_Overridable))
 	EPCGUtilsLODAssignmentMode LODAssignmentMode = EPCGUtilsLODAssignmentMode::ByInputOrder;
 
 	/** By Input Order only: the Nth connected edge is written to LOD (BaseLODIndex + N). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Assignment", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByInputOrder"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LOD Assignment", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByInputOrder"))
 	int32 BaseLODIndex = 0;
 
 	/** By Tag only: tag prefix that precedes the LOD index (tag "LOD2" -> LOD index 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Assignment", meta = (PCG_Overridable, EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByTag"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LOD Assignment", meta = (PCG_Overridable, EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByTag"))
 	FName LODTagPrefix = TEXT("LOD");
 
 	/** By Input Order only: warn (not fail) if triangle counts are not non-increasing across the ordered inputs. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Assignment", meta = (PCG_Overridable, EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByInputOrder"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LOD Assignment", meta = (PCG_Overridable, EditCondition = "LODAssignmentMode == EPCGUtilsLODAssignmentMode::ByInputOrder"))
 	bool bWarnOnNonMonotonicTriangleCount = true;
 
 	/**
@@ -103,19 +103,19 @@ public:
 	 * When any positive value is present, auto LOD screen-size computation is disabled on the asset and the
 	 * supplied values are applied to the written LODs. Leave empty to keep the asset's current behaviour.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Settings", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable))
 	TArray<float> LODScreenSizes;
 
 	/** Passed to CopyMeshToStaticMesh: assume DynMesh material IDs are section indices on the target. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Settings", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable))
 	bool bUseSectionMaterials = true;
 
 	/** Regenerate normals on write. Off by default - the pipeline expects upstream / baked normals. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Settings", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable))
 	bool bRecomputeNormals = false;
 
 	/** Regenerate tangents on write. Off by default - the pipeline expects upstream / baked tangents. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LOD Settings", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable))
 	bool bRecomputeTangents = false;
 
 protected:

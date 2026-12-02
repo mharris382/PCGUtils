@@ -34,28 +34,28 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionX = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionY = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionZ = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsX = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsY = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsZ = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Box", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -74,37 +74,37 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	/** LatLong is the classic latitude/longitude sphere; Box projects a subdivided cube. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable))
-	EPCGCreatePrimitiveSphereTopology Topology = EPCGCreatePrimitiveSphereTopology::LatLong;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Radius = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "2",
+	/** LatLong is the classic latitude/longitude sphere; Box projects a subdivided cube. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
+	EPCGCreatePrimitiveSphereTopology Topology = EPCGCreatePrimitiveSphereTopology::LatLong;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "2",
 		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
 	int32 StepsPhi = 10;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "3",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3",
 		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
 	int32 StepsTheta = 16;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
 		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
 	int32 StepsX = 6;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
 		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
 	int32 StepsY = 6;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable, ClampMin = "1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
 		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
 	int32 StepsZ = 6;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Center;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -123,25 +123,25 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Radius = 30.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float LineLength = 75.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable, ClampMin = "2"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "2"))
 	int32 HemisphereSteps = 5;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 CircleSteps = 8;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 SegmentSteps = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Capsule", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -160,25 +160,25 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Radius = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Height = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 RadialSteps = 12;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 HeightSteps = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bCapped = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cylinder", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -197,28 +197,28 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float BaseRadius = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float TopRadius = 5.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Height = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 RadialSteps = 12;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 HeightSteps = 4;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bCapped = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cone", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -237,26 +237,26 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float MajorRadius = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float MinorRadius = 25.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 MajorSteps = 16;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 MinorSteps = 8;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
 	/** Controls revolve angle/direction; RevolveDegrees < 360 produces a partial torus arc. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Torus", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptRevolveOptions RevolveOptions;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -275,19 +275,19 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionX = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionY = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsWidth = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsHeight = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -306,25 +306,25 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionX = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float DimensionY = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float CornerRadius = 5.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsWidth = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 StepsHeight = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Rounded Rectangle", meta = (PCG_Overridable, ClampMin = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1"))
 	int32 StepsRound = 4;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -343,27 +343,27 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float Radius = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable, ClampMin = "3"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3"))
 	int32 AngleSteps = 16;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	int32 SpokeSteps = 0;
 
 	/** Degrees; a StartAngle/EndAngle range under a full 360 produces a partial disc / pie wedge. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	float StartAngle = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	float EndAngle = 360.0f;
 
 	/** Radius of a central hole; produces a ring/annulus when greater than zero. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Disc", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float HoleRadius = 0.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -382,23 +382,23 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Linear Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float StepWidth = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Linear Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float StepHeight = 20.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Linear Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float StepDepth = 30.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Linear Stairs", meta = (PCG_Overridable, ClampMin = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1"))
 	int32 NumSteps = 8;
 
 	/** If true, each step is a floating slab instead of a solid stacked staircase. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Linear Stairs", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bFloating = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:
@@ -417,26 +417,26 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float StepWidth = 100.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float StepHeight = 20.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable, ClampMin = "0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0"))
 	float InnerRadius = 150.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	float CurveAngle = 90.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable, ClampMin = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1"))
 	int32 NumSteps = 8;
 
 	/** If true, each step is a floating slab instead of a solid stacked staircase. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Curved Stairs", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bFloating = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Primitive Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
 
 protected:

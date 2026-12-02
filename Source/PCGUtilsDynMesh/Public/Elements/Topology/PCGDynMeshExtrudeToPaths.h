@@ -91,11 +91,11 @@ public:
 	 * How rim and paths are matched. By Shape fits each rim loop to the closest path outline, any point count.
 	 * By Vertex ID moves each rim vertex to the point naming it. Nodes saved before By Shape existed load as By Vertex ID.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshExtrudeToPathsMatching Matching = EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape;
 
 	/** By Shape: whether the selected faces are kept with their rim fitted to the path, or replaced by a flat fill of it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape", EditConditionHides))
 	EPCGUtilsDynMeshExtrudeToPathsInnerFaces InnerFaces = EPCGUtilsDynMeshExtrudeToPathsInnerFaces::Keep;
 
@@ -104,7 +104,7 @@ public:
 	 * and a path still match. A rim loop with no path within it stays where it is; a path with no rim loop is unused.
 	 * Both are logged. Zero matches at any distance.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ClampMin="0.0", EditCondition="Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape", EditConditionHides))
 	double MaxMatchDistance = 0.0;
 
@@ -113,7 +113,7 @@ public:
 	 * to. It is what DynMesh | Selection To Paths writes when Output Vertex Index is on, under the same default name.
 	 * By Shape reads no attribute.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByVertexID", EditConditionHides))
 	FName VertexIndexAttribute = TEXT("VertexIndex");
 
@@ -122,23 +122,23 @@ public:
 	 * they are used. Leave on when the paths came from Selection To Paths with Output To World Space on, which is
 	 * its default. Turn off when they were output mesh-local.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bPathsInWorldSpace = true;
 
 	/**
 	 * What the vertices inside the selected faces do. Faces with no vertex of their own inside are not affected.
 	 * Does not apply to Refill From Path, which has no interior vertices.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByVertexID || InnerFaces == EPCGUtilsDynMeshExtrudeToPathsInnerFaces::Keep", EditConditionHides))
 	EPCGUtilsDynMeshExtrudeToPathsInterior InteriorVertices = EPCGUtilsDynMeshExtrudeToPathsInterior::Keep;
 
 	/** UVs of the new strip faces (and of a refilled cap) are planar-projected and scaled by this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Extrude To Paths", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UVScale = 1.0f;
 
 	/** Which faces come out as the result selection: the faces that were selected, the new strip, or both. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Result", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	virtual bool RequiresSelection() const override { return true; }

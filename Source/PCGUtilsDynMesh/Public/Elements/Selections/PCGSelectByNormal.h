@@ -45,15 +45,15 @@ public:
 #endif
 
 	/** Type of mesh element to select. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshNormalSelectionElementType ElementType = EPCGDynMeshNormalSelectionElementType::Triangle;
 
 	/** Reference direction that element normals are compared against. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector ReferenceDirection = FVector(0.0, 0.0, 1.0);
 
 	/** Minimum Dot(ElementNormal, ReferenceDirection) for an element to be selected. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, ClampMin="-1.0", ClampMax="1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="-1.0", ClampMax="1.0"))
 	float DotThreshold = 0.9f;
 
 protected:

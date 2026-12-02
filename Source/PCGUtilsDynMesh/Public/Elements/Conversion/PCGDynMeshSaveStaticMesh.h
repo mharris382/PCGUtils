@@ -61,54 +61,61 @@ public:
 	 * (default AssetName); a mesh without it is not saved, the constant is not a fallback. A constant name given
 	 * more than one mesh gets "_<index>" appended, the mesh's index on the In pin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	FPCGUtilsInputShorthandString AssetName;
 
 	/**
 	 * Content folder to save each mesh's asset in, such as /Game/Meshes. In @Data mode, a required String or Name
 	 * @Data attribute on each mesh (default AssetPath); a mesh without it is not saved.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	FPCGUtilsInputShorthandString AssetPath;
 
 	/**
 	 * Opens the editor's Save Asset dialog, as the engine node does. Only with a single mesh on the pin: given more,
 	 * the node warns and saves them all without asking. Off by default, unlike the engine node.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bOpenSaveDialog = false;
 
 	/** Saves each package to disk once its mesh is written. Off leaves the assets modified but unsaved. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Asset", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	bool bSaveOnExportEnded = true;
 
 	/**
 	 * Takes priority over Copy Mesh To Asset Options' Replace Materials. On: a mesh that carries materials gives
 	 * them to its asset. Off: Copy Mesh To Asset Options decides.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh", meta = (PCG_Overridable, DisplayName = "Export Materials From DynMesh"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, DisplayName = "Export Materials From DynMesh"))
 	bool bExportMaterialsFromDynMesh = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	FGeometryScriptCopyMeshToAssetOptions CopyMeshToAssetOptions;
 
-	/** The LOD every mesh is written to. Unused with Save LODs From Attribute, where each mesh's @Data decides. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mesh", meta = (PCG_Overridable, EditCondition = "!bSaveLODsFromAttribute"))
-	FGeometryScriptMeshWriteLOD MeshWriteLOD;
+	/**
+	 * Soft object path attribute written on each OutAssetPath attribute set, naming the asset saved. Always written,
+	 * as the engine node does: it is what the output is for. Default AssetPath, the engine node's name.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
+	FName OutputAssetAttributeName = TEXT("AssetPath");
 
 	/**
 	 * Meshes that would save to the same asset become its LODs, each written to the LOD its LOD Attribute names,
 	 * instead of being an error. A constant Asset Name then gets no index suffix, so a constant name and path save
 	 * every input as one asset's LODs. LODs the asset already had beyond the highest one written are removed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LODs", meta = (PCG_Overridable, DisplayName = "Save LODs From Attribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, DisplayName = "Save LODs From Attribute"))
 	bool bSaveLODsFromAttribute = false;
+
+	/** The LOD every mesh is written to. Unused with Save LODs From Attribute, where each mesh's @Data decides. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, EditCondition = "!bSaveLODsFromAttribute"))
+	FGeometryScriptMeshWriteLOD MeshWriteLOD;
 
 	/**
 	 * Required with Save LODs From Attribute. @Data attribute (int32 or int64) holding the LOD each mesh is written
 	 * to. One asset's LODs must run 0, 1, 2... with no gap and no repeat. DynMesh | From Static Mesh writes it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LODs", meta = (PCG_Overridable, EditCondition = "bSaveLODsFromAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, EditCondition = "bSaveLODsFromAttribute"))
 	FName LODAttribute = TEXT("LOD");
 
 	/**
@@ -117,7 +124,7 @@ public:
 	 * read. So DynMesh | Generate LODs with Output High Quality Source Mesh saves source and LODs in one call. One
 	 * source per asset, and the asset still needs a LOD 0. An asset given no source keeps the Hi-Res Source it had.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LODs", meta = (PCG_Overridable, DisplayName = "Save High Quality Source From Attribute",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, DisplayName = "Save High Quality Source From Attribute",
 		EditCondition = "bSaveLODsFromAttribute"))
 	bool bSaveHighQualitySourceFromAttribute = true;
 
@@ -126,16 +133,9 @@ public:
 	 * as its asset's Hi-Res Source. A mesh without it is a LOD; one with it but of another type is an error. DynMesh |
 	 * Generate LODs writes it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "LODs", meta = (PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable,
 		EditCondition = "bSaveLODsFromAttribute && bSaveHighQualitySourceFromAttribute"))
 	FName HighQualitySourceAttribute = TEXT("IsHighQualitySource");
-
-	/**
-	 * Soft object path attribute written on each OutAssetPath attribute set, naming the asset saved. Always written,
-	 * as the engine node does: it is what the output is for. Default AssetPath, the engine node's name.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Output", meta = (PCG_Overridable))
-	FName OutputAssetAttributeName = TEXT("AssetPath");
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

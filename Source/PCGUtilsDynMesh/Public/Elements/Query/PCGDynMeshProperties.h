@@ -16,7 +16,7 @@
  * Whole mesh only. The properties always describe the entire mesh; an incoming selection passes through untouched
  * and does not narrow them. Topology nodes such as Simplify can write the free properties themselves, inline.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Query", HideCategories=(Selector),
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Query", HideCategories=("Selection Input"),
 	meta=(Keywords="DynMesh mesh properties info inspect stats statistics count triangles vertices edges materials polygroups bounds area volume quality normals data"))
 class PCGUTILSDYNMESH_API UPCGDynMeshPropertiesSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
@@ -36,11 +36,11 @@ public:
 #endif
 
 	/** Properties that cost nothing to read. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Free", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties Free;
 
 	/** Properties that need one pass over the mesh. Nothing is computed for a property that is off. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Computed", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Measurements", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshComputedProperties Computed;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &Free; }

@@ -89,20 +89,20 @@ public:
 #endif
 
 	/** Whether the point values are Dynamic Mesh vertex IDs or triangle IDs. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshSelectionFromPointsIDMode IDMode = EPCGDynMeshSelectionFromPointsIDMode::VertexIDs;
 
 	/** Integer point attribute containing Dynamic Mesh vertex IDs. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="IDMode == EPCGDynMeshSelectionFromPointsIDMode::VertexIDs", EditConditionHides))
 	FName VertexIndexAttribute = TEXT("VertexIndex");
 
 	/** Integer point attribute containing Dynamic Mesh triangle IDs. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="IDMode == EPCGDynMeshSelectionFromPointsIDMode::TriangleIDs", EditConditionHides))
 	FName TriangleIdAttribute = TEXT("TriangleId");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

@@ -63,7 +63,7 @@ public:
 #endif
 
 	/** Scalar paints one number that the consumer broadcasts to its Write Channels. Color paints the Color Channels below. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPainterValueType ValueType = EPCGUtilsDynMeshPainterValueType::Scalar;
 
 	/**
@@ -75,7 +75,7 @@ public:
 	 * fails with an error naming the attribute and is not painted. Static Mesh Component targets carry no @Data,
 	 * so @Data mode cannot be used with Paint Static Mesh Vertex Colors.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="ValueType == EPCGUtilsDynMeshPainterValueType::Scalar", EditConditionHides))
 	FPCGUtilsInputShorthandFloat Value;
 
@@ -86,7 +86,7 @@ public:
 	 * the attribute shape-path data writes its path color to). The attribute is required on every target; a
 	 * target without it, or with a non-Vector4 value, fails with an error and is not painted.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="ValueType == EPCGUtilsDynMeshPainterValueType::Color", EditConditionHides))
 	FPCGUtilsInputShorthandVector4 Color;
 
@@ -94,11 +94,11 @@ public:
 	 * The channels the color defines. The consumer writes only channels that are both defined here and in its
 	 * own Write Channels; every other channel keeps its existing value. Color only.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="ValueType == EPCGUtilsDynMeshPainterValueType::Color", EditConditionHides))
 	FGeometryScriptColorFlags ColorChannels;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;

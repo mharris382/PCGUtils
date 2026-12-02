@@ -55,97 +55,97 @@ public:
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection",
-		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
-	FPCGUtilsSelectionBlendOptions SelectionBlend;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EPCGUtilsWarpType WarpType = EPCGUtilsWarpType::Bend;
-
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp", meta = (PCG_Overridable))
-	EPCGUtilsWarpControlMode ControlMode = EPCGUtilsWarpControlMode::SettingsTransform;
-
-	/** Fixed warp frame (pivot = location, warp axis = local +Z/-Z). Scale is not used - Geometry Script's warp frame is position+rotation only. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp|Transform",
-		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::SettingsTransform", EditConditionHides))
-	FTransform Orientation = FTransform::Identity;
-
-	/** If enabled, each control point's Bounds along its local Z axis define the warp's lower/upper extent, overriding the Lower Extent/Extent settings below (forcing asymmetric extents). Preferred over authoring extents manually. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp|Point Data",
-		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
-	bool bInferExtentsFromPointBounds = true;
-
-	/** If enabled, converts each control point's transform into the PCG target actor's local space before warping, matching the coordinate space Dynamic Mesh data is expected to be in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp|Point Data",
-		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
-	bool bConvertControlPointsToLocalSpace = true;
-
-	/** If enabled, scales the warp's angle/percent strength (not its extent) by each control point's Density: 1.0 = full configured strength, 0.0 = no effect. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warp|Point Data",
-		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
-	bool bScaleStrengthByPointDensity = false;
 
 	// --- Bend ---
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bend", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
 	float BendAngle = 45.0f;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bend", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
 	float BendExtent = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bend", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
 	bool bBendSymmetricExtents = true;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bend", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Bend && !bBendSymmetricExtents", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Bend && !bBendSymmetricExtents", EditConditionHides))
 	float BendLowerExtent = 10.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bend", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Bend", EditConditionHides))
 	bool bBendBidirectional = true;
 
 	// --- Twist ---
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Twist", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
 	float TwistAngle = 90.0f;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Twist", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
 	float TwistExtent = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Twist", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
 	bool bTwistSymmetricExtents = true;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Twist", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Twist && !bTwistSymmetricExtents", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Twist && !bTwistSymmetricExtents", EditConditionHides))
 	float TwistLowerExtent = 10.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Twist", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Twist", EditConditionHides))
 	bool bTwistBidirectional = true;
 
 	// --- Flare ---
 
 	/** Negative values squish inward instead of flaring outward. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
 	float FlarePercentX = 50.0f;
 
 	/** Negative values squish inward instead of flaring outward. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
 	float FlarePercentY = 50.0f;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
 	float FlareExtent = 50.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
 	bool bFlareSymmetricExtents = true;
 
 	/** Ignored when Infer Extents From Point Bounds is active. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Flare && !bFlareSymmetricExtents", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0", EditCondition = "WarpType==EPCGUtilsWarpType::Flare && !bFlareSymmetricExtents", EditConditionHides))
 	float FlareLowerExtent = 10.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Flare", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, EditCondition = "WarpType==EPCGUtilsWarpType::Flare", EditConditionHides))
 	EGeometryScriptFlareType FlareType = EGeometryScriptFlareType::SinMode;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control", meta = (PCG_Overridable))
+	EPCGUtilsWarpControlMode ControlMode = EPCGUtilsWarpControlMode::SettingsTransform;
+
+	/** Fixed warp frame (pivot = location, warp axis = local +Z/-Z). Scale is not used - Geometry Script's warp frame is position+rotation only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
+		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::SettingsTransform", EditConditionHides))
+	FTransform Orientation = FTransform::Identity;
+
+	/** If enabled, each control point's Bounds along its local Z axis define the warp's lower/upper extent, overriding the Lower Extent/Extent settings below (forcing asymmetric extents). Preferred over authoring extents manually. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
+		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
+	bool bInferExtentsFromPointBounds = true;
+
+	/** If enabled, converts each control point's transform into the PCG target actor's local space before warping, matching the coordinate space Dynamic Mesh data is expected to be in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
+		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
+	bool bConvertControlPointsToLocalSpace = true;
+
+	/** If enabled, scales the warp's angle/percent strength (not its extent) by each control point's Density: 1.0 = full configured strength, 0.0 = no effect. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
+		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
+	bool bScaleStrengthByPointDensity = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
+	FPCGUtilsSelectionBlendOptions SelectionBlend;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
 		FPCGContext* InContext) const override;

@@ -137,25 +137,8 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	/** None leaves the mesh without material slots; Constant (default) uses Material; Attribute reads Material Attribute per cell. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Material", meta=(PCG_Overridable))
-	EPCGVoxelMaterialSource MaterialSource = EPCGVoxelMaterialSource::Constant;
-
-	/** Constant only. Empty means the engine's default surface material. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Material", meta=(PCG_Overridable,
-		EditCondition="MaterialSource == EPCGVoxelMaterialSource::Constant", EditConditionHides))
-	TSoftObjectPtr<UMaterialInterface> Material;
-
-	/**
-	 * Attribute only. Point attribute naming each cell's material: a soft object path or a string. Required in
-	 * Attribute mode. Each distinct value becomes one material slot, in the order first seen.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Material", meta=(PCG_Overridable,
-		EditCondition="MaterialSource == EPCGVoxelMaterialSource::Attribute", EditConditionHides))
-	FName MaterialAttribute = TEXT("Material");
-
 	/** Blocks (default): square cell faces. Bevel: edges cut at an angle, set in the Bevel category; collapse and surface offsets are not used. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelMeshShape Shape = EPCGVoxelMeshShape::Blocks;
 
 	/**
@@ -163,7 +146,7 @@ public:
 	 * merged face keeps every vertex its neighbours use along its edges, so there are no cracks. Ignored in Atlas From
 	 * Attribute mode.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Blocks", EditConditionHides))
 	bool bCollapseCoplanarFaces = false;
 
@@ -173,7 +156,7 @@ public:
 	 * A point whose offsets make its own opposite faces cross (Bounds Max at or below Bounds Min on an axis, both sides
 	 * showing) is not refused: Offset Repair says what it becomes, and the node warns naming it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Blocks", EditConditionHides))
 	EPCGVoxelSurfaceOffset SurfaceOffset = EPCGVoxelSurfaceOffset::None;
 
@@ -181,7 +164,7 @@ public:
 	 * Constant only. Distance every face moves outward; negative moves inward. An inset deep enough to make a point's
 	 * opposite faces cross (more than half its extent when both sides show) is repaired (Offset Repair), with a warning.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Blocks && SurfaceOffset == EPCGVoxelSurfaceOffset::Constant", EditConditionHides))
 	FPCGUtilsInputShorthandDouble SurfaceOffsetDistance{0.0};
 
@@ -190,7 +173,7 @@ public:
 	 * heights make steps with riser walls. Average slopes across them by sharing averaged vertices. With equal offsets
 	 * everywhere (Constant) both give the same mesh.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Blocks && SurfaceOffset != EPCGVoxelSurfaceOffset::None", EditConditionHides))
 	EPCGVoxelOffsetBlend OffsetBlend = EPCGVoxelOffsetBlend::Exact;
 
@@ -198,7 +181,7 @@ public:
 	 * Surface offsets only. What a point becomes when its offsets make its two faces on an axis cross (Bounds Max at
 	 * or below Bounds Min, both sides showing). The node warns either way, naming the points.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Geometry", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Blocks && SurfaceOffset != EPCGVoxelSurfaceOffset::None", EditConditionHides))
 	EPCGVoxelOffsetRepair OffsetRepair = EPCGVoxelOffsetRepair::ThinSlab;
 
@@ -208,57 +191,57 @@ public:
 	 * faces Top when one of its faces points up (grid +Z), Bottom when one points down, otherwise Side. Where two
 	 * bevels would overlap on one face they are scaled down to meet.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel", EditConditionHides))
 	EPCGVoxelBevelControls BevelControls = EPCGVoxelBevelControls::Single;
 
 	/** One Amount only. Bevel of every edge, as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Single", EditConditionHides))
 	float BevelAmount = 0.5f;
 
 	/** Convex / Concave only. Bevel of convex (outside) edges, as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::ConvexConcave", EditConditionHides))
 	float ConvexBevel = 0.5f;
 
 	/** Convex / Concave only. Bevel of concave (inside) edges, as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::ConvexConcave", EditConditionHides))
 	float ConcaveBevel = 0.5f;
 
 	/** Full only. Convex edges with an upward face (grid +Z), as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConvexTopBevel = 0.5f;
 
 	/** Full only. Vertical convex edges, as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConvexSideBevel = 0.5f;
 
 	/** Full only. Convex edges with a downward face (grid -Z), as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConvexBottomBevel = 0.5f;
 
 	/** Full only. Concave edges with an upward face (a floor meeting a wall), as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConcaveTopBevel = 0.5f;
 
 	/** Full only. Vertical concave edges (two walls meeting), as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConcaveSideBevel = 0.5f;
 
 	/** Full only. Concave edges with a downward face (a ceiling meeting a wall), as a fraction of a cell (0 to 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1", UIMin="0", UIMax="1",
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && BevelControls == EPCGVoxelBevelControls::Full", EditConditionHides))
 	float ConcaveBottomBevel = 0.5f;
 
 	/** Scale each point's bevels by Bevel Scale Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel", EditConditionHides))
 	bool bUseBevelScaleAttribute = false;
 
@@ -267,54 +250,71 @@ public:
 	 * Use Bevel Scale Attribute is on. A convex edge uses its cell's value; a concave edge averages the two cells beside
 	 * it. The result is still capped at one cell.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bevel", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="Shape == EPCGVoxelMeshShape::Bevel && bUseBevelScaleAttribute", EditConditionHides))
 	FName BevelScaleAttribute = TEXT("BevelScale");
 
+	/** None leaves the mesh without material slots; Constant (default) uses Material; Attribute reads Material Attribute per cell. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable))
+	EPCGVoxelMaterialSource MaterialSource = EPCGVoxelMaterialSource::Constant;
+
+	/** Constant only. Empty means the engine's default surface material. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable,
+		EditCondition="MaterialSource == EPCGVoxelMaterialSource::Constant", EditConditionHides))
+	TSoftObjectPtr<UMaterialInterface> Material;
+
+	/**
+	 * Attribute only. Point attribute naming each cell's material: a soft object path or a string. Required in
+	 * Attribute mode. Each distinct value becomes one material slot, in the order first seen.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable,
+		EditCondition="MaterialSource == EPCGVoxelMaterialSource::Attribute", EditConditionHides))
+	FName MaterialAttribute = TEXT("Material");
+
 	/** None (default) or Attribute: read each cell's color from Color Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable))
 	EPCGVoxelColorSource VertexColorSource = EPCGVoxelColorSource::None;
 
 	/** Attribute only. The cell color: a Vector4 (RGBA), or anything that converts to one. Default $Color. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable,
 		EditCondition="VertexColorSource == EPCGVoxelColorSource::Attribute", EditConditionHides))
 	FPCGAttributePropertyInputSelector ColorAttribute;
 
 	/** Where neighbouring cells have different colors: Hard (default) keeps each face its cell's color; Smooth blends at shared corners. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Vertex Color", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable,
 		EditCondition="VertexColorSource == EPCGVoxelColorSource::Attribute", EditConditionHides))
 	EPCGVoxelColorTransition ColorTransition = EPCGVoxelColorTransition::Hard;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable))
 	EPCGVoxelUVMode UVMode = EPCGVoxelUVMode::GridProjection;
 
 	/** Grid Projection only. UV units per cell. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable,
 		EditCondition="UVMode == EPCGVoxelUVMode::GridProjection", EditConditionHides))
 	double UVScale = 1.0;
 
 	/** The UV channel written. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable, ClampMin="0", ClampMax="7",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable, ClampMin="0", ClampMax="7",
 		EditCondition="UVMode != EPCGVoxelUVMode::None", EditConditionHides))
 	int32 UVChannel = 0;
 
 	/** Atlas only. Whether Atlas Attribute is a tile index or a UV rectangle. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable,
 		EditCondition="UVMode == EPCGVoxelUVMode::AtlasFromAttribute", EditConditionHides))
 	EPCGVoxelAtlasSource AtlasSource = EPCGVoxelAtlasSource::TileIndex;
 
 	/** Atlas only. Point attribute holding each cell's tile: an integer index (Tile Index) or a Vector4 (Rect). Required in this mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable,
 		EditCondition="UVMode == EPCGVoxelUVMode::AtlasFromAttribute", EditConditionHides))
 	FName AtlasAttribute = TEXT("AtlasTile");
 
 	/** Tile Index only. Tiles across the atlas. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable, ClampMin="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable, ClampMin="1",
 		EditCondition="UVMode == EPCGVoxelUVMode::AtlasFromAttribute && AtlasSource == EPCGVoxelAtlasSource::TileIndex", EditConditionHides))
 	int32 AtlasColumns = 4;
 
 	/** Tile Index only. Tiles down the atlas. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="UVs", meta=(PCG_Overridable, ClampMin="1",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|UVs", meta=(PCG_Overridable, ClampMin="1",
 		EditCondition="UVMode == EPCGVoxelUVMode::AtlasFromAttribute && AtlasSource == EPCGVoxelAtlasSource::TileIndex", EditConditionHides))
 	int32 AtlasRows = 4;
 
@@ -323,7 +323,7 @@ public:
 	 * group; collapsed faces never merge across groups. In Bevel mode a band or corner fill takes the group of one of
 	 * the cells beside it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	EPCGVoxelPolygroupMode Polygroups = EPCGVoxelPolygroupMode::PerFaceDirection;
 
 	/**
@@ -331,7 +331,7 @@ public:
 	 * this mode). Any type that converts to a string works (integers, floats, vectors, names, strings, object paths...);
 	 * values that print the same count as equal.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable,
 		EditCondition="Polygroups == EPCGVoxelPolygroupMode::PerAttributeValue", EditConditionHides))
 	FPCGAttributePropertyInputSelector PolygroupAttribute;
 
@@ -340,16 +340,16 @@ public:
 	 * (values must be 0 or greater). Off, or for any other type: distinct values are numbered 0, 1, 2... in the order
 	 * their first point appears.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable,
 		EditCondition="Polygroups == EPCGVoxelPolygroupMode::PerAttributeValue", EditConditionHides))
 	bool bIntegerValuesAreGroupIds = true;
 
 	/** DynMesh data is in the PCG target actor's local space by convention. Off writes world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bConvertToLocalSpace = true;
 
 	/** Copy the input's @Data attributes (Voxel Size, grid transform and anything else) onto the mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bCopyDataAttributes = true;
 
 protected:

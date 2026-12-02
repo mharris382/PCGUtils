@@ -42,28 +42,28 @@ public:
 	 * Merge every DynMesh on the pin into one collection, each becoming its own bone under a shared root.
 	 * When disabled, each input DynMesh produces its own single-bone collection.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Collection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bMergeInputsIntoOneCollection = true;
 
 	/**
 	 * Split each DynMesh into one bone per connected component. Useful when a mesh already contains separate
 	 * shells; prefer feeding separate DynMeshes when you already have them apart.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands", meta=(PCG_Overridable))
 	bool bSplitIslands = false;
 
 	/** Treat coincident vertices as connected even when the topology does not join them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands"))
 	bool bConnectIslandsByVertexOverlap = false;
 
 	/** Vertices closer than this are considered overlapping. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float ConnectVerticesThreshold = 0.001f;
 
 	/** If > 0, bridge islands whose surfaces are within this vertex-to-triangle distance. 0 disables. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
 

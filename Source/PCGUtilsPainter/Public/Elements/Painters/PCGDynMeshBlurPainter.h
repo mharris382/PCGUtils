@@ -81,25 +81,25 @@ public:
 	 * prefix is optional on DynMesh data. The attribute is required on every target; a target without it, or with
 	 * a negative value, fails with an error and is not painted. Static Mesh Component targets carry no @Data.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs Radius;
 
 	/** How a neighbour's weight falls off with distance. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsPainterBlurFalloff Falloff = EPCGUtilsPainterBlurFalloff::Gaussian;
 
 	/**
 	 * Where Radius is measured. World measures in world centimetres, so the blur looks the same on scaled
 	 * targets; DynMesh Local measures in the mesh's own coordinates.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPainterCoordinateSpace Space = EPCGUtilsDynMeshPainterCoordinateSpace::World;
 
 	/**
 	 * Only average over vertices of the same mesh island (connected component), so separate pieces that sit
 	 * close together never bleed into each other. Pairs with Random Value By Mesh Island.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Painter", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bKeepIslandsSeparate = false;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

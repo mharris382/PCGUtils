@@ -59,33 +59,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	FPCGAttributePropertyInputSelector MeshAttribute;
 
-	/** Copies the input's @Data attributes onto each DynMesh made from it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
-	bool bCopyDataAttributes = true;
-
-	/**
-	 * Writes the attributes of the element that named the mesh (the attribute set entry or the point, Mesh
-	 * Attribute included) to the DynMesh's @Data under their own names. They replace @Data attributes of the same
-	 * name. Does nothing when Mesh Attribute selects @Data.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
-	bool bCopyElementAttributes = true;
-
-	/** Stores the mesh's materials on its DynMesh, as the engine node does. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
-	bool bExtractMaterials = true;
-
-	/** Replaces the extracted materials. Needs as many materials as each mesh has; a mesh with another count is skipped. */
-	UPROPERTY(EditAnywhere, Category = "Settings", meta = (PCG_Overridable, EditCondition = "bExtractMaterials", EditConditionHides))
-	TArray<TSoftObjectPtr<UMaterialInterface>> OverrideMaterials;
-
 	/** LOD type to read from each mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable))
 	EGeometryScriptLODType RequestedLODType = EGeometryScriptLODType::MaxAvailable;
-
-	/** The LOD read from each mesh. Unused with All LODs. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, EditCondition = "!bReadAllLODs"))
-	int32 RequestedLODIndex = 0;
 
 	/**
 	 * Makes one DynMesh per LOD of each mesh, LOD 0 first, instead of reading Requested LOD Index only. Source
@@ -93,33 +69,57 @@ public:
 	 * stores one and the render LOD where it was generated (auto LODs have no source mesh). Pair with LOD Attribute
 	 * and Source Mesh Attribute so Paint Vertex Color and Save Static Mesh can tell the LODs apart.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, DisplayName = "All LODs"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, DisplayName = "All LODs"))
 	bool bReadAllLODs = false;
 
+	/** The LOD read from each mesh. Unused with All LODs. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable, EditCondition = "!bReadAllLODs"))
+	int32 RequestedLODIndex = 0;
+
+	/** Stores the mesh's materials on its DynMesh, as the engine node does. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Materials", meta = (PCG_Overridable))
+	bool bExtractMaterials = true;
+
+	/** Replaces the extracted materials. Needs as many materials as each mesh has; a mesh with another count is skipped. */
+	UPROPERTY(EditAnywhere, Category = "Settings|Materials", meta = (PCG_Overridable, EditCondition = "bExtractMaterials", EditConditionHides))
+	TArray<TSoftObjectPtr<UMaterialInterface>> OverrideMaterials;
+
+	/** Copies the input's @Data attributes onto each DynMesh made from it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
+	bool bCopyDataAttributes = true;
+
+	/**
+	 * Writes the attributes of the element that named the mesh (the attribute set entry or the point, Mesh
+	 * Attribute included) to the DynMesh's @Data under their own names. They replace @Data attributes of the same
+	 * name. Does nothing when Mesh Attribute selects @Data.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
+	bool bCopyElementAttributes = true;
+
 	/** Write each DynMesh's LOD number to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteLODAttribute = true;
 
 	/**
 	 * Optional output. @Data attribute (int32) receiving the LOD the DynMesh was read from: 0 for the most detailed.
 	 * Paint Vertex Color (Paint LODs From Highest Detail) and Save Static Mesh (Save LODs From Attribute) read it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, EditCondition = "bWriteLODAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, EditCondition = "bWriteLODAttribute"))
 	FName LODAttribute = TEXT("LOD");
 
 	/** Write the mesh asset each DynMesh was read from to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteSourceMeshAttribute = true;
 
 	/**
 	 * Optional output. @Data attribute (soft object path) receiving the mesh asset the DynMesh was read from, so the
 	 * LODs of one mesh share a value. Paint Vertex Color's LOD Source Attribute reads it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODSettings", meta = (PCG_Overridable, EditCondition = "bWriteSourceMeshAttribute"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, EditCondition = "bWriteSourceMeshAttribute"))
 	FName SourceMeshAttribute = TEXT("SourceMesh");
 
 	/** Loads the meshes before running instead of in the background. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Debug")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced")
 	bool bSynchronousLoad = false;
 
 protected:

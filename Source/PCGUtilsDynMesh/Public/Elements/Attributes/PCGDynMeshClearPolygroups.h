@@ -30,11 +30,11 @@ public:
 #endif
 
 	/** Which PolyGroup layer to clear. Clearing has no effect if the layer does not exist on the mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroup", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptGroupLayer GroupLayer;
 
 	/** PolyGroup ID written to every cleared triangle. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PolyGroup", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	int32 ClearValue = 0;
 
 	virtual bool GetRequiredSelectionDomain(

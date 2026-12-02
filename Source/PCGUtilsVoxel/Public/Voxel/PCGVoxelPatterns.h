@@ -146,30 +146,30 @@ struct PCGUTILSVOXEL_API FPCGVoxelPattern
 	FPCGVoxelPattern();
 
 	/** For reading graphs, errors and the Pattern Name attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	FName Name;
 
 	/** Given to the points this pattern makes (Apply Patterns: Set Point Color), to see which pattern made what. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	FLinearColor DebugColor = FLinearColor(1.0f, 0.5f, 0.0f);
 
 	/** Claim (default): the boxes take filled cells. Add: the boxes are new cells in empty space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGVoxelPatternOperation Operation = EPCGVoxelPatternOperation::Claim;
 
 	/**
 	 * Cells around the origin that must be filled, empty or unclaimed for the pattern to fit. The origin cell is always filled.
 	 * Cells not listed do not matter. None: the pattern fits wherever its boxes do.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	TArray<FPCGVoxelPatternProbe> Probes;
 
 	/** The chunks made where the pattern fits: all of them or none. At least one; boxes of one pattern may not overlap. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	TArray<FPCGVoxelPatternBox> Boxes;
 
 	/** The rotations the pattern may take to fit; tried in a fixed order (as drawn first), probes and boxes turning together. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	EPCGVoxelRuleTurns Turns = EPCGVoxelRuleTurns::AboutUp;
 
 	/**
@@ -177,15 +177,15 @@ struct PCGUTILSVOXEL_API FPCGVoxelPattern
 	 * lined up end to end): an edge pattern joined along X gives one long edge per wall. None: every fit keeps its own
 	 * chunks. The chunking is the shared voxel compression.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern", meta=(Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelAxes"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelAxes"))
 	int32 JoinAlong = 0;
 
 	/** The longest joined chunk, in cells, along a Join Along axis. 0: no limit. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern", meta=(ClampMin="0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ClampMin="0"))
 	int32 MaxJoinedSpan = 0;
 
 	/** On: probes also read cells added by earlier patterns as filled. Off (default): probes read the input set only. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Pattern")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	bool bProbesSeeAddedCells = false;
 };
 

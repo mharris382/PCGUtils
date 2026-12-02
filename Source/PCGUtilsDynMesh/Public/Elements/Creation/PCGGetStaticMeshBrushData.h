@@ -72,14 +72,14 @@ public:
 	 * Converts each mesh from world space into the PCG target actor's local space before output. Enable this when
 	 * the result will be used with other DynMesh data, which is target-actor-local by convention.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bConvertWorldToActorLocal = true;
 
 	/**
 	 * Data tag added to every combined mesh. It means the mesh is already one self-unioned solid, so the graph can
 	 * skip DynMesh | Self Union for it. Separate brushes never carry it. None leaves combined meshes untagged.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName CombinedTag = TEXT("Combined");
 };
 

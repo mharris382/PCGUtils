@@ -34,13 +34,6 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
-	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output Properties", meta=(PCG_Overridable, ShowOnlyInnerProperties))
-	FPCGUtilsDynMeshFreeProperties OutputProperties;
-
-	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
-
-public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("Remesh"); }
 	virtual FText GetDefaultNodeTitle() const override;
@@ -48,34 +41,40 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Remesh", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EPCGRemeshMode Mode = EPCGRemeshMode::Uniform;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Remesh Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptRemeshOptions RemeshOptions;
 
 	/** Purely informational: when the Mesh input is a Mesh Selection, the extracted region's outer boundary is always held Fixed (regardless of Mesh Boundary Constraint above) so it can be welded back exactly. Group/Material boundary constraints above still apply normally. This has no effect on a whole Dynamic Mesh input. */
-	UPROPERTY(VisibleAnywhere, Category = "Remesh Options")
+	UPROPERTY(VisibleAnywhere, Category = "Settings")
 	FText SelectionModeBoundaryNotice = NSLOCTEXT("PCGRemesh", "SelectionBoundaryNotice",
 		"When the Mesh input is a Mesh Selection, the extracted region's outer boundary always uses a Fixed constraint so it welds back exactly, regardless of Mesh Boundary Constraint above.");
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Uniform Options",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "Mode==EPCGRemeshMode::Uniform", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptUniformRemeshOptions UniformOptions;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Adaptive Options",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "Mode==EPCGRemeshMode::Adaptive", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptAdaptiveRemeshOptions AdaptiveOptions;
 
 	/** Adaptive Remesh always requires a weight map internally. If disabled (or the named map below is missing), a neutral map is used automatically, so Relative Density above has no directional effect. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Adaptive Weight Map",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "Mode==EPCGRemeshMode::Adaptive", EditConditionHides))
 	bool bUseAdaptiveWeightMap = false;
 
 	/** Name of the Dynamic Mesh vertex weight-map layer to read (see PCGUtilsDynMesh weight-map conventions). Values are clamped [0,1] by Geometry Script; higher values increase density when Relative Density is positive. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Adaptive Weight Map",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "Mode==EPCGRemeshMode::Adaptive && bUseAdaptiveWeightMap", EditConditionHides))
 	FName AdaptiveWeightMapAttributeName = "RemeshDensityWeight";
+
+	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshFreeProperties OutputProperties;
+
+	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
 		FPCGContext* InContext) const override;

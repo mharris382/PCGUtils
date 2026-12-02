@@ -19,7 +19,7 @@ namespace PCGUtilsDynMeshOperandProcessConstants
  * accepted; active Builder selections are ignored and cleared after processing. Missing operands pass through.
  * Derived nodes only implement CreateProcessOperation(), using Invocation.OperandMeshData as read-only input.
  */
-UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", HideCategories=(Selector))
+UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", HideCategories=("Selection Input"))
 class PCGUTILSDYNMESH_API UPCGUtilsDynMeshOperandProcessBaseSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

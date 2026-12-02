@@ -24,7 +24,7 @@ enum class EPCGUtilsSelectorConstant : uint8
  *
  * No input pins. Conversion settings have no effect: nothing is converted to points.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors", PrioritizeCategories="Domain",
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
 	meta=(Keywords="Selector Select All None Everything Nothing Constant Null Pass Fail Toggle Switch On Off"))
 class PCGUTILSSELECTORS_API UPCGSelectorConstantSettings : public UPCGUtilsPointSelectorProviderSettings
 {
@@ -48,7 +48,7 @@ public:
 	 * DynMesh: an element must pass every selector it is combined with, so All changes nothing and None leaves nothing.
 	 * GC: several selections on one pin are joined, so All selects every piece (never a cluster) and None adds nothing.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsSelectorConstant Selects = EPCGUtilsSelectorConstant::All;
 
 protected:

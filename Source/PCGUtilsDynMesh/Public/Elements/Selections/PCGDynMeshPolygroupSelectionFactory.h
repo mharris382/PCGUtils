@@ -63,23 +63,23 @@ public:
 #endif
 
 	/** Default triangle groups, or an extended PolyGroup layer by index. The layer must exist on the mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FGeometryScriptGroupLayer GroupLayer;
 
 	/** Resolve an extended PolyGroup layer by name instead of index. Use a topology process's Result Polygroup Name and group ID 1. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName GroupLayerName = NAME_None;
 
 	/** Highest Group ID selects the largest ID actually used by triangles, not the allocation counter or creation order. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshPolygroupSelectionMode SelectionMode = EPCGUtilsDynMeshPolygroupSelectionMode::GroupIDs;
 
 	/** Select the union of these IDs. Unknown IDs are ignored; an empty list selects nothing before inversion. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", meta=(PCG_Overridable, ClampMin="0",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0",
 		EditCondition="SelectionMode == EPCGUtilsDynMeshPolygroupSelectionMode::GroupIDs", EditConditionHides))
 	TArray<int32> GroupIDs = { 0 };
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection", AdvancedDisplay, meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

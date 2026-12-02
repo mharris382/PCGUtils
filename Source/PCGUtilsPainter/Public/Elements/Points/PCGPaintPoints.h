@@ -88,16 +88,16 @@ public:
 	virtual FString GetAdditionalTitleInformation() const override;
 
 	/** Write the Painter result to the point's $Color (default) or to a point attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGPaintPointsOutput Output = EPCGPaintPointsOutput::Color;
 
 	/** $Color mode: the color each point starts from before the Painter changes its Write Channels. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Output==EPCGPaintPointsOutput::Color", EditConditionHides))
 	EPCGPaintPointsBaseColor BaseColorMode = EPCGPaintPointsBaseColor::Existing;
 
 	/** $Color mode with Constant Base Color: the color every point starts from. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Output==EPCGPaintPointsOutput::Color && BaseColorMode==EPCGPaintPointsBaseColor::Constant", EditConditionHides))
 	FLinearColor ConstantBaseColor = FLinearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
@@ -105,7 +105,7 @@ public:
 	 * $Color mode: the channels the Painter may change. A scalar Painter value is written to every enabled channel; a
 	 * color Painter value is written to the enabled channels it defines. Every other channel keeps the base color.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="Output==EPCGPaintPointsOutput::Color", EditConditionHides))
 	FGeometryScriptColorFlags WriteChannels;
 
@@ -114,7 +114,7 @@ public:
 	 * Attribute Type. Created when missing; overwritten when present (an attribute of another type is replaced).
 	 * A point property name such as $Density is also accepted and written with the same conversion.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Output==EPCGPaintPointsOutput::Attribute", EditConditionHides))
 	FName OutputAttribute = TEXT("PaintValue");
 
@@ -125,12 +125,12 @@ public:
 	 * chosen by Float Channel. A channel the color Painter does not define keeps the attribute's existing value when
 	 * it already has this type, otherwise 0.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Output==EPCGPaintPointsOutput::Attribute", EditConditionHides))
 	EPCGPaintPointsAttributeType AttributeType = EPCGPaintPointsAttributeType::Float;
 
 	/** Attribute mode with Float: which channel of a color Painter value is written. A scalar Painter ignores it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Output==EPCGPaintPointsOutput::Attribute && AttributeType==EPCGPaintPointsAttributeType::Float", EditConditionHides))
 	EPCGPaintPointsFloatChannel FloatChannel = EPCGPaintPointsFloatChannel::R;
 
@@ -139,7 +139,7 @@ public:
 	 * of the point's bounds chosen per axis by Sample Alignment (for example the bottom of the bounds on Z). The
 	 * bounds are the point's local bounds, so the sample turns and scales with the point's transform.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampling", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Sampling", meta=(PCG_Overridable))
 	EPCGPaintPointsSamplePosition SamplePosition = EPCGPaintPointsSamplePosition::Pivot;
 
 	/**
@@ -147,7 +147,7 @@ public:
 	 * Custom 0-1 fraction in To). An axis whose toggle is off stays at the pivot. Defaults: center X and Y, bottom Z.
 	 * The same alignment controls as Painter | Axis Gradient's Origin Alignment.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Sampling",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Sampling",
 		meta=(PCG_Overridable, EditCondition="SamplePosition==EPCGPaintPointsSamplePosition::BoundsRelative", EditConditionHides))
 	FPCGUtilsJustificationDetails SampleAlignment;
 
