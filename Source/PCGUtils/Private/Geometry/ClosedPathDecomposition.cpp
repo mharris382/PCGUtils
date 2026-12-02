@@ -1,4 +1,5 @@
 #include "Geometry/ClosedPathDecomposition.h"
+#include "HAL/PlatformTime.h"
 #include "Algo/Reverse.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogClosedPathDecomposition, Log, All);

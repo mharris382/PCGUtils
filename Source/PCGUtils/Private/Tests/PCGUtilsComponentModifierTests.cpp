@@ -3,6 +3,7 @@
 #include "Misc/AutomationTest.h"
 
 #if WITH_AUTOMATION_TESTS
+#include "UObject/Package.h"
 
 #include "Components/PCGMarkerComponent.h"
 #include "Components/PCGSplineComponent.h"

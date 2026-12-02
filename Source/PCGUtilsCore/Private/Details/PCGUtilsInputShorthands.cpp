@@ -82,6 +82,11 @@ namespace PCGUtilsInputShorthands
 				OutExpected = LOCTEXT("ExpectText", "a Name or String");
 				return Source == E::Name || Source == E::String;
 			}
+			else if constexpr (std::is_same_v<T, FSoftObjectPath>)
+			{
+				OutExpected = LOCTEXT("ExpectAssetPath", "a Soft Object Path or String");
+				return Source == E::SoftObjectPath || Source == E::String;
+			}
 			else
 			{
 				static_assert(sizeof(T) == 0, "Unsupported shorthand value type");
@@ -306,7 +311,32 @@ namespace PCGUtilsInputShorthands
 	PCGUTILS_READ_OVERLOAD(FName)
 	PCGUTILS_READ_OVERLOAD(FString)
 
+	bool ReadDataDomainValue(const UPCGData* InData, const FPCGAttributePropertyInputSelector& Selector, FSoftObjectPath& OutValue, FText& OutError)
+	{
+		// A String attribute converts through PCG's constructible read (FSoftObjectPath has a string constructor).
+		return ReadImpl<FSoftObjectPath>(InData, Selector, OutValue, OutError);
+	}
+
 #undef PCGUTILS_READ_OVERLOAD
+}
+
+bool FPCGUtilsInputShorthandStaticMesh::TryReadDataValue(const UPCGData* InData, FSoftObjectPath& OutValue, FText& OutError,
+	const FText& SettingLabel, int32 InputIndex) const
+{
+	if (IsConstant())
+	{
+		OutValue = Constant.ToSoftObjectPath();
+		return true;
+	}
+	FText Reason;
+	FSoftObjectPath Value;
+	if (!PCGUtilsInputShorthands::ReadDataDomainValue(InData, Attribute, Value, Reason))
+	{
+		OutError = PCGUtilsInputShorthands::FormatError(SettingLabel, InputIndex, Reason);
+		return false;
+	}
+	OutValue = MoveTemp(Value);
+	return true;
 }
 
 // _NAME, _TYPE, bHasMin, Min, bHasMax, Max

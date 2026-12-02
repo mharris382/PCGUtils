@@ -604,6 +604,15 @@ each path's data attributes onto its loop. A target with no loop within `Max Ave
 When welding a loft to its mesh, keep the merge distance far below the loft's own vertex spacing (0.01, not 1).
 The seam vertices are coincident, but the loft's inner rail is dense and a loose weld collapses it.
 
+## Sweeping along paths
+
+`DynMesh | Extrude Along Path` is a Blender-style curve to mesh with two sources. Profile sweeps a 2D profile (point
+data in the YZ plane) along each path. Mesh lays one copy of a mesh (the Builder pin, or a Static Mesh shorthand) over
+every segment, stretches its forward bounds to the segment, bends its middle vertices with the tangents, removes the
+faces between copies and welds them; rings that do not match collapse by nearest position with a warning. Width and
+Height are shorthands, multiplied by point scale. The geometry is in `Geometry/PCGUtilsDynMeshPathSweep.h` with no PCG
+dependency. Full page: `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md`. Coverage: `PCGUtils.DynMesh.ExtrudeAlongPath.*`.
+
 ## Filling paths
 
 `DynMesh | Path To Mesh` fills each path with a triangulated mesh, optionally extruded into a solid. It

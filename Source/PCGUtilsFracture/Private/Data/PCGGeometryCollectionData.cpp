@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Data/PCGGeometryCollectionData.h"
+#include "Materials/MaterialInterface.h"
 
 #include "GeometryCollection/GeometryCollection.h"
 #include "PCGContext.h"

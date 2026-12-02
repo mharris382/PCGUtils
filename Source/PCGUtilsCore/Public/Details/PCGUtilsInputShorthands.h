@@ -7,11 +7,13 @@
 #include "CoreMinimal.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 #include "Serialization/StructuredArchive.h"
+#include "UObject/SoftObjectPtr.h"
 #include "UObject/StructOpsTypeTraits.h"
 
 #include "PCGUtilsInputShorthands.generated.h"
 
 class UPCGData;
+class UStaticMesh;
 struct FPropertyTag;
 struct FPCGSettingsOverridableParam;
 
@@ -89,6 +91,8 @@ namespace PCGUtilsInputShorthands
 	PCGUTILSCORE_API bool ReadDataDomainValue(const UPCGData* InData, const FPCGAttributePropertyInputSelector& Selector, FRotator& OutValue, FText& OutError);
 	PCGUTILSCORE_API bool ReadDataDomainValue(const UPCGData* InData, const FPCGAttributePropertyInputSelector& Selector, FName& OutValue, FText& OutError);
 	PCGUTILSCORE_API bool ReadDataDomainValue(const UPCGData* InData, const FPCGAttributePropertyInputSelector& Selector, FString& OutValue, FText& OutError);
+	/** Accepts a Soft Object Path or a String attribute. The asset is not loaded. */
+	PCGUTILSCORE_API bool ReadDataDomainValue(const UPCGData* InData, const FPCGAttributePropertyInputSelector& Selector, FSoftObjectPath& OutValue, FText& OutError);
 }
 
 /**
@@ -270,3 +274,23 @@ struct PCGUTILSCORE_API FPCGUtilsInputShorthandString : public FPCGUtilsInputSho
 	FString Constant;
 };
 PCGUTILS_INPUT_SHORTHAND_MISMATCHED_TAG_TRAITS(FPCGUtilsInputShorthandString)
+
+/**
+ * A Static Mesh asset: the constant is an asset picker, @Data mode reads a Soft Object Path or String attribute.
+ * TryReadDataValue returns the asset's path and never loads it; the owning node loads it (see Extrude Along Path).
+ */
+USTRUCT(BlueprintType)
+struct PCGUTILSCORE_API FPCGUtilsInputShorthandStaticMesh : public FPCGUtilsInputShorthandBase
+{
+	GENERATED_BODY()
+
+	FPCGUtilsInputShorthandStaticMesh() { InitAttribute(NAME_None); }
+	explicit FPCGUtilsInputShorthandStaticMesh(FName InDefaultAttribute) { InitAttribute(InDefaultAttribute); }
+
+	/** Constant mode gives the Constant's path (null when unset); @Data mode reads the attribute strictly. */
+	bool TryReadDataValue(const UPCGData* InData, FSoftObjectPath& OutValue, FText& OutError,
+		const FText& SettingLabel = FText::GetEmpty(), int32 InputIndex = INDEX_NONE) const;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	TSoftObjectPtr<UStaticMesh> Constant;
+};

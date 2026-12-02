@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/PCGVoxelTransformGrid.h"
+#include "Async/ParallelFor.h"
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGPointArrayData.h"

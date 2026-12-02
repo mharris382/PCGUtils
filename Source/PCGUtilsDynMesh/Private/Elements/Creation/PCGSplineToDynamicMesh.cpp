@@ -91,7 +91,9 @@ FText UPCGSplineToDynamicMeshSettings::GetNodeTooltipText() const
 	return LOCTEXT("NodeTooltip",
 		"Bakes the configured static mesh through every segment of each input PCG spline. "
 		"Outputs one Dynamic Mesh per segment, or one boolean-unioned Dynamic Mesh per input spline. "
-		"World-space spline data can be converted to the PCG target actor's local space for spawning.");
+		"World-space spline data can be converted to the PCG target actor's local space for spawning. "
+		"For new graphs prefer DynMesh | Extrude Along Path (Mesh source), which welds the segments instead of "
+		"unioning them and also takes point paths and Builders.");
 }
 #endif
 

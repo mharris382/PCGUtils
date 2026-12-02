@@ -224,7 +224,8 @@ that take directions or distances work in the coordinate space of the mesh they 
 A representative sample rather than a full node list — see *Examples and documentation* below.
 
 **Creation** — `Create Primitive`, eleven primitive `… Builder` nodes, `SplineMesh To DynMesh` (deforms a
-static mesh along every segment of a PCG spline), `Get Spline Mesh Data` (extracts already-authored Spline Mesh
+static mesh along every segment of a PCG spline), `Extrude Along Path` (Blender-style curve to mesh: sweeps a
+profile, or stretches and welds a Static Mesh or Builder over every path segment), `Get Spline Mesh Data` (extracts already-authored Spline Mesh
 Component geometry from actors in the level).
 
 **Topology** — `DynMesh Boolean` (full Geometry Script boolean set, N:N / N:1 / 1:N broadcasting, sequential
