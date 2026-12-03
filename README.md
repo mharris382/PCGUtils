@@ -538,8 +538,9 @@ form.
   concave ones, with one amount, convex/concave, or convex/concave by top/side/bottom, scalable per point): materials (constant or per cell), hard or smooth vertex
   colors, grid, per-face or atlas UVs, a manifold-extrude style surface offset from point bounds, and optional
   merging of coplanar faces without cracks.
-- **Voxel | Pack Points** packs loose points into free cells of a grid, fully or part way (constant, random or
-  per-point settle amounts), without overlapping boxes.
+- **Voxel | Pack Points** packs loose points into the empty cells against one or more voxel grids, fully or part
+  way (constant, random, per-point or distance settle amounts), without overlapping boxes. Points move in order
+  along paths through empty space, prefer snug cells, and can output their routes for animation.
 - **Voxel | Compress** / **Voxel | Expand** merge equal cells into chunks and back. **Voxel | Compress Random** tiles the cells with random-size boxes instead, for looks.
 - **Voxel | Transform Grid** moves, turns and scales whole voxel sets about a pivot (a spot in each set's bounds or a position), with every value a constant or read from each set's @Data, so parts split from one grid can each turn their own way.
 - **Voxel | Air Flow** solves wind around a voxel set: a smooth flow that goes around solids, speeds up over tops and corners and weakens in wind shadows (optional turbulence). Out comes a voxel set of air cells with flow, speed and shelter, plus the input with wind exposure and surface flow per cell. Points on its optional Sources pin act as force fields on top of (or instead of) the wind: pushes (fans), outflow (vents, or suction when negative) and swirl (vortices), each with a radius and falloff.

@@ -63,7 +63,7 @@ enum class EPCGVoxelPackGridCells : uint8
 {
 	/**
 	 * The Grid is a solid body. Points pack into the empty cells against it: a cell is free when no Grid cell and no
-	 * packed point fills it, and it shares a face with a Grid cell or an already packed point across an allowed axis.
+	 * arrived point fills it, and it shares a face with a Grid cell or a point that already arrived across an allowed axis.
 	 */
 	Solid,
 	/** The Grid's cells are the slots to fill: each point takes one of them. How graphs saved before 2026-12-01 worked. */
@@ -80,7 +80,7 @@ enum class EPCGVoxelUnpackedPoints : uint8
 	Remove,
 };
 
-/** What happens to a box that collides with a box already placed, even when moved fully into its cell. */
+/** What happens to a point that collides with an earlier one everywhere along its path, from its start to its cell. */
 UENUM(BlueprintType)
 enum class EPCGVoxelUnresolvedOverlap : uint8
 {
@@ -88,8 +88,23 @@ enum class EPCGVoxelUnresolvedOverlap : uint8
 	Remove,
 	/** It stays where its settle amount put it, with Overlapping = true. */
 	Keep,
-	/** It goes back to where it started if that is free; otherwise it is removed. */
+	/** It is left exactly as it came in and counts as not packed; its cell is free for a later point. */
 	Return,
+};
+
+/** Which loose points move first. An earlier point takes the nearer cell and can block the path of a later one. */
+UENUM(BlueprintType)
+enum class EPCGVoxelPackOrder : uint8
+{
+	/**
+	 * The point with the highest position settle amount goes first, so fully settled points fill their cells before
+	 * any part-way point moves. Equal amounts go nearest first, then in input order.
+	 */
+	MostSettledFirst UMETA(DisplayName="Most Settled First"),
+	/** The point with the least distance to a free cell (measured before anything is packed) goes first; ties in input order. */
+	NearestFirst UMETA(DisplayName="Nearest First"),
+	/** Points go in input order, the first input first. Sort upstream to set the order yourself. */
+	InputOrder UMETA(DisplayName="Input Order"),
 };
 
 /** How loose points that carry a span are packed. */
@@ -113,12 +128,14 @@ enum class EPCGVoxelChunkOutput : uint8
 };
 
 /**
- * Packs loose points into the free cells of a voxel grid, fully or part way: each point is a voxel that fell out of
- * the grid. With Grid Cells = Solid (default) the free cells are the empty ones against the Grid body; with Targets
- * they are the Grid's own cells. Points are handled in input order and each takes the nearest free cell within Max
- * Radius, moving only along the allowed Axes; a cell takes one point. A settle amount below 1 leaves a point between
- * where it was and its cell, and with Prevent Overlaps no two output boxes intersect (nor, in Solid, a Grid cell).
- * Out matches In point for point and keeps all metadata.
+ * Packs loose points into the empty cells around a voxel grid, fully or part way: each point is a voxel that fell out
+ * of the grid. Points move one after another (Order). Each finds a path, cell to cell through empty space and only
+ * along the allowed Axes, to the nearest free cell within Max Radius that lies against the Grid body or a point that
+ * already arrived, and reserves it. A settle amount below 1 stops a point part way along its path; with Prevent
+ * Overlaps a point left part way blocks the cells it rests in, so later points path around it, pick another cell or
+ * stop short of it. A point with no reachable cell is left exactly as it came in. Several voxel sets can be given on
+ * Grid: each point goes to the set with the nearest free cell and the sets are solved side by side.
+ * Out matches In point for point and keeps all metadata; Output Paths adds the route each packed point took.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Voxel",
 	meta=(Keywords="voxel voxels pack fill settle cubes fall snap grid place cells blocks"))
@@ -156,9 +173,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelPackGridCells GridCells = EPCGVoxelPackGridCells::Solid;
 
+	/** Which points move first. Default Most Settled First. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGVoxelPackOrder Order = EPCGVoxelPackOrder::MostSettledFirst;
+
 	/**
-	 * How far (world units) a point looks for a free cell, measured from the point to the centre of the cell (or of
-	 * the box, for a point with a span). Must be greater than 0, and not below Min Radius. Also where the Distance
+	 * How much a point prefers a snug cell over a near one (Grid Cells = Solid, single-cell points). A free cell scores
+	 * 1 for each of its six faces that touches the body or an arrived point, and 0.8 for each of its twelve edges that
+	 * does. Each score point is worth this many cells of distance: with 0.25, a notch scoring 3 is chosen over a flat
+	 * face scoring 1 that is up to half a cell nearer. 0 picks the nearest cell only. Must not be negative.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
+	double CellScoreWeight = 0.25;
+
+	/**
+	 * How far (world units) a point looks for a free cell, measured in a straight line from the point to the centre of
+	 * the cell (or of the box, for a point with a span). Must be greater than 0, and not below Min Radius. Also where the Distance
 	 * settle reaches 0. Default constant 1000.
 	 * Attribute (a number, required in that mode; default 'PackMaxRadius'): a point attribute or property gives each
 	 * point its own radius; '@Data.PackMaxRadius' gives one per input. The constant is not a fallback.
@@ -185,7 +215,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, Bitmask, BitmaskEnum="/Script/PCGUtilsVoxel.EPCGVoxelAxes"))
 	int32 Axes = static_cast<int32>(EPCGVoxelAxes::All);
 
-	/** Keep (default) leaves a point with no free cell in range where it is; Remove drops it. */
+	/**
+	 * Keep (default) leaves a point with no reachable free cell in range exactly as it came in (position, rotation,
+	 * scale and bounds), with Packed = false; Remove drops it.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelUnpackedPoints UnpackedPoints = EPCGVoxelUnpackedPoints::Keep;
 
@@ -193,11 +226,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelInChunks InChunks = EPCGVoxelInChunks::WholePiece;
 
-	/** Write bounds the size of the cells a point fills, and scale 1. Bounds are never blended by the settle amount. */
+	/**
+	 * Give each packed point bounds the size of the cells it fills, and scale 1. Bounds are never blended by the settle
+	 * amount. Points that are not packed are not touched.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bSetBounds = true;
 
-	/** How far each point moves from its position to its cell centre. Default: all the way. */
+	/** How far each point moves along its path from its position to its cell centre. Default: all the way. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Settle", meta=(PCG_Overridable))
 	FPCGVoxelSettleAmount PositionSettle;
 
@@ -206,22 +242,26 @@ public:
 	FPCGVoxelSettleAmount RotationSettle;
 
 	/**
-	 * Keep output boxes (cell-sized, as placed) from intersecting. Fully settled boxes are placed first; a part-way box
-	 * that collides is pushed further into its cell until it is free. Unresolved Overlap decides the rest.
+	 * Keep packed boxes (cell-sized, as placed) from intersecting each other and, in Solid, the Grid. A point left part
+	 * way blocks the cells it rests in: later points path around it or pick another cell, and a later point that still
+	 * runs into it stops just short of it. A point that collides where its settle amount puts it is moved further along
+	 * its path, then back toward its start, to the first place that is free. Unresolved Overlap decides the rest.
+	 * Points that are not packed are neither moved nor treated as obstacles.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable))
 	bool bPreventOverlaps = true;
 
+	/** What happens to a point with no free place anywhere along its path. Default Return: it is left as it came in. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable, EditCondition="bPreventOverlaps"))
-	EPCGVoxelUnresolvedOverlap UnresolvedOverlap = EPCGVoxelUnresolvedOverlap::Remove;
+	EPCGVoxelUnresolvedOverlap UnresolvedOverlap = EPCGVoxelUnresolvedOverlap::Return;
 
 	/** Bool written per point when Unresolved Overlap is Keep: whether it still overlaps another box. None to skip. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Overlaps", meta=(PCG_Overridable))
 	FName OverlappingAttribute = TEXT("Overlapping");
 
 	/**
-	 * Show the Unfilled Cells output pin: the Grid cells no point claimed, as a voxel set. Off by default. It is only
-	 * useful with Grid Cells = Targets; in Solid no point claims a Grid cell, so it holds the whole Grid.
+	 * Show the Unfilled Cells output pin: the Grid cells no point claimed, as a voxel set, one per Grid input. Off by
+	 * default. It is only useful with Grid Cells = Targets; in Solid no point claims a Grid cell, so it holds the whole Grid.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bOutputUnfilledCells = false;
@@ -241,9 +281,44 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName TargetIndexAttribute = TEXT("VoxelTargetIndex");
 
-	/** Float written per point: the position settle amount actually used, after overlap pushing. None to skip. */
+	/** Float written per point: how far along its path it ended, 0 to 1, after overlaps were resolved. 0 when not packed. None to skip. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName SettleAttribute = TEXT("Settle");
+
+	/**
+	 * Int32 written per point, optional: the turn it moved in, counted from 0 for each Grid input, or -1 when not
+	 * packed. Use it to delay an animation so points arrive in the order they were packed. None to skip.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	FName OrderAttribute = TEXT("PackOrder");
+
+	/**
+	 * Int32 written per point, optional: the Order value of the earlier point this one depends on, or -1. For a point
+	 * that reached its cell it is the arrived point its cell lies against (-1 when the cell touches the Grid body). For
+	 * a point stopped short it is the point that blocked it. Together with Order this is the packing tree. None to skip.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	FName ParentAttribute = TEXT("PackParent");
+
+	/** Int32 written per point, optional: the index of the Grid input it was packed against, or -1 when not packed. None to skip. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	FName GridIndexAttribute = TEXT("PackGridIndex");
+
+	/**
+	 * Show the Paths output pin: for each In input, the route every packed point took, as points in travel order (its
+	 * start, the centre of each cell it passed, its end). Each path point is a copy of its In point, metadata included.
+	 * Off by default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Paths", meta=(PCG_Overridable))
+	bool bOutputPaths = false;
+
+	/** Int32 written per path point (always written on Paths): the index in Out of the point this path belongs to. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Paths", meta=(PCG_Overridable, EditCondition="bOutputPaths"))
+	FName PathPointIndexAttribute = TEXT("PackPointIndex");
+
+	/** Float written per path point (always written on Paths): how far along the travelled path it is, 0 at the start to 1 at the end, by distance. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Paths", meta=(PCG_Overridable, EditCondition="bOutputPaths"))
+	FName PathAlphaAttribute = TEXT("PackPathAlpha");
 
 protected:
 	/** Set by PostLoad on a node saved before 2026-12-01; ApplyDeprecationBeforeUpdatePins reads the old pin and clears it. */
@@ -264,6 +339,7 @@ namespace PCGVoxelPackPoints
 {
 	inline const FName GridLabel = TEXT("Grid");
 	inline const FName UnfilledLabel = TEXT("Unfilled Cells");
+	inline const FName PathsLabel = TEXT("Paths");
 
 	/** Whether two oriented boxes intersect (separating axis test). Touching faces do not count. */
 	PCGUTILSVOXEL_API bool BoxesOverlap(const FVector& CenterA, const FQuat& RotationA, const FVector& HalfA,

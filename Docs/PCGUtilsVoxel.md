@@ -194,7 +194,7 @@ first cell's values. A test checks it.
 | 1 | `Voxel \| Pattern` | One authored pattern (probes, boxes with mesh index and mesh turn, turns, joining) for Apply Patterns; presets Top Edge, Upright Corner, Inside Corner Fill (section 4p). |
 | 1 | `Voxel \| Apply Patterns` | Runs the connected patterns in order: each claims cells as oriented chunks (or adds cells), one point per chunk with a mesh index; span stays in grid axes (section 4p). |
 | 1 | `Voxel \| Expand` | Turns chunks back into one point per cell (section 1.2). |
-| 1 | `Voxel \| Pack Points` | Packs loose points into the free cells against a voxel body (or into a grid's own cells), fully or part way, without overlaps (section 4). |
+| 1 | `Voxel \| Pack Points` | Packs loose points into the empty cells against one or more voxel bodies (or into a grid's own cells), fully or part way: points move in order along paths through empty space, part-way points block later ones, and the routes can be output (section 4). |
 | 1 | `Voxel \| Cell Properties` | Writes per-cell attributes: open sides, surrounded, inside corners, neighbourhood, depth, column, components and shape (protrusions, thickness, gaps, cavities) (section 4b). Replaces the planned `Voxel \| Neighbors`. |
 | later | `Voxel \| Resample` | Change cell size. (`From DynMesh` became `Voxel \| Rasterize`.) |
 
@@ -418,19 +418,24 @@ two passes its own corner vertices (or a midpoint), not yet done.
 
 ## 4. Voxel | Pack Points
 
-A creative node. Each input point is a voxel that has "fallen out" of a grid. The node puts it back into a free
-cell, fully or only part way. A typical result is a wall of cubes that is neatly packed at the bottom and scatters
-into loose, tilted cubes further up.
+A creative node. Each input point is a voxel that has "fallen out" of a grid. The node moves it back into an empty
+cell against the grid, fully or only part way. A typical result is a wall of cubes that is neatly packed at the
+bottom and scatters into loose, tilted cubes further up. Points that cannot reach a cell are left exactly as they
+came in.
+
+Reworked 2026-12-02 (designer's concept): points now move one after another along a path through empty cells, a
+point left part way blocks later ones, several grids can be given, and the routes can be output for animation.
 
 ### 4.1 Pins
 - **In** (first, mutated). Any point data, any count. The output matches it point for point and keeps all of its
   metadata, tags and other properties (CLAUDE.md rule).
-- **Grid** (required, exactly one point data). A voxel set (section 1). What its cells are depends on `Grid Cells`
-  (4.2). Zero or several Grid inputs is an error giving the count.
-- **Out**. The In points, moved.
-- **Unfilled Cells** (only with `Output Unfilled Cells` on; off by default). The Grid points that nothing claimed.
-  Useful only with `Grid Cells = Targets`; in Solid no point claims a Grid cell, so it holds the whole Grid. The pin
-  is dynamic: it appears when the setting is turned on.
+- **Grid** (required, one or more point data). Each is a voxel set (section 1). What its cells are depends on
+  `Grid Cells` (4.2). No Grid input is an error. See 4.12 for several grids.
+- **Out**. The In points: packed ones moved, the rest untouched.
+- **Paths** (only with `Output Paths` on; off by default). The route each packed point took (4.13).
+- **Unfilled Cells** (only with `Output Unfilled Cells` on; off by default). Per Grid input, the Grid points that
+  nothing claimed. Useful only with `Grid Cells = Targets`; in Solid no point claims a Grid cell, so it holds the
+  whole Grid. Both optional pins are dynamic: they appear when their setting is turned on.
 
 ### 4.2 Grid Cells
 - **Solid** (default since 2026-12-01). The Grid is a body. A cell is **free** when no Grid cell and no packed point
@@ -444,17 +449,45 @@ body to pack against (the natural reading) put every loose cube inside the body'
 `PCGUtils.Voxel.PackPoints.PointsNeverLandInTheGridsCells` reproduces it (all seven cubes landed in body cells) and
 now guards it.
 
-### 4.3 Assignment
-Points are handled in input order; sort upstream to change priority. Each point:
-1. Looks for the nearest free cell (or box, for a whole piece) whose centre is within `Max Radius` of the point,
-   moving only along the allowed `Axes`. Ties go to the lower cell index, so results are deterministic.
-2. Claims that cell. Each cell takes at most one point, so fully packed points never overlap.
-3. A point with no free cell in range is **unpacked**. `Unpacked Points: Keep | Remove` (default Keep). Kept points
-   are not moved and get `Packed = false`.
+### 4.3 Order, paths and cells
+Points move one after another. `Order` sets who goes first:
+- **Most Settled First** (default): the point with the highest position settle amount goes first, so fully settled
+  points fill their cells before any part-way point moves. Equal amounts go nearest first, then in input order.
+  (With a Distance settle the amount is the one the point would get from its nearest cell before packing.)
+- **Nearest First**: the point with the least straight-line distance to a free cell, measured before
+  anything is packed, goes first. Ties go in input order. Points with no cell in reach yet go last (they may find
+  one once earlier points have built out toward them).
+- **Input Order**: the first input's first point goes first. Sort upstream to set the order yourself.
+
+Each point, on its turn:
+1. Searches outward from its own cell, stepping cell to cell along the allowed `Axes`, through cells that are
+   **passable**: in Solid, not a Grid cell, not a cell an earlier point arrived in, and not a cell an earlier
+   part-way point rests in (4.7). So a path never goes through the body or through another cube, and a cell that is
+   sealed off is never taken.
+2. Of the free cells (4.2) it can reach whose centre is within `Max Radius` in a straight line, takes the best one
+   and **reserves** it. Each cell takes at most one point. Best is the least straight-line distance, less a bonus
+   for a snug cell (`Cell Score Weight`, below). Ties go to the lower cell index, so results are deterministic.
+3. Its **path** is the line from where it is, through the centre of each cell stepped through, to its cell centre.
+4. A point with no reachable free cell in range is **not packed**. `Unpacked Points: Keep | Remove` (default Keep).
+   A kept point is output exactly as it came in (position, rotation, scale, bounds) with `Packed = false`. The node
+   does nothing else with it: it is not an obstacle and overlap prevention never moves or removes it.
+
+**Cell score** (Solid, single-cell points). A free cell scores 1 for each of its six faces that touches the body or
+an arrived point, and 0.8 for each of its twelve edges that does (the designer's scoring; most 15.6). `Cell Score
+Weight` (default 0.25, not negative) is how many cells of distance one score point is worth: with 0.25, a notch
+scoring 3 is chosen over a flat face scoring 1 that is up to half a cell nearer. 0 picks the nearest cell only.
+Scores are read at the moment a point chooses, so they follow the cells earlier points arrived in.
+
+In Solid, a cell only becomes body for later points once a point has **arrived** in it. A cell reserved by a point
+that stopped part way stays reserved but is not something to pack against.
 
 `Max Radius` (world units, > 0, default 1000) is a point shorthand (see `PCGUtilsInputShorthands.md`): a constant,
 a point attribute or property (each point its own radius), or `@Data.PackMaxRadius` (one per input). The default
-attribute name is `PackMaxRadius`.
+attribute name is `PackMaxRadius`. The search also stays inside that radius, so a path cannot leave it to get round
+an obstacle.
+
+A search gives up after 400 000 cells (a point shut in a very large empty space with nothing free to reach). The
+node then warns once per grid, and the point is left unpacked.
 
 ### 4.4 Axes
 `Axes` (X | Y | Z flags, default all) are the grid axes a point may move along to reach its cell. A left-out axis
@@ -474,8 +507,9 @@ The fully packed pose is:
   cell-sized whatever its settle amount.
 
 ### 4.6 Partial settle
-Each point gets a settle amount from 0 (stays where it was) to 1 (fully in its cell). The node blends position
-(lerp) and rotation (slerp) from the point's own pose to the packed pose.
+Each point gets a settle amount from 0 (stays where it was) to 1 (fully in its cell). Position settle is how far
+along its path (4.3) the point travels, by distance; rotation settle is how far it turns (slerp) from its own
+rotation to the packed one.
 - `Position Settle` and `Rotation Settle` are separate. Each is `Constant | Random | Attribute | Distance`.
   - Constant defaults to 1.
   - Random draws between Min and Max from the point seed plus the node seed.
@@ -488,32 +522,46 @@ Each point gets a settle amount from 0 (stays where it was) to 1 (fully in its c
   falloff; it does not change which cell a point takes, and it is read only when a settle uses Distance.
 - An attribute value outside 0..1 is an error naming the point index and the value. The node does not clamp it.
 
-### 4.7 No overlaps
-Required when `bSetBounds` is on, and on by default (`bPreventOverlaps`). Every output box is treated as a
-cell-sized oriented box, and no two boxes may intersect. In Solid, the Grid's cells (and chunks) are boxes too, so
-no output box cuts into the body either.
-- Fully settled boxes are placed first. They sit in distinct free cells, so they never collide.
-- Partial boxes are then placed from most settled to least. Each box is tested against those already placed
-  (oriented-box separating-axis test through a spatial hash).
-- A box that collides is pushed further toward its cell: its settle amount is raised in steps toward 1 until it
-  is free.
-- If it collides even fully settled (an earlier partial box drifted into its slot), `Unresolved Overlap` decides:
-  - **Remove** (default);
-  - **Keep** (writes `Overlapping = true`);
-  - **Return** (put back at settle 0 if that is free, otherwise removed).
-- An unpacked point that is kept is tested too: in Solid, one left inside the body goes through `Unresolved Overlap`.
+### 4.7 Blocking and overlaps
+On by default (`Prevent Overlaps`). Every packed box is a cell-sized oriented box, and no two may intersect. In
+Solid, the Grid's cells (and chunks) are boxes too, so no packed box cuts into the body.
+- A point that reaches its cell fully turned sits squarely in a cell of its own and cannot collide with another
+  such point.
+- A point left **part way** blocks the cells its box rests in: those whose inner half (a box half the cell's size
+  at its centre) the box reaches. Later points do not path through those cells and cannot take them: they go
+  around, take another cell, or find nothing and stay unpacked.
+- A later point that still runs into a part-way box (on the first stretch from its loose position into the cell
+  grid) stops just short of it. Boxes it overlaps where it starts are let go until it is clear of them.
+- A point that collides where its settle amounts put it is tried further along its path (toward its cell, turning
+  toward the packed rotation), then back toward its start, and takes the first place that is free. If none is and
+  something stood in its way, it is put squarely in the cell it reserved when that is free.
+- If no place along the path is free, `Unresolved Overlap` decides:
+  - **Return** (default since 2026-12-02): the point is left as it came in, not packed, and its cell is free again;
+  - **Keep**: it stays where its settle amounts put it, with `Overlapping = true`;
+  - **Remove**: it is dropped from the output.
+- Points that are not packed are not tested and are not obstacles.
 - The settle amount actually used is written out, so the change is visible.
+
+With `Prevent Overlaps` off every point simply travels its settle amount along its path; nothing blocks anything.
 
 ### 4.8 Attributes written (names exposed, each can be turned off)
 - `Packed` (bool).
 - `VoxelTargetIndex` (int32): the claimed Grid point's index, or −1. Only Targets claims Grid cells; in Solid it is
   always −1.
-- `Settle` (float): the position settle actually used.
+- `Settle` (float): how far along its path the point ended, 0 to 1. 0 when not packed.
+- `PackOrder` (int32): the turn the point moved in, from 0 for each Grid input; −1 when not packed. Use it to delay
+  an animation so cubes arrive in packing order.
+- `PackParent` (int32): the `PackOrder` of the earlier point this one depends on, or −1. For a point that reached its
+  cell: the arrived point its cell lies against (the lowest order if several; −1 when the cell touches the Grid).
+  For a point stopped short: the point that blocked it. Order and Parent together are the packing tree.
+- `PackGridIndex` (int32): which Grid input the point was packed against; −1 when not packed.
 - `Overlapping` (bool): only with Unresolved Overlap = Keep.
 
 ### 4.9 Validation
 Each check reports alone, with the value(s) it found.
-- Grid contract errors (section 1).
+- Grid contract errors (section 1), naming the Grid input.
+- No Grid input.
+- `Cell Score Weight` below 0 (gives the value).
 - `Max Radius` ≤ 0: a constant before any input is read; an attribute value per point (point index and value).
 - `Min Radius` above `Max Radius`, when a settle uses Distance: both constants before any input, otherwise per point
   (point index and both values).
@@ -529,16 +577,38 @@ The node has its own save version (`PCGUtilsVoxelPackPoints`, 1 = 2026-12-01). A
 - `Output Unfilled Cells` on exactly when something was plugged into its Unfilled Cells pin. The check runs in
   `ApplyDeprecationBeforeUpdatePins`, when the graph loads and before its pins are rebuilt; an unconnected old pin
   disappears. Test `PCGUtils.Voxel.PackPoints.OlderNodesKeepTargetsAndAConnectedUnfilledPin`.
-In the project only `Root_CubeBridgeway` uses the node (2026-12-01); it loads in Targets, so to get the fix switch
-it to Solid.
+In the project only `Root_CubeBridgeway` uses the node (2026-12-01); it is saved with Targets, so to pack into the
+empty cells switch it to Solid.
+
+The 2026-12-02 rework changed results without a version step: `Order` defaults to Most Settled First (it was
+input order), snug cells are preferred (`Cell Score Weight` 0.25; 0 gives nearest only), `Unresolved Overlap` defaults to Return (it was Remove), paths go around the body instead of straight
+through it, and points that are not packed are no longer resized or removed by overlap prevention.
 
 ### 4.11 Chunks
 - **Grid** chunks: in Targets each covered cell is a separate target; in Solid each covered cell is body.
 - **In** points with a `VoxelSpan`: `In Chunks: Whole Piece | One Cell` (default Whole Piece).
   - Whole Piece claims a free box of that span: a 2×1×1 brick fits only where two neighbouring cells are free,
-    and its bounds cover both.
+    and its bounds cover both. Its path needs the whole box to be passable at every step.
   - One Cell ignores the span and treats it as a single voxel.
 - **Unfilled Cells** output: `Chunks: Keep | Expand` (default Expand). A partly claimed chunk always splits.
+
+Every loose point is treated as one cell (or one span box) of the grid it packs against, whatever its own bounds.
+
+### 4.12 Several grids
+Grid takes any number of voxel sets. Before anything moves, each point is given to the grid with the nearest free
+cell in its reach (or, with none in reach, to the grid whose body is nearest). Each grid is then solved on its own
+thread with only its own points: grids do not see each other, so two grids close together can pack points into the
+same space. `PackOrder` and `PackParent` count per grid; `PackGridIndex` says which grid.
+
+### 4.13 Paths output
+`Output Paths` adds the **Paths** pin: one point data per In input holding the route of every packed point, in
+travel order: its start, the centre of each cell it passed, its end. Each path point is a copy of its In point
+(metadata included) at that place, turned part way between the start and end rotation, with:
+- `PackPointIndex` (int32, name exposed): the index in Out of the point the path belongs to;
+- `PackPathAlpha` (float, name exposed): 0 at the start to 1 at the end, by distance travelled;
+- `PackOrder`: the same value as on Out.
+Partition by `PackPointIndex` to get one path per cube (for a spline, or to drive a Niagara flight); a path has two
+or more points.
 
 ## 4b. Voxel | Cell Properties
 
@@ -1704,8 +1774,11 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
   - `@Data` is carried over;
   - chunks: To DynMesh gives the same mesh for a set and its compressed form; Expand(Compress(x)) gives back x;
     a cell that differs in one attribute or in its offset stays out of a chunk; span validation errors;
-  - Pack Points: every cell is claimed at most once; Max Radius is respected; points keep their metadata; with
-    random partial settle, no two output boxes intersect; in Solid no point lands in (or a part-way box cuts into) a
+  - Pack Points: every cell is claimed at most once; Max Radius is respected; points keep their metadata; unpacked
+    points are untouched; Order decides who moves first, with Order and Parent written; a point left part way blocks
+    later points (no way past along one axis, around it with all axes) and the Paths output follows the route; the
+    most settled point moves first and a snug cell beats a nearer one by Cell Score Weight; each
+    point goes to its nearest grid; with random partial settle, no two packed boxes intersect; in Solid no point lands in (or a part-way box cuts into) a
     Grid cell; Targets on rotated and chunked grids; Axes X | Y keeps points in their layer; Distance settle with
     Min Radius and per-point / @Data Max Radius; Unfilled Cells pin opt-in; override pin labels; older-node migration;
   - Cell Properties: open sides, depth, neighbours and column values on a block; components by connectivity; concave

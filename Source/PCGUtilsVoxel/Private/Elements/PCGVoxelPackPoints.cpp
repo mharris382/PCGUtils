@@ -2,6 +2,8 @@
 
 #include "Elements/PCGVoxelPackPoints.h"
 
+#include "Algo/Reverse.h"
+#include "Async/ParallelFor.h"
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGPointArrayData.h"
 #include "Data/PCGSpatialData.h"
@@ -82,29 +84,49 @@ namespace PCGVoxelPackPointsPrivate
 	{
 		int32 Input = 0;
 		int32 Point = 0;
-		bool bPacked = false;
-		FIntVector First = FIntVector::ZeroValue;
-		FIntVector Span = FIntVector(1);
-		int32 TargetIndex = INDEX_NONE;
+		/** Position in input order over every valid input: the tie-break of Nearest First and the order of Input Order. */
+		int32 Global = 0;
 		FTransform Original;
-		FVector TargetLocation = FVector::ZeroVector;
-		FQuat TargetRotation = FQuat::Identity;
-		FVector Half = FVector(50.0);
+		FIntVector Span = FIntVector(1);
+		double MaxRadius = 0.0;
+		double MinRadius = 0.0;
+		/** As asked for. A Distance settle is filled in once the point knows its cell. */
 		double PositionSettle = 1.0;
 		double RotationSettle = 1.0;
 
+		// Grid choice (before anything is packed).
+		int32 GridIndex = INDEX_NONE;
+		bool bFoundBeforePacking = false;
+		double DistanceBeforePacking = 0.0;
+		/** The position settle it would get from that cell (Most Settled First sorts on it). */
+		double SettleBeforePacking = 0.0;
+
 		// Result.
+		bool bPacked = false;
 		bool bRemoved = false;
 		bool bOverlapping = false;
-		double UsedSettle = 1.0;
+		FIntVector First = FIntVector::ZeroValue;
+		int32 TargetIndex = INDEX_NONE;
+		int32 Order = INDEX_NONE;
+		int32 Parent = INDEX_NONE;
+		FVector Half = FVector(50.0);
+		double UsedSettle = 0.0;
 		FVector Location = FVector::ZeroVector;
 		FQuat Rotation = FQuat::Identity;
+		/** World positions travelled, start to end (only kept for the Paths output). */
+		TArray<FVector> Travelled;
+	};
 
-		void Pose(double Position, double Turn, FVector& OutLocation, FQuat& OutRotation) const
-		{
-			OutLocation = FMath::Lerp(Original.GetLocation(), TargetLocation, Position);
-			OutRotation = FQuat::Slerp(Original.GetRotation(), TargetRotation, Turn).GetNormalized();
-		}
+	/** A box that later points must not cut into. */
+	struct FPlacedBox
+	{
+		FVector Location = FVector::ZeroVector;
+		FQuat Rotation = FQuat::Identity;
+		FVector Half = FVector::ZeroVector;
+		/** The Order of the point it belongs to, or INDEX_NONE for a Grid cell. */
+		int32 Owner = INDEX_NONE;
+		/** It does not sit squarely in a cell of its own (stopped short, or not fully turned), so it can block a path. */
+		bool bPartWay = false;
 	};
 
 	/** Placed boxes, bucketed by centre for overlap queries. */
@@ -112,18 +134,35 @@ namespace PCGVoxelPackPointsPrivate
 	{
 		double BucketSize = 100.0;
 		double Shrink = 0.0;
+		int32 NumPartWay = 0;
 		TMap<FIntVector, TArray<int32>> Buckets;
-		TArray<const FPiece*> Pieces;
+		TArray<FPlacedBox> Boxes;
 
 		FIntVector Bucket(const FVector& Location) const
 		{
 			return FIntVector(FMath::FloorToInt(Location.X / BucketSize), FMath::FloorToInt(Location.Y / BucketSize), FMath::FloorToInt(Location.Z / BucketSize));
 		}
 
-		bool Collides(const FVector& Location, const FQuat& Rotation, const FVector& Half) const
+		bool Overlaps(int32 Box, const FVector& Location, const FQuat& Rotation, const FVector& Half) const
 		{
+			const FPlacedBox& Other = Boxes[Box];
+			return PCGVoxelPackPoints::BoxesOverlap(Location, Rotation, (Half - FVector(Shrink)).ComponentMax(FVector(0.0)),
+				Other.Location, Other.Rotation, (Other.Half - FVector(Shrink)).ComponentMax(FVector(0.0)));
+		}
+
+		/**
+		 * The first placed box the given box cuts into, or INDEX_NONE. bPartWayOnly looks at part-way boxes only; boxes
+		 * listed in Ignore are skipped. When OutAll is given every hit is collected instead of stopping at the first.
+		 */
+		int32 FindHit(const FVector& Location, const FQuat& Rotation, const FVector& Half, bool bPartWayOnly,
+			const TArray<int32>* Ignore = nullptr, TArray<int32>* OutAll = nullptr) const
+		{
+			if (Boxes.IsEmpty() || (bPartWayOnly && NumPartWay == 0))
+			{
+				return INDEX_NONE;
+			}
 			const FIntVector Center = Bucket(Location);
-			const FVector Shrunk = (Half - FVector(Shrink)).ComponentMax(FVector(0.0));
+			int32 FirstHit = INDEX_NONE;
 			for (int32 Z = -1; Z <= 1; ++Z)
 			{
 				for (int32 Y = -1; Y <= 1; ++Y)
@@ -135,24 +174,32 @@ namespace PCGVoxelPackPointsPrivate
 						{
 							continue;
 						}
-						for (const int32 Placed : *InBucket)
+						for (const int32 Box : *InBucket)
 						{
-							const FPiece& Other = *Pieces[Placed];
-							if (PCGVoxelPackPoints::BoxesOverlap(Location, Rotation, Shrunk, Other.Location, Other.Rotation,
-								(Other.Half - FVector(Shrink)).ComponentMax(FVector(0.0))))
+							if ((bPartWayOnly && !Boxes[Box].bPartWay) || (Ignore && Ignore->Contains(Box)))
 							{
-								return true;
+								continue;
+							}
+							if (Overlaps(Box, Location, Rotation, Half))
+							{
+								if (!OutAll)
+								{
+									return Box;
+								}
+								OutAll->Add(Box);
+								FirstHit = FirstHit == INDEX_NONE ? Box : FirstHit;
 							}
 						}
 					}
 				}
 			}
-			return false;
+			return FirstHit;
 		}
 
-		void Add(const FPiece& Piece)
+		void Add(const FPlacedBox& Box)
 		{
-			Buckets.FindOrAdd(Bucket(Piece.Location)).Add(Pieces.Add(&Piece));
+			NumPartWay += Box.bPartWay ? 1 : 0;
+			Buckets.FindOrAdd(Bucket(Box.Location)).Add(Boxes.Add(Box));
 		}
 	};
 
@@ -209,31 +256,82 @@ namespace PCGVoxelPackPointsPrivate
 		}
 	}
 
-	/**
-	 * The free box of Span cells nearest to WorldLocation (by centre) within MaxRadius, moving only along the axes in
-	 * AxisOn (a locked axis keeps the point's own layer). Targets: free = every cell is a Grid cell nobody claimed.
-	 * Solid: free = no cell is a Grid cell or claimed, and a face of the box across an allowed axis touches one that is.
-	 * OutDistance is the distance from WorldLocation to the box centre, in world units.
-	 */
-	bool FindFreeBox(const FPCGVoxelGrid& Grid, const TSet<FIntVector>& Claimed, const FVector& WorldLocation, const FIntVector& Span,
-		double MaxRadius, bool bSolid, const bool (&AxisOn)[3], FIntVector& OutFirst, double& OutDistance)
+	/** Everything packed against one Grid input so far. Grids are solved one per thread; nothing here is shared. */
+	struct FGridState
 	{
-		const FVector Exact = Grid.GridToWorld.InverseTransformPositionNoScale(WorldLocation) / Grid.VoxelSize
-			- (FVector(Span) - FVector(1.0)) * 0.5;
-		const FIntVector Center(FMath::RoundToInt(Exact.X), FMath::RoundToInt(Exact.Y), FMath::RoundToInt(Exact.Z));
-		// Targets can only use boxes inside the grid's bounds. Solid boxes sit outside the body, so only the radius limits them.
-		const FIntVector Lo = Grid.MinCell;
-		const FIntVector Hi = Grid.MaxCell - Span + FIntVector(1);
-		if (!bSolid && (Hi.X < Lo.X || Hi.Y < Lo.Y || Hi.Z < Lo.Z))
+		const FPCGVoxelGrid* Grid = nullptr;
+		bool bSolid = true;
+		bool AxisOn[3] = { true, true, true };
+		/** World units of distance one score point is worth (Cell Score Weight times the smallest voxel side). 0 in Targets. */
+		double ScoreWorth = 0.0;
+
+		/** Cells reserved by a packed point, whether it reached them or not. */
+		TSet<FIntVector> Claimed;
+		/** Cells a point reached, and that point's Order. In Solid they are part of the body for later points. */
+		TMap<FIntVector, int32> Arrived;
+		/** Cells a point left part way rests in, and that point's Order. Nothing paths through or takes them. */
+		TMap<FIntVector, int32> Blocked;
+		/** Lowest and highest cell of the Grid and of every arrived point. */
+		FIntVector SupportMin = FIntVector::ZeroValue;
+		FIntVector SupportMax = FIntVector::ZeroValue;
+
+		/** The points packed against this grid, in the order they move. */
+		TArray<FPiece*> Pieces;
+		/** A search gave up because it had looked at MaxSearchCells cells. */
+		bool bSearchCapped = false;
+
+		bool IsSupport(const FIntVector& Cell) const { return Grid->IsOccupied(Cell) || Arrived.Contains(Cell); }
+
+		/** 1 for each face of Cell that touches the body or an arrived point, 0.8 for each edge that does. At most 15.6. */
+		double CellScore(const FIntVector& Cell) const
 		{
-			return false;
+			double Score = 0.0;
+			for (int32 Z = -1; Z <= 1; ++Z)
+			{
+				for (int32 Y = -1; Y <= 1; ++Y)
+				{
+					for (int32 X = -1; X <= 1; ++X)
+					{
+						const int32 Offsets = FMath::Abs(X) + FMath::Abs(Y) + FMath::Abs(Z);
+						if ((Offsets == 1 || Offsets == 2) && IsSupport(Cell + FIntVector(X, Y, Z)))
+						{
+							Score += Offsets == 1 ? 1.0 : 0.8;
+						}
+					}
+				}
+			}
+			return Score;
 		}
 
-		auto Filled = [&](const FIntVector& Cell)
+		bool IsPassable(const FIntVector& Cell) const
 		{
-			return Grid.IsOccupied(Cell) || Claimed.Contains(Cell);
-		};
-		auto IsFree = [&](const FIntVector& First)
+			return bSolid ? (!Grid->IsOccupied(Cell) && !Arrived.Contains(Cell) && !Blocked.Contains(Cell)) : !Blocked.Contains(Cell);
+		}
+
+		bool IsBoxPassable(const FIntVector& First, const FIntVector& Span) const
+		{
+			for (int32 Z = 0; Z < Span.Z; ++Z)
+			{
+				for (int32 Y = 0; Y < Span.Y; ++Y)
+				{
+					for (int32 X = 0; X < Span.X; ++X)
+					{
+						if (!IsPassable(First + FIntVector(X, Y, Z)))
+						{
+							return false;
+						}
+					}
+				}
+			}
+			return true;
+		}
+
+		/**
+		 * Whether a point may take the box of Span cells at First. Targets: every cell is a Grid cell nobody reserved.
+		 * Solid: every cell is empty and unreserved, and a face of the box across an allowed axis touches the body.
+		 * OutSupport (Solid) is INDEX_NONE when it touches a Grid cell, else the lowest Order of the arrived points it touches.
+		 */
+		bool IsBoxTarget(const FIntVector& First, const FIntVector& Span, int32* OutSupport = nullptr) const
 		{
 			for (int32 Z = 0; Z < Span.Z; ++Z)
 			{
@@ -242,7 +340,8 @@ namespace PCGVoxelPackPointsPrivate
 					for (int32 X = 0; X < Span.X; ++X)
 					{
 						const FIntVector Cell = First + FIntVector(X, Y, Z);
-						const bool bUsable = bSolid ? !Filled(Cell) : (Grid.IsOccupied(Cell) && !Claimed.Contains(Cell));
+						const bool bUsable = bSolid ? (IsPassable(Cell) && !Claimed.Contains(Cell))
+							: (Grid->IsOccupied(Cell) && !Claimed.Contains(Cell) && !Blocked.Contains(Cell));
 						if (!bUsable)
 						{
 							return false;
@@ -254,7 +353,9 @@ namespace PCGVoxelPackPointsPrivate
 			{
 				return true;
 			}
-			// Solid: the box must lie against the body (or a packed point) across an allowed axis.
+			bool bTouches = false;
+			bool bTouchesGrid = false;
+			int32 LowestOrder = MAX_int32;
 			for (int32 Axis = 0; Axis < 3; ++Axis)
 			{
 				if (!AxisOn[Axis])
@@ -267,80 +368,504 @@ namespace PCGVoxelPackPointsPrivate
 				{
 					for (int32 A = 0; A < Span[U]; ++A)
 					{
-						FIntVector Before = First;
-						Before[U] += A;
-						Before[V] += B;
-						FIntVector After = Before;
-						Before[Axis] -= 1;
-						After[Axis] += Span[Axis];
-						if (Filled(Before) || Filled(After))
+						FIntVector Sides[2] = { First, First };
+						Sides[0][U] += A;
+						Sides[0][V] += B;
+						Sides[1] = Sides[0];
+						Sides[0][Axis] -= 1;
+						Sides[1][Axis] += Span[Axis];
+						for (const FIntVector& Side : Sides)
+						{
+							if (Grid->IsOccupied(Side))
+							{
+								bTouches = true;
+								bTouchesGrid = true;
+							}
+							else if (const int32* Owner = Arrived.Find(Side))
+							{
+								bTouches = true;
+								LowestOrder = FMath::Min(LowestOrder, *Owner);
+							}
+						}
+						if (bTouches && !OutSupport)
 						{
 							return true;
 						}
 					}
 				}
 			}
+			if (bTouches && OutSupport)
+			{
+				*OutSupport = bTouchesGrid ? INDEX_NONE : LowestOrder;
+			}
+			return bTouches;
+		}
+	};
+
+	/** A search stops after looking at this many cells, so a point sealed in a huge empty space cannot stall the node. */
+	constexpr int32 MaxSearchCells = 400000;
+
+	/**
+	 * The best free box of Span cells within MaxRadius of WorldLocation (straight line to its centre) that can be
+	 * reached from the point's own cell by stepping cell to cell through passable space along the allowed axes. Best is
+	 * the least distance, less ScoreWorth for each point of the cell's score (single cells only).
+	 * OutPath gets the cells stepped through, ending at OutFirst (the point's own cell is left out unless it is the
+	 * box taken). OutDistance is the straight-line distance in world units.
+	 */
+	bool FindPath(const FGridState& State, const FVector& WorldLocation, const FIntVector& Span, double MaxRadius,
+		FIntVector& OutFirst, double& OutDistance, TArray<FIntVector>* OutPath, bool& bOutCapped)
+	{
+		const FPCGVoxelGrid& Grid = *State.Grid;
+		bOutCapped = false;
+		if (Grid.NumCells() == 0)
+		{
 			return false;
+		}
+		const FVector Exact = Grid.GridToWorld.InverseTransformPositionNoScale(WorldLocation) / Grid.VoxelSize
+			- (FVector(Span) - FVector(1.0)) * 0.5;
+		auto StraightDistance = [&](const FIntVector& First)
+		{
+			return ((FVector(First) - Exact) * Grid.VoxelSize).Size();
 		};
 
-		const double MinVoxel = Grid.VoxelSize.GetMin();
-		const bool bAnyAxis = AxisOn[0] || AxisOn[1] || AxisOn[2];
-		const int32 MaxShell = bAnyAxis ? FMath::CeilToInt(MaxRadius / MinVoxel) + 1 : 0;
+		// No box further than one cell outside the body can be a target: skip points with nothing in range.
+		const FVector Lo = FVector(State.SupportMin - Span);
+		const FVector Hi = FVector(State.SupportMax + FIntVector(1));
+		const FVector Clamped(FMath::Clamp(Exact.X, Lo.X, Hi.X), FMath::Clamp(Exact.Y, Lo.Y, Hi.Y), FMath::Clamp(Exact.Z, Lo.Z, Hi.Z));
+		if (((Clamped - Exact) * Grid.VoxelSize).Size() > MaxRadius)
+		{
+			return false;
+		}
+
+		struct FOpen
+		{
+			double Cost;
+			FIntVector Cell;
+		};
+		struct FVisit
+		{
+			double Cost;
+			FIntVector Parent;
+			bool bClosed;
+		};
+		auto OpenLess = [](const FOpen& A, const FOpen& B)
+		{
+			return A.Cost != B.Cost ? A.Cost < B.Cost : FPCGVoxelGrid::CellLess(A.Cell, B.Cell);
+		};
+
+		const FIntVector Center(FMath::RoundToInt(Exact.X), FMath::RoundToInt(Exact.Y), FMath::RoundToInt(Exact.Z));
+		const double MaxVoxel = Grid.VoxelSize.GetMax();
+		TMap<FIntVector, FVisit> Visited;
+		TArray<FOpen> Open;
+		Visited.Add(Center, { 0.0, Center, false });
+		Open.HeapPush({ 0.0, Center }, OpenLess);
+
+		// A single cell can score up to 15.6, so a cell that much "further" can still win.
+		const bool bScored = State.ScoreWorth > 0.0 && Span == FIntVector(1);
+		const double MaxBonus = bScored ? State.ScoreWorth * 15.6 : 0.0;
 		bool bFound = false;
-		double Best = MaxRadius;
-		auto Consider = [&](const FIntVector& First)
+		double Best = 0.0;
+		double BestRank = 0.0;
+		int32 NumClosed = 0;
+		while (!Open.IsEmpty())
 		{
-			if (!bSolid && (First.X < Lo.X || First.Y < Lo.Y || First.Z < Lo.Z || First.X > Hi.X || First.Y > Hi.Y || First.Z > Hi.Z))
+			FOpen Top;
+			Open.HeapPop(Top, OpenLess, EAllowShrinking::No);
 			{
-				return;
+				FVisit& Visit = Visited.FindChecked(Top.Cell);
+				if (Visit.bClosed || Top.Cost > Visit.Cost)
+				{
+					continue;
+				}
+				Visit.bClosed = true;
 			}
-			const double Distance = ((FVector(First) - Exact) * Grid.VoxelSize).Size();
-			if (Distance > MaxRadius)
-			{
-				return;
-			}
-			const bool bBetter = !bFound || Distance < Best || (Distance == Best && FPCGVoxelGrid::CellLess(First, OutFirst));
-			if (bBetter && IsFree(First))
-			{
-				bFound = true;
-				Best = Distance;
-				OutFirst = First;
-			}
-		};
-
-		for (int32 Shell = 0; Shell <= MaxShell; ++Shell)
-		{
-			// Every box in this shell is at least (Shell - 0.5) cells away; stop once none can beat the best.
-			if (Shell > 0 && (Shell - 0.5) * MinVoxel > Best)
+			// A path of this length cannot end at a box nearer (in a straight line) than the best one found.
+			if (bFound && Top.Cost > (BestRank + MaxBonus) * UE_DOUBLE_SQRT_3 + 2.0 * MaxVoxel)
 			{
 				break;
 			}
-			// The shell's surface, over the allowed axes only (a locked axis stays at offset 0).
-			const int32 RX = AxisOn[0] ? Shell : 0;
-			const int32 RY = AxisOn[1] ? Shell : 0;
-			const int32 RZ = AxisOn[2] ? Shell : 0;
-			for (int32 DZ = -RZ; DZ <= RZ; ++DZ)
+			const double Distance = StraightDistance(Top.Cell);
+			if (Distance <= MaxRadius && (!bFound || Distance - MaxBonus <= BestRank) && State.IsBoxTarget(Top.Cell, Span))
 			{
-				for (int32 DY = -RY; DY <= RY; ++DY)
+				const double Rank = Distance - (bScored ? State.ScoreWorth * State.CellScore(Top.Cell) : 0.0);
+				if (!bFound || Rank < BestRank || (Rank == BestRank && FPCGVoxelGrid::CellLess(Top.Cell, OutFirst)))
 				{
-					const bool bOnFace = FMath::Abs(DZ) == Shell || FMath::Abs(DY) == Shell;
-					if (bOnFace)
+					bFound = true;
+					Best = Distance;
+					BestRank = Rank;
+					OutFirst = Top.Cell;
+				}
+			}
+			if (++NumClosed > MaxSearchCells)
+			{
+				bOutCapped = true;
+				break;
+			}
+			for (int32 Axis = 0; Axis < 3; ++Axis)
+			{
+				if (!State.AxisOn[Axis])
+				{
+					continue;
+				}
+				for (int32 Direction = -1; Direction <= 1; Direction += 2)
+				{
+					FIntVector Next = Top.Cell;
+					Next[Axis] += Direction;
+					const double NextCost = Top.Cost + Grid.VoxelSize[Axis];
+					if (FVisit* Existing = Visited.Find(Next))
 					{
-						for (int32 DX = -RX; DX <= RX; ++DX)
+						if (!Existing->bClosed && NextCost < Existing->Cost)
 						{
-							Consider(Center + FIntVector(DX, DY, DZ));
+							Existing->Cost = NextCost;
+							Existing->Parent = Top.Cell;
+							Open.HeapPush({ NextCost, Next }, OpenLess);
 						}
+						continue;
 					}
-					else if (RX > 0)
+					if (StraightDistance(Next) > MaxRadius || !State.IsBoxPassable(Next, Span))
 					{
-						Consider(Center + FIntVector(-Shell, DY, DZ));
-						Consider(Center + FIntVector(Shell, DY, DZ));
+						continue;
+					}
+					Visited.Add(Next, { NextCost, Top.Cell, false });
+					Open.HeapPush({ NextCost, Next }, OpenLess);
+				}
+			}
+		}
+		if (!bFound)
+		{
+			return false;
+		}
+		OutDistance = Best;
+		if (OutPath)
+		{
+			OutPath->Reset();
+			for (FIntVector Cell = OutFirst; Cell != Center; Cell = Visited.FindChecked(Cell).Parent)
+			{
+				OutPath->Add(Cell);
+			}
+			if (OutPath->IsEmpty())
+			{
+				OutPath->Add(Center);
+			}
+			Algo::Reverse(*OutPath);
+		}
+		return true;
+	}
+
+	struct FSolveOptions
+	{
+		bool bPreventOverlaps = true;
+		EPCGVoxelUnresolvedOverlap UnresolvedOverlap = EPCGVoxelUnresolvedOverlap::Return;
+		bool bRemoveUnpacked = false;
+		bool bPositionFromDistance = false;
+		bool bRotationFromDistance = false;
+		bool bKeepPaths = false;
+	};
+
+	/** Moves State.Pieces one after another. Logs nothing: it runs off the game thread. */
+	void SolveGrid(FGridState& State, const FSolveOptions& Options)
+	{
+		const FPCGVoxelGrid& Grid = *State.Grid;
+		const FQuat GridRotation = Grid.GridToWorld.GetRotation();
+		const double MinVoxel = Grid.VoxelSize.GetMin();
+		const double StepLength = 0.25 * MinVoxel;
+
+		FPlacedBoxes Placed;
+		if (Options.bPreventOverlaps)
+		{
+			FIntVector MaxSpan(1);
+			for (const FPiece* Piece : State.Pieces)
+			{
+				MaxSpan = MaxSpan.ComponentMax(Piece->Span);
+			}
+			if (State.bSolid)
+			{
+				for (int32 Point = 0; Point < Grid.NumPoints(); ++Point)
+				{
+					if (Grid.PointUsed[Point])
+					{
+						MaxSpan = MaxSpan.ComponentMax(Grid.PointSpan[Point]);
+					}
+				}
+			}
+			Placed.BucketSize = FMath::Max(1.0, 2.0 * Grid.BoxHalfSize(MaxSpan).Size());
+			Placed.Shrink = 1e-3 * MinVoxel;
+			if (State.bSolid)
+			{
+				// The Grid's cells (and chunks) are boxes too.
+				for (int32 Point = 0; Point < Grid.NumPoints(); ++Point)
+				{
+					if (Grid.PointUsed[Point])
+					{
+						Placed.Add({ Grid.GridToWorld.TransformPositionNoScale(Grid.BoxCenterGrid(Grid.PointFirst[Point], Grid.PointSpan[Point])),
+							GridRotation, Grid.BoxHalfSize(Grid.PointSpan[Point]), INDEX_NONE, false });
 					}
 				}
 			}
 		}
-		OutDistance = Best;
-		return bFound;
+
+		int32 NextOrder = 0;
+		TArray<FIntVector> PathCells;
+		TArray<FVector> Line;
+		TArray<double> Along;
+		TArray<double> Samples;
+		TArray<int32> Ignore;
+		for (FPiece* PiecePtr : State.Pieces)
+		{
+			FPiece& Piece = *PiecePtr;
+			double Distance = 0.0;
+			bool bCapped = false;
+			if (!FindPath(State, Piece.Original.GetLocation(), Piece.Span, Piece.MaxRadius, Piece.First, Distance, &PathCells, bCapped))
+			{
+				State.bSearchCapped |= bCapped;
+				Piece.bRemoved = Options.bRemoveUnpacked;
+				continue;
+			}
+			Piece.Half = Grid.BoxHalfSize(Piece.Span);
+			const double PositionSettle = Options.bPositionFromDistance ? DistanceSettle(Distance, Piece.MinRadius, Piece.MaxRadius) : Piece.PositionSettle;
+			const double RotationSettle = Options.bRotationFromDistance ? DistanceSettle(Distance, Piece.MinRadius, Piece.MaxRadius) : Piece.RotationSettle;
+			const FQuat StartRotation = Piece.Original.GetRotation();
+			const FQuat TargetRotation = (GridRotation * PCGVoxelPackPoints::ClosestBoxRotation(GridRotation.Inverse() * StartRotation, Piece.Half)).GetNormalized();
+
+			// The path: from where the point is, through the centre of each cell stepped through, to its cell.
+			Line.Reset();
+			Along.Reset();
+			Line.Add(Piece.Original.GetLocation());
+			Along.Add(0.0);
+			for (const FIntVector& Cell : PathCells)
+			{
+				const FVector Next = Grid.GridToWorld.TransformPositionNoScale(Grid.BoxCenterGrid(Cell, Piece.Span));
+				Along.Add(Along.Last() + FVector::Dist(Line.Last(), Next));
+				Line.Add(Next);
+			}
+			const double Length = Along.Last();
+			const double Wanted = PositionSettle * Length;
+			const double Tolerance = 1e-6 * FMath::Max(1.0, Length);
+
+			auto LocationAt = [&](double Travelled)
+			{
+				if (Travelled <= 0.0)
+				{
+					return Line[0];
+				}
+				for (int32 Vertex = 1; Vertex < Line.Num(); ++Vertex)
+				{
+					if (Travelled <= Along[Vertex])
+					{
+						const double Segment = Along[Vertex] - Along[Vertex - 1];
+						return Segment > 0.0 ? FMath::Lerp(Line[Vertex - 1], Line[Vertex], (Travelled - Along[Vertex - 1]) / Segment) : Line[Vertex];
+					}
+				}
+				return Line.Last();
+			};
+			// Q from 0 to 1 is the approach: from the start to where the settle amounts put the point. Q from 1 to 2 is
+			// the push: on from there to sitting squarely in its cell.
+			auto PoseAt = [&](double Q, FVector& OutLocation, FQuat& OutRotation, double& OutTravelled, double& OutTurn)
+			{
+				OutTravelled = Q <= 1.0 ? Q * Wanted : Wanted + (Q - 1.0) * (Length - Wanted);
+				OutTurn = Q <= 1.0 ? Q * RotationSettle : RotationSettle + (Q - 1.0) * (1.0 - RotationSettle);
+				OutLocation = LocationAt(OutTravelled);
+				OutRotation = FQuat::Slerp(StartRotation, TargetRotation, OutTurn).GetNormalized();
+			};
+
+			double FinalQ = 1.0;
+			int32 Blocker = INDEX_NONE;
+			bool bUnresolved = false;
+			if (Options.bPreventOverlaps)
+			{
+				const bool bHasPush = (Length - Wanted) > Tolerance || RotationSettle < 1.0 - 1e-6;
+				const int32 ApproachSteps = FMath::Max(RotationSettle > 0.0 ? 4 : 1, FMath::CeilToInt(Wanted / StepLength));
+				const int32 PushSteps = bHasPush ? FMath::Max(4, FMath::CeilToInt((Length - Wanted) / StepLength)) : 0;
+				Samples.Reset();
+				for (int32 Step = 0; Step <= ApproachSteps; ++Step)
+				{
+					Samples.Add(static_cast<double>(Step) / ApproachSteps);
+				}
+				for (int32 Step = 1; Step <= PushSteps; ++Step)
+				{
+					Samples.Add(1.0 + static_cast<double>(Step) / PushSteps);
+				}
+
+				FVector Location;
+				FQuat Rotation;
+				double Travelled = 0.0;
+				double Turn = 0.0;
+
+				// How far the point can travel before a box left part way stops it. Boxes it starts inside are let go
+				// until it is clear of them.
+				double LimitQ = Samples.Last();
+				if (Placed.NumPartWay > 0)
+				{
+					Ignore.Reset();
+					PoseAt(0.0, Location, Rotation, Travelled, Turn);
+					Placed.FindHit(Location, Rotation, Piece.Half, /*bPartWayOnly=*/true, nullptr, &Ignore);
+					for (int32 Sample = 1; Sample < Samples.Num(); ++Sample)
+					{
+						PoseAt(Samples[Sample], Location, Rotation, Travelled, Turn);
+						Ignore.RemoveAll([&](int32 Box) { return !Placed.Overlaps(Box, Location, Rotation, Piece.Half); });
+						const int32 Hit = Placed.FindHit(Location, Rotation, Piece.Half, /*bPartWayOnly=*/true, &Ignore);
+						if (Hit == INDEX_NONE)
+						{
+							continue;
+						}
+						double Free = Samples[Sample - 1];
+						double Stuck = Samples[Sample];
+						for (int32 Halving = 0; Halving < 6; ++Halving)
+						{
+							const double Middle = 0.5 * (Free + Stuck);
+							PoseAt(Middle, Location, Rotation, Travelled, Turn);
+							(Placed.FindHit(Location, Rotation, Piece.Half, /*bPartWayOnly=*/true, &Ignore) == INDEX_NONE ? Free : Stuck) = Middle;
+						}
+						LimitQ = Free;
+						Blocker = Placed.Boxes[Hit].Owner;
+						break;
+					}
+				}
+
+				auto IsFree = [&](double Q)
+				{
+					PoseAt(Q, Location, Rotation, Travelled, Turn);
+					// Squarely in its own cell: the cell is empty by construction, so only a part-way box can be in it.
+					if (Placed.NumPartWay == 0 && Travelled >= Length - Tolerance && Turn >= 1.0 - 1e-6)
+					{
+						return true;
+					}
+					return Placed.FindHit(Location, Rotation, Piece.Half, /*bPartWayOnly=*/false) == INDEX_NONE;
+				};
+
+				// Where the settle amounts put it, then further along the path, then back toward the start.
+				const double StartQ = FMath::Min(1.0, LimitQ);
+				bool bPlaced = IsFree(StartQ);
+				FinalQ = StartQ;
+				for (int32 Sample = 0; Sample < Samples.Num() && !bPlaced; ++Sample)
+				{
+					if (Samples[Sample] > StartQ && Samples[Sample] < LimitQ && IsFree(Samples[Sample]))
+					{
+						FinalQ = Samples[Sample];
+						bPlaced = true;
+					}
+				}
+				if (!bPlaced && LimitQ > StartQ && IsFree(LimitQ))
+				{
+					FinalQ = LimitQ;
+					bPlaced = true;
+				}
+				for (int32 Sample = Samples.Num() - 1; Sample >= 0 && !bPlaced; --Sample)
+				{
+					if (Samples[Sample] < StartQ && IsFree(Samples[Sample]))
+					{
+						FinalQ = Samples[Sample];
+						bPlaced = true;
+					}
+				}
+				// Last resort: squarely in the cell it reserved, even though something stood in the way of getting there.
+				if (!bPlaced && LimitQ < Samples.Last() && IsFree(Samples.Last()))
+				{
+					FinalQ = Samples.Last();
+					bPlaced = true;
+				}
+				if (!bPlaced)
+				{
+					if (Options.UnresolvedOverlap == EPCGVoxelUnresolvedOverlap::Keep)
+					{
+						FinalQ = StartQ;
+						bUnresolved = true;
+					}
+					else
+					{
+						// Remove drops it; Return leaves it as it came in, not packed.
+						Piece.bRemoved = Options.UnresolvedOverlap == EPCGVoxelUnresolvedOverlap::Remove;
+						continue;
+					}
+				}
+			}
+
+			double Travelled = 0.0;
+			double Turn = 0.0;
+			PoseAt(FinalQ, Piece.Location, Piece.Rotation, Travelled, Turn);
+			Piece.bPacked = true;
+			Piece.bOverlapping = bUnresolved;
+			Piece.Order = NextOrder++;
+			Piece.UsedSettle = Length > 0.0 ? FMath::Clamp(Travelled / Length, 0.0, 1.0) : 1.0;
+			Piece.TargetIndex = Grid.FindPoint(Piece.First);
+			const bool bArrived = Travelled >= Length - Tolerance;
+			const bool bSquare = bArrived && Turn >= 1.0 - 1e-6;
+
+			int32 Support = INDEX_NONE;
+			if (State.bSolid)
+			{
+				State.IsBoxTarget(Piece.First, Piece.Span, &Support);
+			}
+			for (int32 Z = 0; Z < Piece.Span.Z; ++Z)
+			{
+				for (int32 Y = 0; Y < Piece.Span.Y; ++Y)
+				{
+					for (int32 X = 0; X < Piece.Span.X; ++X)
+					{
+						const FIntVector Cell = Piece.First + FIntVector(X, Y, Z);
+						State.Claimed.Add(Cell);
+						if (bArrived)
+						{
+							State.Arrived.Add(Cell, Piece.Order);
+						}
+					}
+				}
+			}
+			if (bArrived)
+			{
+				Piece.Parent = Support;
+				State.SupportMin = State.SupportMin.ComponentMin(Piece.First);
+				State.SupportMax = State.SupportMax.ComponentMax(Piece.First + Piece.Span - FIntVector(1));
+			}
+			else
+			{
+				Piece.Parent = Blocker;
+				if (Options.bPreventOverlaps)
+				{
+					// The cells its box rests in: those whose inner half (a box half the cell's size, at its centre) the box
+					// reaches. A box that only pokes into the rim of a cell does not block it.
+					const FVector Center = Grid.GridToWorld.InverseTransformPositionNoScale(Piece.Location);
+					const FQuat Local = GridRotation.Inverse() * Piece.Rotation;
+					const FVector Axes[3] = { Local.GetAxisX(), Local.GetAxisY(), Local.GetAxisZ() };
+					const FVector Half = (Piece.Half - FVector(0.05 * MinVoxel)).ComponentMax(FVector(0.0));
+					FIntVector First, Last;
+					for (int32 Axis = 0; Axis < 3; ++Axis)
+					{
+						const double Extent = FMath::Abs(Axes[0][Axis]) * Half.X + FMath::Abs(Axes[1][Axis]) * Half.Y + FMath::Abs(Axes[2][Axis]) * Half.Z;
+						First[Axis] = FMath::FloorToInt((Center[Axis] - Extent) / Grid.VoxelSize[Axis] - 0.5) + 1;
+						Last[Axis] = FMath::CeilToInt((Center[Axis] + Extent) / Grid.VoxelSize[Axis] + 0.5) - 1;
+					}
+					for (int32 Z = First.Z; Z <= Last.Z; ++Z)
+					{
+						for (int32 Y = First.Y; Y <= Last.Y; ++Y)
+						{
+							for (int32 X = First.X; X <= Last.X; ++X)
+							{
+								const FIntVector Cell(X, Y, Z);
+								if (PCGVoxelPackPoints::BoxesOverlap(Piece.Location, Piece.Rotation, Piece.Half,
+									Grid.CellCenterWorld(Cell), GridRotation, Grid.VoxelSize * 0.25))
+								{
+									State.Blocked.FindOrAdd(Cell, Piece.Order);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (Options.bPreventOverlaps)
+			{
+				Placed.Add({ Piece.Location, Piece.Rotation, Piece.Half, Piece.Order, !bSquare });
+			}
+			if (Options.bKeepPaths)
+			{
+				Piece.Travelled.Reset();
+				for (int32 Vertex = 0; Vertex < Line.Num() && (Vertex == 0 || Along[Vertex] < Travelled - Tolerance); ++Vertex)
+				{
+					Piece.Travelled.Add(Line[Vertex]);
+				}
+				Piece.Travelled.Add(Piece.Location);
+			}
+		}
 	}
 }
 
@@ -468,7 +993,8 @@ void UPCGVoxelPackPointsSettings::ApplyDeprecationBeforeUpdatePins(UPCGNode* InO
 EPCGChangeType UPCGVoxelPackPointsSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
 {
 	EPCGChangeType Change = Super::GetChangeTypeForProperty(PropertyChangedEvent);
-	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGVoxelPackPointsSettings, bOutputUnfilledCells))
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGVoxelPackPointsSettings, bOutputUnfilledCells)
+		|| PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGVoxelPackPointsSettings, bOutputPaths))
 	{
 		Change |= EPCGChangeType::Structural;
 	}
@@ -483,11 +1009,12 @@ FText UPCGVoxelPackPointsSettings::GetDefaultNodeTitle() const
 FText UPCGVoxelPackPointsSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
-		"Packs loose points into free cells of a voxel grid, as if each were a voxel that fell out of it. Grid Cells = Solid "
-		"(default) packs them into the empty cells against the Grid body; Targets fills the Grid's own cells. In input order, each "
-		"point takes the nearest free cell within Max Radius, moving only along the allowed Axes. Position and rotation settle "
-		"amounts (constant, random, attribute or distance) leave points part way, and Prevent Overlaps keeps the cell-sized output "
-		"boxes from intersecting. Out matches In point for point; Output Unfilled Cells adds a pin with the Grid cells nothing claimed.");
+		"Packs loose points into the empty cells around a voxel grid, as if each were a voxel that fell out of it. Points move one "
+		"after another (Order): each finds a path through empty cells, along the allowed Axes, to the nearest free cell within Max "
+		"Radius that lies against the Grid or a point that already arrived. Settle amounts (constant, random, attribute or distance) "
+		"stop points part way; with Prevent Overlaps a point left part way blocks later points, which path around it or stop short. "
+		"A point with no reachable cell is left as it came in. Several voxel sets on Grid are solved side by side. Out matches In "
+		"point for point; Output Paths adds each packed point's route. Grid Cells = Targets fills the Grid's own cells instead.");
 }
 #endif
 
@@ -495,10 +1022,10 @@ TArray<FPCGPinProperties> UPCGVoxelPackPointsSettings::InputPinProperties() cons
 {
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace_GetRef(PCGPinConstants::DefaultInputLabel, EPCGDataType::Point, true, true,
-		LOCTEXT("InTooltip", "Loose points to pack, any number of data sets and points. Handled in order; sort upstream to change priority."))
+		LOCTEXT("InTooltip", "Loose points to pack, any number of data sets and points. Order sets which move first."))
 		.SetRequiredPin();
-	Pins.Emplace_GetRef(PCGVoxelPackPoints::GridLabel, EPCGDataType::Point, false, false,
-		LOCTEXT("GridTooltip", "Exactly one voxel set: its cells are the targets to fill."))
+	Pins.Emplace_GetRef(PCGVoxelPackPoints::GridLabel, EPCGDataType::Point, true, true,
+		LOCTEXT("GridTooltip", "One or more voxel sets to pack against. Each point goes to the set with the nearest free cell; sets are solved separately and do not see each other."))
 		.SetRequiredPin();
 	return Pins;
 }
@@ -507,11 +1034,16 @@ TArray<FPCGPinProperties> UPCGVoxelPackPointsSettings::OutputPinProperties() con
 {
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace(PCGPinConstants::DefaultOutputLabel, EPCGDataType::Point, true, true,
-		LOCTEXT("OutTooltip", "The In points, moved, with their metadata. Removed points (unpacked or unresolved) are left out."));
+		LOCTEXT("OutTooltip", "The In points with their metadata: packed ones moved, the rest exactly as they came in. Removed points are left out."));
+	if (bOutputPaths)
+	{
+		Pins.Emplace(PCGVoxelPackPoints::PathsLabel, EPCGDataType::Point, true, true,
+			LOCTEXT("PathsTooltip", "For each In input, the route every packed point took: points in travel order, each a copy of its In point with the path attributes."));
+	}
 	if (bOutputUnfilledCells)
 	{
-		Pins.Emplace(PCGVoxelPackPoints::UnfilledLabel, EPCGDataType::Point, false, false,
-			LOCTEXT("UnfilledTooltip", "The Grid cells nothing claimed, as a voxel set (Grid Cells = Targets; in Solid, the whole Grid)."));
+		Pins.Emplace(PCGVoxelPackPoints::UnfilledLabel, EPCGDataType::Point, true, true,
+			LOCTEXT("UnfilledTooltip", "Per Grid input, the Grid cells nothing claimed, as a voxel set (Grid Cells = Targets; in Solid, the whole Grid)."));
 	}
 	return Pins;
 }
@@ -548,35 +1080,50 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 		return true;
 	}
 	const bool bSolid = Settings->GridCells == EPCGVoxelPackGridCells::Solid;
-	const bool AxisOn[3] = {
-		(Settings->Axes & static_cast<int32>(EPCGVoxelAxes::X)) != 0,
-		(Settings->Axes & static_cast<int32>(EPCGVoxelAxes::Y)) != 0,
-		(Settings->Axes & static_cast<int32>(EPCGVoxelAxes::Z)) != 0 };
-
-	const TArray<FPCGTaggedData> GridInputs = Context->InputData.GetInputsByPin(PCGVoxelPackPoints::GridLabel);
-	if (GridInputs.Num() != 1)
+	if (Settings->CellScoreWeight < 0.0)
 	{
 		PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(Title, INDEX_NONE, FText::Format(
-			LOCTEXT("GridCount", "the Grid pin has {0} inputs; it needs exactly one voxel set."), FText::AsNumber(GridInputs.Num()))), Context);
-		return true;
-	}
-	const UPCGBasePointData* GridPoints = Cast<const UPCGBasePointData>(GridInputs[0].Data);
-	FPCGVoxelGrid Grid;
-	if (!FPCGVoxelGrid::Build(Context, GridPoints, Settings->Grid, FText::Format(LOCTEXT("GridTitle", "{0} (Grid)"), Title), 0, Grid))
-	{
+			LOCTEXT("ScoreWeight", "Cell Score Weight is {0}; it must not be negative."), FText::AsNumber(Settings->CellScoreWeight))), Context);
 		return true;
 	}
 
+	// ---- 1. The grids. Each is solved on its own.
+	const TArray<FPCGTaggedData> GridInputs = Context->InputData.GetInputsByPin(PCGVoxelPackPoints::GridLabel);
+	if (GridInputs.IsEmpty())
+	{
+		PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(Title, INDEX_NONE,
+			LOCTEXT("GridCount", "the Grid pin has 0 inputs; it needs at least one voxel set.")), Context);
+		return true;
+	}
+	TArray<FPCGVoxelGrid> Grids;
+	Grids.SetNum(GridInputs.Num());
+	TArray<FGridState> States;
+	States.SetNum(GridInputs.Num());
+	for (int32 GridIndex = 0; GridIndex < GridInputs.Num(); ++GridIndex)
+	{
+		const UPCGBasePointData* GridPoints = Cast<const UPCGBasePointData>(GridInputs[GridIndex].Data);
+		if (!FPCGVoxelGrid::Build(Context, GridPoints, Settings->Grid, FText::Format(LOCTEXT("GridTitle", "{0} (Grid)"), Title), GridIndex, Grids[GridIndex]))
+		{
+			return true;
+		}
+		FGridState& State = States[GridIndex];
+		State.Grid = &Grids[GridIndex];
+		State.bSolid = bSolid;
+		State.AxisOn[0] = (Settings->Axes & static_cast<int32>(EPCGVoxelAxes::X)) != 0;
+		State.AxisOn[1] = (Settings->Axes & static_cast<int32>(EPCGVoxelAxes::Y)) != 0;
+		State.AxisOn[2] = (Settings->Axes & static_cast<int32>(EPCGVoxelAxes::Z)) != 0;
+		State.ScoreWorth = bSolid ? FMath::Max(0.0, Settings->CellScoreWeight) * Grids[GridIndex].VoxelSize.GetMin() : 0.0;
+		State.SupportMin = Grids[GridIndex].MinCell;
+		State.SupportMax = Grids[GridIndex].MaxCell;
+	}
+
+	// ---- 2. The loose points: read and check everything before anything moves.
 	const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	const int32 NodeSeed = Context->GetSeed();
-	const FQuat GridRotation = Grid.GridToWorld.GetRotation();
-
-	// ---- 1. Assignment, in input order.
 	TArray<TArray<FPiece>> PiecesByInput;
 	PiecesByInput.SetNum(Inputs.Num());
 	TArray<bool> InputValid;
 	InputValid.Init(false, Inputs.Num());
-	TSet<FIntVector> Claimed;
 	for (int32 Index = 0; Index < Inputs.Num(); ++Index)
 	{
 		const UPCGBasePointData* Points = Cast<const UPCGBasePointData>(Inputs[Index].Data);
@@ -626,6 +1173,8 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 			Piece.Input = Index;
 			Piece.Point = Point;
 			Piece.Original = Transforms[Point];
+			Piece.Location = Piece.Original.GetLocation();
+			Piece.Rotation = Piece.Original.GetRotation();
 			Piece.PositionSettle = PositionSettle[Point];
 			Piece.RotationSettle = RotationSettle[Point];
 			if (!Spans.IsEmpty())
@@ -641,218 +1190,150 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 						break;
 					}
 				}
+				if (bFailed)
+				{
+					break;
+				}
 			}
-			Piece.Half = Grid.BoxHalfSize(Piece.Span);
 
-			const double MaxRadius = MaxRadii.Get(Point);
-			if (!(MaxRadius > 0.0))
+			Piece.MaxRadius = MaxRadii.Get(Point);
+			if (!(Piece.MaxRadius > 0.0))
 			{
 				PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(Title, Index, FText::Format(
 					LOCTEXT("PointRadius", "point {0}: Max Radius is {1}; it must be greater than 0."),
-					FText::AsNumber(Point), FText::AsNumber(MaxRadius))), Context);
+					FText::AsNumber(Point), FText::AsNumber(Piece.MaxRadius))), Context);
 				bFailed = true;
 				break;
 			}
-			const double MinRadius = bUsesDistance ? MinRadii.Get(Point) : 0.0;
-			if (MinRadius > MaxRadius)
+			Piece.MinRadius = bUsesDistance ? MinRadii.Get(Point) : 0.0;
+			if (Piece.MinRadius > Piece.MaxRadius)
 			{
 				PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(Title, Index, FText::Format(
 					LOCTEXT("PointMinAboveMax", "point {0}: Min Radius is {1} and Max Radius is {2}; Min Radius must not be above Max Radius."),
-					FText::AsNumber(Point), FText::AsNumber(MinRadius), FText::AsNumber(MaxRadius))), Context);
+					FText::AsNumber(Point), FText::AsNumber(Piece.MinRadius), FText::AsNumber(Piece.MaxRadius))), Context);
 				bFailed = true;
 				break;
 			}
-
-			double Distance = 0.0;
-			if (FindFreeBox(Grid, Claimed, Piece.Original.GetLocation(), Piece.Span, MaxRadius, bSolid, AxisOn, Piece.First, Distance))
-			{
-				Piece.bPacked = true;
-				if (Settings->PositionSettle.Source == EPCGVoxelSettleSource::Distance)
-				{
-					Piece.PositionSettle = DistanceSettle(Distance, MinRadius, MaxRadius);
-				}
-				if (Settings->RotationSettle.Source == EPCGVoxelSettleSource::Distance)
-				{
-					Piece.RotationSettle = DistanceSettle(Distance, MinRadius, MaxRadius);
-				}
-				Piece.TargetIndex = Grid.FindPoint(Piece.First);
-				for (int32 Z = 0; Z < Piece.Span.Z; ++Z)
-				{
-					for (int32 Y = 0; Y < Piece.Span.Y; ++Y)
-					{
-						for (int32 X = 0; X < Piece.Span.X; ++X)
-						{
-							Claimed.Add(Piece.First + FIntVector(X, Y, Z));
-						}
-					}
-				}
-				Piece.TargetLocation = Grid.GridToWorld.TransformPositionNoScale(Grid.BoxCenterGrid(Piece.First, Piece.Span));
-				const FQuat InGrid = GridRotation.Inverse() * Piece.Original.GetRotation();
-				Piece.TargetRotation = (GridRotation * PCGVoxelPackPoints::ClosestBoxRotation(InGrid, Piece.Half)).GetNormalized();
-			}
-			else
-			{
-				Piece.TargetLocation = Piece.Original.GetLocation();
-				Piece.TargetRotation = Piece.Original.GetRotation();
-				Piece.PositionSettle = 0.0;
-				Piece.RotationSettle = 0.0;
-				Piece.bRemoved = Settings->UnpackedPoints == EPCGVoxelUnpackedPoints::Remove;
-			}
-			Piece.UsedSettle = Piece.PositionSettle;
-			Piece.Pose(Piece.PositionSettle, Piece.RotationSettle, Piece.Location, Piece.Rotation);
 		}
 		if (bFailed)
 		{
-			// Release what this input claimed, so a failed input leaves the grid as it found it.
-			for (const FPiece& Piece : Pieces)
-			{
-				if (Piece.bPacked)
-				{
-					for (int32 Z = 0; Z < Piece.Span.Z; ++Z)
-						for (int32 Y = 0; Y < Piece.Span.Y; ++Y)
-							for (int32 X = 0; X < Piece.Span.X; ++X)
-								Claimed.Remove(Piece.First + FIntVector(X, Y, Z));
-				}
-			}
 			Pieces.Reset();
 			continue;
 		}
 		InputValid[Index] = true;
 	}
 
-	// ---- 2. Overlaps: fully settled boxes first, then boxes that cannot move, then part-way boxes, most settled first.
-	if (Settings->bPreventOverlaps)
+	// ---- 3. Each point picks the grid with the nearest free cell, measured before anything is packed.
+	TArray<FPiece*> AllPieces;
+	for (TArray<FPiece>& Pieces : PiecesByInput)
 	{
-		TArray<FPiece*> Settled, Fixed, Partial;
-		double BucketSize = 1.0;
-		for (TArray<FPiece>& Pieces : PiecesByInput)
+		for (FPiece& Piece : Pieces)
 		{
-			for (FPiece& Piece : Pieces)
+			Piece.Global = AllPieces.Add(&Piece);
+		}
+	}
+	const bool bPositionFromDistance = Settings->PositionSettle.Source == EPCGVoxelSettleSource::Distance;
+	ParallelFor(AllPieces.Num(), [&AllPieces, &States, bPositionFromDistance](int32 PieceIndex)
+	{
+		FPiece& Piece = *AllPieces[PieceIndex];
+		double NearestBody = 0.0;
+		int32 NearestBodyGrid = INDEX_NONE;
+		for (int32 GridIndex = 0; GridIndex < States.Num(); ++GridIndex)
+		{
+			const FGridState& State = States[GridIndex];
+			const FPCGVoxelGrid& Grid = *State.Grid;
+			if (Grid.NumCells() == 0)
 			{
-				if (Piece.bRemoved)
+				continue;
+			}
+			FIntVector First;
+			double Distance = 0.0;
+			bool bCapped = false;
+			if (FindPath(State, Piece.Original.GetLocation(), Piece.Span, Piece.MaxRadius, First, Distance, nullptr, bCapped))
+			{
+				if (!Piece.bFoundBeforePacking || Distance < Piece.DistanceBeforePacking)
 				{
-					continue;
+					Piece.bFoundBeforePacking = true;
+					Piece.DistanceBeforePacking = Distance;
+					Piece.GridIndex = GridIndex;
 				}
-				BucketSize = FMath::Max(BucketSize, 2.0 * Piece.Half.Size());
-				if (!Piece.bPacked)
-				{
-					Fixed.Add(&Piece);
-				}
-				else if (Piece.PositionSettle >= 1.0 && Piece.RotationSettle >= 1.0)
-				{
-					Settled.Add(&Piece);
-				}
-				else
-				{
-					Partial.Add(&Piece);
-				}
+				continue;
+			}
+			// No cell yet: it may still find one once earlier points have built out toward it. Remember the nearest body.
+			const FVector Exact = Grid.GridToWorld.InverseTransformPositionNoScale(Piece.Original.GetLocation()) / Grid.VoxelSize;
+			const FVector Lo(Grid.MinCell);
+			const FVector Hi(Grid.MaxCell);
+			const FVector Clamped(FMath::Clamp(Exact.X, Lo.X, Hi.X), FMath::Clamp(Exact.Y, Lo.Y, Hi.Y), FMath::Clamp(Exact.Z, Lo.Z, Hi.Z));
+			const double ToBody = ((Clamped - Exact) * Grid.VoxelSize).Size();
+			if (NearestBodyGrid == INDEX_NONE || ToBody < NearestBody)
+			{
+				NearestBody = ToBody;
+				NearestBodyGrid = GridIndex;
 			}
 		}
-		Partial.StableSort([](const FPiece& A, const FPiece& B) { return A.PositionSettle > B.PositionSettle; });
-
-		// Solid: the Grid's cells (and chunks) are boxes too. Fully settled boxes sit in empty cells and cannot touch them,
-		// so they are only needed when some box is left part way or unpacked.
-		TArray<FPiece> BodyBoxes;
-		if (bSolid && (!Partial.IsEmpty() || !Fixed.IsEmpty()))
+		if (!Piece.bFoundBeforePacking)
 		{
-			BodyBoxes.Reserve(Grid.NumPoints());
-			for (int32 Point = 0; Point < Grid.NumPoints(); ++Point)
-			{
-				if (!Grid.PointUsed[Point])
-				{
-					continue;
-				}
-				FPiece& Box = BodyBoxes.AddDefaulted_GetRef();
-				Box.Half = Grid.BoxHalfSize(Grid.PointSpan[Point]);
-				Box.Location = Grid.GridToWorld.TransformPositionNoScale(Grid.BoxCenterGrid(Grid.PointFirst[Point], Grid.PointSpan[Point]));
-				Box.Rotation = GridRotation;
-				BucketSize = FMath::Max(BucketSize, 2.0 * Box.Half.Size());
-			}
+			Piece.GridIndex = NearestBodyGrid;
+			Piece.DistanceBeforePacking = NearestBody;
 		}
-
-		FPlacedBoxes Placed;
-		Placed.BucketSize = BucketSize;
-		Placed.Shrink = 1e-3 * Grid.VoxelSize.GetMin();
-		for (const FPiece& Box : BodyBoxes)
+		Piece.SettleBeforePacking = bPositionFromDistance
+			? DistanceSettle(Piece.DistanceBeforePacking, Piece.MinRadius, Piece.MaxRadius) : Piece.PositionSettle;
+	});
+	for (FPiece* Piece : AllPieces)
+	{
+		if (Piece->GridIndex != INDEX_NONE)
 		{
-			Placed.Add(Box);
+			States[Piece->GridIndex].Pieces.Add(Piece);
 		}
-		for (FPiece* Piece : Settled)
+		else
 		{
-			Placed.Add(*Piece);
-		}
-
-		auto Unresolved = [&](FPiece& Piece, const FVector& Location, const FQuat& Rotation, double Settle)
-		{
-			switch (Settings->UnresolvedOverlap)
-			{
-			case EPCGVoxelUnresolvedOverlap::Keep:
-				Piece.Location = Location;
-				Piece.Rotation = Rotation;
-				Piece.UsedSettle = Settle;
-				Piece.bOverlapping = true;
-				Placed.Add(Piece);
-				break;
-			case EPCGVoxelUnresolvedOverlap::Return:
-				if (Piece.bPacked && !Placed.Collides(Piece.Original.GetLocation(), Piece.Original.GetRotation(), Piece.Half))
-				{
-					Piece.Location = Piece.Original.GetLocation();
-					Piece.Rotation = Piece.Original.GetRotation();
-					Piece.UsedSettle = 0.0;
-					Placed.Add(Piece);
-				}
-				else
-				{
-					Piece.bRemoved = true;
-				}
-				break;
-			default:
-				Piece.bRemoved = true;
-				break;
-			}
-		};
-
-		for (FPiece* Piece : Fixed)
-		{
-			if (Placed.Collides(Piece->Location, Piece->Rotation, Piece->Half))
-			{
-				Unresolved(*Piece, Piece->Location, Piece->Rotation, 0.0);
-			}
-			else
-			{
-				Placed.Add(*Piece);
-			}
-		}
-
-		constexpr int32 Steps = 8;
-		for (FPiece* Piece : Partial)
-		{
-			bool bPlaced = false;
-			for (int32 Step = 0; Step <= Steps && !bPlaced; ++Step)
-			{
-				const double Alpha = static_cast<double>(Step) / Steps;
-				const double Position = FMath::Lerp(Piece->PositionSettle, 1.0, Alpha);
-				const double Turn = FMath::Lerp(Piece->RotationSettle, 1.0, Alpha);
-				FVector Location;
-				FQuat Rotation;
-				Piece->Pose(Position, Turn, Location, Rotation);
-				if (!Placed.Collides(Location, Rotation, Piece->Half))
-				{
-					Piece->Location = Location;
-					Piece->Rotation = Rotation;
-					Piece->UsedSettle = Position;
-					Placed.Add(*Piece);
-					bPlaced = true;
-				}
-			}
-			if (!bPlaced)
-			{
-				Unresolved(*Piece, Piece->Location, Piece->Rotation, Piece->PositionSettle);
-			}
+			Piece->bRemoved = Settings->UnpackedPoints == EPCGVoxelUnpackedPoints::Remove;
 		}
 	}
 
-	// ---- 3. Out: the In points, moved.
+	// ---- 4. Pack, one grid per thread. Within a grid points move one after another.
+	FSolveOptions Options;
+	Options.bPreventOverlaps = Settings->bPreventOverlaps;
+	Options.UnresolvedOverlap = Settings->UnresolvedOverlap;
+	Options.bRemoveUnpacked = Settings->UnpackedPoints == EPCGVoxelUnpackedPoints::Remove;
+	Options.bPositionFromDistance = bPositionFromDistance;
+	Options.bRotationFromDistance = Settings->RotationSettle.Source == EPCGVoxelSettleSource::Distance;
+	Options.bKeepPaths = Settings->bOutputPaths;
+	const bool bSorted = Settings->Order != EPCGVoxelPackOrder::InputOrder;
+	const bool bMostSettledFirst = Settings->Order == EPCGVoxelPackOrder::MostSettledFirst;
+	ParallelFor(States.Num(), [&States, &Options, bSorted, bMostSettledFirst](int32 GridIndex)
+	{
+		FGridState& State = States[GridIndex];
+		if (bSorted)
+		{
+			// Points with a cell in reach go first (most settled first if asked, then nearest); the rest follow,
+			// nearest to the body first.
+			State.Pieces.Sort([bMostSettledFirst](const FPiece& A, const FPiece& B)
+			{
+				if (A.bFoundBeforePacking != B.bFoundBeforePacking)
+				{
+					return A.bFoundBeforePacking;
+				}
+				if (bMostSettledFirst && A.bFoundBeforePacking && A.SettleBeforePacking != B.SettleBeforePacking)
+				{
+					return A.SettleBeforePacking > B.SettleBeforePacking;
+				}
+				return A.DistanceBeforePacking != B.DistanceBeforePacking ? A.DistanceBeforePacking < B.DistanceBeforePacking : A.Global < B.Global;
+			});
+		}
+		SolveGrid(State, Options);
+	});
+	for (int32 GridIndex = 0; GridIndex < States.Num(); ++GridIndex)
+	{
+		if (States[GridIndex].bSearchCapped)
+		{
+			PCGLog::LogWarningOnGraph(PCGVoxel::FormatError(Title, GridIndex, FText::Format(
+				LOCTEXT("SearchCapped", "Grid: at least one point looked at {0} cells without reaching a free one and was left unpacked. Lower Max Radius, or check that the free cells are not sealed off from the points."),
+				FText::AsNumber(MaxSearchCells))), Context);
+		}
+	}
+
+	// ---- 5. Out: the In points. Packed ones are moved; the rest are exactly as they came in.
 	const bool bWriteOverlapping = Settings->bPreventOverlaps && Settings->UnresolvedOverlap == EPCGVoxelUnresolvedOverlap::Keep;
 	for (int32 Index = 0; Index < Inputs.Num(); ++Index)
 	{
@@ -883,23 +1364,31 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 		TPCGValueRange<FVector> Mins = Out->GetBoundsMinValueRange();
 		TPCGValueRange<FVector> Maxs = Out->GetBoundsMaxValueRange();
 		TArray<bool> Packed, Overlapping;
-		TArray<int32> Targets;
+		TArray<int32> Targets, Orders, Parents, GridIndices;
 		TArray<float> Settles;
-		for (int32 Out_ = 0; Out_ < Read.Num(); ++Out_)
+		int32 NumPathPoints = 0;
+		for (int32 OutIndex = 0; OutIndex < Read.Num(); ++OutIndex)
 		{
-			const FPiece& Piece = Pieces[Read[Out_]];
-			FTransform& Transform = Transforms[Out_];
-			Transform.SetLocation(Piece.Location);
-			Transform.SetRotation(Piece.Rotation);
-			if (Settings->bSetBounds)
+			const FPiece& Piece = Pieces[Read[OutIndex]];
+			if (Piece.bPacked)
 			{
-				Transform.SetScale3D(FVector::OneVector);
-				Mins[Out_] = -Piece.Half;
-				Maxs[Out_] = Piece.Half;
+				FTransform& Transform = Transforms[OutIndex];
+				Transform.SetLocation(Piece.Location);
+				Transform.SetRotation(Piece.Rotation);
+				if (Settings->bSetBounds)
+				{
+					Transform.SetScale3D(FVector::OneVector);
+					Mins[OutIndex] = -Piece.Half;
+					Maxs[OutIndex] = Piece.Half;
+				}
+				NumPathPoints += Piece.Travelled.Num();
 			}
 			Packed.Add(Piece.bPacked);
-			Targets.Add(Piece.TargetIndex);
+			Targets.Add(Piece.bPacked ? Piece.TargetIndex : INDEX_NONE);
 			Settles.Add(static_cast<float>(Piece.bPacked ? Piece.UsedSettle : 0.0));
+			Orders.Add(Piece.bPacked ? Piece.Order : INDEX_NONE);
+			Parents.Add(Piece.bPacked ? Piece.Parent : INDEX_NONE);
+			GridIndices.Add(Piece.bPacked ? Piece.GridIndex : INDEX_NONE);
 			Overlapping.Add(Piece.bOverlapping);
 		}
 
@@ -907,6 +1396,9 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 		PCGVoxelPointIO::WritePointAttribute<bool>(Out, Settings->PackedAttribute, false, Packed);
 		PCGVoxelPointIO::WritePointAttribute<int32>(Out, Settings->TargetIndexAttribute, INDEX_NONE, Targets);
 		PCGVoxelPointIO::WritePointAttribute<float>(Out, Settings->SettleAttribute, 0.0f, Settles);
+		PCGVoxelPointIO::WritePointAttribute<int32>(Out, Settings->OrderAttribute, INDEX_NONE, Orders);
+		PCGVoxelPointIO::WritePointAttribute<int32>(Out, Settings->ParentAttribute, INDEX_NONE, Parents);
+		PCGVoxelPointIO::WritePointAttribute<int32>(Out, Settings->GridIndexAttribute, INDEX_NONE, GridIndices);
 		if (bWriteOverlapping)
 		{
 			PCGVoxelPointIO::WritePointAttribute<bool>(Out, Settings->OverlappingAttribute, false, Overlapping);
@@ -915,54 +1407,127 @@ bool FPCGVoxelPackPointsElement::ExecuteInternal(FPCGContext* Context) const
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Inputs[Index]);
 		Output.Data = Out;
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
+
+		// Paths: every packed point's route, each path point a copy of its In point.
+		if (!Settings->bOutputPaths)
+		{
+			continue;
+		}
+		TArray<int32> PathRead, PathWrite, PathOwner, PathOrder;
+		TArray<float> PathAlpha;
+		TArray<FVector> PathLocation;
+		TArray<FQuat> PathRotation;
+		PathRead.Reserve(NumPathPoints);
+		for (int32 OutIndex = 0; OutIndex < Read.Num(); ++OutIndex)
+		{
+			const FPiece& Piece = Pieces[Read[OutIndex]];
+			if (!Piece.bPacked || Piece.Travelled.IsEmpty())
+			{
+				continue;
+			}
+			double Total = 0.0;
+			for (int32 Vertex = 1; Vertex < Piece.Travelled.Num(); ++Vertex)
+			{
+				Total += FVector::Dist(Piece.Travelled[Vertex - 1], Piece.Travelled[Vertex]);
+			}
+			double Travelled = 0.0;
+			for (int32 Vertex = 0; Vertex < Piece.Travelled.Num(); ++Vertex)
+			{
+				Travelled += Vertex > 0 ? FVector::Dist(Piece.Travelled[Vertex - 1], Piece.Travelled[Vertex]) : 0.0;
+				const bool bLast = Vertex == Piece.Travelled.Num() - 1;
+				const double Alpha = bLast ? 1.0 : (Total > 0.0 ? Travelled / Total : 0.0);
+				PathWrite.Add(PathRead.Num());
+				PathRead.Add(Piece.Point);
+				PathOwner.Add(OutIndex);
+				PathOrder.Add(Piece.Order);
+				PathAlpha.Add(static_cast<float>(Alpha));
+				PathLocation.Add(Piece.Travelled[Vertex]);
+				PathRotation.Add(FQuat::Slerp(Piece.Original.GetRotation(), Piece.Rotation, Alpha).GetNormalized());
+			}
+		}
+		UPCGBasePointData* Paths = PCGUtilsAsyncObjects::NewObject<UPCGPointArrayData>(Context);
+		Paths->InitializeFromDataWithParams(FPCGInitializeFromDataParams(Points));
+		Paths->SetNumPoints(PathRead.Num(), /*bInitializeValues=*/false);
+		Paths->AllocateProperties(Points->GetAllocatedProperties() | EPCGPointNativeProperties::Transform
+			| EPCGPointNativeProperties::BoundsMin | EPCGPointNativeProperties::BoundsMax | EPCGPointNativeProperties::MetadataEntry);
+		Points->CopyPointsTo(Paths, PathRead, PathWrite);
+		TPCGValueRange<FTransform> PathTransforms = Paths->GetTransformValueRange();
+		TPCGValueRange<FVector> PathMins = Paths->GetBoundsMinValueRange();
+		TPCGValueRange<FVector> PathMaxs = Paths->GetBoundsMaxValueRange();
+		for (int32 PathPoint = 0; PathPoint < PathRead.Num(); ++PathPoint)
+		{
+			FTransform& Transform = PathTransforms[PathPoint];
+			Transform.SetLocation(PathLocation[PathPoint]);
+			Transform.SetRotation(PathRotation[PathPoint]);
+			if (Settings->bSetBounds)
+			{
+				const FVector Half = Pieces[PathRead[PathPoint]].Half;
+				Transform.SetScale3D(FVector::OneVector);
+				PathMins[PathPoint] = -Half;
+				PathMaxs[PathPoint] = Half;
+			}
+		}
+		PCGVoxelPointIO::MakeEntriesUnique(Paths);
+		PCGVoxelPointIO::WritePointAttribute<int32>(Paths, Settings->PathPointIndexAttribute, INDEX_NONE, PathOwner);
+		PCGVoxelPointIO::WritePointAttribute<float>(Paths, Settings->PathAlphaAttribute, 0.0f, PathAlpha);
+		PCGVoxelPointIO::WritePointAttribute<int32>(Paths, Settings->OrderAttribute, INDEX_NONE, PathOrder);
+		FPCGTaggedData& PathsOutput = Context->OutputData.TaggedData.Emplace_GetRef(Inputs[Index]);
+		PathsOutput.Data = Paths;
+		PathsOutput.Pin = PCGVoxelPackPoints::PathsLabel;
 	}
 
-	// ---- 4. Unfilled Cells (only when its pin is shown).
+	// ---- 6. Unfilled Cells, one per Grid input (only when its pin is shown).
 	if (!Settings->bOutputUnfilledCells)
 	{
 		return true;
 	}
-	TArray<FPCGVoxelCellOut> Unfilled;
-	const bool bKeepChunks = Settings->UnfilledChunks == EPCGVoxelChunkOutput::Keep && Grid.bChunked;
-	for (int32 Point = 0; Point < Grid.NumPoints(); ++Point)
+	for (int32 GridIndex = 0; GridIndex < States.Num(); ++GridIndex)
 	{
-		if (!Grid.PointUsed[Point])
+		const FPCGVoxelGrid& Grid = Grids[GridIndex];
+		const TSet<FIntVector>& Claimed = States[GridIndex].Claimed;
+		const UPCGBasePointData* GridPoints = Cast<const UPCGBasePointData>(GridInputs[GridIndex].Data);
+		TArray<FPCGVoxelCellOut> Unfilled;
+		const bool bKeepChunks = Settings->UnfilledChunks == EPCGVoxelChunkOutput::Keep && Grid.bChunked;
+		for (int32 Point = 0; Point < Grid.NumPoints(); ++Point)
 		{
-			continue;
-		}
-		const FIntVector First = Grid.PointFirst[Point];
-		const FIntVector Span = Grid.PointSpan[Point];
-		TArray<FIntVector, TInlineAllocator<8>> Free;
-		for (int32 Z = 0; Z < Span.Z; ++Z)
-		{
-			for (int32 Y = 0; Y < Span.Y; ++Y)
+			if (!Grid.PointUsed[Point])
 			{
-				for (int32 X = 0; X < Span.X; ++X)
+				continue;
+			}
+			const FIntVector First = Grid.PointFirst[Point];
+			const FIntVector Span = Grid.PointSpan[Point];
+			TArray<FIntVector, TInlineAllocator<8>> Free;
+			for (int32 Z = 0; Z < Span.Z; ++Z)
+			{
+				for (int32 Y = 0; Y < Span.Y; ++Y)
 				{
-					const FIntVector Cell = First + FIntVector(X, Y, Z);
-					if (!Claimed.Contains(Cell))
+					for (int32 X = 0; X < Span.X; ++X)
 					{
-						Free.Add(Cell);
+						const FIntVector Cell = First + FIntVector(X, Y, Z);
+						if (!Claimed.Contains(Cell))
+						{
+							Free.Add(Cell);
+						}
 					}
 				}
 			}
+			if (bKeepChunks && Free.Num() == Span.X * Span.Y * Span.Z)
+			{
+				Unfilled.Add({ Point, First, Span });
+				continue;
+			}
+			for (const FIntVector& Cell : Free)
+			{
+				Unfilled.Add({ Point, Cell, FIntVector(1) });
+			}
 		}
-		if (bKeepChunks && Free.Num() == Span.X * Span.Y * Span.Z)
-		{
-			Unfilled.Add({ Point, First, Span });
-			continue;
-		}
-		for (const FIntVector& Cell : Free)
-		{
-			Unfilled.Add({ Point, Cell, FIntVector(1) });
-		}
+		FPCGTaggedData& UnfilledOutput = Context->OutputData.TaggedData.Emplace_GetRef(GridInputs[GridIndex]);
+		UPCGBasePointData* UnfilledData = PCGVoxelPointIO::WriteCells(Context, GridPoints, Grid, Unfilled, Settings->Grid.SpanAttribute, bKeepChunks);
+		// Surrounded by the whole grid, packed or not: packing fills slots, it does not change the grid.
+		PCGVoxelPointIO::RefreshSurrounded(GridPoints, UnfilledData, Settings->Grid.SurroundedAttribute, Unfilled, [&Grid](const FIntVector& Cell) { return Grid.IsOccupied(Cell); });
+		UnfilledOutput.Data = UnfilledData;
+		UnfilledOutput.Pin = PCGVoxelPackPoints::UnfilledLabel;
 	}
-	FPCGTaggedData& UnfilledOutput = Context->OutputData.TaggedData.Emplace_GetRef(GridInputs[0]);
-	UPCGBasePointData* UnfilledData = PCGVoxelPointIO::WriteCells(Context, GridPoints, Grid, Unfilled, Settings->Grid.SpanAttribute, bKeepChunks);
-	// Surrounded by the whole grid, packed or not: packing fills slots, it does not change the grid.
-	PCGVoxelPointIO::RefreshSurrounded(GridPoints, UnfilledData, Settings->Grid.SurroundedAttribute, Unfilled, [&Grid](const FIntVector& Cell) { return Grid.IsOccupied(Cell); });
-	UnfilledOutput.Data = UnfilledData;
-	UnfilledOutput.Pin = PCGVoxelPackPoints::UnfilledLabel;
 	return true;
 }
 
