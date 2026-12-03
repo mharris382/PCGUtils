@@ -7,6 +7,11 @@
 #include "Algo/Reverse.h"
 #include "Components/SplineComponent.h"
 #include "Data/PCGDynamicMeshData.h"
+#include "Data/PCGDynamicMeshSelectionData.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
+#include "PCGPin.h"
+#include "Selections/GeometrySelection.h"
 #include "Data/PCGPointArrayData.h"
 #include "Data/PCGSplineData.h"
 #include "DynamicMesh/DynamicMesh3.h"
@@ -349,6 +354,393 @@ bool FPCGUtilsDynMeshPathToMeshDataUpTest::RunTest(const FString&)
 
 	AddExpectedMessage(TEXT("Up Direction (input 0)"), EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
 	UTEST_EQUAL("A path without @Data.Normal fails in @Data mode", Run(Settings, {MakePath(false, true)}).TaggedData.Num(), 0);
+	return true;
+}
+
+namespace PCGUtilsDynMeshPathToMeshTests
+{
+	/** A square path around SquareCenter with the given half size, corner heights added to its Z. */
+	UPCGPointArrayData* MakeSquarePath(double HalfSize, const TArray<double>& CornerHeights = {})
+	{
+		const TArray<FVector> Square = MakeSquare(HalfSize, false);
+		UPCGPointArrayData* Data = NewObject<UPCGPointArrayData>();
+		Data->SetNumPoints(Square.Num());
+		TPCGValueRange<FTransform> Transforms = Data->GetTransformValueRange();
+		for (int32 Index = 0; Index < Square.Num(); ++Index)
+		{
+			Transforms[Index] = FTransform(Square[Index] + FVector(0, 0, CornerHeights.IsValidIndex(Index) ? CornerHeights[Index] : 0.0));
+		}
+		SetDataValue<bool>(Data, TEXT("IsClosed"), true, /*bAddEntry=*/true);
+		return Data;
+	}
+
+	struct FTaggedInput
+	{
+		const UPCGData* Data = nullptr;
+		FString Tag;
+	};
+
+	FPCGDataCollection RunTagged(UPCGSettings* Settings, const TArray<FTaggedInput>& Inputs)
+	{
+		FPCGDataCollection Input;
+		for (const FTaggedInput& In : Inputs)
+		{
+			FPCGTaggedData& Tagged = Input.TaggedData.Emplace_GetRef();
+			Tagged.Data = In.Data;
+			Tagged.Pin = PCGPinConstants::DefaultInputLabel;
+			if (!In.Tag.IsEmpty()) { Tagged.Tags.Add(In.Tag); }
+		}
+		Input.TaggedData.Emplace_GetRef().Data = Settings;
+		FPCGElementPtr Element = Settings->GetElement();
+		TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
+		Context->AsyncState.bIsRunningOnMainThread = true;
+		Context->AsyncState.NumAvailableTasks = 1;
+		for (int32 Iteration = 0; Iteration < 10; ++Iteration)
+		{
+			if (Element->Execute(Context.Get())) { return Context->OutputData; }
+		}
+		return {};
+	}
+
+	double AreaOf(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>* Triangles = nullptr)
+	{
+		double Area = 0.0;
+		if (Triangles)
+		{
+			for (const int32 TriangleID : *Triangles) { Area += Mesh.GetTriArea(TriangleID); }
+		}
+		else
+		{
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Area += Mesh.GetTriArea(TriangleID); }
+		}
+		return Area;
+	}
+
+	/** No zero-area triangle and no two vertices at one place joined by an edge. */
+	bool HasNoDegenerateTopology(const UE::Geometry::FDynamicMesh3& Mesh)
+	{
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		{
+			if (Mesh.GetTriArea(TriangleID) < 1e-6) { return false; }
+		}
+		for (const int32 EdgeID : Mesh.EdgeIndicesItr())
+		{
+			const UE::Geometry::FIndex2i Vertices = Mesh.GetEdgeV(EdgeID);
+			if (Mesh.GetVertex(Vertices.A).Equals(Mesh.GetVertex(Vertices.B), 1e-6)) { return false; }
+		}
+		return true;
+	}
+
+	/** The one selection on the Selections pin with this tag, or null. */
+	const UPCGDynamicMeshSelectionData* SelectionOf(const FPCGDataCollection& Output, const FString& Tag)
+	{
+		const UPCGDynamicMeshSelectionData* Found = nullptr;
+		for (const FPCGTaggedData& Tagged : Output.TaggedData)
+		{
+			if (Tagged.Pin == PCGDynMeshPathToMeshConstants::SelectionsPin && Tagged.Tags.Contains(Tag))
+			{
+				if (Found) { return nullptr; }
+				Found = Cast<UPCGDynamicMeshSelectionData>(Tagged.Data);
+			}
+		}
+		return Found;
+	}
+
+	const FPCGTaggedData* MeshOutput(const FPCGDataCollection& Output)
+	{
+		const FPCGTaggedData* Found = nullptr;
+		for (const FPCGTaggedData& Tagged : Output.TaggedData)
+		{
+			if (Tagged.Pin == PCGPinConstants::DefaultOutputLabel)
+			{
+				if (Found) { return nullptr; }
+				Found = &Tagged;
+			}
+		}
+		return Found;
+	}
+
+	TArray<int32> SelectedTriangles(const UPCGDynamicMeshSelectionData* Selection)
+	{
+		TArray<int32> Triangles;
+		for (const uint64 Encoded : Selection->GetSelection().Selection)
+		{
+			Triangles.Add(UE::Geometry::FGeoSelectionID(Encoded).GeometryID);
+		}
+		return Triangles;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGUtilsDynMeshPathToMeshHoleTest,
+	"PCGUtils.DynMesh.PathToMesh.ATaggedHolePathIsCutOutAndItsRimSelected",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsDynMeshPathToMeshHoleTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPathToMeshTests;
+
+	UPCGDynMeshPathToMeshSettings* Settings = NewObject<UPCGDynMeshPathToMeshSettings>();
+	Settings->bHasHolePaths = true;
+	Settings->bOutputHoleSelector = true;
+	const FPCGDataCollection Output = RunTagged(Settings, {{MakeSquarePath(50.0), TEXT("Floor")}, {MakeSquarePath(10.0), TEXT("Hole")}});
+
+	const FPCGTaggedData* MeshData = MeshOutput(Output);
+	UTEST_NOT_NULL("The shape makes one mesh and the hole path none", MeshData);
+	UTEST_TRUE("The mesh keeps the shape's tag", MeshData->Tags.Contains(TEXT("Floor")));
+	UTEST_FALSE("The mesh does not take the hole's tag", MeshData->Tags.Contains(TEXT("Hole")));
+	const UE::Geometry::FDynamicMesh3* Mesh = MeshOf(*MeshData);
+	UTEST_NOT_NULL("DynMesh output", Mesh);
+	UTEST_TRUE("Area is the square less the hole", FMath::IsNearlyEqual(AreaOf(*Mesh), 100.0 * 100.0 - 20.0 * 20.0, 1.0));
+	UTEST_TRUE("No degenerate topology", HasNoDegenerateTopology(*Mesh));
+
+	FTransform Frame;
+	UTEST_TRUE("MeshTransform is written", ReadMeshTransform(*MeshData, Frame));
+	for (const int32 TriangleID : Mesh->TriangleIndicesItr())
+	{
+		const FVector Centroid = Frame.TransformPosition(Mesh->GetTriCentroid(TriangleID)) - SquareCenter;
+		UTEST_FALSE("No face lies inside the hole", FMath::Abs(Centroid.X) < 9.9 && FMath::Abs(Centroid.Y) < 9.9);
+	}
+
+	const UPCGDynamicMeshSelectionData* Rim = SelectionOf(Output, TEXT("Hole"));
+	UTEST_NOT_NULL("One selection tagged Hole on the Selections pin", Rim);
+	UTEST_TRUE("It is a selection of this mesh", Rim->GetSourceMeshData() == MeshData->Data);
+	UTEST_TRUE("It is an edge selection", Rim->GetSelection().ElementType == UE::Geometry::EGeometryElementType::Edge);
+	// On a sheet a rim edge has one triangle, so one entry per edge: the four sides of the hole.
+	UTEST_EQUAL("The four edges of the hole are selected", Rim->GetSelection().Selection.Num(), 4);
+
+	// A hole path that overlaps no shape cuts nothing, and the shape comes out whole.
+	UPCGPointArrayData* FarHole = MakeSquarePath(10.0);
+	for (FTransform& Transform : FarHole->GetTransformValueRange()) { Transform.AddToTranslation(FVector(5000, 0, 0)); }
+	AddExpectedMessage(TEXT("overlaps no shape"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+	const FPCGDataCollection Missed = RunTagged(Settings, {{MakeSquarePath(50.0), TEXT("Floor")}, {FarHole, TEXT("Hole")}});
+	const FPCGTaggedData* Whole = MeshOutput(Missed);
+	UTEST_NOT_NULL("The shape still makes its mesh", Whole);
+	UTEST_TRUE("Nothing was cut", FMath::IsNearlyEqual(AreaOf(*MeshOf(*Whole)), 100.0 * 100.0, 1.0));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGUtilsDynMeshPathToMeshHoleHeightsTest,
+	"PCGUtils.DynMesh.PathToMesh.AShapeThatIsNotFlatKeepsItsHeightsWhenCut",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsDynMeshPathToMeshHoleHeightsTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPathToMeshTests;
+
+	// A saddle: opposite corners up, the others down. Do Not Flatten (the default) must keep that after a cut.
+	const TArray<double> Heights = {20.0, -20.0, 20.0, -20.0};
+	UPCGDynMeshPathToMeshSettings* Settings = NewObject<UPCGDynMeshPathToMeshSettings>();
+	Settings->bHasHolePaths = true;
+	const FPCGDataCollection Output = RunTagged(Settings, {{MakeSquarePath(50.0, Heights), FString()}, {MakeSquarePath(10.0), TEXT("Hole")}});
+	const FPCGTaggedData* MeshData = MeshOutput(Output);
+	UTEST_NOT_NULL("One mesh", MeshData);
+	const UE::Geometry::FDynamicMesh3* Mesh = MeshOf(*MeshData);
+	FTransform Frame;
+	UTEST_TRUE("MeshTransform is written", ReadMeshTransform(*MeshData, Frame));
+
+	const TArray<FVector> Square = MakeSquare(50.0, false);
+	int32 CornersFound = 0;
+	bool bHoleCut = true;
+	for (const int32 VertexID : Mesh->VertexIndicesItr())
+	{
+		const FVector World = Frame.TransformPosition(Mesh->GetVertex(VertexID));
+		for (int32 Corner = 0; Corner < 4; ++Corner)
+		{
+			if (FVector2D(World - Square[Corner]).Size() < 0.5)
+			{
+				UTEST_TRUE("A corner vertex is at its path point's height", FMath::IsNearlyEqual(World.Z, Square[Corner].Z + Heights[Corner], 0.5));
+				++CornersFound;
+			}
+		}
+	}
+	for (const int32 TriangleID : Mesh->TriangleIndicesItr())
+	{
+		const FVector Centroid = Frame.TransformPosition(Mesh->GetTriCentroid(TriangleID)) - SquareCenter;
+		bHoleCut &= !(FMath::Abs(Centroid.X) < 9.0 && FMath::Abs(Centroid.Y) < 9.0);
+	}
+	UTEST_EQUAL("All four corners are in the mesh", CornersFound, 4);
+	UTEST_TRUE("The hole is cut", bHoleCut);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGUtilsDynMeshPathToMeshInsetTest,
+	"PCGUtils.DynMesh.PathToMesh.InsetLeavesABandAndSelectsTheFacesInside",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsDynMeshPathToMeshInsetTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPathToMeshTests;
+
+	UPCGDynMeshPathToMeshSettings* Settings = NewObject<UPCGDynMeshPathToMeshSettings>();
+	Settings->bInsetSurface = true;
+	Settings->InsetAmount.Constant = 10.0;
+	Settings->bOutputInsetSelector = true;
+
+	// A sheet: the whole surface is inset.
+	{
+		const FPCGDataCollection Output = RunTagged(Settings, {{MakeSquarePath(50.0), TEXT("Floor")}});
+		const FPCGTaggedData* MeshData = MeshOutput(Output);
+		UTEST_NOT_NULL("One mesh", MeshData);
+		const UE::Geometry::FDynamicMesh3* Mesh = MeshOf(*MeshData);
+		UTEST_TRUE("The outline is unchanged", FMath::IsNearlyEqual(AreaOf(*Mesh), 100.0 * 100.0, 1.0));
+		UTEST_TRUE("No degenerate topology", HasNoDegenerateTopology(*Mesh));
+
+		const UPCGDynamicMeshSelectionData* Inside = SelectionOf(Output, TEXT("Inset"));
+		UTEST_NOT_NULL("One selection tagged Inset", Inside);
+		UTEST_TRUE("It also carries the mesh's tag", Output.TaggedData.ContainsByPredicate([](const FPCGTaggedData& Tagged)
+		{
+			return Tagged.Pin == PCGDynMeshPathToMeshConstants::SelectionsPin && Tagged.Tags.Contains(TEXT("Floor"));
+		}));
+		const TArray<int32> Faces = SelectedTriangles(Inside);
+		UTEST_TRUE("The faces inside are the square less a band of 10", FMath::IsNearlyEqual(AreaOf(*Mesh, &Faces), 80.0 * 80.0, 1.0));
+	}
+
+	// A solid with a hole: only the side the faces point toward is inset, and the band also runs round the hole.
+	{
+		Settings->Thickness.Constant = 30.0;
+		Settings->bHasHolePaths = true;
+		const FPCGDataCollection Output = RunTagged(Settings, {{MakeSquarePath(50.0), FString()}, {MakeSquarePath(10.0), TEXT("Hole")}});
+		const FPCGTaggedData* MeshData = MeshOutput(Output);
+		UTEST_NOT_NULL("One mesh", MeshData);
+		const UE::Geometry::FDynamicMesh3* Mesh = MeshOf(*MeshData);
+		UTEST_TRUE("The solid is closed", Mesh->IsClosed());
+		UTEST_TRUE("No degenerate topology", HasNoDegenerateTopology(*Mesh));
+		FTransform Frame;
+		UTEST_TRUE("MeshTransform is written", ReadMeshTransform(*MeshData, Frame));
+
+		const UPCGDynamicMeshSelectionData* Inside = SelectionOf(Output, TEXT("Inset"));
+		UTEST_NOT_NULL("One selection tagged Inset", Inside);
+		const TArray<int32> Faces = SelectedTriangles(Inside);
+		// Outline in by 10 (80 x 80), hole out by 10 (40 x 40).
+		UTEST_TRUE("The faces inside are 80x80 less 40x40", FMath::IsNearlyEqual(AreaOf(*Mesh, &Faces), 80.0 * 80.0 - 40.0 * 40.0, 2.0));
+		for (const int32 TriangleID : Faces)
+		{
+			UTEST_TRUE("Every inset face is on the top", Frame.TransformVectorNoScale(Mesh->GetTriNormal(TriangleID)).Z > 0.9
+				&& FMath::IsNearlyEqual(Frame.TransformPosition(Mesh->GetTriCentroid(TriangleID)).Z, SquareCenter.Z + 30.0, 0.1));
+		}
+	}
+
+	// Too wide an inset still makes a mesh, and says so.
+	{
+		Settings->Thickness.Constant = 0.0;
+		Settings->bHasHolePaths = false;
+		Settings->InsetAmount.Constant = 80.0;
+		AddExpectedMessage(TEXT("is too wide for this shape"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+		UTEST_NOT_NULL("One mesh", MeshOutput(RunTagged(Settings, {{MakeSquarePath(50.0), FString()}})));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGUtilsDynMeshPathToMeshVertexDataTest,
+	"PCGUtils.DynMesh.PathToMesh.PointColorsAndWeightsReachTheVertices",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsDynMeshPathToMeshVertexDataTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPathToMeshTests;
+
+	const TArray<FVector4> CornerColors = {FVector4(1, 0, 0, 1), FVector4(0, 1, 0, 1), FVector4(0, 0, 1, 1), FVector4(1, 1, 0, 1)};
+	UPCGPointArrayData* Path = MakeSquarePath(50.0);
+	{
+		TPCGValueRange<FVector4> Colors = Path->GetColorValueRange();
+		TPCGValueRange<int64> Entries = Path->GetMetadataEntryValueRange();
+		FPCGMetadataAttribute<double>* Wear = Path->MutableMetadata()->CreateAttribute<double>(TEXT("Wear"), 0.0, true, false);
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			Colors[Index] = CornerColors[Index];
+			Path->MutableMetadata()->InitializeOnSet(Entries[Index]);
+			Wear->SetValue(Entries[Index], 0.25 * Index);
+		}
+	}
+
+	UPCGDynMeshPathToMeshSettings* Settings = NewObject<UPCGDynMeshPathToMeshSettings>();
+	Settings->VertexWeightAttributes = {TEXT("Wear")};
+	Settings->Thickness.Constant = 30.0;
+	Settings->bOutputPathVertSelector = true;
+	const FPCGDataCollection Output = RunTagged(Settings, {{Path, FString()}});
+	const FPCGTaggedData* MeshData = MeshOutput(Output);
+	UTEST_NOT_NULL("One mesh", MeshData);
+	const UE::Geometry::FDynamicMesh3* Mesh = MeshOf(*MeshData);
+	FTransform Frame;
+	UTEST_TRUE("MeshTransform is written", ReadMeshTransform(*MeshData, Frame));
+
+	const UE::Geometry::FDynamicMeshColorOverlay* Colors = Mesh->HasAttributes() ? Mesh->Attributes()->PrimaryColors() : nullptr;
+	UTEST_NOT_NULL("The mesh has vertex colors", Colors);
+	UTEST_EQUAL("One weight map", Mesh->Attributes()->NumWeightLayers(), 1);
+	const UE::Geometry::FDynamicMeshWeightAttribute* Wear = Mesh->Attributes()->GetWeightLayer(0);
+	UTEST_TRUE("The weight map has the attribute's name", Wear->GetName() == FName(TEXT("Wear")));
+
+	// Every vertex of the solid, on either side, sits above or at a corner and carries that corner's values.
+	const TArray<FVector> Square = MakeSquare(50.0, false);
+	int32 Checked = 0;
+	for (const int32 TriangleID : Mesh->TriangleIndicesItr())
+	{
+		const UE::Geometry::FIndex3i Triangle = Mesh->GetTriangle(TriangleID);
+		const UE::Geometry::FIndex3i Elements = Colors->GetTriangle(TriangleID);
+		for (int32 Corner = 0; Corner < 3; ++Corner)
+		{
+			const FVector World = Frame.TransformPosition(Mesh->GetVertex(Triangle[Corner]));
+			for (int32 Index = 0; Index < 4; ++Index)
+			{
+				if (FVector2D(World - Square[Index]).Size() < 0.5)
+				{
+					UTEST_TRUE("A vertex has its path point's color", FVector4(Colors->GetElement(Elements[Corner])).Equals(CornerColors[Index], 1e-4));
+					float Weight = -1.0f;
+					Wear->GetValue(Triangle[Corner], &Weight);
+					UTEST_TRUE("A vertex has its path point's weight", FMath::IsNearlyEqual(Weight, 0.25f * Index, 1e-4f));
+					++Checked;
+				}
+			}
+		}
+	}
+	UTEST_EQUAL("Every triangle corner was at a path point", Checked, Mesh->TriangleCount() * 3);
+
+	const UPCGDynamicMeshSelectionData* PathVerts = SelectionOf(Output, TEXT("PathVerts"));
+	UTEST_NOT_NULL("One selection tagged PathVerts", PathVerts);
+	UTEST_TRUE("It is a vertex selection", PathVerts->GetSelection().ElementType == UE::Geometry::EGeometryElementType::Vertex);
+	UTEST_EQUAL("One vertex per path point", PathVerts->GetSelection().Selection.Num(), 4);
+	for (const uint64 Encoded : PathVerts->GetSelection().Selection)
+	{
+		const FVector World = Frame.TransformPosition(Mesh->GetVertex(UE::Geometry::FGeoSelectionID(Encoded).GeometryID));
+		UTEST_TRUE("The selected vertices are on the path's side of the solid", FMath::IsNearlyEqual(World.Z, SquareCenter.Z, 0.01));
+	}
+
+	// Off: the mesh carries neither.
+	Settings->bForwardPointAttributesToVertices = false;
+	const FPCGDataCollection Plain = RunTagged(Settings, {{Path, FString()}});
+	const UE::Geometry::FDynamicMesh3* PlainMesh = MeshOf(*MeshOutput(Plain));
+	UTEST_TRUE("No vertex colors when off", !PlainMesh->Attributes()->HasPrimaryColors());
+	UTEST_EQUAL("No weight maps when off", PlainMesh->Attributes()->NumWeightLayers(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FPCGUtilsDynMeshPathToMeshIgnoreOpenTest,
+	"PCGUtils.DynMesh.PathToMesh.IgnoreOpenPathsSkipsThemAndThePinFollowsTheSelectionOutputs",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsDynMeshPathToMeshIgnoreOpenTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshPathToMeshTests;
+
+	UPCGDynMeshPathToMeshSettings* Settings = NewObject<UPCGDynMeshPathToMeshSettings>();
+	UTEST_EQUAL("By default an open path is filled as closed", Run(Settings, {MakePath(false, false)}).TaggedData.Num(), 1);
+	Settings->bIgnoreOpenPaths = true;
+	UTEST_EQUAL("With Ignore Open Paths it makes no mesh, and no message", Run(Settings, {MakePath(false, false)}).TaggedData.Num(), 0);
+	UTEST_EQUAL("A closed path is not affected", Run(Settings, {MakePath(false, true)}).TaggedData.Num(), 1);
+	UTEST_EQUAL("A path without the flag counts as closed", Run(Settings, {MakePath(false, TOptional<bool>())}).TaggedData.Num(), 1);
+
+	auto HasSelectionsPin = [](const UPCGDynMeshPathToMeshSettings* In)
+	{
+		return In->AllOutputPinProperties().ContainsByPredicate([](const FPCGPinProperties& Pin) { return Pin.Label == PCGDynMeshPathToMeshConstants::SelectionsPin; });
+	};
+	UTEST_FALSE("No Selections pin by default", HasSelectionsPin(Settings));
+	Settings->bOutputPathVertSelector = true;
+	UTEST_TRUE("A Selection Output adds the Selections pin", HasSelectionsPin(Settings));
 	return true;
 }
 

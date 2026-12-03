@@ -8,7 +8,9 @@
 
 #include "Data/PCGPointArrayData.h"
 #include "PCGContext.h"
+#include "Elements/PCGSelectorConversions.h"
 #include "PCGSettings.h"
+#include "Selectors/PCGUtilsPointSelector.h"
 #include "Selectors/PCGUtilsConstantPointSelector.h"
 #include "Selectors/PCGUtilsInBoundsPointSelector.h"
 #include "Selectors/PCGUtilsPointSelectorWrappers.h"
@@ -109,6 +111,19 @@ namespace PCGUtilsSelectorsTests
 			}
 		}
 		return {};
+	}
+
+	/**
+	 * Runs a Selector | To node over one Selector, as the graph does once the node is inserted, and returns what comes
+	 * out with the pin it came out on. Edit sets the node's settings first.
+	 */
+	template<typename TSettings>
+	FPCGTaggedData ConvertSelector(const UPCGData* Selector, TFunctionRef<void(TSettings&)> Edit = [](TSettings&) {})
+	{
+		TSettings* Settings = NewObject<TSettings>();
+		Edit(*Settings);
+		const TArray<FPCGTaggedData> Outputs = Run(Settings, { { PCGUtilsSelectorPins::SelectorLabel, Selector } });
+		return Outputs.IsEmpty() ? FPCGTaggedData() : Outputs[0];
 	}
 
 	template<typename T>

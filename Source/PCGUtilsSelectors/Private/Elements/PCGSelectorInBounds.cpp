@@ -18,10 +18,10 @@ FText UPCGSelectorInBoundsSettings::GetDefaultNodeTitle() const
 FText UPCGSelectorInBoundsSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
-		"Selects what lies in the bounds of any point on the Bounds pin. Domain says what is selected and what "
-		"comes out: voxel cells (a Voxel Selector), DynMesh vertices, edges or triangles (a DynMesh Selector) or GC "
-		"pieces (a GC Selection). The domain's Conversion says how each of those is shown to the selector as "
-		"points; Containment says how a point with bounds is tested. Invert selects everything else.");
+		"Selects what lies in the bounds of any point on the Bounds pin. The output is a Selector for any domain: "
+		"wire it onto a Voxel, DynMesh or GC selector pin and the matching Selector | To node is inserted. That "
+		"node's Conversion says how voxel cells, DynMesh elements or GC pieces are shown to the selector as points; "
+		"Containment says how a point with bounds is tested. Invert selects everything else.");
 }
 #endif
 

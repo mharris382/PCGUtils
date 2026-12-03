@@ -336,13 +336,14 @@ bool FPCGUtilsSelectorsConstantDynMeshTest::RunTest(const FString&)
 	TestEqual(TEXT("None beside In Bounds: nothing"),
 		Build(Strip, { WrapForDynMesh(MakeConstant(false)), WrapForDynMesh(StripBounds(EContain::Center)) }, EType::Triangle), TArray<int32>());
 
-	// The node puts out the DynMesh wrapper holding the constant point selector.
+	// The node's selector, through Selector | To DynMesh, is the DynMesh wrapper holding the constant point selector.
 	{
 		UPCGSelectorConstantSettings* Settings = NewObject<UPCGSelectorConstantSettings>();
-		Settings->Domain = EPCGUtilsSelectorDomain::DynMesh;
 		Settings->Selects = EPCGUtilsSelectorConstant::None;
-		const UPCGUtilsDynMeshPointSelectorData* Wrapper = FirstOutput<UPCGUtilsDynMeshPointSelectorData>(Run(Settings, {}));
-		if (TestNotNull(TEXT("Selector | None (DynMesh) emits a DynMesh selector"), Wrapper))
+		const UPCGUtilsPointSelectorData* Selector = FirstOutput<UPCGUtilsPointSelectorData>(Run(Settings, {}));
+		const FPCGTaggedData Converted = ConvertSelector<UPCGSelectorToDynMeshSettings>(Selector);
+		const UPCGUtilsDynMeshPointSelectorData* Wrapper = Cast<UPCGUtilsDynMeshPointSelectorData>(Converted.Data);
+		if (TestNotNull(TEXT("Selector | None, converted, is a DynMesh selector"), Wrapper))
 		{
 			TestEqual(TEXT("Which selects nothing"), Evaluate(Wrapper, Strip, EGeometryElementType::Face), TArray<int32>());
 		}

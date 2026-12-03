@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/PCGPathNeighborAttributes.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -338,7 +340,7 @@ bool FPCGUtilsPathNeighborAttributesElement::ExecuteInternal(FPCGContext* Contex
 		}
 
 		// The output is the input with attributes added: duplicating keeps every attribute, tag, property and @Data.
-		UPCGBasePointData* Output = Cast<UPCGBasePointData>(InPoints->DuplicateData(Context));
+		UPCGBasePointData* Output = PCGUtilsPointArray::DuplicateAsPointArray(Context, InPoints);
 		if (!Output)
 		{
 			PCGUtilsPathNeighbor::Error(Context, FString::Printf(TEXT("input %d could not be duplicated. This input was skipped."), InputIndex));

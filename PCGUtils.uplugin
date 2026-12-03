@@ -27,12 +27,22 @@
             "LoadingPhase": "PreDefault"
         },
         {
+            "Name": "PCGUtilsModifiers",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault"
+        },
+        {
             "Name": "PCGUtilsEditor",
             "Type": "UncookedOnly",
             "LoadingPhase": "PostEngineInit"
         },
         {
             "Name": "PCGUtilsDynMesh",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault"
+        },
+        {
+            "Name": "PCGUtilsComponents",
             "Type": "Runtime",
             "LoadingPhase": "PreDefault"
         },

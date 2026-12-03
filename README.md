@@ -38,6 +38,7 @@ Unreal Engine **5.8** · MIT licensed · <https://github.com/mharris382/PCGUtils
 - [Also in the plugin](#also-in-the-plugin)
 - [Installation](#installation)
 - [Requirements and dependencies](#requirements-and-dependencies)
+  - [Module layout and removing the authoring modules](#module-layout-and-removing-the-authoring-modules)
 - [Examples and documentation](#examples-and-documentation)
 - [License, acknowledgements and support](#license-acknowledgements-and-support)
 
@@ -63,11 +64,16 @@ bookkeeping is automated where practical.
 |---|---|
 | `PCGUtilsDynMesh` | PCG-native Dynamic Mesh processing: selections, selectors, builders, topology, attributes, conversion |
 | `PCGUtilsPainter` | Procedural vertex-color and vertex-mask authoring for Dynamic Meshes and Static Mesh Components |
-| `PCGUtils` | Actors, components, provider interfaces, component-query nodes, bake settings, save parameters |
+| `PCGUtils` | Provider interfaces, shared path/bake data, bake settings, save parameters, general PCG nodes |
+| `PCGUtilsComponents` | **Authoring.** PCG Actor, PCG spline/marker/volume/shape path components, Static Mesh Brushes, and the Get nodes that read them |
+| `PCGUtilsModifiers` | **Authoring.** Component modifier stacks (Array, Mirror) applied by the Get nodes |
 | `PCGUtilsCore` | Shared factory foundation used by the Selector, Builder and Painter families |
 | `PCGUtilsFracture` | **Experimental.** Geometry Collection fracture as a step in a procedural geometry pipeline |
 | `PCGUtilsDataCache` | Saving and reloading PCG data as cache assets |
 | `PCGUtilsEditor` | Component visualizers, details customizations, editor styling |
+
+The two authoring modules can be removed without touching the PCG element modules; see
+[Module layout and removing the authoring modules](#module-layout-and-removing-the-authoring-modules).
 
 ---
 
@@ -543,7 +549,6 @@ form.
   along paths through empty space, prefer snug cells, and can output their routes for animation.
 - **Voxel | Compress** / **Voxel | Expand** merge equal cells into chunks and back. **Voxel | Compress Random** tiles the cells with random-size boxes instead, for looks.
 - **Voxel | Transform Grid** moves, turns and scales whole voxel sets about a pivot (a spot in each set's bounds or a position), with every value a constant or read from each set's @Data, so parts split from one grid can each turn their own way.
-- **Voxel | Air Flow** solves wind around a voxel set: a smooth flow that goes around solids, speeds up over tops and corners and weakens in wind shadows (optional turbulence). Out comes a voxel set of air cells with flow, speed and shelter, plus the input with wind exposure and surface flow per cell. Points on its optional Sources pin act as force fields on top of (or instead of) the wind: pushes (fans), outflow (vents, or suction when negative) and swirl (vortices), each with a radius and falloff.
 - **Voxel | Rasterize** turns a DynMesh or a closed point path into cells: Fill (inside), Intersect (touched by the surface) and Surround (a shell just outside), any mix, on its own grid or on another voxel set's grid (Grid pin) so the cells line up with it.
 - **Voxel | Boolean** unions, intersects or subtracts voxel sets cell by cell (by grid index, so touching faces never matter); Out is the In set with cells added or cut, keeping its metadata, tags and @Data.
 - **Voxel | Match Rules** is rule tiles for voxels: ordered rules (which faces are open, thin) that may turn to fit, written in the mesh's frame; each matched cell's point is turned to fit and gets a mesh index for a mesh collection to pick by. Rules are plain structs (inline, graph parameters, a shareable data asset) with a one-line text form.
@@ -637,6 +642,47 @@ not part of the main release plugin. Textures and Texture Shaders remain include
   `PCGGeometryScriptInterop`, `Fracture`, `PlanarCut`.
 - Dynamic Mesh functionality additionally uses Unreal's Geometry Framework, Geometry Core and Modeling modules
   through the module dependencies declared in `Source/`.
+
+### Module layout and removing the authoring modules
+
+The plugin keeps its authoring pieces (the actors and components you place in a level, and the nodes that read
+them) in two runtime modules of their own, so a project that only wants the PCG elements can drop them:
+
+| Module | Contents |
+|---|---|
+| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers. Depends only on the engine and PCG. |
+| `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UShapePathComponent` and its shape generators; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache) and `PCGUtilsModifiers`. |
+
+The dependency only runs one way. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,
+`PCGUtilsSelectors`, `PCGUtilsVoxel`, `PCGUtilsFracture`, `PCGUtilsTextures`, `PCGUtilsTexturesShaders`,
+`PCGUtilsDataCache` and `PCGUtilsNiagara` never depend on the authoring modules. Edit-triggered regeneration in
+`PCGUtils` reaches `APCGActorBase` through hooks `PCGUtilsComponents` registers at startup
+(`FPCGUtilsAutoRegen::SetManagedActorHooks`). In `PCGUtilsEditor`, everything that names an authoring type lives
+in `Source/PCGUtilsEditor/Private/ComponentsEditor/`, reached through `FPCGUtilsComponentsEditor::Register()` and
+`::Unregister()`. The automation test `PCGUtils.Modules.AuthoringBoundary` fails if either rule is broken, and
+`PCGUtils.Modules.AuthoringRedirects` checks the Core Redirects from the types' old modules
+(`Config/DefaultPCGUtils.ini`).
+
+To remove the authoring modules:
+
+1. Delete `Source/PCGUtilsEditor/Private/ComponentsEditor/`.
+2. In `Source/PCGUtilsEditor/Private/PCGUtilsEditor.cpp`, delete `#include "ComponentsEditor/PCGUtilsComponentsEditor.h"`,
+   the `FPCGUtilsComponentsEditor::Register();` line in `StartupModule` and the
+   `FPCGUtilsComponentsEditor::Unregister();` line in `ShutdownModule`.
+3. In `Source/PCGUtilsEditor/PCGUtilsEditor.Build.cs`, delete the two lines that add `PCGUtilsComponents` and
+   `PCGUtilsModifiers`.
+4. In `PCGUtils.uplugin`, delete the `PCGUtilsComponents` and `PCGUtilsModifiers` module entries.
+5. Delete `Source/PCGUtilsComponents/` and `Source/PCGUtilsModifiers/`.
+6. Delete `Source/PCGUtilsEditor/Private/Tests/PCGUtilsAuthoringBoundaryTests.cpp`. It names no authoring
+   header, so it still compiles, but its redirect test looks for the moved types and would fail. The redirect
+   lines in `Config/DefaultPCGUtils.ini` can stay; a redirect to a missing type is ignored.
+
+Anything saved that uses these types loads without them: levels lose the actors and components, Blueprints that
+derive from them stop compiling, and PCG graphs, subgraphs and templates that contain one of the Get nodes above
+load with that node missing. None of the plugin's own `Content/` assets use the moved Get nodes, actors or
+components (checked by searching their package name tables), so the bundled graphs are unaffected; a project's
+own content has to be checked separately. Other code that uses these types (a project module deriving from
+`APCGActorBase`, for example) must drop them or keep the modules.
 
 **PCGExtendedToolkit is not required.** PCGUtils does not link against it in any module. Some bundled example
 graphs under `Content/` do use [PCG Extended Toolkit](https://github.com/PCGEx/PCGExtendedToolkit), and the

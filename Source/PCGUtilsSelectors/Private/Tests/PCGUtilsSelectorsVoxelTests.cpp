@@ -2,7 +2,7 @@
 //
 // A point selector as a Voxel Selector, through Voxel | Apply Patterns: the In Bounds versions of the selector
 // checks in PCGUtils.Voxel.Patterns (containment, invert, scope, empty cells for Add patterns), and the
-// Selector | In Bounds node itself for every domain.
+// Selector | In Bounds node itself, converted for every domain by the Selector | To nodes.
 
 #include "Misc/AutomationTest.h"
 
@@ -171,93 +171,138 @@ bool FPCGUtilsSelectorsNodeTest::RunTest(const FString&)
 	using namespace PCGUtilsSelectorsVoxelTests;
 	const UPCGPointArrayData* Bounds = MakeBoxPoint(FVector(50.0, 0.0, 0.0), FVector(110.0, 60.0, 60.0));
 
-	auto RunNode = [&](EPCGUtilsSelectorDomain Domain, TFunctionRef<void(UPCGSelectorInBoundsSettings&)> Edit) -> FPCGTaggedData
+	auto RunNode = [&](TFunctionRef<void(UPCGSelectorInBoundsSettings&)> Edit) -> FPCGTaggedData
 	{
 		UPCGSelectorInBoundsSettings* Settings = NewObject<UPCGSelectorInBoundsSettings>();
-		Settings->Domain = Domain;
 		Edit(*Settings);
 		const TArray<FPCGTaggedData> Outputs = Run(Settings, { { PCGSelectorInBoundsPins::BoundsLabel, Bounds } });
 		return Outputs.IsEmpty() ? FPCGTaggedData() : Outputs[0];
 	};
-	auto OutputPin = [](EPCGUtilsSelectorDomain Domain) -> FPCGPinProperties
+	auto FirstOutputPin = [](const UPCGSettings* Settings) -> FPCGPinProperties
 	{
-		UPCGSelectorInBoundsSettings* Settings = NewObject<UPCGSelectorInBoundsSettings>();
-		Settings->Domain = Domain;
 		const TArray<FPCGPinProperties> Pins = Settings->AllOutputPinProperties();
 		return Pins.IsEmpty() ? FPCGPinProperties(NAME_None, FPCGDataTypeIdentifier()) : Pins[0];
 	};
-
-	// Saved nodes keep loading as they were: Voxel is the default domain.
-	TestTrue(TEXT("Domain defaults to Voxel"), GetDefault<UPCGSelectorInBoundsSettings>()->Domain == EPCGUtilsSelectorDomain::Voxel);
-
-	// The output pin is the chosen domain's own selector pin: its type and its label.
-	TestTrue(TEXT("Voxel: a Voxel Selector pin"), OutputPin(EPCGUtilsSelectorDomain::Voxel).AllowedTypes == FPCGDataTypeIdentifier(FPCGVoxelSelectorDataTypeInfo::AsId()));
-	TestEqual(TEXT("Voxel: the pin is named Selector"), OutputPin(EPCGUtilsSelectorDomain::Voxel).Label, FName(TEXT("Selector")));
-	TestTrue(TEXT("DynMesh: a DynMesh Selector pin"), OutputPin(EPCGUtilsSelectorDomain::DynMesh).AllowedTypes == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
-	TestEqual(TEXT("DynMesh: the pin is named as DynMesh selector nodes name theirs"), OutputPin(EPCGUtilsSelectorDomain::DynMesh).Label, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin);
-	TestTrue(TEXT("GC: a GC Selection pin"), OutputPin(EPCGUtilsSelectorDomain::GC).AllowedTypes == FPCGDataTypeIdentifier(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId()));
-	TestEqual(TEXT("GC: the pin is named as GC selection nodes name theirs"), OutputPin(EPCGUtilsSelectorDomain::GC).Label, PCGUtilsGeometryCollectionSelectionFactoryConstants::OutputPin);
-
-	// What comes out is the domain's wrapper, carrying the node's settings.
+	auto FirstInputPin = [](const UPCGSettings* Settings) -> FPCGPinProperties
 	{
-		const FPCGTaggedData Out = RunNode(EPCGUtilsSelectorDomain::Voxel, [](UPCGSelectorInBoundsSettings& Settings)
+		const TArray<FPCGPinProperties> Pins = Settings->AllInputPinProperties();
+		return Pins.IsEmpty() ? FPCGPinProperties(NAME_None, FPCGDataTypeIdentifier()) : Pins[0];
+	};
+	const FPCGDataTypeIdentifier SelectorType(FPCGUtilsSelectorDataTypeInfo::AsId());
+
+	// A Selector | node has one output: a Selector, which belongs to no domain.
+	TestTrue(TEXT("In Bounds: a Selector pin"), FirstOutputPin(GetDefault<UPCGSelectorInBoundsSettings>()).AllowedTypes == SelectorType);
+	TestEqual(TEXT("In Bounds: the pin is named Selector"), FirstOutputPin(GetDefault<UPCGSelectorInBoundsSettings>()).Label, FName(TEXT("Selector")));
+
+	// Each Selector | To node takes Selectors first and puts out its domain's own selector pin: its type and its label.
+	TestTrue(TEXT("To Voxel: takes a Selector"), FirstInputPin(GetDefault<UPCGSelectorToVoxelSettings>()).AllowedTypes == SelectorType);
+	TestTrue(TEXT("To Voxel: a Voxel Selector pin"), FirstOutputPin(GetDefault<UPCGSelectorToVoxelSettings>()).AllowedTypes == FPCGDataTypeIdentifier(FPCGVoxelSelectorDataTypeInfo::AsId()));
+	TestEqual(TEXT("To Voxel: the pin is named Selector"), FirstOutputPin(GetDefault<UPCGSelectorToVoxelSettings>()).Label, FName(TEXT("Selector")));
+	TestTrue(TEXT("To DynMesh: takes a Selector"), FirstInputPin(GetDefault<UPCGSelectorToDynMeshSettings>()).AllowedTypes == SelectorType);
+	TestTrue(TEXT("To DynMesh: a DynMesh Selector pin"), FirstOutputPin(GetDefault<UPCGSelectorToDynMeshSettings>()).AllowedTypes == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
+	TestEqual(TEXT("To DynMesh: the pin is named as DynMesh selector nodes name theirs"), FirstOutputPin(GetDefault<UPCGSelectorToDynMeshSettings>()).Label, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin);
+	TestTrue(TEXT("To GC: takes a Selector"), FirstInputPin(GetDefault<UPCGSelectorToGCSettings>()).AllowedTypes == SelectorType);
+	TestTrue(TEXT("To GC: a GC Selection pin"), FirstOutputPin(GetDefault<UPCGSelectorToGCSettings>()).AllowedTypes == FPCGDataTypeIdentifier(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId()));
+	TestEqual(TEXT("To GC: the pin is named as GC selection nodes name theirs"), FirstOutputPin(GetDefault<UPCGSelectorToGCSettings>()).Label, PCGUtilsGeometryCollectionSelectionFactoryConstants::OutputPin);
+
+	// What comes out of the Selector | node is the selector itself, carrying the node's settings.
+	const FPCGTaggedData Inverted = RunNode([](UPCGSelectorInBoundsSettings& Settings)
+	{
+		Settings.bInvert = true;
+		Settings.Containment = EPCGUtilsSelectorContainment::AnyPart;
+	});
+	{
+		const UPCGUtilsInBoundsPointSelectorData* Selector = Cast<UPCGUtilsInBoundsPointSelectorData>(Inverted.Data);
+		if (TestNotNull(TEXT("The node emits the In Bounds selector"), Selector))
 		{
-			Settings.bInvert = true;
-			Settings.Priority = 3;
-			Settings.Containment = EPCGUtilsSelectorContainment::AnyPart;
-			Settings.VoxelConversion.CellPoints = EPCGVoxelCellPoints::Center;
+			TestEqual(TEXT("On the Selector pin"), Inverted.Pin, FName(TEXT("Selector")));
+			TestTrue(TEXT("Of the Selector type"), Selector->GetDataTypeId() == FPCGUtilsSelectorDataTypeInfo::AsId());
+			TestTrue(TEXT("Carrying Invert"), Selector->bInvert);
+			TestTrue(TEXT("With the node's Containment"), Selector->Containment == EPCGUtilsSelectorContainment::AnyPart);
+			TestEqual(TEXT("And the Bounds pin's points"), Selector->PointData.Num(), 1);
+		}
+	}
+
+	// What comes out of each Selector | To node is the domain's wrapper, holding the selector and the node's conversion.
+	{
+		const FPCGTaggedData Out = ConvertSelector<UPCGSelectorToVoxelSettings>(Inverted.Data, [](UPCGSelectorToVoxelSettings& Settings)
+		{
+			Settings.Conversion.CellPoints = EPCGVoxelCellPoints::Center;
 		});
 		const UPCGVoxelPointSelectorData* Wrapper = Cast<UPCGVoxelPointSelectorData>(Out.Data);
-		if (TestNotNull(TEXT("Voxel: the node emits a voxel selector"), Wrapper))
+		if (TestNotNull(TEXT("To Voxel: emits a voxel selector"), Wrapper))
 		{
 			TestEqual(TEXT("On the Selector pin"), Out.Pin, FName(TEXT("Selector")));
 			TestTrue(TEXT("Invert goes into the voxel selector's own flag"), Wrapper->bInvert);
-			TestEqual(TEXT("Priority is passed on"), Wrapper->Priority, 3);
-			TestTrue(TEXT("The Voxel Conversion is carried"), Wrapper->Conversion.CellPoints == EPCGVoxelCellPoints::Center);
-			const UPCGUtilsInBoundsPointSelectorData* PointSelector = Cast<UPCGUtilsInBoundsPointSelectorData>(Wrapper->PointSelector);
-			if (TestNotNull(TEXT("Holding the In Bounds point selector"), PointSelector))
-			{
-				TestTrue(TEXT("With the node's Containment"), PointSelector->Containment == EPCGUtilsSelectorContainment::AnyPart);
-				TestEqual(TEXT("And the Bounds pin's points"), PointSelector->PointData.Num(), 1);
-			}
+			TestTrue(TEXT("The Conversion is carried"), Wrapper->Conversion.CellPoints == EPCGVoxelCellPoints::Center);
+			TestTrue(TEXT("Holding the selector it was given"), Wrapper->PointSelector == Inverted.Data);
 		}
 	}
 	{
-		const FPCGTaggedData Out = RunNode(EPCGUtilsSelectorDomain::DynMesh, [](UPCGSelectorInBoundsSettings& Settings)
+		const FPCGTaggedData Out = ConvertSelector<UPCGSelectorToDynMeshSettings>(Inverted.Data, [](UPCGSelectorToDynMeshSettings& Settings)
 		{
-			Settings.bInvert = true;
 			Settings.Priority = 5;
-			Settings.DynMeshConversion.TrianglePoints = EPCGUtilsDynMeshTrianglePoints::Vertices;
-			Settings.DynMeshConversion.Match = EPCGUtilsElementPointMatch::All;
+			Settings.Conversion.TrianglePoints = EPCGUtilsDynMeshTrianglePoints::Vertices;
+			Settings.Conversion.Match = EPCGUtilsElementPointMatch::All;
 		});
 		const UPCGUtilsDynMeshPointSelectorData* Wrapper = Cast<UPCGUtilsDynMeshPointSelectorData>(Out.Data);
-		if (TestNotNull(TEXT("DynMesh: the node emits a DynMesh selector"), Wrapper))
+		if (TestNotNull(TEXT("To DynMesh: emits a DynMesh selector"), Wrapper))
 		{
 			TestEqual(TEXT("On the DynMesh selector output pin"), Out.Pin, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin);
 			TestTrue(TEXT("Invert goes into the DynMesh selector's own flag"), Wrapper->bInvertSelection);
-			TestEqual(TEXT("Priority is passed on"), Wrapper->Priority, 5);
-			TestTrue(TEXT("The DynMesh Conversion is carried"),
+			TestEqual(TEXT("Priority is the node's"), Wrapper->Priority, 5);
+			TestTrue(TEXT("The Conversion is carried"),
 				Wrapper->Conversion.TrianglePoints == EPCGUtilsDynMeshTrianglePoints::Vertices && Wrapper->Conversion.Match == EPCGUtilsElementPointMatch::All);
 		}
 	}
 	{
-		const FPCGTaggedData Out = RunNode(EPCGUtilsSelectorDomain::GC, [](UPCGSelectorInBoundsSettings& Settings)
+		const FPCGTaggedData Out = ConvertSelector<UPCGSelectorToGCSettings>(Inverted.Data, [](UPCGSelectorToGCSettings& Settings)
 		{
-			Settings.bInvert = true;
-			Settings.GCConversion.BonePoints = EPCGUtilsGeometryCollectionBonePoints::BoundsCorners;
+			Settings.Conversion.BonePoints = EPCGUtilsGeometryCollectionBonePoints::BoundsCorners;
 		});
 		const UPCGUtilsGeometryCollectionPointSelectorData* Wrapper = Cast<UPCGUtilsGeometryCollectionPointSelectorData>(Out.Data);
-		if (TestNotNull(TEXT("GC: the node emits a GC selection"), Wrapper))
+		if (TestNotNull(TEXT("To GC: emits a GC selection"), Wrapper))
 		{
 			TestEqual(TEXT("On the GC selection output pin"), Out.Pin, PCGUtilsGeometryCollectionSelectionFactoryConstants::OutputPin);
 			TestTrue(TEXT("Invert goes into the GC selection's own flag"), Wrapper->bInvertSelection);
-			TestTrue(TEXT("The GC Conversion is carried"), Wrapper->Conversion.BonePoints == EPCGUtilsGeometryCollectionBonePoints::BoundsCorners);
+			TestTrue(TEXT("The Conversion is carried"), Wrapper->Conversion.BonePoints == EPCGUtilsGeometryCollectionBonePoints::BoundsCorners);
 		}
 	}
 
-	// End to end through the voxel nodes: Selector | In Bounds (Voxel) -> Voxel | Pattern -> Voxel | Apply Patterns.
+	// One selector per input, in order, each with its input's tags; anything that is not a Selector is refused by name.
 	{
-		const FPCGTaggedData Selector = RunNode(EPCGUtilsSelectorDomain::Voxel, [](UPCGSelectorInBoundsSettings&) {});
+		UPCGSelectorToVoxelSettings* Settings = NewObject<UPCGSelectorToVoxelSettings>();
+		FPCGDataCollection Input;
+		const FPCGTaggedData PlainOut = RunNode([](UPCGSelectorInBoundsSettings&) {});
+		const UPCGData* Plain = PlainOut.Data.Get();
+		for (const UPCGData* Each : { Inverted.Data.Get(), Plain })
+		{
+			FPCGTaggedData& Tagged = Input.TaggedData.Emplace_GetRef();
+			Tagged.Pin = PCGUtilsSelectorPins::SelectorLabel;
+			Tagged.Data = Each;
+			Tagged.Tags.Add(Each == Plain ? TEXT("Plain") : TEXT("Inverted"));
+		}
+		Input.TaggedData.Emplace_GetRef().Data = Settings;
+		const FPCGElementPtr Element = Settings->GetElement();
+		TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
+		Context->AsyncState.bIsRunningOnMainThread = true;
+		Context->AsyncState.NumAvailableTasks = 1;
+		for (int32 Iteration = 0; Iteration < 32 && !Element->Execute(Context.Get()); ++Iteration) {}
+		const TArray<FPCGTaggedData>& Outputs = Context->OutputData.TaggedData;
+		if (TestEqual(TEXT("Two selectors in, two voxel selectors out"), Outputs.Num(), 2))
+		{
+			TestTrue(TEXT("In input order, with the input's tags"), Outputs[0].Tags.Contains(TEXT("Inverted")) && Outputs[1].Tags.Contains(TEXT("Plain")));
+			const UPCGVoxelPointSelectorData* Second = Cast<UPCGVoxelPointSelectorData>(Outputs[1].Data);
+			TestTrue(TEXT("Each with its own selector's Invert"), Second && !Second->bInvert);
+		}
+
+		AddExpectedError(TEXT("Selector input 0 is PCGPointArrayData; the Selector pin takes Selector data only"), EAutomationExpectedErrorFlags::Contains, 1);
+		TestNull(TEXT("Points on the Selector pin: nothing comes out"), ConvertSelector<UPCGSelectorToVoxelSettings>(Bounds).Data.Get());
+	}
+
+	// End to end through the voxel nodes: Selector | In Bounds -> Selector | To Voxel -> Voxel | Pattern -> Voxel | Apply Patterns.
+	{
+		const FPCGTaggedData Selector = ConvertSelector<UPCGSelectorToVoxelSettings>(RunNode([](UPCGSelectorInBoundsSettings&) {}).Data);
 		UPCGVoxelPatternSettings* PatternSettings = NewObject<UPCGVoxelPatternSettings>();
 		PatternSettings->Pattern = Strip(FIntVector(1));
 		const UPCGVoxelPatternData* Pattern = FirstOutput<UPCGVoxelPatternData>(Run(PatternSettings, { { PCGVoxelSelectorPins::SelectorLabel, Selector.Data } }));
@@ -289,38 +334,30 @@ bool FPCGUtilsSelectorsNodeTest::RunTest(const FString&)
 		}
 	}
 
-	// A Match Fraction outside 0 to 1 is refused on the node, by name; nothing is emitted.
+	// A Match Fraction outside 0 to 1 is refused on the node that owns it, by name; nothing is emitted.
 	{
-		AddExpectedError(TEXT("DynMesh Conversion > Match Fraction is 1.5; expected a value from 0 to 1"), EAutomationExpectedErrorFlags::Contains, 1);
-		const FPCGTaggedData Out = RunNode(EPCGUtilsSelectorDomain::DynMesh, [](UPCGSelectorInBoundsSettings& Settings)
+		AddExpectedError(TEXT("Selector | To DynMesh: Conversion > Match Fraction is 1.5; expected a value from 0 to 1"), EAutomationExpectedErrorFlags::Contains, 1);
+		const FPCGTaggedData Out = ConvertSelector<UPCGSelectorToDynMeshSettings>(Inverted.Data, [](UPCGSelectorToDynMeshSettings& Settings)
 		{
-			Settings.DynMeshConversion.Match = EPCGUtilsElementPointMatch::AtLeastFraction;
-			Settings.DynMeshConversion.MatchFraction = 1.5;
+			Settings.Conversion.Match = EPCGUtilsElementPointMatch::AtLeastFraction;
+			Settings.Conversion.MatchFraction = 1.5;
 		});
 		TestNull(TEXT("No selector comes out"), Out.Data.Get());
 	}
 
 #if WITH_EDITOR
-	// The palette: one entry per domain, each only setting Domain.
+	// The palette: each node once. No per-domain entries.
 	{
 		const UPCGSelectorInBoundsSettings* Default = GetDefault<UPCGSelectorInBoundsSettings>();
-		const TArray<FPCGPreConfiguredSettingsInfo> Entries = Default->GetPreconfiguredInfo();
-		TestTrue(TEXT("Only the per-domain entries are in the palette"), Default->OnlyExposePreconfiguredSettings());
-		if (TestEqual(TEXT("Three entries"), Entries.Num(), 3))
-		{
-			TestEqual(TEXT("Voxel entry"), Entries[0].Label.ToString(), FString(TEXT("Selector | In Bounds (Voxel)")));
-			TestEqual(TEXT("DynMesh entry"), Entries[1].Label.ToString(), FString(TEXT("Selector | In Bounds (DynMesh)")));
-			TestEqual(TEXT("GC entry"), Entries[2].Label.ToString(), FString(TEXT("Selector | In Bounds (GC)")));
-			for (const FPCGPreConfiguredSettingsInfo& Entry : Entries)
-			{
-				UPCGSelectorInBoundsSettings* Placed = NewObject<UPCGSelectorInBoundsSettings>();
-				Placed->ApplyPreconfiguredSettings(Entry);
-				TestEqual(TEXT("Placing an entry sets Domain to it"), static_cast<int32>(Placed->Domain), Entry.PreconfiguredIndex);
-			}
-			UPCGSelectorInBoundsSettings* Placed = NewObject<UPCGSelectorInBoundsSettings>();
-			Placed->ApplyPreconfiguredSettings(Entries[2]);
-			TestEqual(TEXT("The node shows its domain under the title"), Placed->GetAdditionalTitleInformation(), FString(TEXT("GC")));
-		}
+		TestEqual(TEXT("In Bounds has no preconfigured entries"), Default->GetPreconfiguredInfo().Num(), 0);
+		TestFalse(TEXT("So it is in the palette as itself"), Default->OnlyExposePreconfiguredSettings());
+		TestEqual(TEXT("And its title carries no domain"), Default->GetAdditionalTitleInformation(), FString());
+		TestEqual(TEXT("To Voxel title"), GetDefault<UPCGSelectorToVoxelSettings>()->GetDefaultNodeTitle().ToString(), FString(TEXT("Selector | To Voxel")));
+		TestEqual(TEXT("To DynMesh title"), GetDefault<UPCGSelectorToDynMeshSettings>()->GetDefaultNodeTitle().ToString(), FString(TEXT("Selector | To DynMesh")));
+		TestEqual(TEXT("To GC title"), GetDefault<UPCGSelectorToGCSettings>()->GetDefaultNodeTitle().ToString(), FString(TEXT("Selector | To GC")));
+		FName Icon;
+		TestTrue(TEXT("The To nodes are drawn compact, with the conversion arrow"),
+			GetDefault<UPCGSelectorToDynMeshSettings>()->ShouldDrawNodeCompact() && GetDefault<UPCGSelectorToDynMeshSettings>()->GetCompactNodeIcon(Icon) && !Icon.IsNone());
 	}
 #endif
 	return true;
@@ -390,10 +427,9 @@ bool FPCGUtilsSelectorsConstantVoxelTest::RunTest(const FString&)
 		auto ConstantNode = [](EPCGUtilsSelectorConstant Selects) -> const UPCGData*
 		{
 			UPCGSelectorConstantSettings* Settings = NewObject<UPCGSelectorConstantSettings>();
-			Settings->Domain = EPCGUtilsSelectorDomain::Voxel;
 			Settings->Selects = Selects;
 			const TArray<FPCGTaggedData> Outputs = Run(Settings, {});
-			return Outputs.IsEmpty() ? nullptr : Outputs[0].Data.Get();
+			return Outputs.IsEmpty() ? nullptr : ConvertSelector<UPCGSelectorToVoxelSettings>(Outputs[0].Data).Data.Get();
 		};
 		auto ExtrudedCells = [&](const UPCGData* Selector)
 		{
@@ -409,7 +445,7 @@ bool FPCGUtilsSelectorsConstantVoxelTest::RunTest(const FString&)
 		const UPCGData* AllSelector = ConstantNode(EPCGUtilsSelectorConstant::All);
 		const UPCGData* NoneSelector = ConstantNode(EPCGUtilsSelectorConstant::None);
 		const UPCGVoxelPointSelectorData* NoneWrapper = Cast<UPCGVoxelPointSelectorData>(NoneSelector);
-		if (TestNotNull(TEXT("Selector | None (Voxel) emits a voxel selector"), NoneWrapper))
+		if (TestNotNull(TEXT("Selector | None, converted, is a voxel selector"), NoneWrapper))
 		{
 			const UPCGUtilsConstantPointSelectorData* Held = Cast<UPCGUtilsConstantPointSelectorData>(NoneWrapper->PointSelector);
 			TestTrue(TEXT("Holding the constant point selector, set to nothing"), Held && !Held->bSelectAll);
@@ -420,27 +456,23 @@ bool FPCGUtilsSelectorsConstantVoxelTest::RunTest(const FString&)
 	}
 
 #if WITH_EDITOR
-	// The palette: Selector | All and Selector | None, once per domain; each entry sets Domain and Selects.
+	// The palette: Selector | All and Selector | None, once each; an entry sets Selects.
 	{
 		const UPCGSelectorConstantSettings* Default = GetDefault<UPCGSelectorConstantSettings>();
 		TestTrue(TEXT("Only the entries are in the palette"), Default->OnlyExposePreconfiguredSettings());
 		TestEqual(TEXT("No input pins but the overrides pin"), Default->AllInputPinProperties().FilterByPredicate(
 			[](const FPCGPinProperties& Pin) { return Pin.Label != PCGPinConstants::DefaultParamsLabel && Pin.Label != PCGPinConstants::DefaultExecutionDependencyLabel; }).Num(), 0);
 		const TArray<FPCGPreConfiguredSettingsInfo> Entries = Default->GetPreconfiguredInfo();
-		const TCHAR* Labels[] = {
-			TEXT("Selector | All (Voxel)"), TEXT("Selector | All (DynMesh)"), TEXT("Selector | All (GC)"),
-			TEXT("Selector | None (Voxel)"), TEXT("Selector | None (DynMesh)"), TEXT("Selector | None (GC)") };
-		if (TestEqual(TEXT("Six entries"), Entries.Num(), 6))
+		const TCHAR* Labels[] = { TEXT("Selector | All"), TEXT("Selector | None") };
+		if (TestEqual(TEXT("Two entries"), Entries.Num(), 2))
 		{
-			for (int32 Index = 0; Index < 6; ++Index)
+			for (int32 Index = 0; Index < 2; ++Index)
 			{
 				TestEqual(TEXT("Entry label"), Entries[Index].Label.ToString(), FString(Labels[Index]));
 				UPCGSelectorConstantSettings* Placed = NewObject<UPCGSelectorConstantSettings>();
 				Placed->ApplyPreconfiguredSettings(Entries[Index]);
-				TestEqual(TEXT("Placing an entry sets Domain"), static_cast<int32>(Placed->Domain), Index % 3);
-				TestTrue(TEXT("Placing an entry sets Selects"), Placed->Selects == (Index < 3 ? EPCGUtilsSelectorConstant::All : EPCGUtilsSelectorConstant::None));
-				TestEqual(TEXT("The title follows Selects"), Placed->GetDefaultNodeTitle().ToString(),
-					FString(Index < 3 ? TEXT("Selector | All") : TEXT("Selector | None")));
+				TestTrue(TEXT("Placing an entry sets Selects"), Placed->Selects == (Index == 0 ? EPCGUtilsSelectorConstant::All : EPCGUtilsSelectorConstant::None));
+				TestEqual(TEXT("The title follows Selects"), Placed->GetDefaultNodeTitle().ToString(), FString(Labels[Index]));
 			}
 		}
 	}

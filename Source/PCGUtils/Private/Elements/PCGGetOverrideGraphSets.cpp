@@ -1,6 +1,8 @@
 #include "Elements/PCGGetOverrideGraphSets.h"
 
 #include "Data/PCGPointData.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 #include "PCGParamData.h"
 #include "PCGPin.h"
 #include "Metadata/PCGMetadata.h"
@@ -130,19 +132,19 @@ bool FPCGGetOverrideGraphSetsElement::ExecuteInternal(FPCGContext* InContext) co
 				Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Elements);
 			const FPCGMetadataAttribute<FSoftObjectPath>* ElementsGraphAttribute =
 				ElementsDomain ? ElementsDomain->GetConstTypedAttribute<FSoftObjectPath>(AttributeName) : nullptr;
-			const UPCGPointData* PointData = Cast<UPCGPointData>(Input.Data);
+			const UPCGBasePointData* PointData = Cast<UPCGBasePointData>(Input.Data);
 
 			if (ElementsGraphAttribute && PointData)
 			{
-				for (const FPCGPoint& Point : PointData->GetPoints())
+				for (const int64 MetadataEntry : PointData->GetConstMetadataEntryValueRange())
 				{
-					if (Point.MetadataEntry == PCGInvalidEntryKey)
+					if (MetadataEntry == PCGInvalidEntryKey)
 					{
 						continue;
 					}
 
 					const FSoftObjectPath OverridePath =
-						ElementsGraphAttribute->GetValueFromItemKey(Point.MetadataEntry);
+						ElementsGraphAttribute->GetValueFromItemKey(MetadataEntry);
 					if (!OverridePath.IsNull())
 					{
 						bHasNonNullOverride[InputIndex] = true;

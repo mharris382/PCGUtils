@@ -5,6 +5,8 @@
 #if WITH_AUTOMATION_TESTS
 
 #include "Data/PCGPointArrayData.h"
+#include "Data/PCGPointData.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
 #include "Elements/PCGUtilsCaptureRestorePointProperty.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataDomain.h"
@@ -91,6 +93,48 @@ bool FPCGUtilsCaptureRestoreMultiTest::RunTest(const FString&)
 	TestTrue(TEXT("Color restored"), Restored->GetConstColorValueRange()[1].Equals(FVector4(0, 1, 0, 0.5), 1e-6));
 	TestFalse(TEXT("Attributes are deleted after restore by default"), HasCapturedAttribute(Restored, TEXT("PrevDensity")));
 	TestFalse(TEXT("Every restored attribute is deleted"), HasCapturedAttribute(Restored, TEXT("PrevColor")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsCaptureLegacyInputTest, "PCGUtils.Points.CaptureRestore.LegacyPointDataComesOutAsPointArray",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsCaptureLegacyInputTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsCaptureRestoreTests;
+	// Legacy point data with a point attribute and a @Data attribute, as an older or third-party node would hand over.
+	UPCGPointData* Legacy = NewObject<UPCGPointData>();
+	FPCGMetadataAttribute<int32>* Id = Legacy->MutableMetadata()->CreateAttribute<int32>(TEXT("Id"), -1, false, false);
+	Legacy->MutableMetadata()->FindOrCreateAttribute<int32>(
+		FPCGAttributeIdentifier(TEXT("Level"), PCGMetadataDomainID::Data), 7, false, false, true);
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		FPCGPoint& Point = Legacy->GetMutablePoints().Emplace_GetRef();
+		Point.Transform = FTransform(FVector(Index * 10.0, 0, 5));
+		Point.Density = 0.5f;
+		Legacy->MutableMetadata()->InitializeOnSet(Point.MetadataEntry);
+		Id->SetValue(Point.MetadataEntry, 100 + Index);
+	}
+
+	UPCGUtilsCaptureRestorePointPropertySettings* Capture = NewObject<UPCGUtilsCaptureRestorePointPropertySettings>();
+	Capture->Configure(EPCGUtilsPointPropertyOperation::Capture, EPCGUtilsCapturedPointProperties::Density);
+	Capture->bSetDensity = true;
+	Capture->DensityValue = 1.0f;
+	const UPCGBasePointData* Captured = RunCaptureRestore(Capture, Legacy);
+	if (!TestNotNull(TEXT("Capture output"), Captured)) { return false; }
+	TestTrue(TEXT("The output is UPCGPointArrayData, not the legacy UPCGPointData"), Captured->IsA<UPCGPointArrayData>());
+	if (!TestEqual(TEXT("Point count is kept"), Captured->GetNumPoints(), 3)) { return false; }
+	TestEqual(TEXT("Position is kept"), Captured->GetConstTransformValueRange()[2].GetLocation().X, 20.0);
+	TestEqual(TEXT("Set Density applied"), Captured->GetConstDensityValueRange()[1], 1.0f);
+	TestTrue(TEXT("Density was captured"), HasCapturedAttribute(Captured, TEXT("PrevDensity")));
+
+	const FPCGMetadataAttribute<int32>* OutId = Captured->ConstMetadata()->GetConstTypedAttribute<int32>(TEXT("Id"));
+	if (!TestNotNull(TEXT("The point attribute is kept"), OutId)) { return false; }
+	TestEqual(TEXT("The point attribute value is kept"),
+		OutId->GetValueFromItemKey(Captured->GetConstMetadataEntryValueRange()[2]), 102);
+	const FPCGMetadataAttribute<int32>* OutLevel = Captured->ConstMetadata()->GetConstTypedAttribute<int32>(
+		FPCGAttributeIdentifier(TEXT("Level"), PCGMetadataDomainID::Data));
+	if (!TestNotNull(TEXT("The @Data attribute is kept"), OutLevel)) { return false; }
+	TestEqual(TEXT("The @Data attribute value is kept"), OutLevel->GetValueFromItemKey(PCGInvalidEntryKey), 7);
 	return true;
 }
 

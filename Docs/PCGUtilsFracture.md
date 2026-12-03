@@ -93,9 +93,10 @@ Select Pieces  ──>  Select Parent (All Children)  ──>  Select Children
     the pieces         the clusters they fill completely      back down again
 ```
 
-The `Selector | ...` nodes (`Selector | In Bounds (GC)` and the like) also put out GC Selections when their Domain
-is GC, so they plug into any `Selection` pin. They act as base selectors over pieces and select by points: the
-node's GC Conversion says what stands for a piece (the centre of its bounds, that centre with the bounds, the eight
+The `Selector | ...` nodes (`Selector | In Bounds` and the like) put out a Selector that belongs to no domain. Drop
+its wire on any `Selection` pin and `Selector | To GC` is inserted, whose output is a GC Selection
+(`Docs/PCGUtilsSelectors.md`). They act as base selectors over pieces and select by points: the
+To node's Conversion says what stands for a piece (the centre of its bounds, that centre with the bounds, the eight
 corners of the bounds, or every vertex, with an Any / All / At Least Fraction rule), in the world. Invert gives the
 other pieces, never clusters. `PCGUtilsGeometryCollectionElementPoints::BonesToPoints` is that conversion, public
 for anything else that wants pieces as points. See `PCGUtilsSelectors.md`.

@@ -1,8 +1,8 @@
 # Component Modifiers (2026-11-13)
 
 Status: **slice 1 (runtime) built and tested headless; slices 2-4 not built.** Nothing has been seen in a real
-editor yet. Tests: `PCGUtils.Modifiers.*` (`Source/PCGUtils/Private/Tests/PCGUtilsComponentModifierTests.cpp`).
-Code: `Source/PCGUtils/{Public,Private}/Modifiers/`. Until slice 2, modifiers are added through the component's
+editor yet. Tests: `PCGUtils.Modifiers.*` (`Source/PCGUtilsComponents/Private/Tests/PCGUtilsComponentModifierTests.cpp`).
+Code: `Source/PCGUtilsModifiers/{Public,Private}/Modifiers/` (module `PCGUtilsModifiers`; the Get nodes that apply stacks are in `PCGUtilsComponents`). Until slice 2, modifiers are added through the component's
 **Modifiers** array in the Details panel, with no custom header row and no viewport preview.
 
 A Blender-style modifier stack that lives on a PCGUtils component and changes what
@@ -17,16 +17,16 @@ does not write back to the component's own settings, such as its closed-loop fla
 
 | Piece | Module | What it is |
 | --- | --- | --- |
-| `UPCGUtilsComponentModifier` | PCGUtils | Abstract `EditInlineNew` base. Declares targets and has one virtual per target. |
-| `FPCGUtilsModifierStack` | PCGUtils | `TArray<TObjectPtr<UPCGUtilsComponentModifier>>` (Instanced) plus `Apply*` helpers. |
-| `IPCGUtilsModifierStackOwner` | PCGUtils | Interface returning the stack, so any component (CourseGen ones too) can opt in. |
-| `UPCGUtilsArrayModifier`, `UPCGUtilsMirrorModifier` | PCGUtils | The two first modifiers. |
+| `UPCGUtilsComponentModifier` | PCGUtilsModifiers | Abstract `EditInlineNew` base. Declares targets and has one virtual per target. |
+| `FPCGUtilsModifierStack` | PCGUtilsModifiers | `TArray<TObjectPtr<UPCGUtilsComponentModifier>>` (Instanced) plus `Apply*` helpers. |
+| `IPCGUtilsModifierStackOwner` | PCGUtilsModifiers | Interface returning the stack, so any component (CourseGen ones too) can opt in. |
+| `UPCGUtilsArrayModifier`, `UPCGUtilsMirrorModifier` | PCGUtilsModifiers | The two first modifiers. |
 | `FPCGUtilsModifierVisualizerRegistry` | PCGUtilsEditor | `UClass*` → visualizer factory. Lookup walks up the class chain. |
 | `FPCGUtilsModifierCustomization` | PCGUtilsEditor | Shared header row: enabled, show visualization, **Edit in Scene**. |
 | `UPCGUtilsModifierEdMode` | PCGUtilsEditor | Lightweight editor mode that owns the gizmo while a modifier is being edited. |
 | `FPCGUtilsArrayModifierVisualizer`, `FPCGUtilsMirrorModifierVisualizer` | PCGUtilsEditor | Drawing and handles. |
 
-`PCGUtilsEditor` startup registers each visualizer against its modifier class. That is the only link between a
+The editor pieces in this table are planned (slice 2) and go in `Source/PCGUtilsEditor/Private/ComponentsEditor/`, the only folder of the editor module allowed to include `PCGUtilsModifiers` or `PCGUtilsComponents` headers; they register from `FPCGUtilsComponentsEditor::Register()`. `PCGUtilsEditor` startup registers each visualizer against its modifier class. That is the only link between a
 modifier and its widget. The customization asks the registry whether the modifier's class has a visualizer
 registered. If one is, it shows the **Edit in Scene** button. If not, there is no button. A modifier does nothing
 special to opt in.

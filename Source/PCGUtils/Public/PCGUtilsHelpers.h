@@ -8,7 +8,6 @@
 #include "Data/PCGBakeSettings.h"
 #include "Data/PCGPathPoint.h"
 #include "PCGPoint.h"
-#include "ShapePath/ShapePathComponent.h"
 #include "PCGUtilsHelpers.generated.h"
 
 class USplineComponent;
@@ -35,12 +34,6 @@ public:
 		UActorComponent* Component, bool bForceRegenerate = true );
 
 	
-	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "PCGUtils|Spline",
-		meta = (Keywords = "spline bounds bounding box AABB"))
-	static FBox ComputePathBoundingBox(
-		UShapePathComponent* PathComponent,
-		bool bLocalSpace = true);
-	
 	/**
 	 * Computes a bounding box that fits around the given spline component.
 	 *
@@ -61,43 +54,6 @@ public:
 		const USplineComponent* SplineComponent,
 		bool bLocalSpace = true,
 		int32 SampleSubdivisionCount = 1);
-
-	/**
-	 * Computes a bounding box that encloses every spline and PCG bounds-provider component on the actor.
-	 *
-	 * Samples all USplineComponent instances and combines their bounds with the PCG Marker and
-	 * PCG Volume Components on the actor (ComputePCGComponentBounds) and actor-relative boxes
-	 * returned by any other components implementing PCGBoundsProvider.
-	 *
-	 * @param Actor                  The actor whose spline components are measured.
-	 * @param bLocalSpace            When true each spline is measured in its own local space
-	 *                               before accumulation; when false world-space coordinates
-	 *                               are used throughout.
-	 * @param SampleSubdivisionCount Number of extra sample positions per segment (0 = control
-	 *                               points only). Forwarded to ComputeSplineBoundingBox.
-	 * @return                       A box that encloses all spline components on the actor.
-	 *                               Returns an empty (invalid) FBox if Actor is null or has
-	 *                               no spline components.
-	 */
-	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "PCGUtils|Spline",
-		meta = (Keywords = "spline bounds bounding box AABB actor"))
-	static FBox ComputeActorPCGBoundingBox(
-		const AActor* Actor,
-		bool bLocalSpace = true,
-		int32 SampleSubdivisionCount = 1);
-
-	/**
-	 * The bounds of one PCG Marker or PCG Volume Component, in the space of RelativeTo (normally the component's
-	 * owner). Corners are transformed one by one, so rotation and non-uniform scale anywhere in the attachment
-	 * chain are honoured. Returns false, with OutBounds invalid, for any other component, for a volume reading its
-	 * owner's brush (Owner Volume), or when either argument is null.
-	 */
-	UFUNCTION(BlueprintCallable, BlueprintPure, Category = "PCGUtils|Bounds",
-		meta = (Keywords = "marker volume bounds bounding box AABB actor"))
-	static bool ComputePCGComponentBounds(
-		const USceneComponent* Component,
-		const AActor* RelativeTo,
-		FBox& OutBounds);
 
 	/**
 	 * Rebuilds the automatic bounds box of the PCG Actor that owns Component. Call after editing anything that

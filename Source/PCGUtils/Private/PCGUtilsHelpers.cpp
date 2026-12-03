@@ -2,10 +2,7 @@
 
 #include "PCGUtilsHelpers.h"
 
-#include "PCGActorBase.h"
 #include "PCGUtilsAutoRegen.h"
-#include "Components/PCGMarkerComponent.h"
-#include "Components/PCGVolumeComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "GameFramework/Actor.h"
@@ -113,23 +110,23 @@ bool UPCGUtilsHelpers::TryRefreshPCGGeneration(UActorComponent* Component, bool 
 	if (!Owner) return false;
 	UPCGComponent* PCGComponent = nullptr;
 	bool bFoundProvider = false;
-	APCGActorBase* PCGActorBaseOwner = Cast<APCGActorBase>(Owner);
+	// A PCG Actor (APCGActorBase, in PCGUtilsComponents) is reached through the hooks that module registers.
+	const bool bManagedOwner = FPCGUtilsAutoRegen::IsManagedActor(Owner);
 	if (FPCGUtilsAutoRegen::IsSuppressedFor(Owner))
 	{
 		// The edit stands and is remembered; only its regeneration waits for an explicit one.
-		if (PCGActorBaseOwner)
-		{
-			PCGActorBaseOwner->RefreshBounds();
-		}
+		FPCGUtilsAutoRegen::RefreshManagedActorBounds(Owner);
 		FPCGUtilsAutoRegen::NoteSuppressedEdit(Owner);
 		return false;
 	}
-	if (PCGActorBaseOwner)
+	if (bManagedOwner)
 	{
-		bFoundProvider = true;	
 		// Whatever was edited may have changed the bounds the graph runs in.
-		PCGActorBaseOwner->RefreshBounds();
-		PCGActorBaseOwner->PCGComponent->GenerateLocal(true);
+		FPCGUtilsAutoRegen::RefreshManagedActorBounds(Owner);
+		if (UPCGComponent* ManagedPCGComponent = FPCGUtilsAutoRegen::GetManagedPCGComponent(Owner))
+		{
+			ManagedPCGComponent->GenerateLocal(true);
+		}
 		return true;
 	}
 
@@ -187,35 +184,6 @@ bool UPCGUtilsHelpers::TryRefreshPCGGeneration(UActorComponent* Component, bool 
 
 	PCGComponent->GenerateLocal(bForceRegenerate);
 	return true;
-}
-
-FBox UPCGUtilsHelpers::ComputePathBoundingBox(UShapePathComponent* PathComponent, bool bLocalSpace)
-{
-	if (!PathComponent)
-	{
-		return FBox(EForceInit::ForceInit).ExpandBy(1.0f);
-	}
-	FBox Result(EForceInit::ForceInit);
-	PathComponent->RebuildPoints();
-	const int32 NumPoints =PathComponent->GetNumPoints();
-	if (NumPoints == 0)
-	{
-		return Result;
-	}
-	
-	const AActor* Owner = PathComponent->GetOwner();
-	const FTransform LocalSpaceTransform = Owner ? Owner->GetActorTransform() : PathComponent->GetComponentTransform();
-	auto ToOutputSpace = [&](const FVector& WorldPos) -> FVector
-	{
-		return bLocalSpace ? LocalSpaceTransform.InverseTransformPosition(WorldPos) : WorldPos;
-	};
-	
-	for (int32 PointIndex = 0; PointIndex < NumPoints; ++PointIndex)
-	{
-		const FVector WorldPos =  PathComponent->GetComponentTransform().TransformPosition(PathComponent->GetPathPoint(PointIndex));
-		Result += ToOutputSpace(WorldPos);
-	}
-	return Result.ExpandBy(1.0f);
 }
 
 FBox UPCGUtilsHelpers::ComputeSplineBoundingBox(
@@ -294,115 +262,8 @@ FBox UPCGUtilsHelpers::ComputeSplineBoundingBox(
 	return Result.ExpandBy(1.0f);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ComputeActorSplineBoundingBox
-// ─────────────────────────────────────────────────────────────────────────────
-
-FBox UPCGUtilsHelpers::ComputeActorPCGBoundingBox(
-	const AActor* Actor,
-	bool bLocalSpace,
-	int32 SampleSubdivisionCount)
-{
-	if (!Actor)
-	{
-		return FBox(EForceInit::ForceInit).ExpandBy(1.0f);
-	}
-	FBox Result(EForceInit::ForceInit);
-	Result = Result.ExpandBy(1.0);
-#if WITH_EDITOR
-
-	TArray<USplineComponent*> SplineComponents;
-	Actor->GetComponents<USplineComponent>(SplineComponents);
-
-	for (const USplineComponent* Spline : SplineComponents)
-	{
-		const FBox SplineBox = ComputeSplineBoundingBox(Spline, bLocalSpace, SampleSubdivisionCount);
-		if (SplineBox.IsValid)
-		{
-			Result += SplineBox;
-		}
-	}
-	
-	TInlineComponentArray<UActorComponent*, 8> Components;
-	Actor->GetComponents(Components);
-	for (UActorComponent* Component : Components)
-	{
-		if (!IsValid(Component))
-		{
-			continue;
-		}
-
-		// Markers and volumes are measured directly rather than through the bounds interface.
-		if (Component->IsA<UPCGMarkerComponent>() || Component->IsA<UPCGVolumeComponent>())
-		{
-			FBox ComponentBounds(EForceInit::ForceInit);
-			if (ComputePCGComponentBounds(Cast<USceneComponent>(Component), Actor, ComponentBounds))
-			{
-				Result += bLocalSpace ? ComponentBounds : ComponentBounds.TransformBy(Actor->GetActorTransform());
-			}
-			continue;
-		}
-
-		if (!Component->GetClass()->ImplementsInterface(UPCGBoundsProvider::StaticClass()))
-		{
-			continue;
-		}
-
-		FBox ActorRelativeBounds(EForceInit::ForceInit);
-		if (IPCGBoundsProvider::Execute_GetPCGActorBoundingBox(Component, const_cast<AActor*>(Actor), ActorRelativeBounds)
-			&& ActorRelativeBounds.IsValid)
-		{
-			Result += bLocalSpace
-				? ActorRelativeBounds
-				: ActorRelativeBounds.TransformBy(Actor->GetActorTransform());
-		}
-	}
-#endif
-	return Result;
-}
-
-bool UPCGUtilsHelpers::ComputePCGComponentBounds(
-	const USceneComponent* Component,
-	const AActor* RelativeTo,
-	FBox& OutBounds)
-{
-	OutBounds = FBox(EForceInit::ForceInit);
-	if (!IsValid(Component) || !IsValid(RelativeTo))
-	{
-		return false;
-	}
-
-	FBox LocalBounds(EForceInit::ForceInit);
-	if (const UPCGMarkerComponent* Marker = Cast<UPCGMarkerComponent>(Component))
-	{
-		LocalBounds += Marker->BoundsMin;
-		LocalBounds += Marker->BoundsMax;
-	}
-	else if (const UPCGVolumeComponent* Volume = Cast<UPCGVolumeComponent>(Component))
-	{
-		if (Volume->Shape == EPCGVolumeShape::OwnerVolume)
-		{
-			return false;
-		}
-		LocalBounds = Volume->GetShapeDesc().GetLocalBounds();
-	}
-	if (!LocalBounds.IsValid)
-	{
-		return false;
-	}
-
-	const FTransform& ComponentToWorld = Component->GetComponentTransform();
-	const FTransform& ActorToWorld = RelativeTo->GetActorTransform();
-	for (int32 Corner = 0; Corner < 8; ++Corner)
-	{
-		const FVector Local(
-			(Corner & 1) ? LocalBounds.Max.X : LocalBounds.Min.X,
-			(Corner & 2) ? LocalBounds.Max.Y : LocalBounds.Min.Y,
-			(Corner & 4) ? LocalBounds.Max.Z : LocalBounds.Min.Z);
-		OutBounds += ActorToWorld.InverseTransformPosition(ComponentToWorld.TransformPosition(Local));
-	}
-	return OutBounds.IsValid != 0;
-}
+// The actor and marker/volume bounds helpers (ComputeActorPCGBoundingBox, ComputePCGComponentBounds,
+// ComputePathBoundingBox) moved to UPCGUtilsComponentHelpers in PCGUtilsComponents, with FunctionRedirects.
 
 void UPCGUtilsHelpers::RefreshOwnerPCGBounds(UActorComponent* Component)
 {
@@ -410,10 +271,7 @@ void UPCGUtilsHelpers::RefreshOwnerPCGBounds(UActorComponent* Component)
 	{
 		return;
 	}
-	if (APCGActorBase* PCGActor = Cast<APCGActorBase>(Component->GetOwner()))
-	{
-		PCGActor->RefreshBounds();
-	}
+	FPCGUtilsAutoRegen::RefreshManagedActorBounds(Component->GetOwner());
 }
 
 UStaticMesh* UPCGUtilsHelpers::ResolveStaticMeshFromData(

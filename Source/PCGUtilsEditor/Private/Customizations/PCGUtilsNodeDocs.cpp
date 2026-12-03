@@ -59,6 +59,8 @@ namespace PCGUtilsNodeDocs
 				{TEXT("PCGDecomposeClosedPathSettings"), TEXT("ClosedPathDecomposition.md")},
 				{TEXT("PCGGetActorBakeSaveParametersSettings"), TEXT("Actor Bake Save Parameters.md")},
 				{TEXT("PCGGeometryCollectionDataflowSettings"), TEXT("PCGUtilsDataflowProcessor.md")},
+				// Lives in PCGUtilsComponents but is documented with the brush cache in the DynMesh page.
+				{TEXT("PCGGetStaticMeshBrushDataSettings"), TEXT("PCGUtilsDynMesh.md")},
 			};
 			return Pages;
 		}

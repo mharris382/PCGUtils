@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/Points/PCGPaintPoints.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 #include "Target/PCGUtilsPainterPointsTarget.h"
@@ -307,7 +309,7 @@ bool FPCGPaintPointsElement::ExecuteInternal(FPCGContext* Context) const
 
 		// The output is the input: duplicating keeps every point property, every metadata domain (@Data included)
 		// and the target actor, and copying the tagged data keeps its tags. Only the painted values change below.
-		UPCGBasePointData* OutPoints = Cast<UPCGBasePointData>(InPoints->DuplicateData(Context));
+		UPCGBasePointData* OutPoints = PCGUtilsPointArray::DuplicateAsPointArray(Context, InPoints);
 		if (!OutPoints)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("DuplicateFailed",

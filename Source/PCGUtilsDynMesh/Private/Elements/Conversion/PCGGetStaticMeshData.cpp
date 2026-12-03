@@ -4,6 +4,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/PCGPointData.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Geometry/PCGUtilsStaticMeshDynMeshOutput.h"
@@ -249,7 +251,7 @@ void FPCGGetStaticMeshDataElement::ProcessActor(
 		}
 
 		FPCGTaggedData& TaggedData = Context->OutputData.TaggedData.Emplace_GetRef();
-		TaggedData.Data = PointData;
+		TaggedData.Data = PCGUtilsPointArray::ToPointArray(Context, PointData);
 		Algo::Transform(MeshComponent->ComponentTags, TaggedData.Tags, NameToString);
 		TaggedData.Tags.Append(ActorTags);
 	}

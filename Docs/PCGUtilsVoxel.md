@@ -183,7 +183,6 @@ first cell's values. A test checks it.
 | 1 | `Voxel \| Transform Grid` | Moves, turns and scales whole voxel sets about a per-set pivot; values per set from @Data (section 4e). |
 | 1 | `Voxel \| Separate Islands` | One voxel set per connected island; optionally re-anchors each island's grid at its own centre cell so the grid origin is its pivot (section 4n). |
 | 1 | `Voxel \| Slice` | Cuts each set into slabs across one grid axis (chunks split at the cuts); writes slice index and 0-1 fraction for twists (section 4o). |
-| 1 | `Voxel \| Air Flow` | Wind around a voxel set: a smooth flow field on air cells (a voxel set of its own), wind shadows, exposure per solid cell (section 4f). |
 | 1 | `Voxel \| Rasterize` | A DynMesh or a closed point path to cells: Fill, Intersect and Surround modes, on its own grid or another set's (section 4g). |
 | 1 | `Voxel \| Boolean` | Union, intersect or subtract voxel sets by cell index; Out is In, mutated; no Operand passes In through; optional selector outputs (section 4h). |
 | 1 | `Voxel \| Volume Sampler` | Volume, point and DynMesh data to voxel sets: the engine Volume Sampler with Voxel Size and grid transform written, inputs joined per grid (section 4q). |
@@ -795,80 +794,9 @@ about that island's centre.
 - Not built: a node that writes a Rotation from a fraction (any PCG attribute math does it today), and a combined
   Twist mode on Transform Grid (only if the chain proves tedious).
 
-## 4f. Voxel | Air Flow
+## 4f. Voxel | Air Flow (moved)
 
-Built 2026-11-09 from the designer's request: a smoothed vector field of air flowing around a voxel set, using the
-dense grid. Design choices were left to me; these are them.
-
-**What it is.** Potential flow plus a wind shadow, on a staggered (MAC) grid of air cells:
-1. **Air box.** The set's cell bounds, cut into air cells of `Air Cell Voxels` voxels per side (1 to 16), plus
-   `Padding` air cells on every side. With `Ground At Bottom` the box stops at the lowest cells and its floor is a wall
-   (terrain); otherwise there is air all round (floating shapes). An air cell is solid when more than `Solid Fraction`
-   of its voxels are filled (default 0: any filled voxel, so thin walls still block). Over `Max Air Cells` (default 4M,
-   about 60 bytes each while running) is an error that names the box size.
-2. **Sealed air.** Air that cannot be reached from the open edge of the box (inside a hollow shape) is still, with
-   shelter 1.
-3. **Wind shadow.** From each air cell the node marches upwind, one air cell per step along the wind's main axis, up
-   to `Wake Length` steps. Hitting a solid at step s gives `Shelter = 1 - (s - 1) / Wake Length` (1 right behind it).
-4. **Starting wind.** `Wind * (1 - Wake Strength * Shelter)` plus optional turbulence: the curl of a three-channel
-   Perlin field (no sources or sinks), size `Turbulence Size`, strength `Turbulence Strength` times the wind speed,
-   seeded by the node seed.
-5. **Smoothing.** `Smooth Passes` of a 1-2-1 blur along each axis over moving air only.
-6. **Solve.** Face velocities are averaged from the cells; a face touching a solid (or the floor) is closed and holds
-   0, so no air ever enters a solid. A pressure solve (conjugate gradient, Jacobi preconditioner, pressure 0 outside
-   the box, so its edges are open) removes every source and sink; the air shadowed in step 3 is pushed over and round
-   instead, which is what makes air speed up over tops and corners. It stops at `Tolerance` (fraction of the starting
-   error) or `Max Iterations`, with a graph warning in that case. Measured: 32 to 160 steps, so the default cap of 300
-   is rarely hit.
-7. Cell velocity = the mean of its two faces per axis.
-
-**Wind** is a vector shorthand (Constant or `@Data.Wind`, default constant (500, 0, 0)): direction, with its length as
-the speed, in `Wind Space` (World or Grid). Zero is an error unless the Sources pin has data (sources alone drive the
-air; no wind shadow then).
-
-**Sources pin** (added 2026-11-09, the designer's idea: points as force fields, instead of or on top of the wind).
-Optional, last pin. Any point data, not a voxel set; every source acts on every voxel set whose air box it overlaps.
-Each point can carry any mix of three optional attributes (names are settings); a sources input with none of them is an
-error naming all three:
-- `FlowForce` (Vector): a push, the speed added at the centre (fan, jet), in `Force Space`: World, or Point (the
-  point's rotation turns it, so aiming the point aims the fan). Added to the starting air, so the solve keeps its
-  swirling part and sends air round in a loop: a jet also pulls air in behind it.
-- `FlowOutflow` (Double): air made (positive, a vent) or taken away (negative, suction), given as the outward speed
-  at the Radius with nothing in the way. This one cannot go in the starting air, because the solve removes every source
-  and sink. It goes into the solve's right-hand side instead (total `Outflow × 4πR²`, spread over the air cells in
-  reach by falloff weight, or into the one cell holding the source if it is smaller than a cell), so the air really
-  leaves through the open box edges. Sources in solid or sealed air do nothing.
-- `FlowSwirl` (Double): swirl speed about the point's up axis, counter-clockwise from above for positive values; tilt
-  the point to tilt the vortex. Solid-body inside 0.3 R, so the centre has no spike.
-
-Reach: `Radius From Bounds` (default on) uses the point's largest scaled half-size; off reads `FlowRadius` (Double,
-required then, > 0). `Source Falloff`: Smooth `(1 - (d/r)^2)^2` (default), Linear, Constant. `Source Strength`
-multiplies all three. Sources are applied after turbulence and before smoothing. Errors: no effect attribute, zero
-bounds radius, missing or non-positive radius attribute, wrong attribute types.
-
-**Flow pin.** One point per non-solid air cell (only those within `Max Distance` face steps of a solid when that is
-above 0), ordered Z, Y, X. It is a voxel set: `@Data` gets the air cell size in the Voxel Size attribute name and a grid
-transform whose cell c centre is c × air cell size, so Compress, To DynMesh and the rest read it. Points are fresh
-(they are not a modification of the input), but carry the input's tags. Attributes, each name a setting:
-`Flow` (Vector, always), `FlowSpeed` (Double), `Shelter` (Double), `SolidDistance` (Integer32, off by default). Vectors
-are in `Output Space` (World default).
-
-**Cells pin.** Only made when connected (or when there is no node, in tests). The input copied point for point, with:
-- `WindExposure` (Double, 0 to 1), for the most hit open side: the starting air just outside it (wind less its
-  shadow, plus source pushes and swirls, after smoothing, before the solve) blowing into the side, over the reference
-  speed (the wind speed, or the strongest source when there is no wind). It uses the starting air and not the solved
-  flow, because the solved flow into a wall is 0 by construction. With only wind and Wake Strength 1 this is how square
-  the side faces the wind times `1 - Shelter`.
-- `SurfaceFlow` (Vector): the mean flow in the air just outside the point's open sides. Air cells that are solid only
-  because a coarse cell also holds other voxels are stepped past (up to 3 air cells).
-
-**Speed** (`PCGUtilsPerf.Voxel.AirFlow`, turbulence on, ground on): 1.3M-cell terrain 2.7 s at 1 voxel per air cell
-(1.5M air cells), 0.76 s at 2, 0.58 s at 4; a 64³ solid 0.16 s at 1.
-
-**Not done (ideas).** No time stepping or vortex shedding (it is not a fluid simulation); no upwind lift of shadows
-off the ground; no multigrid (CG cost grows with box size, fine at the sizes measured); no thermal or per-set source
-terms. A `Voxel | Sample Flow` node to sample the field at arbitrary points (trilinear) would make it easier to drive
-foliage that is not on the grid.
+Moved out of PCGUtils on 2026-12-03: it is now the PCGEx tensor `Tensor : Voxel Air Flow` in the PCGUtilsPCGExInterop plugin; see that plugin's README.
 
 ## 4g. Voxel | Rasterize
 
@@ -1502,8 +1430,8 @@ Nodes placed before 2026-11-21 keep their old probes and no Open Sides: place th
 takes **Voxel Selectors**, the voxel domain's own selector type (light tan pin, `UPCGVoxelSelectorData` in
 `Selectors/PCGVoxelSelector.h`). Nothing connected: the pattern is applied everywhere, as before. A voxel selector
 is prepared against the grid and then answers for single cells, filled or empty (an Add pattern asks about the
-empty cells it would fill). The nodes that make them today are the `Selector | ... (Voxel)` nodes
-(`Docs/PCGUtilsSelectors.md`).
+empty cells it would fill). They are made by a `Selector | ...` node followed by `Selector | To Voxel`, which the
+editor inserts when a Selector wire is dropped on the pin (`Docs/PCGUtilsSelectors.md`).
 
 - Several selectors on the one pin: a cell is selected when **any of them** selects it. Each selector's Invert is
   applied first.
@@ -1514,23 +1442,22 @@ empty cells it would fill). The nodes that make them today are the `Selector | .
   pattern claimed there is still claimed. Selectors only say where this pattern may start and which cells it may take.
 - Selectors belong to the pattern, so two patterns on one Apply Patterns node can have different selections.
 
-`Selector | In Bounds (Voxel)` (module `PCGUtilsSelectors`, palette category `PCGUtils|Selectors`): input pin
-`Bounds` (points, required), output pin `Selector` (a Voxel Selector). It is the `Selector | In Bounds` node with
-`Domain` set to Voxel. It selects the cells lying in the bounds of any point on the Bounds pin, each point's Bounds
-Min / Max placed by its transform (rotation and scale included).
+`Selector | In Bounds` (module `PCGUtilsSelectors`, palette category `PCGUtils|Selectors`): input pin
+`Bounds` (points, required), output pin `Selector` (a Selector, which belongs to no domain). Dropped on a Voxel
+Selector pin, `Selector | To Voxel` is inserted between them (changed 2026-12-03: there is no Domain setting and no
+`(Voxel)` palette entry any more). It selects the cells lying in the bounds of any point on the Bounds pin, each
+point's Bounds Min / Max placed by its transform (rotation and scale included).
 
 | Setting | Meaning |
 |---|---|
-| `Domain` | Voxel here. DynMesh or GC makes the same node put out that domain's selector instead. |
-| `Voxel Conversion` > `Cell Points` | What stands for a cell. **Center With Bounds** (default): its centre with the cell's box (the cell's size, turned with the grid). **Center**: its centre alone. |
+| `Conversion` > `Cell Points` (on `Selector \| To Voxel`) | What stands for a cell. **Center With Bounds** (default): its centre with the cell's box (the cell's size, turned with the grid). **Center**: its centre alone. |
 | `Containment` | How a cell with bounds is tested. **Center** (default): the cell's centre is inside a bound. **Any Part**: the cell overlaps or touches a bound. **Fully Inside**: the whole cell is inside one bound. With Cell Points on Center all three are the same. |
 | `Expand` | Grows every bound on all sides, in world units, before testing. Negative shrinks. A bound shrunk inside out is skipped with a warning. |
 | `Invert` | Selects every cell the test does not. |
-| `Priority` (advanced) | No effect on voxel selectors: several on one pin select what any of them selects. |
 
 No points on the Bounds pin is a selector that selects nothing (with Invert, everything).
 
-`Selector | All (Voxel)` and `Selector | None (Voxel)` (added 2026-12-01) select every cell or none, filled or empty,
+`Selector | All` and `Selector | None` (added 2026-12-01), through `Selector | To Voxel`, select every cell or none, filled or empty,
 with no input pin. Use them to switch a selector input on and off (override `Selects`). On a voxel pin **None alone
 really selects nothing**: an unconnected pin means every cell, a connected None means no cell. Beside other selectors
 on one pin, None adds nothing and All selects everything.
@@ -1585,8 +1512,9 @@ Unmatched carries the straight barrier cells for the default mesh.
 corners. To leave them square:
 
 1. Make one point per entrance, with bounds that cover the entrance and the wall ends beside it.
-2. Feed the points to `Selector | In Bounds (Voxel)` with **Invert on**: it selects every cell not at an entrance.
-3. Connect its `Selector` output to the `Selector` pin of the corner patterns (the 2 x 2 and the 1 x 1 Upright Corner,
+2. Feed the points to `Selector | In Bounds` with **Invert on**: it selects every cell not at an entrance.
+3. Connect its `Selector` output to the `Selector` pin of the corner patterns (the `Selector | To Voxel` node is
+   inserted on the first wire; connect the others from that node's output) (the 2 x 2 and the 1 x 1 Upright Corner,
    and the Inside Corner Fill if it should stay out too). One selector node can feed all of them.
 
 Leave `Selector Scope` on Cells so a corner never reaches into an entrance. Use `Containment` Any Part to also keep
@@ -1755,7 +1683,7 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
   | Offset Surface use it; it came out of `PCGVoxelCompress.cpp` unchanged in behaviour (every Compress test passes).
 - `Public/Voxel/PCGVoxelMesher.h` holds the faces → mesh core. It is plain C++, so it can be tested without a graph.
   The bevel path is `Private/Voxel/PCGVoxelBevelMesher.cpp` (`PCGVoxelMesher::BuildBeveledMesh`).
-- `Public/Elements/PCGVoxelToDynMesh.h`, `PCGVoxelPackPoints.h`, `PCGVoxelCompress.h`, `PCGVoxelExpand.h`, `PCGVoxelCellProperties.h`, `PCGVoxelShiftSeams.h`, `PCGVoxelTransformGrid.h`, `PCGVoxelAirFlow.h`, `PCGVoxelRasterize.h`, `PCGVoxelBoolean.h`, `PCGVoxelOffsetSurface.h`, `PCGVoxelMatchRules.h`, `PCGVoxelExtrude.h`, `PCGVoxelFillGaps.h`, `PCGVoxelVolumeSampler.h` and the rest (the palette test counts the entries: 30 on 2026-12-01). All derive from `UPCGSettings`, so each overrides
+- `Public/Elements/PCGVoxelToDynMesh.h`, `PCGVoxelPackPoints.h`, `PCGVoxelCompress.h`, `PCGVoxelExpand.h`, `PCGVoxelCellProperties.h`, `PCGVoxelShiftSeams.h`, `PCGVoxelTransformGrid.h`, `PCGVoxelRasterize.h`, `PCGVoxelBoolean.h`, `PCGVoxelOffsetSurface.h`, `PCGVoxelMatchRules.h`, `PCGVoxelExtrude.h`, `PCGVoxelFillGaps.h`, `PCGVoxelVolumeSampler.h` and the rest (the palette test counts the entries: 29 on 2026-12-03, after Air Flow moved to the interop plugin). All derive from `UPCGSettings`, so each overrides
   `GetType()` (or they land in `Generic`). Add the `Voxel` category to the `PCGUtils.Palette.SearchContract` test.
 - `Public/Voxel/PCGVoxelRules.h` holds the rule structs (rule, compound rule, mapping, mapping asset), the 24
   rotations, the 64-mask match table and the text form. `PCGUtilsEditor` depends on `PCGUtilsVoxel` only for the rule
@@ -1823,16 +1751,6 @@ unaligned boxes with a per-label limit, added 2026-11-17 for Build Nav Grid). Vo
     translation still reads with no off-grid points, same cells and same mesh volume; two sets each use their own
     `@Data` rotation and pivot alignment; a `@Data` Location pivot in world space; grid space and the matching world
     rotation agree on a turned grid; scale writes Voxel Size and keeps the pivot fixed; scale and missing-value errors;
-  - Air Flow: past a wall the wind slows in front, speeds up round the edge and over the top, keeps symmetry and is
-    near the free wind far off; the flow output is a voxel set with the input's tags; exposure is 1 square on to the
-    wind and 0 downwind; wind shadow values behind a cube; sealed air inside a hollow box is still; Ground At Bottom
-    leaves no air under the set; coarse air cells sit over the right voxels; Max Distance and Solid Distance;
-    turbulence changes the flow, repeats with the seed and has no NaN; errors for zero wind, too many air cells, a bad
-    Air Cell Voxels, clashing names and a missing `@Data.Wind`; the warning when the solve hits Max Iterations.
-    Sources: a vent with no wind blows out every way and slows with distance, a negative one sucks in; a vortex turns
-    counter-clockwise about Z; a World fan and a turned Point-space fan agree; a vent adds to the wind; a fan exposes
-    the cell it is aimed at; errors for no effect attribute, zero bounds radius and a missing radius attribute.
-    `PCGUtilsPerf.Voxel.AirFlow` reports timings;
   - Rasterize: a bar inside three cells gives three Fill cells, the same three Intersect cells (mode 3), a 42-cell
     Surround shell (14 with Faces), and 45 cells with every mode; a box with faces on the grid fills its 3 cells and
     touches none, and Touch Margin 0.2 touches both sides; a sphere's Fill matches the lattice count, no cell is in a
@@ -1906,5 +1824,5 @@ In order. The designer asked for one at a time.
    value makes sense. Done: Shift Seams `Strength` (per box) and `Noise Scale` (per set), Compress `Max Span` (per
    set). Left as plain settings for now, each a candidate on request: To DynMesh bevel amounts and UV settings (the
    mesher would need per-cell bevels to make per point mean anything), Rasterize margins and cell counts (per mesh),
-   Air Flow solver and wake settings (one field per set), Pack Points value ranges (its Max and Min Radius became
+   Pack Points value ranges (its Max and Min Radius became
    point shorthands on 2026-12-01).

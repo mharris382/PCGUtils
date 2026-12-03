@@ -1,4 +1,6 @@
 #include "Elements/AssetManagement/PCGGetAssetSaveParameters.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
@@ -158,7 +160,7 @@ namespace PCGGetAssetSaveParametersPrivate
 				continue;
 			}
 
-			UPCGData* OutputData = InputData->DuplicateData(Context, /*bInitializeMetadata=*/true);
+			UPCGData* OutputData = PCGUtilsPointArray::DuplicateData(Context, InputData, /*bInitializeMetadata=*/true);
 			FPCGMetadataDomain* OutputDomain = PCGUtilsDataDomain::GetMutableDataDomain(OutputData);
 			if (!OutputDomain)
 			{

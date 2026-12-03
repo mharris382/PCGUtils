@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/Metadata/PCGUtilsBitPackAttributes.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -345,7 +347,7 @@ bool FPCGUtilsBitPackAttributesElement::ExecuteInternal(FPCGContext* Context) co
 		}
 
 		// The output is the input with one attribute added: duplicating keeps every attribute, tag and property.
-		UPCGData* Output = Input.Data->DuplicateData(Context);
+		UPCGData* Output = PCGUtilsPointArray::DuplicateData(Context, Input.Data);
 		const EPCGUtilsBitPackOutputType OutputType = Settings->OutputType;
 		bool bCreated = false;
 		switch (OutputType)

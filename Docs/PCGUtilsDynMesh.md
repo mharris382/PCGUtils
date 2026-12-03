@@ -639,8 +639,46 @@ both, matching the engine node.
   `Flip Result` then reverses the result. Facing is settled before extrusion, so `Thickness` (a DoubleAbs
   shorthand) always grows the solid toward the faces.
 
+- **Ignore Open Paths** (off). On: an open path or spline is skipped with no message and makes no mesh. Off:
+  `Open Curves` decides, as above.
+- **Local space.** `Convert World To Actor Local` (off, in Mesh Transform) stores the mesh in the PCG target actor's
+  local space, the space the other DynMesh nodes expect. The frame is then the actor's transform and the three
+  frame options above are not used. With it on the node runs on the game thread.
+
+Added 2026-12-02 (all off by default except vertex data):
+
+- **Holes** (`Has Hole Paths`, `Hole Path Tag`, default `Hole`). An input on the `In` pin that carries the tag is
+  a hole, not a shape: it is cut out of every shape it overlaps and makes no mesh. Overlap is tested in the shape's
+  own plane, looking along its normal, so a hole path above or below the shape still cuts it. A hole that crosses
+  the outline bites a notch out of it. A hole path that overlaps no shape warns. The tag is matched whole and case
+  sensitive. Cutting needs a flat outline: with `Flatten Method` on Do Not Flatten the shape is cut on its best-fit
+  plane and each vertex is then put back at the height of the nearest place on its outline or hole path, so a
+  shape that is not flat stays that way. A hole path needs 3 points.
+- **Inset** (`Inset Surface`, `Inset Amount`, a DoubleAbs shorthand, constant 10 or `@Data.InsetAmount`). The
+  surface's faces shrink inward from the outline and outward from every hole, and a band of new faces fills the
+  gap. On a solid only the side the faces point toward is inset. It is the engine's `FInsetMeshRegion`, the same
+  operation as `DynMesh | Inset Faces`. An amount wider than half the narrowest part of the shape pushes the faces
+  through each other; the node still outputs the mesh and warns with the count of faces affected.
+- **Vertex data** (`Forward Point Attributes To Vertices`, on; paths only). `Write Vertex Color` (on) writes the
+  mesh's vertex colors from `Vertex Color Source` (default the point color). `Vertex Weight Attributes` (empty)
+  names numeric point attributes to write as vertex weight maps of the same name. A vertex at a path point takes
+  that point's value; any other vertex (a hole crossing, an inset or offset vertex) takes the value at the nearest
+  place on the outline or hole path, interpolated between the two points either side. Both sides of a solid get
+  the same values. A hole path that lacks a value leaves its vertices to the shape's own path. Splines and 2D
+  polygons have no points, so nothing is written for them. A DynMesh has no general per-vertex attribute store:
+  colors and weight maps are what it can carry.
+- **Selection Outputs.** Any of the three adds one `Selections` pin of DynMesh Selection data. Each selection
+  carries its mesh's tags plus its own tag, so they can be told apart with a tag filter:
+  - `Output Inset Selector` (tag `Inset`, domain Triangle): the faces inside the band. Only for a mesh that was
+    inset.
+  - `Output Hole Selector` (tag `Hole`, domain Edge): the edges that run along a hole path, on both sides of a
+    solid. Only for a mesh that had a hole cut. Empty when `Curve Offset` moved the rims off the hole paths.
+  - `Output Path Vert Selector` (tag `PathVerts`): the vertices at the shape's own path points, on the side of a
+    solid the path lies on.
+  The two domains convert the selection to vertices, edges or faces (inclusive).
+
 The triangulation is the engine's `FTriangulateCurvesOp`, with the engine node's settings (flatten, offset,
-extrusion vector, open curves). Coverage:
+extrusion vector, open curves). Holes use its Difference combine. Coverage:
 `PCGUtils.DynMesh.PathToMesh.*`.
 
 ## Separating meshes
@@ -1018,6 +1056,11 @@ a brush (reading an LOD, baking scale, simplifying) and merging brushes (self un
 inputs change, so it happens outside the graph and is cached. **DynMesh | Get Static Mesh Brush Data** then only
 copies and places the cached result.
 
+**Where it lives.** The brush components, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush` and the
+Get node are authoring code in the `PCGUtilsComponents` module (see the README's module layout section). The
+cache (`Geometry/PCGUtilsStaticMeshBrushCache.h`) and `Types/StaticMeshBrushTypes.h` stay in this module, because
+the static mesh DynMesh output shares them.
+
 **Per brush.** Each component has `Processing`: the source LOD, and an optional simplification. The cached mesh is
 the Static Mesh with the component's world scale baked in, then simplified, so simplify lengths and tolerances
 are world units. Moving or rotating a brush does not invalidate it; placement is applied when the node reads it.
@@ -1073,9 +1116,10 @@ The ray tests live in `PCGUtilsDynMeshOcclusion::FOccluderSet` (`Geometry/PCGUti
 PCGEx point filter **Filter : Mesh Occlusion** in PCGUtilsPCGExInterop shares. Coverage:
 `PCGUtils.DynMesh.MeshOcclusion`.
 
-The `Selector | ...` nodes (`Selector | In Bounds (DynMesh)` and the like) also put out DynMesh Selectors when their
-Domain is DynMesh, so they plug into any DynMesh selector pin and mix with the selectors above. They select by
-points: the node's DynMesh Conversion says what stands for an edge or a triangle (its centre, its centre with the
+The `Selector | ...` nodes (`Selector | In Bounds` and the like) put out a Selector that belongs to no domain. Drop
+its wire on any DynMesh selector pin and `Selector | To DynMesh` is inserted, whose output is a DynMesh Selector
+that mixes with the selectors above (`Docs/PCGUtilsSelectors.md`). They select by
+points: the To node's Conversion says what stands for an edge or a triangle (its centre, its centre with the
 box round it, or its vertices with an Any / All / At Least Fraction rule), placed in the world by the mesh's target
 actor. `PCGUtilsDynMeshElementPoints::ElementsToPoints` is that conversion, public for anything else that wants
 mesh elements as points. See `PCGUtilsSelectors.md`. The existing `Select | In Bounds` and distance selectors are

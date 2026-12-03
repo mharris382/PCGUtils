@@ -2,9 +2,20 @@
 
 #include "Selectors/PCGUtilsPointSelector.h"
 
+#include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsPointSelector"
+
+PCG_DEFINE_TYPE_INFO(FPCGUtilsSelectorDataTypeInfo, UPCGUtilsPointSelectorData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsSelectorDataTypeInfo)
+
+void UPCGUtilsPointSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
+{
+	Super::AddToCrc(Ar, bFullDataCrc);
+	bool bLocalInvert = bInvert;
+	Ar << bLocalInvert;
+}
 
 bool PCGUtilsPointSelectors::SelectElements(const UPCGUtilsPointSelectorData* Selector, const FPCGUtilsElementPoints& Points,
 	FPCGContext* Context, TBitArray<>& OutElementMask)

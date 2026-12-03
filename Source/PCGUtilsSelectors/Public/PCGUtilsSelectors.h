@@ -6,11 +6,23 @@
 #include "Modules/ModuleManager.h"
 
 /**
- * Point selectors and the Selector | nodes. A point selector only knows points; a wrapper per domain (Voxel,
- * DynMesh, GC) turns one into that domain's own selector, using the domain's own conversion to points. This module
- * owns no pin type: a Selector | node puts out the selector type of the domain it is set to.
- * See Docs/PCGUtilsSelectors.md.
+ * Selectors that belong to no one domain, and the Selector | nodes. A Selector only knows points and is its own pin
+ * type; the Selector | To Voxel, To DynMesh and To GC nodes turn one into that domain's own selector, using the
+ * domain's own conversion to points. The module registers those three conversions, so the PCG editor inserts the
+ * node when a Selector wire is dropped on a domain's selector pin. See Docs/PCGUtilsSelectors.md.
  */
 class FPCGUtilsSelectorsModule : public IModuleInterface
 {
+public:
+	virtual void StartupModule() override;
+	virtual void ShutdownModule() override;
+
+#if WITH_EDITOR
+private:
+	void RegisterPinColors();
+	void OnModulesChanged(FName ModuleName, EModuleChangeReason ChangeReason);
+	void OnPreExit();
+
+	bool bPinColorsRegistered = false;
+#endif
 };

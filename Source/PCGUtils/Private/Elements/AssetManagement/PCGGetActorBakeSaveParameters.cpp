@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/AssetManagement/PCGGetActorBakeSaveParameters.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "Data/PCGBakeSettings.h"
 #include "GameFramework/Actor.h"
@@ -538,7 +540,7 @@ bool FPCGGetActorBakeSaveParametersElement::ExecuteInternal(FPCGContext* Context
 				ForwardOneUnchanged(Context, *Settings, Input);
 				continue;
 			}
-			Data = Input.Data->DuplicateData(Context, true);
+			Data = PCGUtilsPointArray::DuplicateData(Context, Input.Data, true);
 			Domain = PCGUtilsDataDomain::GetMutableDataDomain(Data);
 			if (Domain) PCGUtilsDataDomain::CopyDataAttributes(Input.Data, *Domain);
 		}

@@ -1,0 +1,30 @@
+// Copyright Max Harris
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UPCGBasePointData;
+class UPCGData;
+class UPCGPointArrayData;
+struct FPCGContext;
+
+/**
+ * Point outputs of this plugin are always UPCGPointArrayData, never the legacy UPCGPointData: a node that hands the
+ * legacy class on can break the nodes after it. Every node that makes or copies point data goes through here.
+ */
+namespace PCGUtilsPointArray
+{
+	/**
+	 * In as point array data. Returns In itself when it already is; otherwise a new UPCGPointArrayData with the same
+	 * points in the same order, every metadata domain (copied, with no link back to In) and the target actor.
+	 * Null in, null out.
+	 */
+	PCGUTILSCORE_API UPCGPointArrayData* ToPointArray(FPCGContext* Context, UPCGBasePointData* In);
+
+	/** A copy of In to modify, always UPCGPointArrayData. Null when In is null. */
+	PCGUTILSCORE_API UPCGPointArrayData* DuplicateAsPointArray(FPCGContext* Context, const UPCGBasePointData* In);
+
+	/** DuplicateData for any data: point data comes back as UPCGPointArrayData, everything else as its own class. */
+	PCGUTILSCORE_API UPCGData* DuplicateData(FPCGContext* Context, const UPCGData* In, bool bInitializeMetadata = true);
+}

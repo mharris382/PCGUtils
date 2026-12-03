@@ -3,7 +3,6 @@
 #include "PCGUtilsAutoRegen.h"
 
 #include "GameFramework/Actor.h"
-#include "PCGActorBase.h"
 #include "PCGComponent.h"
 
 #if WITH_EDITOR
@@ -15,6 +14,12 @@
 namespace PCGUtilsAutoRegenInternal
 {
 	static bool GSuppressedForSession = false;
+
+	static FPCGUtilsManagedActorHooks& GetManagedActorHooks()
+	{
+		static FPCGUtilsManagedActorHooks Hooks;
+		return Hooks;
+	}
 
 #if WITH_EDITOR
 	static const FLazyName TrackerName(TEXT("PCGUtilsAutoRegenTracker"));
@@ -87,11 +92,11 @@ namespace PCGUtilsAutoRegenInternal
 			{
 				Actor = Component->GetOwner();
 			}
-			const APCGActorBase* PCGActor = Cast<APCGActorBase>(Actor);
-			if (!PCGActor || !FPCGUtilsAutoRegen::IsSuppressedFor(PCGActor))
+			if (!FPCGUtilsAutoRegen::IsManagedActor(Actor) || !FPCGUtilsAutoRegen::IsSuppressedFor(Actor))
 			{
 				return false;
 			}
+			const AActor* PCGActor = Actor;
 			// The actor's own generation or cleanup finishing reports the actor as changed too: that is not an edit,
 			// and the engine must finish its dependency bookkeeping for it.
 			TInlineComponentArray<UPCGComponent*, 2> PCGComponents;
@@ -103,7 +108,7 @@ namespace PCGUtilsAutoRegenInternal
 					return false;
 				}
 			}
-			FPCGUtilsAutoRegen::NoteSuppressedEdit(const_cast<APCGActorBase*>(PCGActor), /*bCaptureDependents=*/true);
+			FPCGUtilsAutoRegen::NoteSuppressedEdit(const_cast<AActor*>(PCGActor), /*bCaptureDependents=*/true);
 			return true;
 		}
 	};
@@ -127,8 +132,8 @@ bool FPCGUtilsAutoRegen::IsSuppressedFor(const AActor* Actor)
 	{
 		return true;
 	}
-	const APCGActorBase* PCGActor = Cast<APCGActorBase>(Actor);
-	return PCGActor && PCGActor->bForceDisableComponentPCGAutoRegen;
+	const FPCGUtilsManagedActorHooks& Hooks = PCGUtilsAutoRegenInternal::GetManagedActorHooks();
+	return IsManagedActor(Actor) && Hooks.IsAutoRegenDisabled && Hooks.IsAutoRegenDisabled(Actor);
 #else
 	return false;
 #endif
@@ -142,8 +147,7 @@ void FPCGUtilsAutoRegen::NoteSuppressedEdit(AActor* Actor, bool bCaptureDependen
 	{
 		return;
 	}
-	const APCGActorBase* PCGActor = Cast<APCGActorBase>(Actor);
-	UPCGComponent* Source = PCGActor ? PCGActor->PCGComponent.Get() : Actor->FindComponentByClass<UPCGComponent>();
+	UPCGComponent* Source = IsManagedActor(Actor) ? GetManagedPCGComponent(Actor) : Actor->FindComponentByClass<UPCGComponent>();
 	if (!Source)
 	{
 		return;
@@ -180,6 +184,42 @@ bool FPCGUtilsAutoRegen::IsRegenOwed(const AActor* Actor)
 #else
 	return false;
 #endif
+}
+
+void FPCGUtilsAutoRegen::SetManagedActorHooks(FPCGUtilsManagedActorHooks InHooks)
+{
+	PCGUtilsAutoRegenInternal::GetManagedActorHooks() = MoveTemp(InHooks);
+}
+
+void FPCGUtilsAutoRegen::ClearManagedActorHooks()
+{
+	PCGUtilsAutoRegenInternal::GetManagedActorHooks() = FPCGUtilsManagedActorHooks();
+}
+
+bool FPCGUtilsAutoRegen::IsManagedActor(const AActor* Actor)
+{
+	const FPCGUtilsManagedActorHooks& Hooks = PCGUtilsAutoRegenInternal::GetManagedActorHooks();
+	return Actor && Hooks.IsManagedActor && Hooks.IsManagedActor(Actor);
+}
+
+UPCGComponent* FPCGUtilsAutoRegen::GetManagedPCGComponent(const AActor* Actor)
+{
+	const FPCGUtilsManagedActorHooks& Hooks = PCGUtilsAutoRegenInternal::GetManagedActorHooks();
+	return IsManagedActor(Actor) && Hooks.GetPCGComponent ? Hooks.GetPCGComponent(Actor) : nullptr;
+}
+
+bool FPCGUtilsAutoRegen::RefreshManagedActorBounds(AActor* Actor)
+{
+	if (!IsManagedActor(Actor))
+	{
+		return false;
+	}
+	const FPCGUtilsManagedActorHooks& Hooks = PCGUtilsAutoRegenInternal::GetManagedActorHooks();
+	if (Hooks.RefreshBounds)
+	{
+		Hooks.RefreshBounds(Actor);
+	}
+	return true;
 }
 
 #if WITH_EDITOR

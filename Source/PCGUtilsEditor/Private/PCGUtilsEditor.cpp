@@ -12,18 +12,9 @@
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "Selectors/PCGVoxelSelector.h"
-#include "Visualizers/PCGMarkerComponentVisualizer.h"
-#include "Visualizers/PCGVolumeComponentVisualizer.h"
-#include "Visualizers/PCGSplineComponentVisualizer.h"
-#include "Visualizers/PCGChildSplineComponentVisualizer.h"
-#include "Visualizers/ShapePathComponentVisualizer.h"
 #include "Visualizers/ImagePathComponentVisualizer.h"
 #include "Components/ImagePathComponent.h"
-#include "Components/PCGMarkerComponent.h"
-#include "Components/PCGVolumeComponent.h"
-#include "Components/PCGSplineComponent.h"
-#include "Components/PCGChildSplineComponent.h"
-#include "ShapePath/ShapePathComponent.h"
+#include "ComponentsEditor/PCGUtilsComponentsEditor.h"
 #include "Editor/UnrealEdEngine.h"
 #include "UnrealEdGlobals.h"
 
@@ -35,28 +26,10 @@ void FPCGUtilsEditor::StartupModule()
 	RegisterPinIcons();
 	PluginCustomizations::RegisterCustomizations();
 
+	FPCGUtilsComponentsEditor::Register();
+
 	if (GUnrealEd)
 	{
-		TSharedPtr<FPCGChildSplineComponentVisualizer> ChildSplineVis = MakeShared<FPCGChildSplineComponentVisualizer>();
-		GUnrealEd->RegisterComponentVisualizer(UPCGChildSplineComponent::StaticClass()->GetFName(), ChildSplineVis);
-		ChildSplineVis->OnRegister();
-
-		//GUnrealEd->RegisterComponentVisualizer(
-		//	UPCGSplineComponent::StaticClass()->GetFName(),
-		//	MakeShareable(new FPCGSplineComponentVisualizer));
-
-		TSharedPtr<FPCGMarkerComponentVisualizer> MarkerVis = MakeShared<FPCGMarkerComponentVisualizer>();
-		GUnrealEd->RegisterComponentVisualizer(UPCGMarkerComponent::StaticClass()->GetFName(), MarkerVis);
-		MarkerVis->OnRegister();
-
-		TSharedPtr<FPCGVolumeComponentVisualizer> VolumeVis = MakeShared<FPCGVolumeComponentVisualizer>();
-		GUnrealEd->RegisterComponentVisualizer(UPCGVolumeComponent::StaticClass()->GetFName(), VolumeVis);
-		VolumeVis->OnRegister();
-
-		TSharedPtr<FShapePathComponentVisualizer> ShapeVis = MakeShared<FShapePathComponentVisualizer>();
-		GUnrealEd->RegisterComponentVisualizer(UShapePathComponent::StaticClass()->GetFName(), ShapeVis);
-		ShapeVis->OnRegister();
-
 		TSharedPtr<FImagePathComponentVisualizer> ImagePathVis = MakeShared<FImagePathComponentVisualizer>();
 		GUnrealEd->RegisterComponentVisualizer(UImagePathComponent::StaticClass()->GetFName(), ImagePathVis);
 		ImagePathVis->OnRegister();
@@ -66,14 +39,10 @@ void FPCGUtilsEditor::StartupModule()
 void FPCGUtilsEditor::ShutdownModule()
 {
 	PluginCustomizations::UnregisterCustomizations();
+	FPCGUtilsComponentsEditor::Unregister();
 
 	if (GUnrealEd)
 	{
-		GUnrealEd->UnregisterComponentVisualizer(UPCGMarkerComponent::StaticClass()->GetFName());
-		GUnrealEd->UnregisterComponentVisualizer(UPCGVolumeComponent::StaticClass()->GetFName());
-		GUnrealEd->UnregisterComponentVisualizer(UPCGSplineComponent::StaticClass()->GetFName());
-		GUnrealEd->UnregisterComponentVisualizer(UPCGChildSplineComponent::StaticClass()->GetFName());
-		GUnrealEd->UnregisterComponentVisualizer(UShapePathComponent::StaticClass()->GetFName());
 		GUnrealEd->UnregisterComponentVisualizer(UImagePathComponent::StaticClass()->GetFName());
 	}
 

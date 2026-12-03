@@ -10,6 +10,8 @@
 #include "PCGParamData.h"
 #include "PCGPin.h"
 #include "Data/PCGPointData.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 #include "Elements/Metadata/PCGMetadataElementCommon.h"
 #include "Helpers/PCGHelpers.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
@@ -447,7 +449,8 @@ bool FPCGUtilsMetadataElementBase::PrepareDataInternal(FPCGContext* Context) con
 			}
 
 			check(InputTaggedData[PrimaryPinIndex].Data);
-			UPCGData* OutputData = InputTaggedData[PrimaryPinIndex].Data->DuplicateData(Context);
+			// Differs from the engine base: legacy point data comes out as point array data.
+			UPCGData* OutputData = PCGUtilsPointArray::DuplicateData(Context, InputTaggedData[PrimaryPinIndex].Data);
 			check(OutputData);
 			OutputTaggedData.Data = OutputData;
 

@@ -1,6 +1,8 @@
 #include "Elements/PCGUtilsCaptureRestorePointProperty.h"
 
 #include "Data/PCGBasePointData.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttribute.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
@@ -480,7 +482,9 @@ bool FPCGUtilsCaptureRestorePointPropertyElement::ExecuteInternal(FPCGContext* C
 			continue;
 		}
 
-		UPCGBasePointData* OutputPoints = CastChecked<UPCGBasePointData>(InputPoints->DuplicateData(Context));
+		// Always point array data, whatever class came in (a legacy UPCGPointData breaks nodes downstream).
+		UPCGBasePointData* OutputPoints = PCGUtilsPointArray::DuplicateAsPointArray(Context, InputPoints);
+		check(OutputPoints);
 		// Materialize inherited metadata so restore can remove temporary attributes from the output.
 		OutputPoints->Flatten();
 		UPCGMetadata* Metadata = OutputPoints->MutableMetadata();

@@ -4,6 +4,9 @@
 
 #include "Helpers/PCGSubgraphHelpers.h"
 #include "Misc/ScopeRWLock.h"
+#include "PCGGraph.h"
+#include "PCGNode.h"
+#include "PCGPin.h"
 #include "PCGSettings.h"
 
 namespace PCGUtilsConversionRegistryPrivate
@@ -97,47 +100,121 @@ bool PCGUtilsConversions::FindConversion(const FPCGDataTypeIdentifier& InputType
 	return false;
 }
 
+bool PCGUtilsConversions::FindConversionChain(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType, TArray<FPCGUtilsConversion>& OutChain)
+{
+	using namespace PCGUtilsConversionRegistryPrivate;
+	OutChain.Reset();
+	FConversionRegistryState& State = GetConversionRegistryState();
+	FReadScopeLock ReadLock(State.Lock);
+
+	// A direct conversion always wins.
+	for (const FRegisteredConversion& Entry : State.Conversions)
+	{
+		if (Entry.Conversion.ToType == ToType && Entry.Conversion.Accepts(InputType))
+		{
+			OutChain.Add(Entry.Conversion);
+			return true;
+		}
+	}
+
+	// Through one middle type: the first registered pair, in registration order.
+	for (const FRegisteredConversion& First : State.Conversions)
+	{
+		if (First.Conversion.ToType == ToType || !First.Conversion.Accepts(InputType))
+		{
+			continue;
+		}
+		const FPCGDataTypeIdentifier MiddleType(First.Conversion.ToType);
+		for (const FRegisteredConversion& Second : State.Conversions)
+		{
+			if (Second.Conversion.ToType == ToType && Second.Conversion.Accepts(MiddleType))
+			{
+				OutChain.Add(First.Conversion);
+				OutChain.Add(Second.Conversion);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool PCGUtilsConversions::HasConversion(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType)
+{
+	TArray<FPCGUtilsConversion> Chain;
+	return FindConversionChain(InputType, ToType, Chain);
+}
+
 bool PCGUtilsConversions::SupportsConversionFrom(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType,
 	TSubclassOf<UPCGSettings>* OptionalOutConversionSettings, FText* OptionalOutCompatibilityMessage)
 {
-	FPCGUtilsConversion Conversion;
-	if (!FindConversion(InputType, ToType, &Conversion))
+	TArray<FPCGUtilsConversion> Chain;
+	if (!FindConversionChain(InputType, ToType, Chain))
 	{
 		return false;
 	}
 	if (OptionalOutConversionSettings)
 	{
-		*OptionalOutConversionSettings = Conversion.SettingsClass;
+		*OptionalOutConversionSettings = Chain[0].SettingsClass;
 	}
-	if (OptionalOutCompatibilityMessage && !Conversion.Message.IsEmpty())
+	if (OptionalOutCompatibilityMessage && !Chain[0].Message.IsEmpty())
 	{
-		*OptionalOutCompatibilityMessage = Conversion.Message;
+		*OptionalOutCompatibilityMessage = Chain[0].Message;
 	}
 	return true;
+}
+
+namespace PCGUtilsConversionRegistryPrivate
+{
+	/** Inserts Conversion's node between the two pins, configured for the type it must put out. */
+	UPCGNode* SpawnConversionNode(const FPCGUtilsConversion& Conversion, UPCGGraph* Graph, UPCGPin* UpstreamPin, UPCGPin* DownstreamPin)
+	{
+		TFunction<bool(UPCGSettings*)> Configure;
+		if (Conversion.ConfigureNode)
+		{
+			Configure = [ConfigureNode = Conversion.ConfigureNode, ToType = Conversion.ToType](UPCGSettings* Settings)
+			{
+				return Settings && ConfigureNode(Settings, ToType);
+			};
+		}
+		return FPCGSubgraphHelpers::SpawnNodeAndConnect(Graph, UpstreamPin, DownstreamPin, Conversion.SettingsClass, Configure);
+	}
 }
 
 TOptional<TArray<UPCGNode*>> PCGUtilsConversions::AddConversionNodesFrom(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType,
 	UPCGGraph* InGraph, UPCGPin* InUpstreamPin, UPCGPin* InDownstreamPin)
 {
-	FPCGUtilsConversion Conversion;
-	if (!InGraph || !InUpstreamPin || !InDownstreamPin || !FindConversion(InputType, ToType, &Conversion))
+	using namespace PCGUtilsConversionRegistryPrivate;
+	TArray<FPCGUtilsConversion> Chain;
+	if (!InGraph || !InUpstreamPin || !InDownstreamPin || !FindConversionChain(InputType, ToType, Chain))
 	{
 		return {};
 	}
 
-	TFunction<bool(UPCGSettings*)> Configure;
-	if (Conversion.ConfigureNode)
-	{
-		Configure = [ConfigureNode = Conversion.ConfigureNode, ToType](UPCGSettings* Settings)
-		{
-			return Settings && ConfigureNode(Settings, ToType);
-		};
-	}
-
-	UPCGNode* Node = FPCGSubgraphHelpers::SpawnNodeAndConnect(InGraph, InUpstreamPin, InDownstreamPin, Conversion.SettingsClass, Configure);
-	if (!Node)
+	// The node next to the downstream pin goes in first. For a single conversion that is the whole job.
+	UPCGNode* LastNode = SpawnConversionNode(Chain.Last(), InGraph, InUpstreamPin, InDownstreamPin);
+	if (!LastNode)
 	{
 		return {};
 	}
-	return TArray<UPCGNode*>{ Node };
+	if (Chain.Num() == 1)
+	{
+		return TArray<UPCGNode*>{ LastNode };
+	}
+
+	// A chain of two: the first node goes between the upstream pin and the last node's first input, and the
+	// placeholder wire that ran straight from the upstream pin to that input is removed.
+	UPCGPin* MiddlePin = LastNode->GetInputPins().IsEmpty() ? nullptr : LastNode->GetInputPins()[0].Get();
+	if (!MiddlePin)
+	{
+		InGraph->RemoveNode(LastNode);
+		return {};
+	}
+	InUpstreamPin->BreakEdgeTo(MiddlePin);
+	UPCGNode* FirstNode = SpawnConversionNode(Chain[0], InGraph, InUpstreamPin, MiddlePin);
+	if (!FirstNode)
+	{
+		InGraph->RemoveNode(LastNode);
+		return {};
+	}
+	return TArray<UPCGNode*>{ FirstNode, LastNode };
 }

@@ -173,6 +173,13 @@ followed by a mutable metadata-entry range, set every new entry to `PCGInvalidEn
 arbitrary nonnegative value left by uninitialized storage, which can produce unreadable attributes and the graph
 warning that an output does not have valid point metadata.
 
+**4. Point outputs are always `UPCGPointArrayData`, never the legacy `UPCGPointData`.** A node that hands the
+legacy class on can break the nodes after it. A node that copies its input to modify it calls
+`PCGUtilsPointArray::DuplicateAsPointArray` (or `PCGUtilsPointArray::DuplicateData` when the input can be any data
+type), not `DuplicateData` on the input, because that returns whatever class came in. A node that builds points
+as `FPCGPoint` hands them on through `PCGUtilsPointArray::ToPointArray`. Header: `Points/PCGUtilsPointArray.h`
+(PCGUtilsCore). Read point inputs as `UPCGBasePointData`, never by casting to `UPCGPointData`.
+
 ## Constant-or-@Data settings
 
 A numeric, vector or name setting that a data set could reasonably supply for itself is an input shorthand

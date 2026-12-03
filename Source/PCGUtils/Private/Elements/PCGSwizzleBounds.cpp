@@ -1,4 +1,6 @@
 #include "Elements/PCGSwizzleBounds.h"
+#include "Points/PCGUtilsPointArray.h"
+#include "Data/PCGPointArrayData.h"
 
 #include "Data/PCGBasePointData.h"
 #include "PCGContext.h"
@@ -130,7 +132,8 @@ bool FPCGSwizzleBoundsElement::ExecuteInternal(FPCGContext* Context) const
 
 		// Duplicate keeps every point property, all metadata domains and the target actor;
 		// copying the tagged data keeps tags. Only transform and bounds are changed below.
-		UPCGBasePointData* OutputPoints = CastChecked<UPCGBasePointData>(InputPoints->DuplicateData(Context));
+		UPCGBasePointData* OutputPoints = PCGUtilsPointArray::DuplicateAsPointArray(Context, InputPoints);
+		check(OutputPoints);
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
 		Output.Data = OutputPoints;

@@ -87,5 +87,10 @@ public class PCGUtilsEditor : ModuleRules
                 "ComponentVisualizers"
             }
         );
+
+        // Authoring modules. Only Private/ComponentsEditor may include their headers (PCGUtils.Modules.AuthoringBoundary).
+        // To remove them, delete these two names, that folder, and its Register/Unregister calls in PCGUtilsEditor.cpp.
+        PrivateDependencyModuleNames.Add("PCGUtilsComponents");
+        PrivateDependencyModuleNames.Add("PCGUtilsModifiers");
     }
 }

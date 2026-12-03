@@ -23,6 +23,10 @@ class UPCGSettings;
  * "Convert data to match type" and insert the node when a wire is dropped. With nothing registered every hook
  * answers exactly as the engine default does.
  *
+ * Two registered conversions chain: when nothing converts FromType straight into the pin's type, but one conversion
+ * turns FromType into a middle type and another turns that middle type into the pin's type, both nodes are inserted
+ * (PCGEx filters -> SelectorEx | By Filters -> Selector | To DynMesh, for example). Chains are never longer than two.
+ *
  * The inserted node is wired as the engine wires any conversion node (FPCGSubgraphHelpers::SpawnNodeAndConnect):
  * the upstream pin goes to the node's FIRST input pin, and the node's FIRST output pin goes to the downstream pin.
  * So SettingsClass must declare the pin that takes FromType first, and must already have the right output pin
@@ -82,13 +86,27 @@ namespace PCGUtilsConversions
 	 */
 	PCGUTILSCORE_API bool FindConversion(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType, FPCGUtilsConversion* OutConversion = nullptr);
 
-	/** The body of a registered type info's SupportsConversionFrom: fills the optional outputs from the found conversion. */
+	/**
+	 * The conversions that turn InputType into ToType, in the order their nodes sit on the wire: one (a direct
+	 * conversion, always preferred) or two (through a middle type). False, and OutChain empty, when there is no way.
+	 * Any thread.
+	 */
+	PCGUTILSCORE_API bool FindConversionChain(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType, TArray<FPCGUtilsConversion>& OutChain);
+
+	/** True when InputType converts into ToType, directly or through one middle type. Any thread. */
+	PCGUTILSCORE_API bool HasConversion(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType);
+
+	/**
+	 * The body of a registered type info's SupportsConversionFrom: fills the optional outputs from the found
+	 * conversion. For a chain of two, the settings class and message are those of the first node.
+	 */
 	PCGUTILSCORE_API bool SupportsConversionFrom(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType,
 		TSubclassOf<UPCGSettings>* OptionalOutConversionSettings, FText* OptionalOutCompatibilityMessage);
 
 	/**
-	 * The body of a registered type info's AddConversionNodesFrom: inserts and wires the conversion node, configured
-	 * by its ConfigureNode. Unset when no conversion is registered or the node could not be added.
+	 * The body of a registered type info's AddConversionNodesFrom: inserts and wires the conversion node (or the two
+	 * nodes of a chain), each configured by its ConfigureNode. Unset when no conversion is registered or a node could
+	 * not be added.
 	 */
 	PCGUTILSCORE_API TOptional<TArray<UPCGNode*>> AddConversionNodesFrom(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeBaseId& ToType,
 		UPCGGraph* InGraph, UPCGPin* InUpstreamPin, UPCGPin* InDownstreamPin);
@@ -111,7 +129,7 @@ namespace PCGUtilsConversions
 	} \
 	TOptional<TArray<UPCGNode*>> PCGDataTypeInfoClass::AddConversionNodesFrom(const FPCGDataTypeIdentifier& InputType, const FPCGDataTypeIdentifier& ThisType, UPCGGraph* InGraph, UPCGPin* InUpstreamPin, UPCGPin* InDownstreamPin) const \
 	{ \
-		if (PCGUtilsConversions::FindConversion(InputType, PCGDataTypeInfoClass::AsId())) \
+		if (PCGUtilsConversions::HasConversion(InputType, PCGDataTypeInfoClass::AsId())) \
 		{ \
 			return PCGUtilsConversions::AddConversionNodesFrom(InputType, PCGDataTypeInfoClass::AsId(), InGraph, InUpstreamPin, InDownstreamPin); \
 		} \

@@ -101,7 +101,9 @@ namespace PCGUtilsPaletteSearchContract
 				Class->GetName() != TEXT("PCGSwizzleBoundsSettings") &&
 				Class->GetName() != TEXT("PCGGetMPCValuesSettings") &&
 				Class->GetName() != TEXT("PCGUtilsBitPackAttributesSettings") &&
-				Class->GetName() != TEXT("PCGGetActorBakeSaveParametersSettings"))
+				Class->GetName() != TEXT("PCGGetActorBakeSaveParametersSettings") &&
+				// A DynMesh-family node that lives in PCGUtilsComponents (named, not linked: no dependency).
+				Class->GetName() != TEXT("PCGGetStaticMeshBrushDataSettings"))
 			{
 				continue;
 			}
@@ -175,9 +177,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	int32 VoxelCount = 0;
 	int32 NiagaraCount = 0;
 	int32 SelectorEntryCount = 0;
-	int32 SelectorVoxelCount = 0;
-	int32 SelectorDynMeshCount = 0;
-	int32 SelectorGCCount = 0;
+	TSet<FString> SelectorLabels;
 
 	for (const FEntry& Entry : Entries)
 	{
@@ -261,9 +261,11 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestFalse(*FString::Printf(TEXT("%s subtitle is not a qualified enum value"), *Where), Entry.Subtitle.Contains(TEXT("::")));
 			continue;
 		}
-		// Selector | nodes make point selectors for any domain, so they have their own category and prefix. Each is in
-		// the palette once per domain, as "Selector | <Name> (Voxel)", "(DynMesh)" and "(GC)". They are not DynMesh
-		// selections (Select | ) or GC selections (GC | Select | ) and are checked here only.
+		// Selector | nodes make selectors that belong to no domain, so they have their own category and prefix. Each is
+		// in the palette ONCE: there are no per-domain entries ("Selector | In Bounds (Voxel)" and the like flooded the
+		// search menu, three entries per node). The domain is chosen by the Selector | To Voxel / To DynMesh / To GC
+		// node the editor inserts. They are not DynMesh selections (Select | ) or GC selections (GC | Select | ) and
+		// are checked here only.
 		if (Entry.Package == TEXT("/Script/PCGUtilsSelectors"))
 		{
 			++SelectorEntryCount;
@@ -275,17 +277,10 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestFalse(*FString::Printf(TEXT("%s name omits select/selection/selector"), *Where), Name.ToLower().Contains(TEXT("select")));
 			TestFalse(*FString::Printf(TEXT("%s subtitle is not a qualified enum value"), *Where), Entry.Subtitle.Contains(TEXT("::")));
 
-			// The domain is the last thing in the label, and typing a domain finds only that domain's entry.
-			const bool bVoxel = Name.EndsWith(TEXT(" (Voxel)"), ESearchCase::CaseSensitive);
-			const bool bDynMesh = Name.EndsWith(TEXT(" (DynMesh)"), ESearchCase::CaseSensitive);
-			const bool bGC = Name.EndsWith(TEXT(" (GC)"), ESearchCase::CaseSensitive);
-			TestTrue(*FString::Printf(TEXT("%s ends with its domain: (Voxel), (DynMesh) or (GC)"), *Where), bVoxel || bDynMesh || bGC);
-			SelectorVoxelCount += bVoxel ? 1 : 0;
-			SelectorDynMeshCount += bDynMesh ? 1 : 0;
-			SelectorGCCount += bGC ? 1 : 0;
-			TestEqual(*FString::Printf(TEXT("'Selector Voxel' finds %s only when it is the Voxel entry"), *Where), Matches(Entry.SearchText, TEXT("Selector Voxel")), bVoxel);
-			TestEqual(*FString::Printf(TEXT("'Selector DynMesh' finds %s only when it is the DynMesh entry"), *Where), Matches(Entry.SearchText, TEXT("Selector DynMesh")), bDynMesh);
-			TestEqual(*FString::Printf(TEXT("'Selector GC' finds %s only when it is the GC entry"), *Where), Matches(Entry.SearchText, TEXT("Selector (GC)")), bGC);
+			// No per-domain entries, and no label twice.
+			TestFalse(*FString::Printf(TEXT("%s has no per-domain suffix"), *Where), Name.Contains(TEXT("(")));
+			TestFalse(*FString::Printf(TEXT("%s is in the palette once"), *Where), SelectorLabels.Contains(Entry.Label));
+			SelectorLabels.Add(Entry.Label);
 			continue;
 		}
 		const bool bIsFracture = Entry.Package == TEXT("/Script/PCGUtilsFracture");
@@ -418,12 +413,14 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(*FString::Printf(TEXT("Save parameters entries are Get Actor Bake Save Parameters and Write Save Parameters, nothing else (found: %s)"), *FString::Join(SaveParameterLabels, TEXT(", "))),
 		SaveParameterLabels == TArray<FString>{TEXT("Param | Get Actor Bake Save Parameters"), TEXT("Param | Write Save Parameters")});
 	TestTrue(TEXT("Point | Paint is registered"), bFoundPaintPoints);
-	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Air Flow, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler)"), VoxelCount, 30);
+	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler)"), VoxelCount, 29);
 	TestEqual(TEXT("Every Niagara entry is present (Write User Parameters)"), NiagaraCount, 1);
-	TestEqual(TEXT("Every Selector entry is present (In Bounds, All, None, each once per domain)"), SelectorEntryCount, 9);
-	TestEqual(TEXT("Every Selector entry has a Voxel entry"), SelectorVoxelCount, 3);
-	TestEqual(TEXT("Every Selector entry has a DynMesh entry"), SelectorDynMeshCount, 3);
-	TestEqual(TEXT("Every Selector entry has a GC entry"), SelectorGCCount, 3);
+	TestEqual(TEXT("Every Selector entry is present, once (In Bounds, All, None, To Voxel, To DynMesh, To GC)"), SelectorEntryCount, 6);
+	for (const TCHAR* Title : { TEXT("Selector | In Bounds"), TEXT("Selector | All"), TEXT("Selector | None"),
+		TEXT("Selector | To Voxel"), TEXT("Selector | To DynMesh"), TEXT("Selector | To GC") })
+	{
+		TestTrue(*FString::Printf(TEXT("%s is exposed"), Title), SelectorLabels.Contains(Title));
+	}
 	return true;
 }
 

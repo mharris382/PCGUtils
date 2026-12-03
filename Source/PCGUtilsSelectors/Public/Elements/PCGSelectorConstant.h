@@ -20,9 +20,10 @@ enum class EPCGUtilsSelectorConstant : uint8
 /**
  * Selector | All and Selector | None: a selector that selects everything or nothing, whatever it is asked about. Use it
  * to switch a selector input on or off (override Selects from a graph parameter), or as a stand-in while building a
- * graph. One node, listed in the palette as Selector | All and Selector | None for each domain (Voxel, DynMesh, GC).
+ * graph. One node, listed in the palette as Selector | All and Selector | None.
  *
- * No input pins. Conversion settings have no effect: nothing is converted to points.
+ * No input pins. The conversion settings of the Selector | To node after it have no effect: nothing is converted to
+ * points.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
 	meta=(Keywords="Selector Select All None Everything Nothing Constant Null Pass Fail Toggle Switch On Off"))
@@ -36,13 +37,14 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
-	virtual bool CanEditChange(const FProperty* InProperty) const override;
 #endif
 
 	/**
 	 * All (Selector | All): everything is selected. None (Selector | None): nothing is. With Invert on, the other one.
-	 * What that means on each domain's pins:
+	 * What that means once converted for each domain's pins:
 	 * Voxel: several selectors on one pin select a cell when any of them does, so All selects every cell and None adds
 	 * nothing to the others; None alone selects no cell (unlike an unconnected pin, which means every cell).
 	 * DynMesh: an element must pass every selector it is combined with, so All changes nothing and None leaves nothing.
