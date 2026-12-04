@@ -84,7 +84,7 @@ namespace
 
 			// The leaf owns this mesh outright; every decorator above is free to mutate it in place.
 			UPCGDynamicMeshData* MeshData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshData>(EvaluationContext);
-			MeshData->Initialize(LeafMesh, /*bCanTakeOwnership=*/true, TArray<UMaterialInterface*>{});
+			MeshData->Initialize(LeafMesh, /*bCanTakeOwnership=*/true, Factory->Primitive->GetPrimitiveMaterials());
 			OutResult.SetMeshData(MeshData);
 
 			// Record where this primitive actually landed, so decorators above can transform in the shape's

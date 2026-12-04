@@ -36,7 +36,7 @@ public:
 #endif
 
 	/** How the Static Mesh is prepared for PCG. Any change here rebuilds this brush's cached mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brush|Processing", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Brush", meta=(ShowOnlyInnerProperties))
 	FStaticMeshBrushProcessing Processing;
 
 	/**
@@ -52,7 +52,7 @@ public:
 	FStaticMeshBrushMeshKey MakeProcessedMeshKey() const;
 
 	/** Drops the cached result for this brush's Static Mesh (every brush using that asset) and builds it again. */
-	UFUNCTION(CallInEditor, Category="Brush|Processing")
+	UFUNCTION(CallInEditor, Category="Brush")
 	void RebuildProcessedMesh();
 
 private:

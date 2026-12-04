@@ -98,6 +98,12 @@ public:
 	virtual bool SupportsDeferredBuilderProcessing() const { return false; }
 
 	/**
+	 * Optional reference Builder for the deferred decorators this node emits (read from the node's own pins while it
+	 * executes). Evaluated per seed beside the decorated Builder and handed to the operation read-only. Default none.
+	 */
+	virtual const class UPCGUtilsDynMeshBuilderFactoryData* GetDeferredReferenceBuilder(FPCGContext* InContext) const { return nullptr; }
+
+	/**
 	 * Why a Builder on the main input is refused when SupportsDeferredBuilderProcessing() is false for this
 	 * configuration (an @Data-driven setting, say). Empty uses a generic message. Reported as a graph error per
 	 * refused input, so a Builder is never dropped silently.

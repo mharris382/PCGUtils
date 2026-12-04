@@ -366,6 +366,7 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	int32 BuilderCount = 0;
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation;
 	uint32 ConfigCrc = 0;
+	const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder = nullptr;
 
 	for (const FPCGTaggedData& Input : Inputs)
 	{
@@ -391,11 +392,13 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 			FArchiveCrc32 ConfigAr;
 			Settings->AddProcessOperationToCrc(ConfigAr);
 			ConfigCrc = ConfigAr.GetCrc();
+			ReferenceBuilder = Settings->GetDeferredReferenceBuilder(Context);
 		}
 
 		UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator =
 			PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshProcessBuilderFactoryData>(Context);
 		Decorator->ChildBuilder = ChildBuilder;
+		Decorator->ReferenceBuilder = ReferenceBuilder;
 		Decorator->Selector = Selector;
 		Decorator->Operation = Operation;
 		Decorator->Policy = Settings->CaptureSelectionPolicy();
@@ -406,6 +409,10 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 
 		// Reuse the existing factory dependency infrastructure for cache identity rather than inventing one.
 		Decorator->AddDataDependency(ChildBuilder);
+		if (ReferenceBuilder)
+		{
+			Decorator->AddDataDependency(ReferenceBuilder);
+		}
 		if (Selector)
 		{
 			Decorator->AddDataDependency(Selector);

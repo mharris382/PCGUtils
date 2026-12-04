@@ -31,9 +31,8 @@ enum class EPCGUtilsDynMeshExtrudeDirection : uint8
  *
  * Distance is an input shorthand: a constant, or one value per input read from that input's @Data domain (a
  * path's PathHeight, say). The Geometry Script options this node used to hold as one struct are flattened into
- * individual settings; their override pins keep the labels they had. Assets saved before
- * FPCGUtilsCustomVersion::InputShorthands are migrated in PostLoad, as are those saved before
- * FPCGUtilsCustomVersion::ExtrudePerFaceNormal (when Direction Mode gained Per Face Normal).
+ * individual settings; their override pins keep the labels they had. (The PostLoad upgrades from the old Options
+ * struct and the old Direction Mode enum were removed on 2026-12-03 once no saved asset needed them.)
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector extrude faces normal normals shell thicken fatten"))
 class PCGUTILSDYNMESH_API UPCGDynMeshExtrudeSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
@@ -128,22 +127,8 @@ public:
 	}
 	virtual FText GetBuilderInputRejectionReason() const override;
 
-	virtual void PostLoad() override;
-
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;
 	/** Adds the Painter pin while Vertex Scale Source is Painter. */
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
-
-private:
-	/**
-	 * The direction setting before Per Face Normal existed, typed with Geometry Script's two-value enum. Read once
-	 * in PostLoad into ExtrudeDirection, which shows under the same label so override wires reconnect.
-	 */
-	UPROPERTY()
-	EGeometryScriptLinearExtrudeDirection DirectionMode = EGeometryScriptLinearExtrudeDirection::FixedDirection;
-
-	/** The Geometry Script options struct this node held before Distance became a shorthand. Read once in PostLoad. */
-	UPROPERTY()
-	FGeometryScriptMeshLinearExtrudeOptions Options_DEPRECATED;
 };

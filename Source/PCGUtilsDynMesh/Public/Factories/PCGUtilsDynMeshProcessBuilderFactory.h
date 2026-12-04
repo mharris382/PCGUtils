@@ -38,6 +38,13 @@ public:
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData> ChildBuilder;
 
+	/**
+	 * Optional reference Builder (eg DynMesh | Mirror's Mirror Object). Evaluated for the same seed as ChildBuilder and
+	 * handed to the operation read-only as Invocation.ReferenceMeshData / ReferenceBuilderFrame; never emitted.
+	 */
+	UPROPERTY()
+	TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData> ReferenceBuilder;
+
 	/** Optional Selector captured from the authoring node's Selector pin. */
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData> Selector;

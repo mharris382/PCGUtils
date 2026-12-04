@@ -136,38 +136,43 @@ struct PCGUTILS_API FGetPathElementSettingsConfiguration
 };
 
 
+/**
+ * Every field's Category is the struct's own name on purpose. When a component shows this struct with
+ * ShowOnlyInnerProperties, the Details panel puts a field whose category equals the struct name under the owning
+ * property's category, so the fields appear under the component's own header (Marker) instead of a second one.
+ */
 USTRUCT(BlueprintType)
 struct PCGUTILS_API FPointComponentData
 {
 	GENERATED_BODY()
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG")
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData")
 	FPCGOverrideGraph ProcessPointGraph;
 
 	/** Optional authored marker label, shared by the points supplied by this component. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData")
 	FName MarkerName = NAME_None;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG", meta = (DisplayName = "GroupID", ToolTip = "General Purpose path ID. intended use case is to make it easy to union grouped path into single path"))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData", meta = (DisplayName = "GroupID", ToolTip = "General Purpose path ID. intended use case is to make it easy to union grouped path into single path"))
 	int32 GroupID = 0;
-	
 
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category= "PCG", meta = (InlineEditConditionToggle))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData", meta = (InlineEditConditionToggle))
 	bool bSetPointDensity = false;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category= "PCG", meta = (EditCondition="bSetPointDensity", UIMin=0, UIMax=1))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData", meta = (EditCondition="bSetPointDensity", UIMin=0, UIMax=1))
 	float PointDensity = 1.0f;
 
 	/** Controls the size of the full-density core inside the point bounds. Lower values produce softer edges. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData",
 		meta=(ClampMin="0.0", ClampMax="1.0", UIMin="0.0", UIMax="1.0"))
 	float Steepness = 1.0f;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category= "PCG", meta = (InlineEditConditionToggle))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData", meta = (InlineEditConditionToggle))
 	bool bSetPointColor = false;
-	
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category= "PCG", meta = (EditCondition="bSetPointColor"))
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PointComponentData", meta = (EditCondition="bSetPointColor"))
 	FLinearColor PointColor = FLinearColor(1.0f, 1.0f, 1.0f);
 	
 	

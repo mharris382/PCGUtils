@@ -98,6 +98,7 @@ namespace PCGUtilsPaletteSearchContract
 
 			const FString Package = Class->GetOutermost()->GetName();
 			if (!Packages.Contains(Package) && Class->GetName() != TEXT("PCGDecomposeClosedPathSettings") &&
+				Class->GetName() != TEXT("PCGPathOffsetSettings") &&
 				Class->GetName() != TEXT("PCGSwizzleBoundsSettings") &&
 				Class->GetName() != TEXT("PCGGetMPCValuesSettings") &&
 				Class->GetName() != TEXT("PCGUtilsBitPackAttributesSettings") &&
@@ -169,6 +170,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	int32 BuilderCount = 0;
 	bool bFoundRealizeBuilders = false;
 	bool bFoundPathDecomposition = false;
+	bool bFoundPathOffset = false;
 	bool bFoundSwizzleBounds = false;
 	bool bFoundGetMPCValues = false;
 	bool bFoundBitPack = false;
@@ -238,6 +240,16 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
             TestTrue(TEXT("Path search finds decomposition"), Matches(Entry.SearchText, TEXT("Path Decompose")));
             continue;
         }
+		if (Entry.ClassName == TEXT("PCGPathOffsetSettings"))
+		{
+			bFoundPathOffset = true;
+			TestEqual(TEXT("Path Offset category"), Entry.Category, FString(TEXT("PCGUtils|Paths")));
+			TestEqual(TEXT("Path Offset palette label"), Entry.Label, FString(TEXT("Path | Offset")));
+			TestTrue(TEXT("Path search finds Path Offset"), Matches(Entry.SearchText, TEXT("Path Offset")));
+			TestTrue(TEXT("'inset' finds Path Offset"), Matches(Entry.SearchText, TEXT("inset")));
+			TestFalse(TEXT("Path Offset subtitle is not a qualified enum value"), Entry.Subtitle.Contains(TEXT("::")));
+			continue;
+		}
 		// The Niagara family has its own category and prefix.
 		if (Entry.Package == TEXT("/Script/PCGUtilsNiagara"))
 		{
@@ -395,8 +407,9 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 		}));
 
 	TestTrue(TEXT("Realize Builders is exposed"), bFoundRealizeBuilders);
-	TestEqual(TEXT("Primitive Builders and both placement decorators are present"), BuilderCount, 13);
-	for (const FString& Title : {FString(TEXT("Builder | Refit")), FString(TEXT("Builder | Retarget")),
+	TestEqual(TEXT("Primitive Builders, Star, Static Mesh and both placement decorators are present"), BuilderCount, 15);
+	for (const FString& Title : {FString(TEXT("Builder | Star")), FString(TEXT("Builder | Static Mesh")),
+		FString(TEXT("Builder | Refit")), FString(TEXT("Builder | Retarget")),
 		FString(TEXT("GC | Transform Bones")), FString(TEXT("GC | Project Bones")),
 		FString(TEXT("DynMesh | Path To Mesh")), FString(TEXT("DynMesh | Spline To Mesh"))})
 	{
@@ -407,6 +420,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(TEXT("Fracture elements were found"), FractureCount > 5);
 	TestEqual(TEXT("Every fracture factory is present"), FractureFactoryCount, 6);
 	TestTrue(TEXT("Path decomposition is registered"), bFoundPathDecomposition);
+	TestTrue(TEXT("Path | Offset is registered"), bFoundPathOffset);
 	TestTrue(TEXT("Swizzle Bounds is registered"), bFoundSwizzleBounds);
 	TestTrue(TEXT("Get MPC Values is registered"), bFoundGetMPCValues);
 	TestTrue(TEXT("Bit Pack Attributes is registered"), bFoundBitPack);

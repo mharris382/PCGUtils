@@ -18,7 +18,14 @@ namespace UE::Geometry { class FDynamicMesh3; }
  *     copies welded together.
  *
  * Coordinates: the path frame is X forward, Y right, Z up, so a cross-section offset (0, Right, Up) is rotated by a
- * point's frame and added to its position.
+ * point's frame and added to its position. Unreal is left-handed: for a path running along +X (Z up), right is +Y,
+ * so a profile point with positive Y lands on the +Y side, the right of travel seen from above.
+ *
+ * Corners: ECornerMode::Mitre places the cross-section at a corner on the bisector plane of the two directions that
+ * meet there and stretches it by 1 / cos(turn / 2) along the turn direction (the in-plane axis square to the
+ * bisector), so the cross-section measured square to each leg keeps its size. The stretch is clamped to MitreLimit.
+ * This is the same construction as the engine's FGeneralizedCylinderGenerator (GeometryCore SweepGenerator.cpp,
+ * MiterLimit), which cannot be used directly here because it owns its own topology, frames and UVs.
  */
 namespace PCGUtilsDynMeshPathSweep
 {
@@ -38,6 +45,11 @@ namespace PCGUtilsDynMeshPathSweep
 	{
 		TArray<FPathPoint> Points;
 		bool bClosed = false;
+		/**
+		 * True when the tangents were derived from the points (DeriveTangents), not given by a spline or read from
+		 * attributes. Only derived tangents are made sharp at corners (see FSweepOptions::SharpAngleThreshold).
+		 */
+		bool bTangentsDerived = false;
 
 		/** Segments between consecutive points, plus the closing one when closed. */
 		int32 NumSegments() const { return Points.Num() < 2 ? 0 : (bClosed ? Points.Num() : Points.Num() - 1); }
@@ -53,6 +65,15 @@ namespace PCGUtilsDynMeshPathSweep
 
 	/** The source mesh's axis that runs along the path. Y maps (Y, -X, Z) to (forward, right, up); Z maps (Z, Y, -X). */
 	enum class EForwardAxis : uint8 { X, Y, Z };
+
+	/** How the cross-section is placed where the path's direction turns. */
+	enum class ECornerMode : uint8
+	{
+		/** The cross-section is square to the bisector and keeps its size, so thick shapes thin out at corners. */
+		Legacy,
+		/** The cross-section lies on the bisector plane, stretched by 1 / cos(turn / 2): constant width on both legs. */
+		Mitre
+	};
 
 	struct FSweepOptions
 	{
@@ -73,6 +94,16 @@ namespace PCGUtilsDynMeshPathSweep
 		bool bFlipNormals = false;
 		/** Edges sharper than this (degrees) keep split normals: profile edges, and welded seams in a mesh sweep. */
 		double HardEdgeAngle = 60.0;
+		/** Corner handling. Mitre applies to Follow Path orientation only; Point Rotation frames are used as given. */
+		ECornerMode CornerMode = ECornerMode::Legacy;
+		/** Largest stretch a mitred corner may get (1 / cos(turn / 2)); sharper corners are stretched by this and thin out. */
+		double MitreLimit = 4.0;
+		/**
+		 * Degrees. With bUseTangents on and tangents derived from the points, a point where the path turns by at least
+		 * this much (between the incoming and outgoing chords) is made a corner: the path runs straight into and out of
+		 * it instead of curving round it, and it is mitred. Mitre mode only.
+		 */
+		double SharpAngleThreshold = 60.0;
 	};
 
 	struct FProfileOptions : FSweepOptions
@@ -116,10 +147,38 @@ namespace PCGUtilsDynMeshPathSweep
 
 		/** Seam vertices moved together but left separate, because welding them would make a non-manifold edge. */
 		int32 UnweldedVertices = 0;
+
+		/** Mitre mode: corners whose mitre ratio was more than MitreLimit, so their stretch was clamped. */
+		int32 ClampedCorners = 0;
+		/** The first such corner's path point index, and the ratio it would have needed. */
+		int32 FirstClampedPoint = INDEX_NONE;
+		double FirstClampedRatio = 1.0;
 	};
 
-	/** Fills ArriveTangent and LeaveTangent from the neighbours (Catmull-Rom, the spline's auto tangent). */
+	/** Fills ArriveTangent and LeaveTangent from the neighbours (Catmull-Rom, the spline's auto tangent). Sets bTangentsDerived. */
 	PCGUTILSDYNMESH_API void DeriveTangents(FPath& Path);
+
+	/** One corner's mitre: the stretch axis (unit, square to the bisector, in the cross-section plane) and its scale. */
+	struct FCornerMitre
+	{
+		FVector Axis = FVector::ZeroVector;
+		/** Applied stretch: Ratio clamped to MitreLimit. 1 means no stretch. */
+		double Scale = 1.0;
+		/** The stretch an exact mitre needs, 1 / cos(turn / 2). */
+		double Ratio = 1.0;
+	};
+
+	/** True when Options mitre corners: Mitre mode with Follow Path orientation. */
+	PCGUTILSDYNMESH_API bool UsesMitre(const FSweepOptions& Options);
+
+	/**
+	 * Mitre mode with tangents on: makes derived tangents sharp at points that turn by at least SharpAngleThreshold
+	 * (arrive = incoming chord, leave = outgoing chord). Does nothing in other cases.
+	 */
+	PCGUTILSDYNMESH_API void SharpenCorners(FPath& Path, const FSweepOptions& Options);
+
+	/** One mitre per path point (Scale 1 at ends and straight points). Empty unless UsesMitre(Options). */
+	PCGUTILSDYNMESH_API TArray<FCornerMitre> ComputeCornerMitres(const FPath& Path, const FSweepOptions& Options);
 
 	/** One frame per path point: the rotation every cross-section at that point uses. */
 	PCGUTILSDYNMESH_API TArray<FQuat> ComputePointFrames(const FPath& Path, const FSweepOptions& Options);
@@ -129,11 +188,20 @@ namespace PCGUtilsDynMeshPathSweep
 		FVector Position = FVector::ZeroVector;
 		FQuat Rotation = FQuat::Identity;
 		FVector2D Scale = FVector2D(1.0, 1.0);
+		/** Mitre stretch applied after rotation: offsets are scaled by MitreScale along MitreAxis. */
+		FVector MitreAxis = FVector::ZeroVector;
+		double MitreScale = 1.0;
 	};
 
-	/** Position, rotation and cross-section scale at T (0 to 1) along a segment. T 0 and 1 give the point frames exactly. */
+	/**
+	 * Position, rotation and cross-section scale at T (0 to 1) along a segment. T 0 and 1 give the point frames exactly,
+	 * with the point's mitre when Mitres is given.
+	 */
 	PCGUTILSDYNMESH_API FSegmentSample EvaluateSegment(const FPath& Path, TConstArrayView<FQuat> Frames, int32 Segment,
-		double T, const FSweepOptions& Options);
+		double T, const FSweepOptions& Options, TConstArrayView<FCornerMitre> Mitres = {});
+
+	/** Where a cross-section offset (Right, Up) lands for a sample: rotated, scaled, then mitre-stretched. */
+	PCGUTILSDYNMESH_API FVector PlaceOffset(const FSegmentSample& Sample, const FVector2D& Offset);
 
 	/** Sweeps Profile (Y, Z per point) along Path into OutMesh. False, with the reason, when the input cannot be swept. */
 	PCGUTILSDYNMESH_API bool BuildProfileSweep(const FPath& Path, TConstArrayView<FVector2D> Profile, const FProfileOptions& Options,

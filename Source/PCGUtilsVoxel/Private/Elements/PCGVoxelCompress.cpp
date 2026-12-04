@@ -34,18 +34,6 @@ UPCGVoxelCompressSettings::UPCGVoxelCompressSettings()
 	MaxSpan.Attribute.Update(TEXT("@Data.CompressMaxSpan"));
 }
 
-void UPCGVoxelCompressSettings::PostLoad()
-{
-	Super::PostLoad();
-	// Random Max Span (an FIntVector) became Random Span (a point shorthand). Zero means the old default was in use.
-	if (RandomMaxSpan_DEPRECATED != FIntVector::ZeroValue)
-	{
-		RandomSpan.Input = EPCGUtilsPointInputValueType::Constant;
-		RandomSpan.Constant = FVector(RandomMaxSpan_DEPRECATED);
-		RandomMaxSpan_DEPRECATED = FIntVector::ZeroValue;
-	}
-}
-
 #if WITH_EDITOR
 FText UPCGVoxelCompressSettings::GetDefaultNodeTitle() const
 {

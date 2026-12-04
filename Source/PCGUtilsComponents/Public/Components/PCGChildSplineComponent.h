@@ -27,43 +27,43 @@ public:
 	UPCGChildSplineComponent(const FObjectInitializer& ObjectInitializer);
 
 	/** Copy from a tagged spline on another actor instead of the attached parent spline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline|Source")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline|Source")
 	bool bCopyExternalSpline = false;
 
 	/** Actor searched for the external source spline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline|Source", meta = (EditCondition = "bCopyExternalSpline"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline|Source", meta = (EditCondition = "bCopyExternalSpline"))
 	TObjectPtr<AActor> ExternalSplineActor = nullptr;
 
 	/** The first spline component with this component tag is used. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline|Source", meta = (EditCondition = "bCopyExternalSpline"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline|Source", meta = (EditCondition = "bCopyExternalSpline"))
 	FName ExternalSplineComponentTag = NAME_None;
 
 	/** Normalized source time. Open sources clamp to [0,1]; closed sources wrap. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	float CopySplineStartTime = 0.0f;
 
 	/** Normalized source time. On a closed source, an end before the start crosses the loop seam. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	float CopySplineEndTime = 0.5f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	int32 FreeStartPointCount = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	int32 FreeEndingPointCount = 0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	EPCGChildSplineEndpointTangentMode StartTangentMode = EPCGChildSplineEndpointTangentMode::Automatic;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	EPCGChildSplineEndpointTangentMode EndTangentMode = EPCGChildSplineEndpointTangentMode::Automatic;
 
 	/** World-space Z offset applied to every point copied from the parent spline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Child Spline")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Child Spline")
 	float ZOffset = 0.0f;
 
 	/** Rebuild from the attached parent spline. Safe to use after editing the parent. */
-	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Child Spline")
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "PCG|Child Spline")
 	void RefreshSpline();
 
 	/** Get the external tagged spline, or the attached parent spline when external copying is disabled. */

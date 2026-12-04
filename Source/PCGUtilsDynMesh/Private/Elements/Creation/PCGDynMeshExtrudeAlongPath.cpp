@@ -23,6 +23,7 @@
 #include "Metadata/PCGMetadataDomain.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Selections/GeometrySelection.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -328,6 +329,28 @@ FString UPCGDynMeshExtrudeAlongPathSettings::GetAdditionalTitleInformation() con
 	return Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh ? TEXT("Mesh") : TEXT("Profile");
 }
 
+void UPCGDynMeshExtrudeAlongPathSettings::Serialize(FArchive& Ar)
+{
+	Super::Serialize(Ar);
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+}
+
+void UPCGDynMeshExtrudeAlongPathSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject) && GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::ExtrudeAlongPathMitre)
+	{
+		ApplyLegacyLoadDefaults();
+	}
+}
+
+void UPCGDynMeshExtrudeAlongPathSettings::ApplyLegacyLoadDefaults()
+{
+	// Saved before Corner Mode existed: the property was never written, so it would load as the new default (Mitre)
+	// and change the mesh. Legacy is what that node produced.
+	CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Legacy;
+}
+
 bool UPCGDynMeshExtrudeAlongPathSettings::IsPinUsedByNodeExecution(const UPCGPin* InPin) const
 {
 	if (InPin && InPin->Properties.Label == PCGDynMeshExtrudeAlongPathConstants::ProfilePin)
@@ -413,6 +436,19 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 	{
 		ExtrudeAlongPathError(Context, FText::Format(LOCTEXT("BadRings", "Rings Per Segment is {0}; it must be 0 or more."),
 			FText::AsNumber(Settings->RingsPerSegment)));
+		return true;
+	}
+	const bool bMitre = Settings->CornerMode == EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre;
+	if (bMitre && !(Settings->MitreLimit >= 1.0))
+	{
+		ExtrudeAlongPathError(Context, FText::Format(LOCTEXT("BadMitreLimit", "Mitre Limit is {0}; it must be 1 or more."),
+			FText::AsNumber(Settings->MitreLimit)));
+		return true;
+	}
+	if (bMitre && (Settings->SharpAngleThreshold < 0.0 || Settings->SharpAngleThreshold > 180.0))
+	{
+		ExtrudeAlongPathError(Context, FText::Format(LOCTEXT("BadSharpAngle", "Sharp Angle Threshold is {0}; it must be from 0 to 180."),
+			FText::AsNumber(Settings->SharpAngleThreshold)));
 		return true;
 	}
 
@@ -572,6 +608,9 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 			Options.bCapEnds = Settings->bCapEnds;
 			Options.bFlipNormals = Settings->bFlipNormals;
 			Options.HardEdgeAngle = Settings->HardEdgeAngle;
+			Options.CornerMode = bMitre ? PCGUtilsDynMeshPathSweep::ECornerMode::Mitre : PCGUtilsDynMeshPathSweep::ECornerMode::Legacy;
+			Options.MitreLimit = Settings->MitreLimit;
+			Options.SharpAngleThreshold = Settings->SharpAngleThreshold;
 		};
 
 		UE::Geometry::FDynamicMesh3 Mesh;
@@ -679,6 +718,15 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 		{
 			ExtrudeAlongPathError(Context, FText::Format(LOCTEXT("SweepFailed", "Paths input {0}: {1}."), FText::AsNumber(PathIndex), Error));
 			continue;
+		}
+		if (Result.ClampedCorners > 0)
+		{
+			// Warn, not refuse: the mesh is built, only thinner at those corners.
+			PCGLog::LogWarningOnGraph(ExtrudeAlongPathMessage(FText::Format(LOCTEXT("MitreClamped",
+				"Paths input {0}: the corner at point {1} needs a mitre ratio of {2}, more than Mitre Limit ({3}), so it was "
+				"stretched by {3} only and is thinner than the legs there ({4} clamped corners on this path)."),
+				FText::AsNumber(PathIndex), FText::AsNumber(Result.FirstClampedPoint), FText::AsNumber(Result.FirstClampedRatio),
+				FText::AsNumber(Settings->MitreLimit), FText::AsNumber(Result.ClampedCorners))), Context);
 		}
 
 		// ── Output ────────────────────────────────────────────────────────────

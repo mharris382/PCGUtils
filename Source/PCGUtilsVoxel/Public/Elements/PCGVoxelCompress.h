@@ -88,8 +88,6 @@ public:
 
 	UPCGVoxelCompressSettings();
 
-	virtual void PostLoad() override;
-
 	/**
 	 * The optional Selector pin chooses which cells may be compressed: selected cells join chunks only with other
 	 * selected cells, and every unselected cell comes out as a single cell (span 1) with its own values, even when it
@@ -98,10 +96,6 @@ public:
 	virtual bool UsesVoxelSelector() const override { return true; }
 
 protected:
-	/** Older graphs: the largest random box, now Random Span. Zero means it was not saved (the old default). */
-	UPROPERTY()
-	FIntVector RandomMaxSpan_DEPRECATED = FIntVector::ZeroValue;
-
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual FPCGElementPtr CreateElement() const override;

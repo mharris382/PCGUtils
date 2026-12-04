@@ -381,6 +381,9 @@ bool FPCGUtilsDynMeshExtrudeAlongPathTangentTest::RunTest(const FString&)
 		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh);
 		Settings->bUseTangents = bUseTangents;
 		Settings->bCapEnds = false;
+		// Legacy curves through every point. Mitre would make this 90 degree point a sharp corner (Sharp Angle
+		// Threshold), which MitreKeepsWidthOnBothLegs covers.
+		Settings->CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Legacy;
 		const FPCGDataCollection Output = RunExtrude(Settings, {
 			{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints({FVector(0, 0, 0), FVector(400, 0, 0), FVector(400, 400, 0)})},
 			{PCGDynMeshExtrudeAlongPathConstants::BuilderPin, MakeBoxBuilder(/*StepsX=*/3)}});
@@ -481,6 +484,300 @@ bool FPCGUtilsDynMeshExtrudeAlongPathStaticMeshTest::RunTest(const FString&)
 	return true;
 }
 
+namespace PCGUtilsDynMeshExtrudeAlongPathTests
+{
+	// Captured from the sweep before Corner Mode existed (commit 79cff34), by running the same configurations. The
+	// Legacy regression test compares against these vertex for vertex.
+	// L path (0,0,0) -> (100,0,0) -> (100,100,0), square profile, Use Tangents off: 20 triangles.
+	static const FVector LegacyProfileLStraight[] = {
+		FVector(0.000000, -50.000000, -50.000000), FVector(0.000000, 50.000000, -50.000000),
+		FVector(0.000000, 50.000000, 50.000000), FVector(0.000000, -50.000000, 50.000000),
+		FVector(135.355339, -35.355339, -50.000000), FVector(64.644661, 35.355339, -50.000000),
+		FVector(64.644661, 35.355339, 50.000000), FVector(135.355339, -35.355339, 50.000000),
+		FVector(150.000000, 100.000000, -50.000000), FVector(50.000000, 100.000000, -50.000000),
+		FVector(50.000000, 100.000000, 50.000000), FVector(150.000000, 100.000000, 50.000000),
+	};
+	// The same L, Use Tangents on, Rings Per Segment 2, corner point scale (1, 2, 1): 52 triangles.
+	static const FVector LegacyProfileLTangentsRings2[] = {
+		FVector(0.000000, -50.000000, -50.000000), FVector(0.000000, 50.000000, -50.000000),
+		FVector(0.000000, 50.000000, 50.000000), FVector(0.000000, -50.000000, 50.000000),
+		FVector(27.608947, -69.700337, -50.000000), FVector(46.465127, 62.292929, -50.000000),
+		FVector(46.465127, 62.292929, 50.000000), FVector(27.608947, -69.700337, 50.000000),
+		FVector(74.074074, -90.740741, -50.000000), FVector(74.074074, 75.925926, -50.000000),
+		FVector(74.074074, 75.925926, 50.000000), FVector(74.074074, -90.740741, 50.000000),
+		FVector(170.710678, -70.710678, -50.000000), FVector(29.289322, 70.710678, -50.000000),
+		FVector(29.289322, 70.710678, 50.000000), FVector(170.710678, -70.710678, 50.000000),
+		FVector(190.740741, 25.925926, -50.000000), FVector(24.074074, 25.925926, -50.000000),
+		FVector(24.074074, 25.925926, 50.000000), FVector(190.740741, 25.925926, 50.000000),
+		FVector(169.700337, 72.391053, -50.000000), FVector(37.707071, 53.534873, -50.000000),
+		FVector(37.707071, 53.534873, 50.000000), FVector(169.700337, 72.391053, 50.000000),
+		FVector(150.000000, 100.000000, -50.000000), FVector(50.000000, 100.000000, -50.000000),
+		FVector(50.000000, 100.000000, 50.000000), FVector(150.000000, 100.000000, 50.000000),
+	};
+	// Closed square (0,0) (200,0) (200,200) (0,200), square profile, Use Tangents off: 32 triangles.
+	static const FVector LegacyProfileClosedSquare[] = {
+		FVector(-35.355339, -35.355339, -50.000000), FVector(35.355339, 35.355339, -50.000000),
+		FVector(35.355339, 35.355339, 50.000000), FVector(-35.355339, -35.355339, 50.000000),
+		FVector(235.355339, -35.355339, -50.000000), FVector(164.644661, 35.355339, -50.000000),
+		FVector(164.644661, 35.355339, 50.000000), FVector(235.355339, -35.355339, 50.000000),
+		FVector(235.355339, 235.355339, -50.000000), FVector(164.644661, 164.644661, -50.000000),
+		FVector(164.644661, 164.644661, 50.000000), FVector(235.355339, 235.355339, 50.000000),
+		FVector(-35.355339, 235.355339, -50.000000), FVector(35.355339, 164.644661, -50.000000),
+		FVector(35.355339, 164.644661, 50.000000), FVector(-35.355339, 235.355339, 50.000000),
+	};
+	// Mesh source, Box Builder (Steps X 1), the L with Use Tangents on: 20 triangles.
+	static const FVector LegacyMeshLTangents[] = {
+		FVector(0.000000, -50.000000, -50.000000), FVector(135.355339, -35.355339, -50.000000),
+		FVector(64.644661, 35.355339, -50.000000), FVector(0.000000, 50.000000, -50.000000),
+		FVector(0.000000, -50.000000, 50.000000), FVector(135.355339, -35.355339, 50.000000),
+		FVector(64.644661, 35.355339, 50.000000), FVector(0.000000, 50.000000, 50.000000),
+		FVector(150.000000, 100.000000, -50.000000), FVector(50.000000, 100.000000, -50.000000),
+		FVector(150.000000, 100.000000, 50.000000), FVector(50.000000, 100.000000, 50.000000),
+	};
+
+	UPCGDynMeshExtrudeAlongPathSettings* MakeMitreSettings(EPCGUtilsDynMeshExtrudeAlongPathSource Source = EPCGUtilsDynMeshExtrudeAlongPathSource::Profile)
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(Source);
+		Settings->CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre;
+		return Settings;
+	}
+
+	TArray<FVector> MeshVertices(const UE::Geometry::FDynamicMesh3& Mesh)
+	{
+		TArray<FVector> Out;
+		for (const int32 VertexID : Mesh.VertexIndicesItr())
+		{
+			Out.Add(FVector(Mesh.GetVertex(VertexID)));
+		}
+		return Out;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathLegacyTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.LegacyCornersUnchanged", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathLegacyTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
+	auto Compare = [this](const TCHAR* Name, UPCGDynMeshExtrudeAlongPathSettings* Settings, const TArray<TPair<FName, const UPCGData*>>& Inputs,
+		TConstArrayView<FVector> Expected, int32 ExpectedTriangles)
+	{
+		Settings->CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Legacy;
+		const UE::Geometry::FDynamicMesh3* Mesh = FirstMesh(RunExtrude(Settings, Inputs));
+		if (!TestNotNull(*FString::Printf(TEXT("%s: a mesh is made"), Name), Mesh)) { return; }
+		TestEqual(*FString::Printf(TEXT("%s: triangle count"), Name), Mesh->TriangleCount(), ExpectedTriangles);
+		const TArray<FVector> Vertices = MeshVertices(*Mesh);
+		if (!TestEqual(*FString::Printf(TEXT("%s: vertex count"), Name), Vertices.Num(), Expected.Num())) { return; }
+		double MaxError = 0.0;
+		for (int32 Index = 0; Index < Vertices.Num(); ++Index)
+		{
+			MaxError = FMath::Max(MaxError, FVector::Distance(Vertices[Index], Expected[Index]));
+		}
+		TestTrue(*FString::Printf(TEXT("%s: every vertex where it was before Corner Mode (max error %g)"), Name, MaxError), MaxError < 1e-4);
+	};
+	const TArray<FVector> L = {FVector(0, 0, 0), FVector(100, 0, 0), FVector(100, 100, 0)};
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Profile);
+		Settings->bUseTangents = false;
+		Compare(TEXT("Profile L straight"), Settings, {{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(L)},
+			{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}, LegacyProfileLStraight, 20);
+	}
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Profile);
+		Settings->RingsPerSegment = 2;
+		Compare(TEXT("Profile L tangents rings 2"), Settings, {{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(L, {FVector::OneVector, FVector(1, 2, 1), FVector::OneVector})},
+			{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}, LegacyProfileLTangentsRings2, 52);
+	}
+	{
+		UPCGPointArrayData* Path = MakePoints({FVector(0, 0, 0), FVector(200, 0, 0), FVector(200, 200, 0), FVector(0, 200, 0)});
+		SetExtrudeDataValue<bool>(Path, TEXT("IsClosed"), true);
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Profile);
+		Settings->bUseTangents = false;
+		Compare(TEXT("Profile closed square"), Settings, {{PCGDynMeshExtrudeAlongPathConstants::PathsPin, Path},
+			{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}, LegacyProfileClosedSquare, 32);
+	}
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh);
+		Compare(TEXT("Mesh L tangents"), Settings, {{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(L)},
+			{PCGDynMeshExtrudeAlongPathConstants::BuilderPin, MakeBoxBuilder(/*StepsX=*/1)}}, LegacyMeshLTangents, 20);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathCornerDefaultTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.MitreIsNewDefaultOldNodesLoadLegacy", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathCornerDefaultTest::RunTest(const FString&)
+{
+	UPCGDynMeshExtrudeAlongPathSettings* Settings = NewObject<UPCGDynMeshExtrudeAlongPathSettings>();
+	TestEqual(TEXT("A new node mitres"), Settings->CornerMode, EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre);
+	TestEqual(TEXT("Mitre Limit default"), Settings->MitreLimit, 4.0);
+	TestEqual(TEXT("Sharp Angle Threshold default"), Settings->SharpAngleThreshold, 60.0);
+	// PostLoad runs this for a node whose package was saved before FPCGUtilsCustomVersion::ExtrudeAlongPathMitre.
+	Settings->ApplyLegacyLoadDefaults();
+	TestEqual(TEXT("An old node loads as Legacy"), Settings->CornerMode, EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Legacy);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathMitreLTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.MitreKeepsWidthOnBothLegs", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathMitreLTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
+	// L path: along +X to (200,0), then along +Y to (200,200). A 100 x 40 rectangle profile (Width 100, Height 40).
+	// The +Y half of the profile is on the right of travel: y = +50 on leg 1, x = 200 - 50 = 150 on leg 2.
+	const TArray<FVector> L = {FVector(0, 0, 0), FVector(200, 0, 0), FVector(200, 200, 0)};
+	struct FCase { const TCHAR* Name; bool bUseTangents; int32 Rings; EPCGUtilsDynMeshExtrudeAlongPathSource Source; };
+	const FCase Cases[] = {
+		{TEXT("Profile, straight segments"), false, 0, EPCGUtilsDynMeshExtrudeAlongPathSource::Profile},
+		{TEXT("Profile, straight segments, 2 rings per segment"), false, 2, EPCGUtilsDynMeshExtrudeAlongPathSource::Profile},
+		{TEXT("Profile, tangents on (corner made sharp)"), true, 2, EPCGUtilsDynMeshExtrudeAlongPathSource::Profile},
+		{TEXT("Mesh (box)"), false, 0, EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh},
+	};
+	for (const FCase& Case : Cases)
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeMitreSettings(Case.Source);
+		Settings->bUseTangents = Case.bUseTangents;
+		Settings->RingsPerSegment = Case.Rings;
+		Settings->Height.Constant = 40.0;
+		const bool bProfile = Case.Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Profile;
+		const UE::Geometry::FDynamicMesh3* Mesh = FirstMesh(RunExtrude(Settings, {
+			{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(L)},
+			bProfile ? TPair<FName, const UPCGData*>(PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile())
+				: TPair<FName, const UPCGData*>(PCGDynMeshExtrudeAlongPathConstants::BuilderPin, MakeBoxBuilder(/*StepsX=*/2))}));
+		if (!TestNotNull(*FString::Printf(TEXT("%s: a mesh is made"), Case.Name), Mesh)) { continue; }
+		TestTrue(*FString::Printf(TEXT("%s: closed"), Case.Name), HasNoOpenEdges(*Mesh));
+		TestTrue(*FString::Printf(TEXT("%s: faces point out"), Case.Name), OrientedVolume(*Mesh) > 0.0);
+
+		// Every vertex lies on one leg's offset lines: |y| = 50 with x <= 250 (leg 1 side), or |x - 200| = 50 with
+		// y >= -50 (leg 2 side). The corner ring lies on both. So the cross-section measured square to each leg is 100.
+		int32 Off = 0, OuterCorner = 0, InnerCorner = 0;
+		double WorstOff = 0.0;
+		for (const FVector& P : MeshVertices(*Mesh))
+		{
+			const double OnLeg1 = FMath::Abs(FMath::Abs(P.Y) - 50.0);
+			const double OnLeg2 = FMath::Abs(FMath::Abs(P.X - 200.0) - 50.0);
+			const double Best = FMath::Min(OnLeg1, OnLeg2);
+			WorstOff = FMath::Max(WorstOff, Best);
+			Off += Best > 1e-3 ? 1 : 0;
+			OuterCorner += P.Equals(FVector(250, -50, P.Z), 1e-3) ? 1 : 0;
+			InnerCorner += P.Equals(FVector(150, 50, P.Z), 1e-3) ? 1 : 0;
+			TestTrue(*FString::Printf(TEXT("%s: height stays 40 (z %.3f)"), Case.Name, P.Z), FMath::IsNearlyEqual(FMath::Abs(P.Z), 20.0, 1e-3));
+		}
+		TestEqual(*FString::Printf(TEXT("%s: vertices off both legs' offset lines (worst %.4f)"), Case.Name, WorstOff), Off, 0);
+		TestEqual(*FString::Printf(TEXT("%s: outer corner where the two outer offset lines meet, (250, -50), top and bottom"), Case.Name), OuterCorner, 2);
+		TestEqual(*FString::Printf(TEXT("%s: inner corner where the two inner offset lines meet, (150, 50), top and bottom"), Case.Name), InnerCorner, 2);
+		if (bProfile)
+		{
+			// Exact solid: two legs of 100 x 40 cross-section, centre lines 200 + 200 long, the mitre adds and removes the
+			// same area at the corner, so the volume is (250 x 100 + 100 x 150) x 40 = 1,600,000.
+			TestEqual(*FString::Printf(TEXT("%s: volume of a picture-frame L"), Case.Name), OrientedVolume(*Mesh), 1600000.0, 1.0);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathMitreClosedTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.MitreClosedSquareMitresEveryCorner", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathMitreClosedTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
+	UPCGPointArrayData* Path = MakePoints({FVector(0, 0, 0), FVector(200, 0, 0), FVector(200, 200, 0), FVector(0, 200, 0)});
+	SetExtrudeDataValue<bool>(Path, TEXT("IsClosed"), true);
+	UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeMitreSettings();
+	Settings->bUseTangents = false;
+	const UE::Geometry::FDynamicMesh3* Mesh = FirstMesh(RunExtrude(Settings, {
+		{PCGDynMeshExtrudeAlongPathConstants::PathsPin, Path},
+		{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}));
+	if (!TestNotNull(TEXT("A mesh is made"), Mesh)) { return false; }
+	TestEqual(TEXT("4 rings of 4 vertices"), Mesh->VertexCount(), 16);
+	TestTrue(TEXT("No boundary edges: the closed profile swept round a closed path is a closed solid"), HasNoOpenEdges(*Mesh));
+	// A square frame 300 outside, 100 inside, 100 tall.
+	TestEqual(TEXT("Volume is (300^2 - 100^2) x 100"), OrientedVolume(*Mesh), 8000000.0, 1.0);
+	int32 OnGrid = 0;
+	for (const FVector& P : MeshVertices(*Mesh))
+	{
+		auto IsGrid = [](double V) { return FMath::IsNearlyEqual(V, -50.0, 1e-3) || FMath::IsNearlyEqual(V, 50.0, 1e-3)
+			|| FMath::IsNearlyEqual(V, 150.0, 1e-3) || FMath::IsNearlyEqual(V, 250.0, 1e-3); };
+		OnGrid += (IsGrid(P.X) && IsGrid(P.Y)) ? 1 : 0;
+	}
+	TestEqual(TEXT("Every corner vertex is on the inner (50, 150) or outer (-50, 250) square, including the seam corner at point 0"), OnGrid, 16);
+	const FBox Bounds = MeshBounds(*Mesh);
+	TestEqual(TEXT("Outer square min"), Bounds.Min, FVector(-50, -50, -50), 1e-3f);
+	TestEqual(TEXT("Outer square max"), Bounds.Max, FVector(250, 250, 50), 1e-3f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathMitreLimitTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.MitreLimitClampsSharpCorners", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathMitreLimitTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
+	// Out along +X, then almost straight back: a turn of about 174 degrees needs a ratio near 20.
+	const TArray<FVector> Hairpin = {FVector(0, 0, 0), FVector(200, 0, 0), FVector(0, 20, 0)};
+	UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeMitreSettings();
+	Settings->bUseTangents = false;
+	Settings->MitreLimit = 2.0;
+	AddExpectedMessage(TEXT("needs a mitre ratio of"), EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
+	const UE::Geometry::FDynamicMesh3* Mesh = FirstMesh(RunExtrude(Settings, {
+		{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(Hairpin)},
+		{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}));
+	if (!TestNotNull(TEXT("The mesh is still built"), Mesh)) { return false; }
+	double MaxHorizontal = 0.0;
+	for (const FVector& P : MeshVertices(*Mesh))
+	{
+		if (FVector2D::Distance(FVector2D(P), FVector2D(200, 0)) < 150.0)
+		{
+			MaxHorizontal = FMath::Max(MaxHorizontal, FVector2D::Distance(FVector2D(P), FVector2D(200, 0)));
+		}
+	}
+	TestEqual(TEXT("The corner ring is stretched by Mitre Limit (50 x 2) and no more"), MaxHorizontal, 100.0, 1e-3);
+
+	// The same corner with a limit above its ratio is not clamped and does not warn: ratio = 1 / cos(turn / 2).
+	const FVector In = FVector(1, 0, 0), Out = (FVector(0, 20, 0) - FVector(200, 0, 0)).GetSafeNormal();
+	const double Ratio = 1.0 / FMath::Sqrt(0.5 * (1.0 + FVector::DotProduct(In, Out)));
+	Settings->MitreLimit = Ratio + 1.0;
+	const UE::Geometry::FDynamicMesh3* Exact = FirstMesh(RunExtrude(Settings, {
+		{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(Hairpin)},
+		{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, MakeSquareProfile()}}));
+	if (!TestNotNull(TEXT("Unclamped mesh"), Exact)) { return false; }
+	double ExactMax = 0.0;
+	for (const FVector& P : MeshVertices(*Exact))
+	{
+		// The far corner vertices are about 50 x 19 from the corner; the end rings are within about 210.
+		ExactMax = FMath::Max(ExactMax, FVector2D::Distance(FVector2D(P), FVector2D(200, 0)));
+	}
+	TestTrue(FString::Printf(TEXT("Unclamped corner reaches 50 x ratio %.3f"), Ratio), ExactMax > 50.0 * Ratio - 1e-2);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathSideTest,
+	"PCGUtils.DynMesh.ExtrudeAlongPath.ProfilePlusYIsRightOfTravel", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
+bool FPCGUtilsDynMeshExtrudeAlongPathSideTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
+	// A triangle profile entirely on +Y (10 to 30) and above Z 0, kept at its own size.
+	auto Profile = []() { return MakePoints({FVector(0, 10, 0), FVector(0, 30, 0), FVector(0, 30, 20)}); };
+	auto Sweep = [&](const TArray<FVector>& Path) -> FBox
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeMitreSettings();
+		Settings->Sizing = EPCGUtilsDynMeshExtrudeAlongPathSizing::KeepSize;
+		Settings->Width.Constant = 1.0;
+		Settings->Height.Constant = 1.0;
+		const UE::Geometry::FDynamicMesh3* Mesh = FirstMesh(RunExtrude(Settings, {
+			{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints(Path)},
+			{PCGDynMeshExtrudeAlongPathConstants::ProfilePin, Profile()}}));
+		return Mesh ? MeshBounds(*Mesh) : FBox(ForceInit);
+	};
+	const FBox AlongX = Sweep({FVector(0, 0, 0), FVector(100, 0, 0)});
+	TestEqual(TEXT("Along +X: profile Y 10..30 lands at world Y 10..30 (min)"), AlongX.Min.Y, 10.0, 1e-3);
+	TestEqual(TEXT("Along +X: profile Y 10..30 lands at world Y 10..30 (max)"), AlongX.Max.Y, 30.0, 1e-3);
+	TestEqual(TEXT("Along +X: profile Z is up (min)"), AlongX.Min.Z, 0.0, 1e-3);
+	TestEqual(TEXT("Along +X: profile Z is up (max)"), AlongX.Max.Z, 20.0, 1e-3);
+	const FBox AlongY = Sweep({FVector(0, 0, 0), FVector(0, 100, 0)});
+	TestEqual(TEXT("Along +Y: the right of travel is -X (min)"), AlongY.Min.X, -30.0, 1e-3);
+	TestEqual(TEXT("Along +Y: the right of travel is -X (max)"), AlongY.Max.X, -10.0, 1e-3);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshExtrudeAlongPathValidationTest,
 	"PCGUtils.DynMesh.ExtrudeAlongPath.ValidationErrorsNameTheCondition", PCGUtilsDynMeshExtrudeAlongPathTests::ExtrudeAlongPathTestFlags)
 bool FPCGUtilsDynMeshExtrudeAlongPathValidationTest::RunTest(const FString&)
@@ -553,6 +850,18 @@ bool FPCGUtilsDynMeshExtrudeAlongPathValidationTest::RunTest(const FString&)
 		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(Profile);
 		Settings->PlaneTolerance = -1.0;
 		Expect(TEXT("Plane Tolerance is -1; it must be 0 or more."), Settings, {{PathsPin, Line()}, {ProfilePin, MakeSquareProfile()}});
+	}
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(Profile);
+		Settings->CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre;
+		Settings->MitreLimit = 0.5;
+		Expect(TEXT("Mitre Limit is 0.5; it must be 1 or more."), Settings, {{PathsPin, Line()}, {ProfilePin, MakeSquareProfile()}});
+	}
+	{
+		UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(Profile);
+		Settings->CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre;
+		Settings->SharpAngleThreshold = 200.0;
+		Expect(TEXT("Sharp Angle Threshold is 200; it must be from 0 to 180."), Settings, {{PathsPin, Line()}, {ProfilePin, MakeSquareProfile()}});
 	}
 	return true;
 }

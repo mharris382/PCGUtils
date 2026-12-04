@@ -223,6 +223,46 @@ still intersects that active selection, following the normal process contract.
 - **DynMesh | Mirror** mirrors across a plane expressed in Actor Local, World, DynMesh Local, or Builder Local
   space. It exposes Geometry Script's cut-side and seam-weld options. A selected triangle region is extracted,
   mirrored, and welded back; a Builder defers the same operation per seed.
+  `Plane Placement` (the `EPCGUtilsPlaneTransformMode` enum Planar Cut uses) picks how the plane is given:
+  **Explicit Transform** (default, the behaviour before 2026-12-03: `Mirror Plane` in `Space`) or **Bounds Relative**.
+  In Bounds Relative the plane's normal is `Plane Axis` (X, Y, Z or their negatives, the enum Project Points uses),
+  and it passes through the bounds box at `Plane Anchor` along that axis (Min, Center, Max, Custom fraction in
+  `Plane Anchor Value`, or Pivot = the Space origin; the Justification enum), moved by `Plane Offset` along the
+  normal. The box is measured in `Space` coordinates, axis-aligned in that frame: in Builder Local it is the
+  Builder's own placed frame, so a rotated Builder mirrors about its own bottom, not the world's. `Bounds Source`
+  picks what is measured when a selection is given: **Mirrored Region** (default, the selected triangles) or **Whole
+  Mesh**. The cut removes the side the normal points to; to keep the side above a Z Min plane turn Flip Cut Side on
+  (or use -Z with it off). A non-finite Plane Offset or Custom anchor value is an error naming the value, and the input
+  is passed on unchanged. Coverage: `PCGUtils.DynMesh.Mirror.*`.
+- **Mirror Object** (Blender's Mirror modifier "Mirror Object"). In Bounds Relative, `Bounds Reference` picks what the
+  box is measured from: **Self** (default, everything above) or **Mirror Object**, the one data on the optional
+  `Mirror Object` pin (appended after `In` and `Selector`; always shown, marked unused unless selected). Plane Axis,
+  Plane Anchor, Plane Anchor Value and Plane Offset apply unchanged; Bounds Source is hidden and ignored. One reference
+  serves every input on `In`. Frame rules per reference:
+  - **DynMesh** (DynMesh inputs): its vertices measured along `Space`, exactly as Self is (DynMesh data is
+    target-actor-local, so both meshes are already in one space; DynMesh Local's origin is the mirrored mesh's centre).
+  - **Point** (DynMesh inputs): exactly one point. Its transform is the frame and its Bounds Min/Max the box, so its axes
+    define the plane and `Space` is not used; a zero-size point is a plane through its position, like a Blender empty.
+    It is brought from world to the mesh's space through the target actor transform
+    (`PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform`, as the point selectors do), the normal by inverse
+    transpose so scaled frames stay exact.
+  - **Builder** (Builder inputs): stays deferred. Nothing is realised when the node runs; the reference Builder is
+    realised beside the mirrored Builder for each seed in Realize Builders (Builders do not expose bounds without
+    realising, so this is one extra build per seed). With `Space` Builder Local the frame is the reference Builder's own
+    placed frame, so its local axes define the plane; with any other Space its realised mesh is measured like a DynMesh
+    reference. The reference is part of the Builder's CRC (role included, so swapping the two Builders changes it).
+  Allowed pairs: DynMesh input with a DynMesh or point reference; Builder input with a Builder reference. Each other
+  case is its own error naming the pin and the data class, as are: nothing connected while Mirror Object is selected,
+  more than one data on the pin, a point data without exactly one point, and a target actor whose zero scale leaves the
+  point's plane no normal in the mesh's space (a zero scale on the point itself is fine: a flat point is still a plane
+  along that axis; a negative scale flips the normal). On any of them every input is passed on unchanged. A Selection or Selector still narrows what is
+  mirrored. With the cut and weld on, the result is closed for Self and Object references alike (tested with a box and a
+  24-sided cylinder).
+  *Example: ears on a head.* Head Builder: `Builder | Sphere` (or Box) centred in the seed. Ear Builder: a small
+  `Builder | Cylinder` justified to the seed's +X side, its Radius the ear size. `DynMesh | Mirror` with the ear on `In`
+  and the head on `Mirror Object`, Plane Placement Bounds Relative, Bounds Reference Mirror Object, Space Builder Local,
+  Plane Axis X, Plane Anchor Center, Apply Plane Cut off: the ear is copied to the head's -X side, and stays there as the
+  head or ear size changes. Put both on one Realize Builders node to get the head and both ears per seed.
 - **DynMesh | Array** supports four placement modes. **Count** combines Blender-style Constant and Relative
   offsets; **Points** places copies at point transforms; **Spline** samples tangent-oriented frames along a PCG
   spline; and **Fit Bounds** fills one oriented point bound. **Fit Bounds Perfectly** retains the copy count that
@@ -611,7 +651,17 @@ data in the YZ plane) along each path. Mesh lays one copy of a mesh (the Builder
 every segment, stretches its forward bounds to the segment, bends its middle vertices with the tangents, removes the
 faces between copies and welds them; rings that do not match collapse by nearest position with a warning. Width and
 Height are shorthands, multiplied by point scale. The geometry is in `Geometry/PCGUtilsDynMeshPathSweep.h` with no PCG
-dependency. Full page: `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md`. Coverage: `PCGUtils.DynMesh.ExtrudeAlongPath.*`.
+dependency. Corners are mitred by default (`Corner Mode` Mitre, `Mitre Limit` 4, `Sharp Angle Threshold` 60), so a
+thick profile keeps its width round a turn; nodes saved before 2026-12-03 load as Legacy and do not change. Profile
++Y is the right of travel. Full page: `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md`. Coverage:
+`PCGUtils.DynMesh.ExtrudeAlongPath.*`. For flat offsets of the path itself use `Path | Offset`
+(`Docs/PCGUtils/PathOffset.md`).
+
+## More Builders
+
+Besides the eleven Geometry Script primitives, `Builder | Star` (a star prism with fanned caps) and `Builder | Static
+Mesh` (any Static Mesh asset at one LOD, fitted by its own bounds, materials kept, warns when open) are leaf Builders
+with the same Fitting block. Both are described in `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md`.
 
 ## Filling paths
 

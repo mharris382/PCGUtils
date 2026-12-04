@@ -21,21 +21,6 @@ bool UPCGMarkerComponent::GetPCGActorBoundingBox_Implementation(AActor* Actor, F
 	return UPCGUtilsComponentHelpers::ComputePCGComponentBounds(this, Actor, OutBounds);
 }
 
-void UPCGMarkerComponent::PostLoad()
-{
-	Super::PostLoad();
-	if (!bPointDataMigrated)
-	{
-		PointData.GroupID = MarkerGroupID;
-		PointData.ProcessPointGraph = PointOverrideGraph;
-		PointData.bSetPointDensity = bSetDensity;
-		PointData.PointDensity = Density;
-		PointData.bSetPointColor = bSetPointColor;
-		PointData.PointColor = PointColor;
-		bPointDataMigrated = true;
-	}
-}
-
 bool UPCGMarkerComponent::GetPCGPointData_Implementation(
 	TArray<FPCGPoint>& OutPoints,
 	FPointComponentData& OutPointData) const
@@ -51,13 +36,6 @@ bool UPCGMarkerComponent::GetPCGPointData_Implementation(
 	OutPointData = PointData;
 	return true;
 }
-
-void UPCGMarkerComponent::OnComponentCreated()
-{
-	Super::OnComponentCreated();
-	bPointDataMigrated = true;
-}
-
 
 #if WITH_EDITOR
 

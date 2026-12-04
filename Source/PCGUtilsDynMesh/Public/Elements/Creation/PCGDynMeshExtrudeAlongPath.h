@@ -62,6 +62,22 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathOrientation : uint8
 	PointRotation UMETA(DisplayName = "Point Rotation")
 };
 
+/** How the cross-section is placed where the path turns. */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshExtrudeAlongPathCornerMode : uint8
+{
+	/**
+	 * The cross-section at a corner is square to the bisector and keeps its size, so a thick shape is narrower across
+	 * the corner (by cos(turn / 2): 0.71 at 90 degrees). The behaviour before Mitre existed; graphs saved before it keep it.
+	 */
+	Legacy UMETA(DisplayName = "Legacy (No Mitre)"),
+	/**
+	 * The cross-section at a corner lies on the bisector plane and is stretched by 1 / cos(turn / 2) across the turn,
+	 * so its width measured square to each leg equals the profile's: a picture-frame mitre. Clamped by Mitre Limit.
+	 */
+	Mitre
+};
+
 /**
  * Sweeps a shape along each path, one DynMesh per path. Two sources:
  *   - Profile: a 2D profile (point data in the YZ plane) placed at every path point and bridged with quads, like
@@ -71,6 +87,10 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathOrientation : uint8
  *     are welded. The mesh comes from the Builder pin, or from Static Mesh.
  *
  * Width and Height size the cross-section; each path point's scale (Y, Z) multiplies them there.
+ *
+ * Side convention: the cross-section's +Y is the path's right. For a path running along +X with Z up, a profile point
+ * at Y = +10 lands at world Y = +10, which is the right of travel seen from above in Unreal (left-handed: +Y is to the
+ * right of +X). Profile Z is the path's up.
  *
  * Creation node: it has no DynMesh input, so there is no selection to honour and no Selector pin.
  */
@@ -98,6 +118,11 @@ public:
 #endif
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual bool IsPinUsedByNodeExecution(const UPCGPin* InPin) const override;
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
+
+	/** What a node saved before Corner Mode existed loads as: Legacy, so its output does not change. Called by PostLoad. */
+	void ApplyLegacyLoadDefaults();
 
 	// ── Source ────────────────────────────────────────────────────────────────
 
@@ -168,6 +193,37 @@ public:
 	/** Edges sharper than this (degrees) keep split normals: profile edges, and welded seams of a mesh sweep. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "0.0", ClampMax = "180.0"))
 	double HardEdgeAngle = 60.0;
+
+	// ── Corners ───────────────────────────────────────────────────────────────
+
+	/**
+	 * Mitre (default for new nodes): at a corner the cross-section lies on the bisector plane and is stretched by
+	 * 1 / cos(turn / 2), so the swept shape keeps its width on both legs (a closed path's seam point is mitred too).
+	 * Legacy: square to the bisector and unstretched, so thick shapes thin at corners; nodes saved before this setting
+	 * existed load as Legacy. Mitre applies with Orientation Follow Path; Point Rotation uses each point's rotation as it is.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Corners", meta = (PCG_Overridable))
+	EPCGUtilsDynMeshExtrudeAlongPathCornerMode CornerMode = EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre;
+
+	/**
+	 * Largest stretch a mitred corner may get, as the ratio 1 / cos(turn / 2) (the same measure as an SVG stroke's
+	 * miter limit: 1.414 at 90 degrees, 2 at 120, 4 at about 151). A sharper corner is stretched by this much only, so it
+	 * is thinner than the legs there, and the node warns. Must be 1 or more.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Corners",
+		meta = (PCG_Overridable, ClampMin = "1.0", EditCondition = "CornerMode == EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre", EditConditionHides))
+	double MitreLimit = 4.0;
+
+	/**
+	 * Degrees, 0 to 180. With Use Tangents on and tangents derived from the points (point data without Read Point
+	 * Tangents), a point where the path turns by at least this much is a corner: the path runs straight into and out of
+	 * it instead of curving round it, and it is mitred. Smaller turns stay curved, so a sampled arc stays smooth.
+	 * Spline tangents and read tangents are used as given (a broken tangent is a corner whatever the angle). With Use
+	 * Tangents off every point is a corner. 180 turns sharpening off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Corners",
+		meta = (PCG_Overridable, ClampMin = "0.0", ClampMax = "180.0", EditCondition = "CornerMode == EPCGUtilsDynMeshExtrudeAlongPathCornerMode::Mitre", EditConditionHides))
+	double SharpAngleThreshold = 60.0;
 
 	// ── Path ──────────────────────────────────────────────────────────────────
 

@@ -29,6 +29,9 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		/** Get Actor Bake Save Parameters gained Save Parameters Source; older nodes keep Bake Settings Required. */
 		SaveParametersSource,
 
+		/** Extrude Along Path gained Corner Mode with Mitre as its default; older nodes keep Legacy. */
+		ExtrudeAlongPathMitre,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

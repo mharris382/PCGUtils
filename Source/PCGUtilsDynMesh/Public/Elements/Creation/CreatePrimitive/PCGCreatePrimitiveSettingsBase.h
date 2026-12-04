@@ -7,6 +7,7 @@
 #include "PCGCreatePrimitiveSettingsBase.generated.h"
 
 class UDynamicMesh;
+class UMaterialInterface;
 
 /**
  * Base class for the inline, per-primitive-type option objects used by the CreatePrimitive PCG node.
@@ -27,6 +28,12 @@ public:
 	/** Appends this primitive to TargetMesh at Transform, via the corresponding Geometry Script primitive function. */
 	virtual void AppendPrimitive(UDynamicMesh* TargetMesh, const FTransform& Transform) const
 		PURE_VIRTUAL(UPCGCreatePrimitiveSettingsBase::AppendPrimitive,);
+
+	/**
+	 * Materials the appended triangles' material IDs index, carried onto the realised DynMesh data by the Builder leaf.
+	 * Empty for the Geometry Script primitives; Builder | Static Mesh returns the asset's material slots.
+	 */
+	virtual TArray<UMaterialInterface*> GetPrimitiveMaterials() const { return {}; }
 };
 
 UCLASS(DisplayName = "Box")

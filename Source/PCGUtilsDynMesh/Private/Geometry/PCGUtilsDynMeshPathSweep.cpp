@@ -69,8 +69,40 @@ namespace PCGUtilsDynMeshPathSweep
 
 		FVector PathSweepPlace(const FSegmentSample& Sample, const FVector2D& Offset)
 		{
-			return Sample.Position + Sample.Rotation.RotateVector(
-				FVector(0.0, Offset.X * Sample.Scale.X, Offset.Y * Sample.Scale.Y));
+			return Sample.Position + PlaceOffset(Sample, Offset);
+		}
+
+		/** The path as the sweep uses it: corners made sharp in Mitre mode, plus frames and mitres. */
+		struct FPathSweepPrepared
+		{
+			FPath SharpenedPath;
+			const FPath* Path = nullptr;
+			TArray<FQuat> Frames;
+			TArray<FCornerMitre> Mitres;
+		};
+
+		void PathSweepPrepare(const FPath& InPath, const FSweepOptions& Options, FPathSweepPrepared& Out, FSweepResult& OutResult)
+		{
+			Out.Path = &InPath;
+			if (UsesMitre(Options))
+			{
+				Out.SharpenedPath = InPath;
+				SharpenCorners(Out.SharpenedPath, Options);
+				Out.Path = &Out.SharpenedPath;
+				Out.Mitres = ComputeCornerMitres(Out.SharpenedPath, Options);
+				for (int32 Index = 0; Index < Out.Mitres.Num(); ++Index)
+				{
+					if (Out.Mitres[Index].Ratio > Out.Mitres[Index].Scale + UE_KINDA_SMALL_NUMBER)
+					{
+						if (OutResult.ClampedCorners++ == 0)
+						{
+							OutResult.FirstClampedPoint = Index;
+							OutResult.FirstClampedRatio = Out.Mitres[Index].Ratio;
+						}
+					}
+				}
+			}
+			Out.Frames = ComputePointFrames(*Out.Path, Options);
 		}
 
 		bool PathSweepValidatePath(const FPath& Path, FText& OutError)
@@ -368,6 +400,114 @@ namespace PCGUtilsDynMeshPathSweep
 			Path.Points[Index].ArriveTangent = Tangent;
 			Path.Points[Index].LeaveTangent = Tangent;
 		}
+		Path.bTangentsDerived = true;
+	}
+
+	bool UsesMitre(const FSweepOptions& Options)
+	{
+		return Options.CornerMode == ECornerMode::Mitre && Options.Orientation == EOrientation::FollowPath;
+	}
+
+	void SharpenCorners(FPath& Path, const FSweepOptions& Options)
+	{
+		if (!UsesMitre(Options) || !Options.bUseTangents || !Path.bTangentsDerived)
+		{
+			return;
+		}
+		const int32 Num = Path.Points.Num();
+		const double CosThreshold = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(Options.SharpAngleThreshold, 0.0, 180.0)));
+		if (Options.SharpAngleThreshold >= 180.0)
+		{
+			return;
+		}
+		// Measured on the original positions, so sharpening one point never changes another's verdict.
+		TArray<FVector> Positions;
+		Positions.Reserve(Num);
+		for (const FPathPoint& Point : Path.Points)
+		{
+			Positions.Add(Point.Position);
+		}
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			const bool bHasPrev = Path.bClosed || Index > 0;
+			const bool bHasNext = Path.bClosed || Index < Num - 1;
+			if (!bHasPrev || !bHasNext)
+			{
+				continue;
+			}
+			const FVector In = Positions[Index] - Positions[(Index - 1 + Num) % Num];
+			const FVector Out = Positions[(Index + 1) % Num] - Positions[Index];
+			if (In.IsNearlyZero() || Out.IsNearlyZero())
+			{
+				continue;
+			}
+			// Turn angle >= threshold  <=>  cos(turn) <= cos(threshold).
+			if (FVector::DotProduct(In.GetSafeNormal(), Out.GetSafeNormal()) <= CosThreshold + UE_DOUBLE_KINDA_SMALL_NUMBER)
+			{
+				Path.Points[Index].ArriveTangent = In;
+				Path.Points[Index].LeaveTangent = Out;
+			}
+		}
+	}
+
+	TArray<FCornerMitre> ComputeCornerMitres(const FPath& Path, const FSweepOptions& Options)
+	{
+		TArray<FCornerMitre> Mitres;
+		if (!UsesMitre(Options))
+		{
+			return Mitres;
+		}
+		const int32 Num = Path.Points.Num();
+		Mitres.SetNum(Num);
+		const double Limit = FMath::Max(1.0, Options.MitreLimit);
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			const bool bHasPrev = Path.bClosed || Index > 0;
+			const bool bHasNext = Path.bClosed || Index < Num - 1;
+			if (!bHasPrev || !bHasNext)
+			{
+				continue;
+			}
+			const FPathPoint& Point = Path.Points[Index];
+			const FVector ChordIn = (Point.Position - Path.Points[(Index - 1 + Num) % Num].Position).GetSafeNormal();
+			const FVector ChordOut = (Path.Points[(Index + 1) % Num].Position - Point.Position).GetSafeNormal();
+			// The same two directions ComputePointFrames bisects, so the stretch axis lies in the cross-section plane.
+			FVector In = Options.bUseTangents ? Point.ArriveTangent.GetSafeNormal() : FVector::ZeroVector;
+			FVector Out = Options.bUseTangents ? Point.LeaveTangent.GetSafeNormal() : FVector::ZeroVector;
+			if (In.IsNearlyZero() || Out.IsNearlyZero())
+			{
+				In = ChordIn;
+				Out = ChordOut;
+			}
+			if (In.IsNearlyZero() || Out.IsNearlyZero())
+			{
+				continue;
+			}
+			const double Cos = FMath::Clamp(FVector::DotProduct(In, Out), -1.0, 1.0);
+			const FVector Axis = (Out - In).GetSafeNormal();
+			if (Cos > 1.0 - 1e-9 || Axis.IsNearlyZero())
+			{
+				continue;
+			}
+			// 1 / cos(turn / 2), with cos(turn / 2)^2 = (1 + cos(turn)) / 2.
+			const double HalfCosSquared = 0.5 * (1.0 + Cos);
+			const double Ratio = HalfCosSquared > 1e-12 ? 1.0 / FMath::Sqrt(HalfCosSquared) : TNumericLimits<double>::Max();
+			FCornerMitre& Mitre = Mitres[Index];
+			Mitre.Axis = Axis;
+			Mitre.Ratio = Ratio;
+			Mitre.Scale = FMath::Min(Ratio, Limit);
+		}
+		return Mitres;
+	}
+
+	FVector PlaceOffset(const FSegmentSample& Sample, const FVector2D& Offset)
+	{
+		FVector Placed = Sample.Rotation.RotateVector(FVector(0.0, Offset.X * Sample.Scale.X, Offset.Y * Sample.Scale.Y));
+		if (Sample.MitreScale != 1.0)
+		{
+			Placed += Sample.MitreAxis * (FVector::DotProduct(Placed, Sample.MitreAxis) * (Sample.MitreScale - 1.0));
+		}
+		return Placed;
 	}
 
 	TArray<FQuat> ComputePointFrames(const FPath& Path, const FSweepOptions& Options)
@@ -418,7 +558,7 @@ namespace PCGUtilsDynMeshPathSweep
 	}
 
 	FSegmentSample EvaluateSegment(const FPath& Path, TConstArrayView<FQuat> Frames, int32 Segment, double T,
-		const FSweepOptions& Options)
+		const FSweepOptions& Options, TConstArrayView<FCornerMitre> Mitres)
 	{
 		const int32 Num = Path.Points.Num();
 		const int32 IndexA = Segment;
@@ -434,6 +574,11 @@ namespace PCGUtilsDynMeshPathSweep
 			Sample.Position = A.Position;
 			Sample.Rotation = Frames[IndexA];
 			Sample.Scale = ScaleA;
+			if (Mitres.IsValidIndex(IndexA))
+			{
+				Sample.MitreAxis = Mitres[IndexA].Axis;
+				Sample.MitreScale = Mitres[IndexA].Scale;
+			}
 			return Sample;
 		}
 		if (T >= 1.0)
@@ -441,6 +586,11 @@ namespace PCGUtilsDynMeshPathSweep
 			Sample.Position = B.Position;
 			Sample.Rotation = Frames[IndexB];
 			Sample.Scale = ScaleB;
+			if (Mitres.IsValidIndex(IndexB))
+			{
+				Sample.MitreAxis = Mitres[IndexB].Axis;
+				Sample.MitreScale = Mitres[IndexB].Scale;
+			}
 			return Sample;
 		}
 
@@ -462,17 +612,30 @@ namespace PCGUtilsDynMeshPathSweep
 		else
 		{
 			Sample.Position = FMath::Lerp(A.Position, B.Position, T);
+			if (UsesMitre(Options))
+			{
+				// A straight segment between two mitred corners: inner rings face along it, square to both offset
+				// lines, instead of turning between the two bisectors (which would thin them).
+				const FVector Chord = (B.Position - A.Position).GetSafeNormal();
+				if (!Chord.IsNearlyZero())
+				{
+					Sample.Rotation = FQuat::FindBetweenNormals(Sample.Rotation.GetForwardVector(), Chord) * Sample.Rotation;
+				}
+			}
 		}
 		return Sample;
 	}
 
-	bool BuildProfileSweep(const FPath& Path, TConstArrayView<FVector2D> Profile, const FProfileOptions& Options,
+	bool BuildProfileSweep(const FPath& InPath, TConstArrayView<FVector2D> Profile, const FProfileOptions& Options,
 		FDynamicMesh3& OutMesh, FSweepResult& OutResult, FText& OutError)
 	{
-		if (!PathSweepValidatePath(Path, OutError))
+		if (!PathSweepValidatePath(InPath, OutError))
 		{
 			return false;
 		}
+		FPathSweepPrepared Prepared;
+		PathSweepPrepare(InPath, Options, Prepared, OutResult);
+		const FPath& Path = *Prepared.Path;
 		const int32 NumProfile = Profile.Num();
 		if (NumProfile < 2 || (Options.bProfileClosed && NumProfile < 3))
 		{
@@ -506,7 +669,8 @@ namespace PCGUtilsDynMeshPathSweep
 		const bool bReverse = (Options.bProfileClosed && SignedArea < 0.0) != Options.bFlipNormals;
 
 		// Ring samples.
-		const TArray<FQuat> Frames = ComputePointFrames(Path, Options);
+		const TArray<FQuat>& Frames = Prepared.Frames;
+		const TConstArrayView<FCornerMitre> Mitres = Prepared.Mitres;
 		const int32 NumSegments = Path.NumSegments();
 		const int32 Steps = FMath::Max(0, Options.RingsPerSegment) + 1;
 		TArray<FSegmentSample> Rings;
@@ -519,12 +683,12 @@ namespace PCGUtilsDynMeshPathSweep
 				{
 					SeamRings.Add(Rings.Num());
 				}
-				Rings.Add(EvaluateSegment(Path, Frames, Segment, static_cast<double>(Step) / Steps, Options));
+				Rings.Add(EvaluateSegment(Path, Frames, Segment, static_cast<double>(Step) / Steps, Options, Mitres));
 			}
 		}
 		if (!Path.bClosed)
 		{
-			Rings.Add(EvaluateSegment(Path, Frames, NumSegments - 1, 1.0, Options));
+			Rings.Add(EvaluateSegment(Path, Frames, NumSegments - 1, 1.0, Options, Mitres));
 		}
 		const int32 NumRings = Rings.Num();
 
@@ -656,14 +820,18 @@ namespace PCGUtilsDynMeshPathSweep
 		return true;
 	}
 
-	bool BuildMeshSweep(const FPath& Path, TFunctionRef<const FDynamicMesh3*(int32 Segment)> GetSegmentSource,
+	bool BuildMeshSweep(const FPath& InPath, TFunctionRef<const FDynamicMesh3*(int32 Segment)> GetSegmentSource,
 		const FMeshOptions& Options, FDynamicMesh3& OutMesh, FSweepResult& OutResult, FText& OutError)
 	{
-		if (!PathSweepValidatePath(Path, OutError))
+		if (!PathSweepValidatePath(InPath, OutError))
 		{
 			return false;
 		}
-		const TArray<FQuat> Frames = ComputePointFrames(Path, Options);
+		FPathSweepPrepared Prepared;
+		PathSweepPrepare(InPath, Options, Prepared, OutResult);
+		const FPath& Path = *Prepared.Path;
+		const TArray<FQuat>& Frames = Prepared.Frames;
+		const TConstArrayView<FCornerMitre> Mitres = Prepared.Mitres;
 		const int32 NumSegments = Path.NumSegments();
 
 		OutMesh.Clear();
@@ -719,7 +887,7 @@ namespace PCGUtilsDynMeshPathSweep
 				const FVector Local = ToForwardSpace(Position, Options.ForwardAxis);
 				const uint8 Side = Info->Side.IsValidIndex(VertexID) ? Info->Side[VertexID] : 0;
 				const double T = Side == 1 ? 0.0 : Side == 2 ? 1.0 : FMath::Clamp((Local.X - Info->MinX) / Length, 0.0, 1.0);
-				return PathSweepPlace(EvaluateSegment(Path, Frames, Segment, T, Options), OffsetOf(Local));
+				return PathSweepPlace(EvaluateSegment(Path, Frames, Segment, T, Options, Mitres), OffsetOf(Local));
 			};
 
 			if (!bAttributesMatched)

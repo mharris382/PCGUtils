@@ -78,6 +78,50 @@ several `Create Primitive` nodes, or (once composition exists) be combined with 
 assembly. It travels through its own pin type (colored distinctly from DynMesh/DynMesh Selection pins) so it's
 visually obvious in the graph which pins carry "a plan for geometry" versus "geometry that already exists."
 
+### `Builder | Star` (2026-12-03)
+
+A star prism: `Points` tips (default 5, at least 3) at `Outer Radius` (50) and notches at `Inner Radius` (20), both
+absolute like the Cylinder's radius, `Height` 20 along +Z, `Height Steps` 0 extra rings, and `Rotation` 0 degrees
+(the first tip on +X). `Origin` (Base or Center) and the Primitive Options (PolyGroup mode, flip, material ID) work as
+on the Geometry Script primitives. Walls have one flat normal per edge, so tips and notches stay sharp; U runs round
+the outline by length and V up the wall. Each cap is a fan from a centre vertex (one cap group each), so the cap is
+two triangles per outline edge and its centre is a real vertex; with Height 0 the star is one flat, single-sided fan
+facing +Z. Counts: 2N(Height Steps + 2) + 2 vertices and 4N(Height Steps + 1) + 4N triangles for N points. Its natural
+bounds are those of the outline (not a circle), so Fitting uses the star's own extent. Each failed rule is its own
+graph error: Points below 3, a radius of 0 or less, Inner Radius not less than Outer Radius, negative Height or Height
+Steps, a non-finite Rotation. Source: `Elements/Creation/PrimitiveBuilder/PCGStarPrimitive.*`. Coverage:
+`PCGUtils.DynMesh.Builder.Star.*` (5 tests).
+
+### `Builder | Static Mesh` (2026-12-03)
+
+A leaf Builder whose shape is a Static Mesh asset. Settings: `Static Mesh` (soft reference, overridable, required),
+`LOD Index` (0), `Warn If Not Closed` (on), and the shared Fitting block and Primitive Options.
+
+- **Reading.** The node loads the asset synchronously and reads it through the plugin's Static Mesh brush cache
+  (`FStaticMeshBrushCache::FindOrBuildBrushMesh`, shared with Get Static Mesh Data and the Static Mesh Brush
+  components). LOD 0 is read the way Get Static Mesh Data reads it (the best available source mesh), so the two share a
+  cache entry; LOD 1 and above read that render LOD. The cache is game-thread only, so this node runs on the game
+  thread. Realising later only copies the cached mesh.
+- **Fitting.** The natural frame is the asset's own axes and pivot, and the natural bounds are the bounding box of the
+  mesh read at that LOD (for LOD 0 this matches the asset's bounds). Scale To Fit, Justification, Padding, Local
+  Transform and Orientation treat that box exactly as they treat a primitive's, and Builder | Refit / Retarget work on
+  it. With Scale To Fit None and no justification the asset keeps its size and pivot.
+- **Materials.** Material IDs are kept, and the realised DynMesh carries the asset's material slots in slot order.
+- **Open meshes.** A mesh with boundary edges (a non-manifold edge arrives that way too) is used as it is, never
+  repaired; the node warns with the number of boundary edges, since booleans need a closed mesh. Turn `Warn If Not
+  Closed` off to silence it. No closedness attribute is written: a Builder leaf has no path to the realised data's
+  metadata.
+- **Cache identity.** The Builder's CRC includes the asset path, the LOD index, the material slots and a hash of the
+  read mesh's vertices and triangles, so a reimport with new geometry changes it. The brush cache itself keys on the
+  mesh, the scale and the processing (LOD) settings and drops entries when the asset changes.
+- **Errors**, each its own message: Static Mesh not set; the asset could not be loaded (with its path); LOD Index
+  below 0; the asset has no render data; LOD Index past the asset's LOD count (with the count).
+- **No per-point mesh.** The other Builders have no per-seed shape data, so neither does this one; use several
+  Builders, or Extrude Along Path's Static Mesh shorthand for per-path meshes.
+
+Source: `Elements/Creation/PrimitiveBuilder/PCGStaticMeshPrimitive.*`. Coverage:
+`PCGUtils.DynMesh.Builder.StaticMesh.*` (5 tests).
+
 ### Current limits (by design, for now)
 
 Only a single `Primitive Builder` can feed `Create Primitive` today - there is no way yet to combine several

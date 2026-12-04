@@ -55,7 +55,7 @@ public:
 	int32 Sides = 16;
 
 	/** Values optionally written to @Data by Get PCG Volume Data, in either output mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG", meta=(ShowOnlyInnerProperties, SkipUCSModifiedProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Volume", meta=(ShowOnlyInnerProperties, SkipUCSModifiedProperties))
 	FVolumeComponentData VolumeData;
 
 	/** The engine Volume actor this component is on, which Owner Volume reads. Null on any other actor. */
@@ -79,26 +79,26 @@ public:
 	virtual void OnComponentCreated() override;
 
 #if WITH_EDITORONLY_DATA
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG|Editor")
-	bool bRegeneratePCGOnVolumeEdits = true;
-
-	UPROPERTY(EditAnywhere, Category="PCG|Editor", meta=(DisplayName="Editor Selected Color"))
-	FLinearColor EditorSelectedVolumeColor = FLinearColor::White;
-
-	UPROPERTY(EditAnywhere, Category="PCG|Editor", meta=(DisplayName="Editor Unselected Color"))
+	UPROPERTY(EditAnywhere, Category="Volume|Editor", meta=(DisplayName="Editor Unselected Color"))
 	FLinearColor EditorUnselectedVolumeColor = FLinearColor::Gray;
 
-	UPROPERTY(EditAnywhere, Category="PCG|Editor")
-	bool bDrawSelectedAsWireframe = false;
+	UPROPERTY(EditAnywhere, Category="Volume|Editor", meta=(DisplayName="Editor Selected Color"))
+	FLinearColor EditorSelectedVolumeColor = FLinearColor::White;
 
-	UPROPERTY(EditAnywhere, Category="PCG|Editor")
-	bool bDrawUnselectedAsWireframe = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Volume|Editor", meta=(DisplayName="Use Volume Color As Fill Color"))
+	bool bUseVolumeColorAsEditorColor = true;
 
-	UPROPERTY(EditAnywhere, Category="PCG|Editor", meta=(DisplayName="Fill Opacity", ClampMin="0", ClampMax="1", UIMin="0", UIMax="1"))
+	UPROPERTY(EditAnywhere, Category="Volume|Editor", meta=(DisplayName="Fill Opacity", ClampMin="0", ClampMax="1", UIMin="0", UIMax="1"))
 	float EditorFillOpacity = 0.1f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG|Editor", meta=(DisplayName="Use Volume Color As Fill Color"))
-	bool bUseVolumeColorAsEditorColor = true;
+	UPROPERTY(EditAnywhere, Category="Volume|Editor")
+	bool bDrawUnselectedAsWireframe = true;
+
+	UPROPERTY(EditAnywhere, Category="Volume|Editor")
+	bool bDrawSelectedAsWireframe = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Volume|Editor")
+	bool bRegeneratePCGOnVolumeEdits = true;
 #endif
 
 #if WITH_EDITOR

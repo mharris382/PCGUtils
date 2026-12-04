@@ -21,14 +21,6 @@ enum class EPCGVoxelOffsetUnits : uint8
 	Absolute UMETA(DisplayName="Absolute (World Units)"),
 };
 
-/** Where Amount Scale came from before it became a point shorthand. Kept only to load older graphs. */
-UENUM()
-enum class EPCGVoxelOffsetScaleInput : uint8
-{
-	Constant,
-	Attribute,
-};
-
 /** What a negative Amount of a cell or more does to the cells it takes away. */
 UENUM(BlueprintType)
 enum class EPCGVoxelOffsetRemovedCells : uint8
@@ -235,15 +227,6 @@ protected:
 	/** Older graphs: the axes the offset moved along (an EPCGVoxelAxes mask), now both directions of each in Directions. */
 	UPROPERTY()
 	int32 Axes = static_cast<int32>(EPCGVoxelAxes::All);
-
-	/** Older graphs: Constant or Attribute for Amount Scale, now AmountScale.Input. */
-	UPROPERTY()
-	EPCGVoxelOffsetScaleInput AmountScaleInput_DEPRECATED = EPCGVoxelOffsetScaleInput::Constant;
-
-	/** Older graphs: the Amount Scale attribute, now AmountScale.Attribute. */
-	UPROPERTY()
-	FPCGAttributePropertyInputSelector AmountScaleAttribute_DEPRECATED;
-
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual FPCGElementPtr CreateElement() const override;

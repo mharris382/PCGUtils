@@ -9,7 +9,7 @@
 /**
  * Collects UShapePathComponent path points from actors and outputs them as PCG PointData.
  * One UPCGPointData per component — each path point becomes one PCG point in world space.
- * If the component's PreProcessShapePath override graph is active, its path is stamped into
+ * If the component's Path Data has a Process Path Graph set, its path is stamped into
  * the @Data metadata root so downstream PCG graphs can resolve it.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Paths")

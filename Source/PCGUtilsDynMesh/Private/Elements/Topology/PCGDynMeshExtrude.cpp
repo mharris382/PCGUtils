@@ -5,7 +5,6 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Elements/Topology/PCGDynMeshFaceRegion.h"
 #include "Operations/OffsetMeshRegion.h"
-#include "PCGUtilsCustomVersion.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "PCGPin.h"
 #include "PCGUtilsDynMesh.h"
@@ -224,32 +223,6 @@ FText UPCGDynMeshExtrudeSettings::GetBuilderInputRejectionReason() const
 		return PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason();
 	}
 	return LOCTEXT("BuilderRejected", "Extrude Faces reads Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Distance to Constant.");
-}
-
-void UPCGDynMeshExtrudeSettings::PostLoad()
-{
-	Super::PostLoad();
-
-	if (GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::InputShorthands)
-	{
-		Distance.Input = EPCGUtilsInputValueType::Constant;
-		Distance.Constant = Options_DEPRECATED.Distance;
-		DirectionMode = Options_DEPRECATED.DirectionMode;
-		Direction = Options_DEPRECATED.Direction;
-		AreaMode = Options_DEPRECATED.AreaMode;
-		GroupOptions = Options_DEPRECATED.GroupOptions;
-		UVScale = Options_DEPRECATED.UVScale;
-		bSolidsToShells = Options_DEPRECATED.bSolidsToShells;
-		UE_LOG(LogPCGUtilsDynMesh, Log, TEXT("Extrude Faces '%s': migrated Options to flattened settings (Distance %g as Constant)."),
-			*GetPathName(), Distance.Constant);
-	}
-
-	// Direction Mode moved from Geometry Script's enum to one that also has Per Face Normal; same values, same label.
-	if (GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::ExtrudePerFaceNormal)
-	{
-		ExtrudeDirection = DirectionMode == EGeometryScriptLinearExtrudeDirection::AverageFaceNormal
-			? EPCGUtilsDynMeshExtrudeDirection::AverageFaceNormal : EPCGUtilsDynMeshExtrudeDirection::FixedDirection;
-	}
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshExtrudeSettings::InputPinProperties() const

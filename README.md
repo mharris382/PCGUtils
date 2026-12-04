@@ -175,7 +175,9 @@ middle of that pipeline.
 A **Builder** is a recipe for geometry rather than geometry itself — a plan that has not been executed yet.
 
 Eleven Builder nodes cover the Geometry Script primitives (Box, Sphere, Capsule, Cylinder, Cone, Torus,
-Rectangle, Rounded Rectangle, Disc, Linear Stairs, Curved Stairs). Each exposes its parameters as normal
+Rectangle, Rounded Rectangle, Disc, Linear Stairs, Curved Stairs). `Builder | Star` adds a star prism with a fanned
+cap, and `Builder | Static Mesh` makes any Static Mesh asset (at a chosen LOD, materials kept) a Builder like the
+others, fitted by the asset's own bounds. Each exposes its parameters as normal
 overrideable PCG properties, plus a shared **Fitting** block that decides how the shape is sized and placed
 against a seed point's own bounds:
 
@@ -229,9 +231,10 @@ that take directions or distances work in the coordinate space of the mesh they 
 
 A representative sample rather than a full node list — see *Examples and documentation* below.
 
-**Creation** — `Create Primitive`, eleven primitive `… Builder` nodes, `SplineMesh To DynMesh` (deforms a
+**Creation** — `Create Primitive`, the primitive `Builder | …` nodes (the eleven Geometry Script shapes, Star, and
+Static Mesh), `SplineMesh To DynMesh` (deforms a
 static mesh along every segment of a PCG spline), `Extrude Along Path` (Blender-style curve to mesh: sweeps a
-profile, or stretches and welds a Static Mesh or Builder over every path segment), `Get Spline Mesh Data` (extracts already-authored Spline Mesh
+profile with mitred corners, or stretches and welds a Static Mesh or Builder over every path segment), `Get Spline Mesh Data` (extracts already-authored Spline Mesh
 Component geometry from actors in the level).
 
 **Topology** — `DynMesh Boolean` (full Geometry Script boolean set, N:N / N:1 / 1:N broadcasting, sequential
@@ -378,6 +381,11 @@ automatic source-change detection, and manual refresh. Its visualizer marks the 
 control points — Circle, Arc, Rectangle, Polygon and Star are built in. **PCG Shape Spline Component**
 generates a real spline component from the same generators, optionally preserving manual point offsets as
 generator settings change.
+
+**Path | Offset** grows or shrinks paths by a distance. Closed paths use the engine's Clipper2 offset with Mitre,
+Round or Square joins, so an inset can split a path into several pieces or remove it; open paths get a parallel path
+on one side or a closed outline. Point attributes carry onto the new points (interpolated, nearest, or none). See
+[Docs/PCGUtils/PathOffset.md](Docs/PCGUtils/PathOffset.md).
 
 ![](https://i.imgur.com/utLnXaE.png)
 
@@ -706,11 +714,13 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtilsFracture.md` | The full fracture pipeline, node reference, cluster interop and troubleshooting |
 | `Docs/PCGUtilsVoxel.md` | The voxel contract, chunks, and the Voxel nodes |
 | `Docs/PCGUtilsSelectors.md` | Point selectors (`Selector \| In Bounds`), each domain's conversion to points, the per-domain wrappers, and how to add a selector or a domain |
-| `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md` | Builder fitting, padding and alignment |
+| `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md` | Builder fitting, padding and alignment; `Builder \| Star` and `Builder \| Static Mesh` |
 | `Docs/PCGUtilsDynMesh/OffsetSurface.md` | `DynMesh \| Offset Surface`: growing or shrinking a mesh along its faces, per-direction flags |
 | `Docs/PCGUtilsDynMesh/Displace.md` | `DynMesh \| Displace`: texture displacement, triplanar mapping, the per-vertex scale modifier |
 | `Docs/PCGUtilsNiagara.md` | `Niagara \| Write User Parameters`: writing attribute values and arrays to Niagara components |
 | `Docs/PCGUtils/CaptureRestorePointProperties.md` | Capture / Restore point properties, several per node |
+| `Docs/PCGUtils/PathOffset.md` | `Path \| Offset`: Clipper2 offsets of closed paths, parallel paths and outlines of open ones, attribute inheritance |
+| `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md` | `DynMesh \| Extrude Along Path`: profile and mesh sweeps, mitred corners, the side convention |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
 | `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters` / `Get Actor Bake Save Parameters`: bake settings or node fallback, derived names, labels, replacing the BakeMesh reference subgraphs |
 

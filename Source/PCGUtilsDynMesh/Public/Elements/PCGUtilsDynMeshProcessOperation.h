@@ -121,6 +121,14 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessInvocation
 	 */
 	bool bHasBuilderFrame = false;
 	FTransform BuilderFrame = FTransform::Identity;
+
+	/**
+	 * Deferred mode only: the realised result of the decorator's optional reference Builder, evaluated for the same
+	 * seed (see UPCGUtilsDynMeshProcessBuilderFactoryData::ReferenceBuilder). Read-only; null when there is none.
+	 */
+	const UPCGDynamicMeshData* ReferenceMeshData = nullptr;
+	bool bHasReferenceBuilderFrame = false;
+	FTransform ReferenceBuilderFrame = FTransform::Identity;
 };
 
 /**

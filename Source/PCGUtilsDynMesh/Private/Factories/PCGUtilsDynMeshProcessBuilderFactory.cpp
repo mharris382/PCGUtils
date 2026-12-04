@@ -41,6 +41,14 @@ namespace
 			// Created once per materializer rather than once per seed, so a child leaf keeps its own per-node
 			// caches (eg the primitive's reference mesh) across every seed it is evaluated for.
 			ChildOperation = Factory->ChildBuilder->CreateOperation(Context);
+			if (Factory->ReferenceBuilder)
+			{
+				ReferenceOperation = Factory->ReferenceBuilder->CreateOperation(Context);
+				if (!ReferenceOperation.IsValid())
+				{
+					return false;
+				}
+			}
 			return ChildOperation.IsValid();
 		}
 
@@ -74,6 +82,22 @@ namespace
 			Invocation.SourceMeshData = Resolved.MeshData;
 			Invocation.bHasBuilderFrame = ChildResult.bHasBuilderFrame;
 			Invocation.BuilderFrame = ChildResult.BuilderFrame;
+
+			// The reference is realised for the same seed, after the child, and only read.
+			FPCGUtilsDynMeshBuildResult ReferenceResult;
+			if (ReferenceOperation.IsValid())
+			{
+				if (!ReferenceOperation->Build(BuildContext, ReferenceResult) || !ReferenceResult.IsValid())
+				{
+					PCGLog::LogErrorOnGraph(FText::Format(
+						LOCTEXT("ReferenceBuildFailed", "{0}: its reference Builder could not be realised for this seed; the seed was skipped."),
+						FText::FromName(Factory->ProcessLabel)), EvaluationContext);
+					return false;
+				}
+				Invocation.ReferenceMeshData = ReferenceResult.MeshData;
+				Invocation.bHasReferenceBuilderFrame = ReferenceResult.bHasBuilderFrame;
+				Invocation.ReferenceBuilderFrame = ReferenceResult.BuilderFrame;
+			}
 
 			FPCGUtilsDynMeshProcessOutcome Outcome;
 			if (!Factory->Operation->Execute(Invocation, Outcome))
@@ -112,6 +136,7 @@ namespace
 	private:
 		TObjectPtr<const UPCGUtilsDynMeshProcessBuilderFactoryData> Factory;
 		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> ChildOperation;
+		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> ReferenceOperation;
 	};
 }
 
@@ -133,6 +158,15 @@ void UPCGUtilsDynMeshProcessBuilderFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 
 	uint32 ConfigCrc = OperationConfigCrc;
 	Ar << ConfigCrc;
+
+	if (ReferenceBuilder)
+	{
+		// DataDependencies is an unordered set, so fold the reference's role in too: child A with reference B must not
+		// alias child B with reference A. Nothing is added without a reference, so existing identities do not change.
+		uint32 ReferenceCrc = ReferenceBuilder->GetOrComputeCrc(true).GetValue();
+		uint8 ReferenceRole = 1;
+		Ar << ReferenceRole << ReferenceCrc;
+	}
 
 	uint8 PolicyRequiresSelection = Policy.bRequiresSelection ? 1 : 0;
 	uint8 PolicyRequiresDomain = Policy.bRequiresSpecificDomain ? 1 : 0;

@@ -239,7 +239,6 @@ namespace PCGVoxelOffsetSurfacePrivate
 
 UPCGVoxelOffsetSurfaceSettings::UPCGVoxelOffsetSurfaceSettings()
 {
-	AmountScaleAttribute_DEPRECATED.SetAttributeName(TEXT("AmountScale"));
 }
 
 void UPCGVoxelOffsetSurfaceSettings::PostLoad()
@@ -250,16 +249,7 @@ void UPCGVoxelOffsetSurfaceSettings::PostLoad()
 	{
 		Directions = PCGVoxel::DirectionsFromAxes(Axes);
 		Axes = static_cast<int32>(EPCGVoxelAxes::All);
-	}
-	// Amount Scale was a number plus an Input enum and an attribute; the number loads into the shorthand's constant
-	// by itself, the attribute mode is carried over here.
-	if (AmountScaleInput_DEPRECATED == EPCGVoxelOffsetScaleInput::Attribute)
-	{
-		AmountScale.Input = EPCGUtilsPointInputValueType::Attribute;
-		AmountScale.Attribute = AmountScaleAttribute_DEPRECATED;
-		AmountScaleInput_DEPRECATED = EPCGVoxelOffsetScaleInput::Constant;
-	}
-}
+	}}
 
 #if WITH_EDITOR
 FText UPCGVoxelOffsetSurfaceSettings::GetDefaultNodeTitle() const

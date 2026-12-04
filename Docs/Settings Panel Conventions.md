@@ -9,7 +9,7 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
 - Headers appear in the order their first property is met, the node's own class first, then each parent class in turn. So a node's own `Settings` properties come first without any `PrioritizeCategories`.
 - Inside a header, properties appear in declaration order. Declaration order is the display order.
 - `Category="Settings|Group"` makes a collapsible group *inside* the Settings header.
-- A struct property with `ShowOnlyInnerProperties` is flattened: each member appears under **the member's own** `Category`, as a top-level header. The category on the struct property itself is ignored for the members. Member categories of a flattened struct therefore follow these rules too.
+- A struct property with `ShowOnlyInnerProperties` is flattened: each member appears under **the member's own** `Category`, as a top-level header. The category on the struct property itself is ignored for the members. Member categories of a flattened struct therefore follow these rules too. One exception: a member whose `Category` is the struct's own name (without the `F`, for example `PointComponentData`) goes under the struct property's category instead. Structs that components flatten under their own header use this (see Not covered).
 - A struct property without `ShowOnlyInnerProperties` is one expandable row; member categories become groups inside that row.
 - `UPCGSettings` has a `Seed` in `Settings` that hides when the node does not use a seed. A node with nothing of its own in `Settings` shows an empty Settings header.
 
@@ -41,4 +41,4 @@ Every PCGUtils node shows `Tools > Node Documentation` at the top of its panel. 
 
 ## Not covered
 
-Actors, components, data assets and Blueprint function categories keep their own categories. The class-level `Category="PCGUtils|..."` on `UCLASS` is the palette path, not a panel header.
+Actors, components, data assets and Blueprint function categories keep their own categories. A component should still show its own settings under one header named for it (Marker, Volume, Brush; the splines and shape path use PCG), with an `Editor` group inside it for how it draws, and a flattened struct's members should use the struct-name category above so they join that header. The modifier stack keeps its own Modifiers header. The class-level `Category="PCGUtils|..."` on `UCLASS` is the palette path, not a panel header.

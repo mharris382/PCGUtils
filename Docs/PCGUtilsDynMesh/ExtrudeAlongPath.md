@@ -1,6 +1,6 @@
 # DynMesh | Extrude Along Path
 
-Built 2026-12-01 at the designer's request. It works like Blender's Curve to Mesh, with a second mode that stretches
+Built 2026-12-01 at the designer's request; mitred corners added 2026-12-03. It works like Blender's Curve to Mesh, with a second mode that stretches
 a whole 3D mesh along the path instead of a flat profile. Source: `Elements/Creation/PCGDynMeshExtrudeAlongPath.*`
 (the node) and `Geometry/PCGUtilsDynMeshPathSweep.*` (the geometry, no PCG dependency) in `PCGUtilsDynMesh`.
 
@@ -46,6 +46,10 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Cap Ends` | on | Closes the two ends of an open path. Profile: needs a closed profile (an open one warns). Mesh: keeps the mesh's front faces on the first segment and its back faces on the last. |
 | `Flip Normals` | off | Reverses every face. |
 | `Hard Edge Angle` | 60 | Edges sharper than this keep split normals: profile corners, and seams of a mesh sweep. |
+| **Corners** group | | |
+| `Corner Mode` | Mitre (Legacy on nodes saved before 2026-12-03) | Mitre: at a corner the cross-section lies on the bisector plane and is stretched by 1 / cos(turn / 2), so the shape keeps its full width measured square to each leg (a picture-frame mitre). A closed path's seam point is mitred too. Legacy: square to the bisector and not stretched, so a thick shape is narrower across the corner by cos(turn / 2) (0.71 at 90 degrees). Mitre applies with Orientation Follow Path only. |
+| `Mitre Limit` | 4 | Largest stretch, as the ratio 1 / cos(turn / 2), the same measure as an SVG stroke's miter limit (1.414 at 90 degrees, 2 at 120, 4 at about 151). A sharper corner is stretched by the limit only, so it is thinner there, and the node warns ("needs a mitre ratio of ..."). Must be 1 or more. |
+| `Sharp Angle Threshold` | 60 | With Use Tangents on and derived tangents, a point where the path turns by at least this many degrees is a corner: the path runs straight into and out of it and it is mitred. Smaller turns stay curved, so a sampled arc stays smooth. Spline and read tangents are used as given. With Use Tangents off every point is a corner. 180 turns sharpening off. Must be from 0 to 180. |
 | **Path** group | | |
 | `Path Closed Attribute Name` | IsClosed | Optional `@Data` Boolean on a point path. Without it the path is open. |
 | `Read Point Tangents` | off | Read tangents from two point attributes instead of deriving them from neighbours (Catmull-Rom). |
@@ -62,6 +66,13 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Copy Data Attributes` | on | Copies the path's `@Data` onto the mesh. Tags are always carried. |
 | **Selection Outputs** | off | `Output Caps` and `Output Seams` add the Caps and Seams pins. Not overridable, because they add pins. |
 | **Advanced** | | `Write Mesh ID` stamps a new mesh ID and an operation count of 0. The identity attributes are never copied from the path. |
+
+## Side convention
+
+Profile +Y is the right of travel and profile +Z is up. For a path running along +X with Z up, profile +Y lands on
+world +Y. To put the profile on the other side of the path (for example the inside of a turn that bends to the
+left), negate the profile's Y or reverse the path. Pinned by
+`PCGUtils.DynMesh.ExtrudeAlongPath.ProfilePlusYIsRightOfTravel`.
 
 ## Mesh mode in detail
 
@@ -93,8 +104,11 @@ segment's Builder result.
 
 - Mesh mode does not add vertices. A mesh with no middle vertices along its forward axis cannot bend; give it
   subdivisions (a Builder's Steps) if the path curves. A `Subdivisions Along Segment` option would remove this limit.
-- Corners of straight segments are not mitered: the cross-section at a corner is perpendicular to the bisector and
-  keeps its size, so thick shapes thin out at sharp corners.
+- Mitre is skipped under Orientation Point Rotation (each point's rotation is used as it is), and Legacy keeps the old
+  unmitred corners.
+- A mitred corner sharper than Mitre Limit is thinner than the legs (with a warning). There is no bevel or round join.
+- Rings Per Segment rings that lie closer to a corner than half the cross-section width fold back on the inner side of
+  the turn, because each ring is square to its segment. Keep extra rings off short segments next to sharp corners.
 - Negative point scale turns faces inside out.
 - A spline point with broken tangents gives a small kink at that point.
 - A Builder sees the segment's chord length, not its curved length.

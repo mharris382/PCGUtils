@@ -2,6 +2,8 @@
 
 #include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilders.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGStarPrimitive.h"
+#include "Utils/PCGLogErrors.h"
 
 #include "PCGContext.h"
 
@@ -41,6 +43,8 @@ PCG_DEFINE_BUILDER_TEXT(UPCGCapsuleBuilderSettings, "Builder | Capsule",
 	"A deferred Capsule with overridable radius, line length, and step counts.")
 PCG_DEFINE_BUILDER_TEXT(UPCGCylinderBuilderSettings, "Builder | Cylinder",
 	"A deferred Cylinder with overridable radius, height, step counts, and capping.")
+PCG_DEFINE_BUILDER_TEXT(UPCGStarBuilderSettings, "Builder | Star",
+	"A deferred star prism: tip count, outer and inner radius, height and rotation are overridable pins. The first tip points along +X at Rotation 0; each cap is a fan from a centre vertex.")
 PCG_DEFINE_BUILDER_TEXT(UPCGConeBuilderSettings, "Builder | Cone",
 	"A deferred Cone or truncated cone with overridable base/top radii, height, and step counts.")
 PCG_DEFINE_BUILDER_TEXT(UPCGTorusBuilderSettings, "Builder | Torus",
@@ -121,6 +125,63 @@ UPCGCreatePrimitiveSettingsBase* UPCGCylinderBuilderSettings::CreatePrimitiveSet
 		Result->RadialSteps = RadialSteps;
 		Result->HeightSteps = HeightSteps;
 		Result->bCapped = bCapped;
+		Result->Origin = Origin;
+	}
+	return Result;
+}
+
+UPCGUtilsDynMeshFactoryData* UPCGStarBuilderSettings::CreateFactory(
+	FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory) const
+{
+	auto Fail = [InContext](const FText& Message)
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("StarErrorPrefix", "Builder | Star: {0}"), Message), InContext);
+		return nullptr;
+	};
+	if (Points < 3)
+	{
+		return Fail(FText::Format(LOCTEXT("StarPoints", "Points is {0}; a star needs at least 3."), FText::AsNumber(Points)));
+	}
+	if (!(OuterRadius > 0.0f))
+	{
+		return Fail(FText::Format(LOCTEXT("StarOuter", "Outer Radius is {0}; it must be greater than 0."), FText::AsNumber(OuterRadius)));
+	}
+	if (!(InnerRadius > 0.0f))
+	{
+		return Fail(FText::Format(LOCTEXT("StarInner", "Inner Radius is {0}; it must be greater than 0."), FText::AsNumber(InnerRadius)));
+	}
+	if (!(InnerRadius < OuterRadius))
+	{
+		return Fail(FText::Format(LOCTEXT("StarInnerOuter", "Inner Radius ({0}) must be less than Outer Radius ({1})."),
+			FText::AsNumber(InnerRadius), FText::AsNumber(OuterRadius)));
+	}
+	if (!(Height >= 0.0f))
+	{
+		return Fail(FText::Format(LOCTEXT("StarHeight", "Height is {0}; it must be 0 or more."), FText::AsNumber(Height)));
+	}
+	if (HeightSteps < 0)
+	{
+		return Fail(FText::Format(LOCTEXT("StarHeightSteps", "Height Steps is {0}; it must be 0 or more."), FText::AsNumber(HeightSteps)));
+	}
+	if (!FMath::IsFinite(Rotation))
+	{
+		return Fail(LOCTEXT("StarRotation", "Rotation is not a finite number."));
+	}
+	return Super::CreateFactory(InContext, InFactory);
+}
+
+UPCGCreatePrimitiveSettingsBase* UPCGStarBuilderSettings::CreatePrimitiveSettings(FPCGContext* InContext) const
+{
+	UPCGCreatePrimitiveStarSettings* Result =
+		MakePrimitiveSettings<UPCGCreatePrimitiveStarSettings>(InContext, PrimitiveOptions);
+	if (Result)
+	{
+		Result->Points = Points;
+		Result->OuterRadius = OuterRadius;
+		Result->InnerRadius = InnerRadius;
+		Result->Height = Height;
+		Result->HeightSteps = HeightSteps;
+		Result->Rotation = Rotation;
 		Result->Origin = Origin;
 	}
 	return Result;

@@ -5,28 +5,6 @@ UShapePathComponent::UShapePathComponent()
 	Generator = CreateDefaultSubobject<UCircleGenerator>(TEXT("DefaultGenerator"));
 }
 
-void UShapePathComponent::PostLoad()
-{
-	Super::PostLoad();
-	if (!bPathDataMigrated)
-	{
-		PathData.ProcessPathGraph = PreProcessShapePath;
-		PathData.Height = PathHeight;
-		PathData.GroupID = GroupID;
-		PathData.bSetPathDensity = bSetPathDensity;
-		PathData.PathDensity = PathDensity;
-		PathData.bSetPathColor = bSetPathColor;
-		PathData.PathColor = PathColor;
-		bPathDataMigrated = true;
-	}
-}
-
-void UShapePathComponent::OnComponentCreated()
-{
-	Super::OnComponentCreated();
-	bPathDataMigrated = true;
-}
-
 void UShapePathComponent::RebuildPoints()
 {
 	CachedPoints.Reset();
