@@ -44,6 +44,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshSelectionFactoryGroupProviderSettings
 {
 	GENERATED_BODY()
 
+protected:
+	/** Auto combines in the consumer's element type; a fixed Selection Domain combines in that type, then converts. */
+	virtual bool ExposesSelectionDomain() const override { return true; }
+
+
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshSelectionFactoryGroup"); }

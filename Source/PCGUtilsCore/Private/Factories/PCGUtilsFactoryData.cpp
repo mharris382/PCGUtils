@@ -22,6 +22,18 @@ void UPCGUtilsFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
 {
 	Super::AddToCrc(Ar, bFullDataCrc);
 
+	// Derived factories add their configuration (Invert, thresholds, group mode, Builder parameters...) only to
+	// the full Crc. PCG computes the Crcs of a node's output with bFullDataCrc = false, and a downstream node's
+	// cache key is built from those, so without an identity here two differently configured factories of one
+	// class collided and downstream nodes returned their stale cached result: toggling Invert, switching AND to
+	// NOT or changing a Builder's dimensions appeared to do nothing. The engine contract (UPCGData::AddToCrc)
+	// is "add all required data, or fall back to the unique object UID"; factories are small immutable
+	// objects recreated whenever their node re-executes, so the UID is exact.
+	if (!bFullDataCrc)
+	{
+		AddUIDToCrc(Ar);
+	}
+
 	int32 LocalPriority = Priority;
 	Ar << LocalPriority;
 

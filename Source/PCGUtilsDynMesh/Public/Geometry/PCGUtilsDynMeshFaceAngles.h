@@ -17,6 +17,13 @@ namespace PCGUtilsDynMeshFaceAngles
 		const UPCGData* MeshData, double& OutThresholdDot, FText& OutError);
 
 	/** Boundary edges and edges incident to a degenerate face cannot pass a two-face comparison. */
+	/**
+	 * +1 when the surface folds convexly across the edge (a ridge: the far corner of one face lies behind the
+	 * other face's plane), -1 when concave (a valley), 0 for a flat, boundary or degenerate edge. Assumes
+	 * consistent winding with outward normals.
+	 */
+	PCGUTILSDYNMESH_API int32 ClassifyFold(const UE::Geometry::FDynamicMesh3& Mesh, int32 EdgeID);
+
 	PCGUTILSDYNMESH_API bool TestEdge(const UE::Geometry::FDynamicMesh3& Mesh, int32 EdgeID,
 		const FPCGUtilsDynMeshDotComparison& Comparison, double ThresholdDot);
 }

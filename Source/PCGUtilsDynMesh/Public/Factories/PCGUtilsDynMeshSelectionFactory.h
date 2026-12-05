@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "Conversions/PCGUtilsConversionRegistry.h"
+#include "Elements/Selections/PCGUtilsDynMeshSelectionTypes.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
 #include "Selections/GeometrySelection.h"
@@ -74,13 +75,33 @@ public:
 	UPROPERTY()
 	bool bInvertSelection = false;
 
+	/**
+	 * Element type the predicate is tested on. Auto tests the consumer's element type (the behaviour before this
+	 * setting existed). A fixed domain tests that type, then converts the result to the consumer's type; Invert
+	 * is still applied afterwards, in the consumer's type.
+	 */
+	UPROPERTY()
+	EPCGUtilsDynMeshSelectorDomain SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Auto;
+
 	virtual bool SupportsDomain(const FPCGUtilsDynMeshSelectionDomain& Domain) const;
+
+	/**
+	 * Whether this selector can be tested on ElementType using that element's own data, which is what a fixed
+	 * Selection Domain asks for. Selectors that test any element directly (bounds, distance...) return true.
+	 */
+	virtual bool SupportsSelectionDomain(UE::Geometry::EGeometryElementType ElementType) const;
+
+	/** The fixed element type Selection Domain names; false for Auto. */
+	bool GetFixedElementType(UE::Geometry::EGeometryElementType& OutElementType) const;
 
 	/** Creates and context-binds a runtime operation. Common initialization cannot be bypassed by subclasses. */
 	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperation(FPCGContext* InContext) const;
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationInternal() const;
+
+	/** Conversion rule used when a fixed Selection Domain result converts to the consumer's element type. */
+	virtual bool AllowsPartialInclusionWhenConverting() const { return true; }
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };
 

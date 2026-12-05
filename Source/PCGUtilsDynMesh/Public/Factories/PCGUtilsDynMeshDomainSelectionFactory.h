@@ -49,11 +49,15 @@ public:
 	/** Canonical native domain used when a caller is not adapting for a particular consumer. */
 	UE::Geometry::EGeometryElementType GetNativeElementType() const { return GetNativeElementTypeInternal(); }
 
+	/**
+	 * Native domain used for one consumer domain. A fixed Selection Domain the predicate can test with the
+	 * element's own data wins; otherwise the selector's own choice (its canonical native domain by default).
+	 */
 	UE::Geometry::EGeometryElementType GetNativeElementType(
-		const FPCGUtilsDynMeshSelectionDomain& RequestedDomain) const
-	{
-		return GetNativeElementTypeForDomainInternal(RequestedDomain);
-	}
+		const FPCGUtilsDynMeshSelectionDomain& RequestedDomain) const;
+
+	/** True when the native predicate can be tested on every element of the type, using that element's own data. */
+	virtual bool SupportsSelectionDomain(UE::Geometry::EGeometryElementType ElementType) const override;
 	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateNativeOperation(FPCGContext* InContext) const;
 
 protected:
@@ -69,6 +73,14 @@ protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateNativeOperationInternal() const PURE_VIRTUAL(
 		UPCGUtilsDynMeshDomainSelectionFactoryData::CreateNativeOperationInternal,
 		return nullptr;);
+
+	/** Element types the native predicate supports besides its canonical one. Defaults to the canonical type only. */
+	virtual bool SupportsNativeElementTypeInternal(UE::Geometry::EGeometryElementType ElementType) const
+	{
+		return ElementType == GetNativeElementTypeInternal();
+	}
+
+	virtual bool AllowsPartialInclusionWhenConverting() const override { return bAllowPartialInclusion; }
 
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationInternal() const final;
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;

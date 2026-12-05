@@ -8,7 +8,10 @@
 
 #include "PCGDynMeshNormalSelectionFactory.generated.h"
 
-/** Tests face or vertex normals directly and adapts face results for edge consumers. */
+/**
+ * Tests face or vertex normals directly and, with Selection Domain Auto, adapts face results for edge consumers.
+ * Selection Domain Edges tests each edge's own normal; Vertices tests the angle-weighted vertex normal.
+ */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections")
 class PCGUTILSDYNMESH_API UPCGDynMeshNormalSelectionFactoryData
 	: public UPCGUtilsDynMeshDomainSelectionFactoryData
@@ -33,6 +36,13 @@ protected:
 		return RequestedDomain.ElementType == UE::Geometry::EGeometryElementType::Vertex
 			? UE::Geometry::EGeometryElementType::Vertex
 			: UE::Geometry::EGeometryElementType::Face;
+	}
+	/** Selection Domain may test vertices, edges (average of the adjacent face normals) or triangles directly. */
+	virtual bool SupportsNativeElementTypeInternal(UE::Geometry::EGeometryElementType ElementType) const override
+	{
+		return ElementType == UE::Geometry::EGeometryElementType::Vertex ||
+			ElementType == UE::Geometry::EGeometryElementType::Edge ||
+			ElementType == UE::Geometry::EGeometryElementType::Face;
 	}
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateNativeOperationInternal() const override;
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -72,6 +82,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
+
+protected:
+	virtual bool ExposesSelectionDomain() const override { return true; }
+
+public:
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;

@@ -278,6 +278,24 @@ bool UPCGUtilsDynMeshDomainSelectionFactoryData::SupportsDomain(
 		IsSupportedElementType(Domain.ElementType);
 }
 
+UE::Geometry::EGeometryElementType UPCGUtilsDynMeshDomainSelectionFactoryData::GetNativeElementType(
+	const FPCGUtilsDynMeshSelectionDomain& RequestedDomain) const
+{
+	UE::Geometry::EGeometryElementType FixedElementType;
+	if (GetFixedElementType(FixedElementType) && RequestedDomain.ElementType == FixedElementType &&
+		SupportsNativeElementTypeInternal(FixedElementType))
+	{
+		return FixedElementType;
+	}
+	return GetNativeElementTypeForDomainInternal(RequestedDomain);
+}
+
+bool UPCGUtilsDynMeshDomainSelectionFactoryData::SupportsSelectionDomain(
+	UE::Geometry::EGeometryElementType ElementType) const
+{
+	return IsSupportedElementType(ElementType) && SupportsNativeElementTypeInternal(ElementType);
+}
+
 TSharedPtr<FPCGUtilsDynMeshSelectionOperation>
 UPCGUtilsDynMeshDomainSelectionFactoryData::CreateNativeOperation(FPCGContext* InContext) const
 {

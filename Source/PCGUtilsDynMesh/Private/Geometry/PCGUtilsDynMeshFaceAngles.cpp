@@ -63,4 +63,25 @@ bool PCGUtilsDynMeshFaceAngles::TestEdge(const UE::Geometry::FDynamicMesh3& Mesh
 	return Comparison.Test(FMath::Clamp(A.Dot(B), -1.0, 1.0), ThresholdDot);
 }
 
+int32 PCGUtilsDynMeshFaceAngles::ClassifyFold(const UE::Geometry::FDynamicMesh3& Mesh, int32 EdgeID)
+{
+	if (!Mesh.IsEdge(EdgeID)) { return 0; }
+	const UE::Geometry::FIndex2i Faces = Mesh.GetEdgeT(EdgeID);
+	if (!Mesh.IsTriangle(Faces.A) || !Mesh.IsTriangle(Faces.B)) { return 0; }
+	const UE::Geometry::FIndex2i EdgeV = Mesh.GetEdgeV(EdgeID);
+	const UE::Geometry::FIndex3i TriB = Mesh.GetTriangle(Faces.B);
+	int32 FarVertex = UE::Geometry::FDynamicMesh3::InvalidID;
+	for (int32 Corner = 0; Corner < 3; ++Corner)
+	{
+		if (TriB[Corner] != EdgeV.A && TriB[Corner] != EdgeV.B) { FarVertex = TriB[Corner]; }
+	}
+	const FVector3d NormalA = Mesh.GetTriNormal(Faces.A);
+	if (FarVertex == UE::Geometry::FDynamicMesh3::InvalidID || NormalA.SquaredLength() < 0.5) { return 0; }
+	FVector3d ToFar = Mesh.GetVertex(FarVertex) - Mesh.GetVertex(EdgeV.A);
+	if (!ToFar.Normalize()) { return 0; }
+	// Relative tolerance: sin of the fold angle; ~1e-6 rad counts as flat.
+	const double Side = NormalA.Dot(ToFar);
+	return Side < -1e-6 ? 1 : (Side > 1e-6 ? -1 : 0);
+}
+
 #undef LOCTEXT_NAMESPACE

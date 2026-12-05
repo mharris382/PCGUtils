@@ -91,6 +91,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshInsideMeshSelectionFactoryProviderSettings
 {
 	GENERATED_BODY()
 
+protected:
+	/** Tests any element type directly, so Selection Domain is meaningful here. */
+	virtual bool ExposesSelectionDomain() const override { return true; }
+
+
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshInsideMeshSelectionFactory"); }

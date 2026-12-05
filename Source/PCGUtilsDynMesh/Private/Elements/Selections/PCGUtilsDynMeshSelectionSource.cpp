@@ -52,7 +52,44 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshSelectionSourceSettings::CreateFact
 		return nullptr;
 	}
 	Selector->bInvertSelection = bInvertSelection;
+	Selector->SelectionDomain = SelectionDomain;
+
+	UE::Geometry::EGeometryElementType FixedElementType;
+	if (Selector->GetFixedElementType(FixedElementType) && !Selector->SupportsSelectionDomain(FixedElementType))
+	{
+		// Exact failed invariant: the chosen domain, and the domains this selector can test instead.
+		TArray<FString> Supported;
+		const TPair<UE::Geometry::EGeometryElementType, const TCHAR*> Domains[] = {
+			{UE::Geometry::EGeometryElementType::Vertex, TEXT("Vertices")},
+			{UE::Geometry::EGeometryElementType::Edge, TEXT("Edges")},
+			{UE::Geometry::EGeometryElementType::Face, TEXT("Triangles")}};
+		for (const TPair<UE::Geometry::EGeometryElementType, const TCHAR*>& Domain : Domains)
+		{
+			if (Selector->SupportsSelectionDomain(Domain.Key))
+			{
+				Supported.Add(Domain.Value);
+			}
+		}
+		const UEnum* DomainEnum = StaticEnum<EPCGUtilsDynMeshSelectorDomain>();
+#if WITH_EDITOR
+		const FText NodeName = GetDefaultNodeTitle();
+#else
+		const FText NodeName = FText::FromString(GetClass()->GetName());
+#endif
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("UnsupportedSelectionDomain",
+			"{0}: Selection Domain is '{1}', but this selector can only test {2}. Set Selection Domain to Auto or to one of those."),
+			NodeName, DomainEnum->GetDisplayNameTextByValue(static_cast<int64>(SelectionDomain)),
+			FText::FromString(Supported.IsEmpty() ? FString(TEXT("no element type directly")) : FString::Join(Supported, TEXT(", ")))),
+			InContext);
+		return nullptr;
+	}
 	return Super::CreateFactory(InContext, Selector);
+}
+
+void UPCGUtilsDynMeshSelectionSourceSettings::PostInitProperties()
+{
+	Super::PostInitProperties();
+	bShowSelectionDomain = ExposesSelectionDomain();
 }
 
 #if WITH_EDITOR

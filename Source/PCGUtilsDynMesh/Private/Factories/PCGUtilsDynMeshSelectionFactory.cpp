@@ -12,6 +12,122 @@
 
 namespace
 {
+	/** Tests every element of one type and records the passing ones; edges are stored once per adjacent triangle. */
+	void MaterializeSelectionOperation(const FPCGUtilsDynMeshSelectionOperation& Operation,
+		const UE::Geometry::FDynamicMesh3& Mesh, UE::Geometry::EGeometryElementType ElementType,
+		UE::Geometry::EGeometryTopologyType TopologyType, UE::Geometry::FGeometrySelection& OutSelection)
+	{
+		using namespace UE::Geometry;
+		OutSelection.InitializeTypes(ElementType, TopologyType);
+		if (ElementType == EGeometryElementType::Vertex)
+		{
+			for (const int32 VertexID : Mesh.VertexIndicesItr())
+			{
+				if (Operation.TestElement(VertexID))
+				{
+					OutSelection.Selection.Add(FGeoSelectionID::MeshVertex(VertexID).Encoded());
+				}
+			}
+		}
+		else if (ElementType == EGeometryElementType::Edge)
+		{
+			for (const int32 EdgeID : Mesh.EdgeIndicesItr())
+			{
+				if (Operation.TestElement(EdgeID))
+				{
+					Mesh.EnumerateTriEdgeIDsFromEdgeID(EdgeID, [&OutSelection](FMeshTriEdgeID TriEdgeID)
+					{
+						OutSelection.Selection.Add(FGeoSelectionID::MeshEdge(TriEdgeID).Encoded());
+					});
+				}
+			}
+		}
+		else if (ElementType == EGeometryElementType::Face)
+		{
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+			{
+				if (Operation.TestElement(TriangleID))
+				{
+					OutSelection.Selection.Add(FGeoSelectionID::MeshTriangle(TriangleID).Encoded());
+				}
+			}
+		}
+	}
+
+	/**
+	 * Selection Domain: tests the inner predicate on one fixed element type and converts the result to whatever
+	 * element type the consumer asked for. Sits inside the Invert wrapper, so Invert still complements in the
+	 * consumer's type, which is what the Invert tooltip has always promised.
+	 */
+	class FFixedDomainSelectionOperation final : public FPCGUtilsDynMeshSelectionOperation
+	{
+	public:
+		FFixedDomainSelectionOperation(TSharedPtr<FPCGUtilsDynMeshSelectionOperation> InInner,
+			UE::Geometry::EGeometryElementType InFixedElementType, bool bInAllowPartialInclusion)
+			: Inner(MoveTemp(InInner)), FixedElementType(InFixedElementType), bAllowPartialInclusion(bInAllowPartialInclusion)
+		{
+		}
+
+		virtual bool Initialize(const FPCGUtilsDynMeshSelectionEvaluationContext& InSelectionContext) override
+		{
+			if (!FPCGUtilsDynMeshSelectionOperation::Initialize(InSelectionContext) || !Inner)
+			{
+				return false;
+			}
+			if (InSelectionContext.Domain.ElementType == FixedElementType)
+			{
+				bPassThrough = true;
+				return Inner->Initialize(InSelectionContext);
+			}
+
+			FPCGUtilsDynMeshSelectionDomain FixedDomain = InSelectionContext.Domain;
+			FixedDomain.ElementType = FixedElementType;
+			FixedContext = MakeUnique<FPCGUtilsDynMeshSelectionEvaluationContext>(
+				InSelectionContext.MeshData, InSelectionContext.Mesh, FixedDomain);
+			if (!Inner->Initialize(*FixedContext))
+			{
+				return false;
+			}
+
+			UE::Geometry::FGeometrySelection FixedSelection;
+			MaterializeSelectionOperation(*Inner, InSelectionContext.Mesh, FixedElementType, FixedDomain.TopologyType, FixedSelection);
+			UE::Geometry::FGeometrySelection Converted;
+			if (!PCGUtilsDynMeshSelectionDomains::ConvertSelection(InSelectionContext.MeshData, InSelectionContext.Mesh,
+				FixedSelection, InSelectionContext.Domain.ElementType, bAllowPartialInclusion, Converted))
+			{
+				return false;
+			}
+			if (Converted.IsEmpty())
+			{
+				return true;
+			}
+			FGeometryScriptMeshSelection ScriptSelection;
+			ScriptSelection.SetSelection(Converted);
+			TArray<int32> IDs;
+			const EGeometryScriptIndexType IndexType =
+				PCGUtilsDynMeshSelectionDomains::ToScriptIndexType(InSelectionContext.Domain.ElementType);
+			if (ScriptSelection.ConvertToMeshIndexArray(InSelectionContext.Mesh, IDs, IndexType) != IndexType)
+			{
+				return false;
+			}
+			ConvertedIDs.Append(IDs);
+			return true;
+		}
+
+		virtual bool TestElement(int32 ElementID) const override
+		{
+			return bPassThrough ? Inner->TestElement(ElementID) : ConvertedIDs.Contains(ElementID);
+		}
+
+	private:
+		TSharedPtr<FPCGUtilsDynMeshSelectionOperation> Inner;
+		UE::Geometry::EGeometryElementType FixedElementType;
+		bool bAllowPartialInclusion = true;
+		bool bPassThrough = false;
+		TUniquePtr<FPCGUtilsDynMeshSelectionEvaluationContext> FixedContext;
+		TSet<int32> ConvertedIDs;
+	};
+
 	class FInvertedSelectionOperation final : public FPCGUtilsDynMeshSelectionOperation
 	{
 	public:
@@ -100,6 +216,13 @@ TSharedPtr<FPCGUtilsDynMeshSelectionOperation> UPCGUtilsDynMeshSelectionFactoryD
 	FPCGContext* InContext) const
 {
 	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> Operation = CreateOperationInternal();
+	UE::Geometry::EGeometryElementType FixedElementType;
+	if (Operation && GetFixedElementType(FixedElementType))
+	{
+		Operation->BindContext(InContext);
+		Operation = MakeShared<FFixedDomainSelectionOperation>(
+			MoveTemp(Operation), FixedElementType, AllowsPartialInclusionWhenConverting());
+	}
 	if (Operation && bInvertSelection)
 	{
 		// Child selectors are often evaluated directly by composite operations, so inversion belongs in the
@@ -126,6 +249,26 @@ void UPCGUtilsDynMeshSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFul
 	{
 		bool bInvert = bInvertSelection;
 		Ar << bInvert;
+		uint8 Domain = static_cast<uint8>(SelectionDomain);
+		Ar << Domain;
+	}
+}
+
+bool UPCGUtilsDynMeshSelectionFactoryData::SupportsSelectionDomain(UE::Geometry::EGeometryElementType ElementType) const
+{
+	FPCGUtilsDynMeshSelectionDomain Domain;
+	Domain.ElementType = ElementType;
+	return SupportsDomain(Domain);
+}
+
+bool UPCGUtilsDynMeshSelectionFactoryData::GetFixedElementType(UE::Geometry::EGeometryElementType& OutElementType) const
+{
+	switch (SelectionDomain)
+	{
+	case EPCGUtilsDynMeshSelectorDomain::Vertices: OutElementType = UE::Geometry::EGeometryElementType::Vertex; return true;
+	case EPCGUtilsDynMeshSelectorDomain::Edges: OutElementType = UE::Geometry::EGeometryElementType::Edge; return true;
+	case EPCGUtilsDynMeshSelectorDomain::Triangles: OutElementType = UE::Geometry::EGeometryElementType::Face; return true;
+	default: return false;
 	}
 }
 
@@ -201,47 +344,13 @@ bool PCGUtilsDynMeshSelectionFactories::EvaluateFactory(
 		return false;
 	}
 
-	const FDynamicMesh3& Mesh = EvaluationContext.Mesh;
 	const EGeometryElementType ElementType = EvaluationContext.Domain.ElementType;
-	OutSelection.InitializeTypes(ElementType, EvaluationContext.Domain.TopologyType);
-	if (ElementType == EGeometryElementType::Vertex)
+	if (ElementType != EGeometryElementType::Vertex && ElementType != EGeometryElementType::Edge &&
+		ElementType != EGeometryElementType::Face)
 	{
-		for (const int32 VertexID : Mesh.VertexIndicesItr())
-		{
-			if (Operation->TestElement(VertexID))
-			{
-				OutSelection.Selection.Add(FGeoSelectionID::MeshVertex(VertexID).Encoded());
-			}
-		}
-		return true;
+		return false;
 	}
-
-	if (ElementType == EGeometryElementType::Edge)
-	{
-		for (const int32 EdgeID : Mesh.EdgeIndicesItr())
-		{
-			if (Operation->TestElement(EdgeID))
-			{
-				Mesh.EnumerateTriEdgeIDsFromEdgeID(EdgeID, [&OutSelection](FMeshTriEdgeID TriEdgeID)
-				{
-					OutSelection.Selection.Add(FGeoSelectionID::MeshEdge(TriEdgeID).Encoded());
-				});
-			}
-		}
-		return true;
-	}
-
-	if (ElementType == EGeometryElementType::Face)
-	{
-		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
-		{
-			if (Operation->TestElement(TriangleID))
-			{
-				OutSelection.Selection.Add(FGeoSelectionID::MeshTriangle(TriangleID).Encoded());
-			}
-		}
-		return true;
-	}
-
-	return false;
+	MaterializeSelectionOperation(*Operation, EvaluationContext.Mesh, ElementType,
+		EvaluationContext.Domain.TopologyType, OutSelection);
+	return true;
 }

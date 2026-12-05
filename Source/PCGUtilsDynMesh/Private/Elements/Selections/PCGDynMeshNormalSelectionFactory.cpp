@@ -18,8 +18,10 @@ namespace
 	class FNormalSelectionOperation final : public FPCGUtilsDynMeshSelectionOperation
 	{
 	public:
-		FNormalSelectionOperation(FVector InReferenceDirection, const FPCGUtilsDynMeshDotComparison& InComparison)
+		FNormalSelectionOperation(FVector InReferenceDirection, const FPCGUtilsDynMeshDotComparison& InComparison,
+			bool bInAngleWeightedVertexNormals)
 			: ReferenceDirection(InReferenceDirection), Comparison(InComparison)
+			, bAngleWeightedVertexNormals(bInAngleWeightedVertexNormals)
 		{
 		}
 
@@ -66,6 +68,40 @@ namespace
 					FVector::DotProduct(FVector(Mesh.GetTriNormal(ElementID)), ReferenceDirection), ThresholdDot);
 			}
 
+			if (SelectionContext->Domain.ElementType == UE::Geometry::EGeometryElementType::Edge)
+			{
+				// An edge's own normal: the normalized average of its face normals, or its one face on a boundary.
+				if (!Mesh.IsEdge(ElementID))
+				{
+					return false;
+				}
+				const UE::Geometry::FIndex2i Faces = Mesh.GetEdgeT(ElementID);
+				FVector3d EdgeNormal = FVector3d::Zero();
+				for (const int32 TriangleID : {Faces.A, Faces.B})
+				{
+					if (TriangleID != UE::Geometry::FDynamicMesh3::InvalidID && Mesh.IsTriangle(TriangleID))
+					{
+						EdgeNormal += Mesh.GetTriNormal(TriangleID);
+					}
+				}
+				if (!EdgeNormal.Normalize())
+				{
+					return false;
+				}
+				return Comparison.Test(FVector::DotProduct(FVector(EdgeNormal), ReferenceDirection), ThresholdDot);
+			}
+
+			if (SelectionContext->Domain.ElementType == UE::Geometry::EGeometryElementType::Vertex &&
+				Mesh.IsVertex(ElementID) && bAngleWeightedVertexNormals)
+			{
+				FVector3d VertexNormal = PCGDynMeshSelectionNormalHelpers::GetAngleWeightedFaceNormal(Mesh, ElementID);
+				if (!VertexNormal.Normalize())
+				{
+					return false;
+				}
+				return Comparison.Test(FVector::DotProduct(FVector(VertexNormal), ReferenceDirection), ThresholdDot);
+			}
+
 			if (SelectionContext->Domain.ElementType == UE::Geometry::EGeometryElementType::Vertex &&
 				Mesh.IsVertex(ElementID))
 			{
@@ -86,13 +122,16 @@ namespace
 		FPCGUtilsDynMeshDotComparison Comparison;
 		double ThresholdDot = 0.9;
 		const UE::Geometry::FDynamicMeshNormalOverlay* Normals = nullptr;
+		/** Selection Domain Vertices: geometric angle-weighted normal. Auto keeps the first normal-overlay element. */
+		bool bAngleWeightedVertexNormals = false;
 	};
 }
 
 TSharedPtr<FPCGUtilsDynMeshSelectionOperation>
 UPCGDynMeshNormalSelectionFactoryData::CreateNativeOperationInternal() const
 {
-	return MakeShared<FNormalSelectionOperation>(ReferenceDirection, Comparison);
+	return MakeShared<FNormalSelectionOperation>(ReferenceDirection, Comparison,
+		SelectionDomain == EPCGUtilsDynMeshSelectorDomain::Vertices);
 }
 
 void UPCGDynMeshNormalSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
@@ -114,7 +153,7 @@ FText UPCGDynMeshNormalSelectionFactoryProviderSettings::GetDefaultNodeTitle() c
 
 FText UPCGDynMeshNormalSelectionFactoryProviderSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Creates a reusable normal predicate. Vertex and face consumers test their native normals; edge consumers automatically convert the face result.");
+	return LOCTEXT("Tooltip", "Selects elements whose normal points along Reference Direction. With Selection Domain Auto, vertex and face consumers test their own normals and edge consumers get the edges of the passing faces. Set Selection Domain to Edges to test each edge's own normal (the average of its two faces), for example to pick the nosing edges of stairs.");
 }
 #endif
 

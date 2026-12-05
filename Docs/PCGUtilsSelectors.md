@@ -78,6 +78,23 @@ an error on the To node that owns it, and that node puts out nothing.
 A point "with bounds" matters to selectors that test extent. In `Selector | In Bounds`, `Containment` (Center,
 Any Part, Fully Inside) says how a point with bounds is tested; for a point without bounds all three are the same.
 
+## On DynMesh: semantics and Selection Domain
+
+Once a Selector becomes a DynMesh Selector (through `Selector | To DynMesh`) it follows the DynMesh selector rules
+in `PCGUtilsDynMesh.md` ("How a selector is evaluated"):
+
+| Question | DynMesh answer |
+|---|---|
+| Element type tested | The consumer's (vertices, edges or triangles); the To node's Conversion says which points stand for that element. |
+| Invert | Applied once, per element, in the consumer's type, after conversion. |
+| AND / OR / NOT | Per element in the consumer's type, each operand converted and inverted first. |
+| Builder chain vs realized | Same mesh and same target-actor placement, so the same result. |
+
+The DynMesh `Select |` nodes that can test more than one element type also have **Selection Domain** (Auto,
+Vertices, Edges, Triangles): test that element type, then convert to the consumer's. `Selector | To DynMesh` does
+not have it: its point selector already tests whichever element its Conversion stands up as points. To test a
+point selector on a fixed element type, feed it through an `AND` with Selection Domain set.
+
 ## Selector | In Bounds
 
 Input pin `Bounds` (points, required). Selects what lies in the bounds of any point on it, each point's Bounds

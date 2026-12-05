@@ -1181,6 +1181,72 @@ native domain are automatically adapted to the consumer's vertex, edge, or face 
 still evaluates vertex normals directly for vertex consumers and face normals for face consumers; an edge-only
 consumer such as Realize Builders receives the converted face result without a domain error.
 
+### How a selector is evaluated
+
+A deferred Selector is a predicate with no mesh. The node that consumes it (Bevel Edges, Extrude Faces, Build
+DynMesh Selection, a process inside a Builder chain) decides the **consumer domain**: the process's required
+element type (Bevel Edges: edges; Extrude and Inset: triangles), otherwise its Selector Evaluation Domain
+(default Triangle). Then every element of that type is tested once. The rules, as built and covered by
+`PCGUtils.DynMesh.SelectorSemantics.*`:
+
+| Question | Answer |
+|---|---|
+| Which element type is tested | **Selection Domain** (below). Auto (default): the consumer's type when the selector can test it directly (In Bounds, By Distance, Inside Mesh, Vertex Color, Constant, AND/OR/NOT; By Normal for vertices and triangles); otherwise the selector's own type, converted. |
+| Conversion between types | GeometryScript `ConvertMeshSelection`. With **Allow Partial Inclusion** on (default) a target element is selected when *any* incident source element is: a face test read as edges gives every edge of every passing face. Off: only target elements wholly made of selected source elements. |
+| Where Invert applies | Last, per element, in the consumer domain, after any conversion. Inverting a face test read as edges gives every edge *not* touching a passing face, not the edges of the failing faces. |
+| AND / OR / NOT | Each operand is converted and inverted on its own first, then the operands are combined per element in the consumer domain (or in the group's own Selection Domain, then converted). AND of "up faces" and "down faces" read as edges is the edges touching both kinds, which is usually none. NOT takes exactly one operand. |
+| Priority | Only changes the order operands are tested in (higher first) so AND and OR can stop early. Operands have no side effects, so it never changes the result. |
+| Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Realize Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. The one difference is documented under Extrude, Inset and Bevel: inside a chain, a topology process passes its result faces on, and the next process's Selector is intersected with them. |
+| Caching | Fixed 2026-12-05: every Selector (and every Builder, Painter and other factory) now has its own cache identity. Before, two selectors of one class with different settings looked identical to the graph cache, so changing Invert, a threshold, AND to NOT, or a Builder's dimensions could leave the old result on screen until something upstream changed. |
+
+### Selection Domain
+
+**Selection Domain** sits on every selector that can test more than one element type. It says which type the
+selector tests, whatever consumes it:
+
+| Value | Tests | Normal used | Position used |
+|---|---|---|---|
+| Auto (default) | The consumer's type, as above. Unchanged from before the setting existed. | Triangle normal; vertex normal from the normal overlay | Vertex, edge midpoint, triangle centroid |
+| Vertices | Vertices | Angle-weighted average of the vertex's face normals (independent of how a flat face is triangulated: a box corner gives (1,1,1)/sqrt 3) | The vertex |
+| Edges | Edges | Normalized average of the edge's two face normals; the one face on a boundary edge | Edge midpoint |
+| Triangles | Triangles | Triangle normal | Centroid |
+
+The result then converts to the consumer's type with the conversion rule above (the node's Allow Partial
+Inclusion where it has one), and Invert is applied after that, in the consumer's type.
+
+| Node | Selection Domain |
+|---|---|
+| Select \| By Normal | Shown: Vertices, Edges, Triangles |
+| Select \| In Bounds, By Distance, Inside Mesh, By Vertex Color | Shown: Vertices, Edges, Triangles |
+| AND / OR / NOT | Shown: combines in that type, then converts |
+| By Face Angle, Edge Direction, Sharp Edge, Selection Boundary | Hidden: edges only |
+| By Polygroup, Mesh Issues, Interior Faces, Triangles | Hidden: triangles only |
+| From Spline | Hidden: vertices only |
+| Self / Mesh Occlusion, From Points | Hidden: they have their own element setting |
+| Constant | Hidden: the same everywhere |
+
+A hidden Selection Domain set through an override to a type the node cannot test is an error naming the node, the
+value and the types it can test, and the node emits no Selector.
+
+**By Face Angle** also has **Fold**: Any (default), Convex (ridges: the outside corner of a box, a stair nosing) or
+Concave (valleys: the inside corner where a tread meets the next riser). It needs consistently wound, outward
+facing triangles; a flat edge is neither.
+
+### Recipe: bevel the nosing of stairs
+
+The nosing is the front top edge of each step, where a tread (+Z) meets its riser (-X for `Builder | Linear
+Stairs`, which rises along +X). An edge normal there is (-1, 0, 1)/sqrt 2, but the inside corner where a tread
+meets the next riser has that same edge normal, so a normal test alone gives 2 x Num Steps - 1 edges. Fold tells
+them apart:
+
+1. `Select | By Normal`: Reference Direction (-1, 0, 1), Scalar 0.9, **Selection Domain Edges**.
+2. `Select | By Face Angle`: **Fold Convex** (the default 45 degree comparison is fine).
+3. `AND` of the two, into `DynMesh | Bevel Edges` Selector.
+
+That selects exactly Num Steps edges, the same on the Builder chain as on the realized mesh
+(`PCGUtils.DynMesh.SelectorSemantics.StairsNosing`). Without Selection Domain, By Normal on Bevel Edges selects the
+edges of the passing *faces* (every edge of every tread), which is what the designer saw on 2026-12-05.
+
 ### Direction comparisons
 
 **Select | By Normal** and the normal comparison of **Select | In Bounds** share one group of settings for how

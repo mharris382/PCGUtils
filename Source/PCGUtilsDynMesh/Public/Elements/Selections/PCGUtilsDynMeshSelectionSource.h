@@ -38,6 +38,24 @@ public:
 	}
 #endif
 
+	/**
+	 * Element type this selector tests, regardless of what consumes it. Auto (default) tests the consumer's
+	 * element type: Bevel Edges asks for edges, so a face test such as By Normal selects the edges of the faces
+	 * that pass. Vertices, Edges or Triangles test that element type with its own data (edge normal = normalized
+	 * average of its face normals; vertex normal = angle-weighted average; positions use the vertex, edge
+	 * midpoint or triangle centroid), then convert the result to the consumer's element type. Shown only on
+	 * selectors that can test more than one element type; see the node documentation for which ones each supports.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, DisplayName="Selection Domain", EditCondition="bShowSelectionDomain", EditConditionHides))
+	EPCGUtilsDynMeshSelectorDomain SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Auto;
+
+	/** Set from ExposesSelectionDomain(); hides Selection Domain on selectors that only have one meaningful domain. */
+	UPROPERTY(Transient)
+	bool bShowSelectionDomain = false;
+
+	virtual void PostInitProperties() override;
+
 	/** Complement the selector in whichever vertex, edge, or face domain consumes it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bInvertSelection = false;
@@ -91,6 +109,9 @@ protected:
 
 	/** Non-mesh operands used to configure this selection query, such as points, targets, or child selectors. */
 	virtual TArray<FPCGPinProperties> SourceInputPinProperties() const { return {}; }
+
+	/** Whether this selector can usefully test more than one element type, and so shows Selection Domain. */
+	virtual bool ExposesSelectionDomain() const { return false; }
 
 	/** Domain requested when the Selection representation is materialized. */
 	virtual UE::Geometry::EGeometryElementType GetMaterializedElementType() const;

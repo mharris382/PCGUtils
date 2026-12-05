@@ -7,6 +7,15 @@
 
 #include "PCGDynMeshFaceAngleSelection.generated.h"
 
+/** Which way the surface folds across an edge, judged from outward face normals (consistent winding). */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshEdgeFold : uint8
+{
+	Any UMETA(DisplayName="Any", ToolTip="Ridges and valleys alike: only the angle comparison decides."),
+	Convex UMETA(DisplayName="Convex (Ridge)", ToolTip="Only edges where the surface turns away from its normals, like the outside corner of a box or a stair nosing."),
+	Concave UMETA(DisplayName="Concave (Valley)", ToolTip="Only edges where the surface turns towards its normals, like the inside corner where a stair tread meets the next riser.")
+};
+
 /** Native edge predicate comparing the geometric normals of the two adjacent faces. */
 UCLASS()
 class PCGUTILSDYNMESH_API UPCGDynMeshFaceAngleSelectionFactoryData : public UPCGUtilsDynMeshDomainSelectionFactoryData
@@ -16,6 +25,8 @@ public:
 	UPCGDynMeshFaceAngleSelectionFactoryData();
 	UPROPERTY()
 	FPCGUtilsDynMeshDotComparison Comparison;
+	UPROPERTY()
+	EPCGUtilsDynMeshEdgeFold Fold = EPCGUtilsDynMeshEdgeFold::Any;
 protected:
 	virtual UE::Geometry::EGeometryElementType GetNativeElementTypeInternal() const override
 	{ return UE::Geometry::EGeometryElementType::Edge; }
@@ -41,6 +52,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsDynMeshDotComparison Comparison;
+
+	/**
+	 * Keep only ridges (Convex) or only valleys (Concave), on top of the angle comparison. Needs consistently
+	 * wound, outward-facing triangles. Flat edges are neither, so they never pass Convex or Concave.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshEdgeFold Fold = EPCGUtilsDynMeshEdgeFold::Any;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
