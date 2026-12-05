@@ -46,7 +46,8 @@ PCGEx match rules. PCGUtilsDynMesh does not depend on PCGEx.
 The process base exposes **Require Selection**. A derived operation can also enforce the requirement by
 overriding `RequiresSelection()`. Either materialized Selection data or a connected Selector satisfies it.
 A bare DynMesh without either produces a graph warning and is skipped. Builder requirements are checked when
-the Builder is evaluated, because its child may supply an active selection. An explicit empty selection is valid
+the Builder is evaluated, because its child may supply an active selection (only a child with Output Selection
+Data on, or a legacy node, does). An explicit empty selection is valid
 and means no work, not the whole mesh.
 
 An operation with a native vertex, edge, or face domain overrides `GetRequiredSelectionDomain()`. Incoming
@@ -68,8 +69,9 @@ selections and selectors are converted centrally using Geometry Script-compatibl
 contract; it does not implement a second mesh/Builder executor. Derived operations implement
 `FPCGUtilsDynMeshTopologyOperation::Apply()` and report the result triangle IDs explicitly. The base then:
 
-1. Replaces the active selection with those faces, bound to the processed mesh. This applies to immediate
-   `Output Selection Data` and to the internal selection carried by a Builder, independent of pin presentation.
+1. Replaces the active selection with those faces, bound to the processed mesh. That is what the node emits with
+   `Output Selection Data` on, on a realised mesh and to the next node of a Builder chain alike; with it off neither
+   mode hands a selection on (see "A Builder chain is wired exactly like the realised one" below).
 2. Optionally assigns the result faces to one fresh default PolyGroup with **Assign Result Polygroup**.
 3. Optionally emits a reusable Selector on the **Result** pin, using the existing PolyGroup Selector and its
    domain adapter. **Output Result Selector** automatically enables group assignment. Both options default off.
@@ -214,9 +216,28 @@ To author **Select Up Face → Extrude → Inset → Extrude** with concrete mes
 3. Connect each node's `Out` to the next node's `In`, and its `Result` pin to the next node's `Selector`.
 
 Alternatively, enable **Output Selection Data** and chain those results directly. In Builder mode the same
-operation settings and Selector wiring work, while `Out` remains a Builder. The Builder also carries the result
-selection internally, so the next operation can use it without an additional Selector wire. A supplied Selector
-still intersects that active selection, following the normal process contract.
+operation settings and Selector wiring work, while `Out` remains a Builder.
+
+**A Builder chain is wired exactly like the realised one (fixed 2026-12-05).** Realising at the end gives the same
+mesh as realising first and running the same nodes on the mesh: same triangles, PolyGroups and Result selections.
+Inside a chain each node hands the next one only what it would emit on a realised mesh: the whole mesh, or its
+selection when **Output Selection Data** is on. So the next node's Selector picks from the whole mesh, and to work on
+the previous node's result faces you wire its **Result** pin into the next node's Selector, as in step 3. A topology
+node that requires a selection (Extrude, Inset) and gets neither skips the seed with the usual warning, in both
+modes. `PCGUtils.DynMesh.BuilderParity.*` runs every Builder-capable node both ways, singly and after each node
+that reports result faces (`Tests/PCGUtilsDynMeshBuilderParity.h` is the reusable harness). Two documented
+exceptions: `Builder Local` space (Mirror, Array) is the Builder's own frame on a Builder but falls back to DynMesh
+Local on concrete data, which has no Builder frame, so use DynMesh Local or Actor Local where both must agree; and
+Decimate breaks cost ties by element order, so on a highly symmetric shape it can collapse different edges in the two
+modes (same counts). Realize Builders in Per Seed mode emits an empty mesh for a seed whose chain failed, where the
+realised node emits nothing.
+
+Before the fix the chain handed on the result faces (and a node's Selector-restricted selection) whatever Output
+Selection Data said, and the next Selector intersected them: `Bevel Edges [By Normal] -> Delete Selection [By
+Normal]` deleted only the matching bevel faces instead of every matching face. Nodes saved before
+`FPCGUtilsCustomVersion::BuilderSelectionParity` keep that behaviour so existing graphs do not change: they load
+with **Pass Selection On In Builders (Legacy)** ticked (a Deprecated row that shows only while ticked). Untick it to
+get the realised-mesh result.
 
 ### Mirror and Array modifiers
 
@@ -1196,7 +1217,7 @@ element type (Bevel Edges: edges; Extrude and Inset: triangles), otherwise its S
 | Where Invert applies | Last, per element, in the consumer domain, after any conversion. Inverting a face test read as edges gives every edge *not* touching a passing face, not the edges of the failing faces. |
 | AND / OR / NOT | Each operand is converted and inverted on its own first, then the operands are combined per element in the consumer domain (or in the group's own Selection Domain, then converted). AND of "up faces" and "down faces" read as edges is the edges touching both kinds, which is usually none. NOT takes exactly one operand. |
 | Priority | Only changes the order operands are tested in (higher first) so AND and OR can stop early. Operands have no side effects, so it never changes the result. |
-| Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Realize Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. The one difference is documented under Extrude, Inset and Bevel: inside a chain, a topology process passes its result faces on, and the next process's Selector is intersected with them. |
+| Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Realize Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. Until 2026-12-05 a topology process inside a chain passed its result faces on and the next process's Selector was intersected with them; that is fixed (only nodes saved before then keep it, see "A Builder chain is wired exactly like the realised one" under Extrude, Inset and Bevel). |
 | Caching | Fixed 2026-12-05: every Selector (and every Builder, Painter and other factory) now has its own cache identity. Before, two selectors of one class with different settings looked identical to the graph cache, so changing Invert, a threshold, AND to NOT, or a Builder's dimensions could leave the old result on screen until something upstream changed. |
 
 ### Selection Domain

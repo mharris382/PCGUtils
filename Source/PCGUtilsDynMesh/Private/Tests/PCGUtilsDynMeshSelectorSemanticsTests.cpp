@@ -767,11 +767,12 @@ bool FPCGDynMeshSelectorBuilderSweepTest::RunTest(const FString&)
 	return true;
 }
 
-// A Builder chain carries the previous process's result selection, and a Selector on the next process intersects it.
-// Documented (Docs/PCGUtilsDynMesh.md, "Extrude, Inset and Bevel"); an immediate chain does not, unless Output Selection
-// Data is on. Pinned here so a change to it is deliberate.
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderCarriesSelectionTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderChainCarriesResultSelection", SemanticsFlags)
-bool FPCGDynMeshSelectorBuilderCarriesSelectionTest::RunTest(const FString&)
+// What the next process of a Builder chain receives from the previous one: exactly what it would receive from that node
+// on a realised mesh. Fixed 2026-12-05 (designer's "Builder selection still broken"): the chain used to hand on the
+// result faces whatever Output Selection Data said, so the next Selector intersected them. That old behaviour survives
+// only on nodes saved before then (Pass Selection On In Builders).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderHandoffTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderChainHandsOnWhatARealisedNodeEmits", SemanticsFlags)
+bool FPCGDynMeshSelectorBuilderHandoffTest::RunTest(const FString&)
 {
 	UPCGCreatePrimitiveBoxSettings* BoxPrimitive = NewObject<UPCGCreatePrimitiveBoxSettings>();
 	BoxPrimitive->DimensionX = BoxPrimitive->DimensionY = BoxPrimitive->DimensionZ = 100.0f;
@@ -781,13 +782,39 @@ bool FPCGDynMeshSelectorBuilderCarriesSelectionTest::RunTest(const FString&)
 
 	// First process: result faces are the +X side (two triangles). Second: Selector "up-facing" plus a capture.
 	auto PlusX = [](const FDynamicMesh3& Mesh, int32 T) { return Mesh.GetTriNormal(T).X > 0.9; };
-	const UPCGUtilsDynMeshProcessBuilderFactoryData* First = MakeSemanticsDecorator(Leaf, nullptr, MakeShared<FReplaceSelectionOperation>(PlusX), EGeometryElementType::Face);
-	TSharedRef<FSelectionCapture> Capture = MakeShared<FSelectionCapture>();
-	const UPCGUtilsDynMeshProcessBuilderFactoryData* Second = MakeSemanticsDecorator(First, Normal(FVector::UpVector, 0.9), MakeShared<FCaptureSelectionOperation>(Capture), EGeometryElementType::Face);
-	RunNode(NewObject<UPCGDynMeshRealizeBuildersSettings>(), { { TEXT("Seeds"), DesignerSeed() }, { TEXT("Builders"), Second } });
-	if (!TestEqual(TEXT("Second process ran once"), Capture->Meshes.Num(), 1)) { return false; }
-	const TSet<int32> Selected = ToIDs(Capture->Meshes[0], Capture->Selections[0], EGeometryElementType::Face);
-	TestEqual(TEXT("Up-facing Selector intersected with the carried +X result: nothing (immediate mode would select the 2 top triangles)"), Selected.Num(), 0);
+	struct FCase { EPCGUtilsDynMeshBuilderSelectionHandoff Handoff; int32 Expected; const TCHAR* Why; };
+	const FCase Cases[] = {
+		{ EPCGUtilsDynMeshBuilderSelectionHandoff::None, 2, TEXT("Output Selection Data off: the next node starts from the whole mesh, so up-facing finds the 2 top triangles") },
+		{ EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData, 0, TEXT("Output Selection Data on: the +X result is handed on and up-facing intersects it, as on a realised mesh") },
+		{ EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy, 0, TEXT("Legacy node: the +X result is handed on regardless") },
+	};
+	for (const FCase& Case : Cases)
+	{
+		UPCGUtilsDynMeshProcessBuilderFactoryData* First = MakeSemanticsDecorator(Leaf, nullptr, MakeShared<FReplaceSelectionOperation>(PlusX), EGeometryElementType::Face);
+		First->SelectionHandoff = Case.Handoff;
+		TSharedRef<FSelectionCapture> Capture = MakeShared<FSelectionCapture>();
+		const UPCGUtilsDynMeshProcessBuilderFactoryData* Second = MakeSemanticsDecorator(First, Normal(FVector::UpVector, 0.9), MakeShared<FCaptureSelectionOperation>(Capture), EGeometryElementType::Face);
+		RunNode(NewObject<UPCGDynMeshRealizeBuildersSettings>(), { { TEXT("Seeds"), DesignerSeed() }, { TEXT("Builders"), Second } });
+		if (!TestEqual(TEXT("Second process ran once"), Capture->Meshes.Num(), 1)) { return false; }
+		const TSet<int32> Selected = ToIDs(Capture->Meshes[0], Capture->Selections[0], EGeometryElementType::Face);
+		TestEqual(Case.Why, Selected.Num(), Case.Expected);
+	}
+
+	// Nodes saved before the fix load with the legacy flag; new nodes do not, and the flag reaches the decorator.
+	UPCGBevelEdgesSettings* NewBevel = NewObject<UPCGBevelEdgesSettings>();
+	TestFalse(TEXT("A new node does not pass its selection on"), NewBevel->bLegacyBuilderSelectionHandoff);
+	UPCGBevelEdgesSettings* OldBevel = NewObject<UPCGBevelEdgesSettings>();
+	OldBevel->ApplyBuilderSelectionLegacyLoadDefaults(); // what PostLoad runs for a package saved before BuilderSelectionParity
+	TestTrue(TEXT("An old Builder-capable node keeps passing its selection on"), OldBevel->bLegacyBuilderSelectionHandoff);
+	const UPCGUtilsDynMeshProcessBuilderFactoryData* OldDecorator = FirstOutput<UPCGUtilsDynMeshProcessBuilderFactoryData>(
+		RunNode(OldBevel, { { TEXT("Mesh"), Leaf }, { PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin, Normal(FVector::UpVector, 0.9) } }));
+	const UPCGUtilsDynMeshProcessBuilderFactoryData* NewDecorator = FirstOutput<UPCGUtilsDynMeshProcessBuilderFactoryData>(
+		RunNode(NewBevel, { { TEXT("Mesh"), Leaf }, { PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin, Normal(FVector::UpVector, 0.9) } }));
+	if (TestNotNull(TEXT("Old node emits a Builder"), OldDecorator) && TestNotNull(TEXT("New node emits a Builder"), NewDecorator))
+	{
+		TestTrue(TEXT("Old node's decorator is Legacy"), OldDecorator->SelectionHandoff == EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy);
+		TestTrue(TEXT("New node's decorator hands on nothing"), NewDecorator->SelectionHandoff == EPCGUtilsDynMeshBuilderSelectionHandoff::None);
+	}
 	return true;
 }
 

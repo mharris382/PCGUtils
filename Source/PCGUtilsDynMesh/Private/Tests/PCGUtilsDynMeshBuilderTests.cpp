@@ -356,6 +356,11 @@ bool FPCGUtilsDynMeshDeferredSelectionPreservedTest::RunTest(const FString&)
 	UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator =
 		MakeTransformDecorator(Selecting, FTransform(FVector(0.0, 0.0, 250.0)));
 
+	// Both nodes as with Output Selection Data on: only then does a node hand its selection on, in a Builder chain
+	// exactly as on a realised mesh (FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection).
+	Selecting->SelectionHandoff = EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData;
+	Decorator->SelectionHandoff = EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData;
+
 	FPCGUtilsDynMeshBuildResult Result;
 	TestTrue(TEXT("Selection-carrying Builder chain evaluates"),
 		BuildOnce(Decorator, MakeSeed(FTransform::Identity, FBox(FVector(-50.0), FVector(50.0))), Result));
@@ -763,6 +768,8 @@ bool FPCGUtilsCompoundRefitTest::RunTest(const FString &)
 	Boolean->BooleanOperation = EGeometryScriptBooleanOperation::Union;
 	Union->Operation = Boolean->CreateProcessOperation(nullptr);
 	auto *Selected = MakeDecorator(Union, MakeShared<FSelectAllTrianglesOperation>(), TEXT("SelectCompound"));
+	// As with Output Selection Data on, so the node hands its selection on for Refit to carry.
+	Selected->SelectionHandoff = EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData;
 	auto *Refit = NewObject<UPCGDynMeshRefitBuilderData>();
 	Refit->Source = Selected;
 	Refit->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;

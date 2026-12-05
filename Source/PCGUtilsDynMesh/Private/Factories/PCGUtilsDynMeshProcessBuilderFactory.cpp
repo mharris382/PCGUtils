@@ -6,7 +6,9 @@
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
+#include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGContext.h"
+#include "UDynamicMesh.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -115,17 +117,46 @@ namespace
 				OutResult.MoveBuilderFrame(Outcome.GeometryTransform);
 			}
 
-			switch (Outcome.SelectionOutcome)
+			// The next node of the chain receives exactly what it would receive from this node on a realised mesh:
+			// the bare mesh, or the node's emitted selection when Output Selection Data is on. Handing on the result
+			// faces regardless made the next node's Selector intersect them, so Delete Selection [By Normal] after
+			// Bevel Edges deleted only the matching bevel faces instead of every matching face.
+			switch (Factory->SelectionHandoff)
 			{
-			case EPCGUtilsDynMeshProcessSelectionOutcome::Preserve:
-				// Keep whatever selection is effective at this point in the chain, so a Selector established
-				// upstream (or by this very node) continues to travel with the geometry.
-				OutResult.SetSelectionData(Resolved.SelectionData);
+			case EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData:
+			{
+				const UDynamicMesh* ProcessedObject = Invocation.MeshData->GetDynamicMesh();
+				const UE::Geometry::FDynamicMesh3* ProcessedMesh = ProcessedObject ? ProcessedObject->GetMeshPtr() : nullptr;
+				UE::Geometry::FGeometrySelection Emitted;
+				if (!ProcessedMesh || !FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(
+					*ProcessedMesh, Factory->Policy, Outcome, Resolved.SelectionData, Emitted))
+				{
+					PCGLog::LogErrorOnGraph(FText::Format(
+						LOCTEXT("OutputSelectionFailed", "{0}: could not build the selection it hands on (Output Selection Data); the seed was skipped."),
+						FText::FromName(Factory->ProcessLabel)), EvaluationContext);
+					return false;
+				}
+				UPCGDynamicMeshSelectionData* EmittedData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshSelectionData>(EvaluationContext);
+				EmittedData->Initialize(Invocation.MeshData, MoveTemp(Emitted));
+				OutResult.SetSelectionData(EmittedData);
 				break;
-			case EPCGUtilsDynMeshProcessSelectionOutcome::Replace:
-				OutResult.SetSelectionData(Outcome.NewSelectionData);
+			}
+			case EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy:
+				switch (Outcome.SelectionOutcome)
+				{
+				case EPCGUtilsDynMeshProcessSelectionOutcome::Preserve:
+					OutResult.SetSelectionData(Resolved.SelectionData);
+					break;
+				case EPCGUtilsDynMeshProcessSelectionOutcome::Replace:
+					OutResult.SetSelectionData(Outcome.NewSelectionData);
+					break;
+				case EPCGUtilsDynMeshProcessSelectionOutcome::Clear:
+				default:
+					OutResult.ClearSelection();
+					break;
+				}
 				break;
-			case EPCGUtilsDynMeshProcessSelectionOutcome::Clear:
+			case EPCGUtilsDynMeshBuilderSelectionHandoff::None:
 			default:
 				OutResult.ClearSelection();
 				break;
@@ -175,6 +206,10 @@ void UPCGUtilsDynMeshProcessBuilderFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 	uint8 PolicySelectorDomain = static_cast<uint8>(Policy.SelectorEvaluationDomain);
 	Ar << PolicyRequiresSelection << PolicyRequiresDomain << PolicyRequiredDomain
 		<< PolicyPartialInclusion << PolicySelectorDomain;
+
+	// What reaches the next node changes its result, so it is part of this decorator's identity.
+	uint8 Handoff = static_cast<uint8>(SelectionHandoff);
+	Ar << Handoff;
 }
 
 #undef LOCTEXT_NAMESPACE

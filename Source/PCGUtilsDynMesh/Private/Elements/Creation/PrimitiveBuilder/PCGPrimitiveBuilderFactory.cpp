@@ -131,9 +131,23 @@ void UPCGPrimitiveBuilderFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullData
 	Ar << PrimitiveClassHash;
 	if (Primitive)
 	{
-		// Folds every reflected primitive parameter (Radius, Steps, Origin, ...) into the CRC so tweaking them
-		// invalidates downstream caches even though the UObject's identity doesn't change.
-		const_cast<UPCGCreatePrimitiveSettingsBase*>(Primitive.Get())->Serialize(Ar);
+		// Folds every reflected primitive parameter (Radius, Steps, Origin, PrimitiveOptions, ...) into the CRC so
+		// tweaking them invalidates downstream caches. Only the properties the primitive classes declare: Primitive is a
+		// fresh UPCGSettings object per execution, and serializing the whole object also folded in engine-owned
+		// UPCGSettings state that differs between two otherwise identical objects, so an unchanged Builder never had
+		// the same full CRC twice (PCGUtils.DynMesh.BuilderParity.ChainCacheIdentity).
+		for (TFieldIterator<FProperty> It(Primitive->GetClass()); It; ++It)
+		{
+			const UClass* Owner = It->GetOwnerClass();
+			if (!Owner || !Owner->IsChildOf(UPCGCreatePrimitiveSettingsBase::StaticClass()))
+			{
+				continue;
+			}
+			FString Value;
+			It->ExportTextItem_Direct(Value, It->ContainerPtrToValuePtr<void>(Primitive.Get()), nullptr, nullptr, PPF_None);
+			FString Name = It->GetName();
+			Ar << Name << Value;
+		}
 	}
 
 	AddFittingToCrc(Ar, Fitting);

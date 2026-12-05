@@ -11,6 +11,30 @@
 class UPCGUtilsDynMeshSelectionFactoryData;
 
 /**
+ * What a process decorator hands the next node of a Builder chain as its active selection.
+ *
+ * The rule is parity: realising at the end must give the same mesh as realising first and running the same nodes on
+ * the mesh. On a realised mesh a process node's main output is the bare mesh, or a DynMesh Selection when Output
+ * Selection Data is on, so the next node starts from the whole mesh unless that selection was emitted. A Builder chain
+ * therefore hands on exactly that and nothing else.
+ */
+enum class EPCGUtilsDynMeshBuilderSelectionHandoff : uint8
+{
+	/** Hand on no selection: the next node starts from the whole mesh. Output Selection Data off (the default). */
+	None,
+
+	/** Hand on what the immediate node would emit on its Out pin with Output Selection Data on. */
+	OutputSelectionData,
+
+	/**
+	 * Before FPCGUtilsCustomVersion::BuilderSelectionParity: hand on the operation's result faces (Replace) or the
+	 * selection it was restricted to (Preserve), whatever Output Selection Data says. Kept only for nodes saved before
+	 * then (Pass Selection On In Builders). It made a Builder chain differ from the same nodes on a realised mesh.
+	 */
+	Legacy
+};
+
+/**
  * The generic unary Builder decorator: one child Builder expression, one reusable process operation, an
  * optional Selector, and the captured generic selection policy of the process node that authored it.
  *
@@ -54,6 +78,9 @@ public:
 
 	/** The authoring node's generic selection behaviour, captured so it is never rediscovered from a context. */
 	FPCGUtilsDynMeshProcessSelectionPolicy Policy;
+
+	/** What this node hands the next node of the chain as its active selection. Captured from the authoring node. */
+	EPCGUtilsDynMeshBuilderSelectionHandoff SelectionHandoff = EPCGUtilsDynMeshBuilderSelectionHandoff::None;
 
 	/** CRC of the authoring node's configuration, folded into this decorator's cache identity. */
 	UPROPERTY()

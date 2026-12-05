@@ -16,6 +16,7 @@ class UPCGUtilsDynMeshSelectionFactoryData;
 class UPCGData;
 struct FPCGUtilsDynMeshFreeProperties;
 struct FPCGUtilsDynMeshComputedProperties;
+namespace UE::Geometry { class FDynamicMesh3; }
 
 namespace PCGUtilsDynMeshProcessConstants
 {
@@ -152,8 +153,8 @@ public:
 
 	/**
 	 * Output the effective selection tied to the processed mesh so it can be reused downstream.
-	 * This controls PCG *pin presentation* in immediate mode only. It never decides whether a Builder chain
-	 * keeps an internal active selection - that is the operation's own SelectionOutcome.
+	 * Inside a Builder chain it also decides what the next node receives, so the chain matches the same nodes run on
+	 * a realised mesh: with it off the next node starts from the whole mesh, with it on from this selection.
 	 *
 	 * Deprecated: no longer offered on new nodes. The row only shows on a node that already has it on, so an
 	 * existing graph keeps its behaviour and the option can be turned off there. Use the Selection Outputs
@@ -162,6 +163,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
 		meta=(PCG_Overridable, EditCondition="bOutputSelectionData", EditConditionHides, HideEditConditionToggle))
 	bool bOutputSelectionData = false;
+
+	/**
+	 * Only on nodes saved before 2026-12-05. Inside a Builder chain this node hands the next node its result faces
+	 * (Extrude, Inset, Bevel and other topology nodes) or the selection its Selector restricted it to, so the next
+	 * node only works on those. The same nodes run on a realised mesh do not do this, so the Builder gave a different
+	 * mesh. Untick it to get the realised-mesh result; to keep working on the result faces, wire this node's Result
+	 * pin into the next node's Selector instead. New nodes never have it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Pass Selection On In Builders (Legacy)", PCG_Overridable,
+			EditCondition="bLegacyBuilderSelectionHandoff", EditConditionHides, HideEditConditionToggle))
+	bool bLegacyBuilderSelectionHandoff = false;
+
+	/**
+	 * What PostLoad applies to a Builder-capable node saved before FPCGUtilsCustomVersion::BuilderSelectionParity:
+	 * Pass Selection On In Builders, so an existing Builder chain keeps producing the mesh it always did.
+	 */
+	void ApplyBuilderSelectionLegacyLoadDefaults();
 
 	/**
 	 * Node opt-out from processing inputs in parallel. The base runs every input's operation in parallel when a
@@ -190,6 +209,7 @@ public:
 
 	//~Begin UObject interface
 	virtual void PostInitProperties() override;
+	virtual void PostLoad() override;
 	//~End UObject interface
 
 	/** Captures the generic selection behaviour a deferred evaluation cannot rediscover from another context. */
@@ -281,6 +301,21 @@ public:
 	/** Convenience for immediate execution: resolves the Selector from the node's pin, then the input. */
 	static FPCGUtilsDynMeshResolvedInput ResolveInput(
 		const UPCGData* InputData, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FPCGContext* Context);
+
+	/**
+	 * The selection a process emits with its main output when Output Selection Data is on, in either execution mode:
+	 * the operation's new selection (Replace; empty when it reported none), an explicit empty selection (Clear: the
+	 * old IDs are gone, and an empty selection means no work, never the whole mesh), or for Preserve the effective
+	 * selection the operation was restricted to, else every element of the policy's domain. One function for the
+	 * immediate Out pin and the Builder chain, so both always hand the next node the same thing.
+	 * Returns false only when a complete selection cannot be built.
+	 */
+	static bool BuildOutputSelection(
+		const UE::Geometry::FDynamicMesh3& ProcessedMesh,
+		const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
+		const FPCGUtilsDynMeshProcessOutcome& Outcome,
+		const UPCGDynamicMeshSelectionData* EffectiveSelection,
+		UE::Geometry::FGeometrySelection& OutSelection);
 };
 
 /** Resolves either input kind, creates an owned mesh, and delegates the mutation to derived processors. */

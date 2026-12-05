@@ -32,6 +32,13 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		/** Extrude Along Path gained Corner Mode with Mitre as its default; older nodes keep Legacy. */
 		ExtrudeAlongPathMitre,
 
+		/**
+		 * Inside a Builder chain a DynMesh process hands the next node only what it would emit on a realised mesh (its
+		 * selection only with Output Selection Data on). Older Builder-capable process nodes keep handing on their result
+		 * faces or the selection they were restricted to (Pass Selection On In Builders).
+		 */
+		BuilderSelectionParity,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

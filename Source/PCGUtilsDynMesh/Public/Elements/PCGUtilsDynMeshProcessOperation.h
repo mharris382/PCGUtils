@@ -54,10 +54,10 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessSelectionPolicy
 };
 
 /**
- * What a process does to the active selection travelling through a Builder chain. This is deliberately
- * independent of whether an immediate PCG node visually emits `UPCGDynamicMeshSelectionData` on its output
- * pin (`bOutputSelectionData`) - Builder-internal selection state and PCG pin presentation are different
- * concerns, and a Builder chain needs an active selection whether or not any node exposes one.
+ * What a process did to the selection it ran on. Read by FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection,
+ * which decides what the node emits with Output Selection Data on, both on its immediate Out pin and to the next node
+ * of a Builder chain. With Output Selection Data off neither mode hands a selection on (EPCGUtilsDynMeshBuilderSelectionHandoff);
+ * the result faces reach the next node through the Result Selector instead.
  */
 enum class EPCGUtilsDynMeshProcessSelectionOutcome : uint8
 {

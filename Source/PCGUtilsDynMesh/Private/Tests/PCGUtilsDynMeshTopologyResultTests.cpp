@@ -237,8 +237,9 @@ bool FPCGDynMeshTopologyChainTest::RunTest(const FString&)
 	}
 	const auto Deferred1 = Run(Extrude, { Leaf }, Up);
 	const auto Deferred2 = Run(Inset, { Main(Deferred1) }, Selector(Deferred1));
-	// No explicit Selector needed here: the Builder carries Inset's replacement selection internally.
-	const auto Deferred3 = Run(Last, { Main(Deferred2) });
+	// Wired exactly as the immediate chain: Inset's Result into the last Extrude's Selector. A Builder chain hands the
+	// next node only what a realised mesh would (nothing, with Output Selection Data off), so the Result wire is needed.
+	const auto Deferred3 = Run(Last, { Main(Deferred2) }, Selector(Deferred2));
 	if (!TestNotNull(TEXT("Deferred node emits a Selector before building any geometry"), Selector(Deferred3))) { return false; }
 	Extrude->Distance.Constant = Last->Distance.Constant = 999;
 	Inset->Distance.Constant = 999;
@@ -246,7 +247,7 @@ bool FPCGDynMeshTopologyChainTest::RunTest(const FString&)
 	const auto Built = Build(Main(Deferred3));
 	if (!TestTrue(TEXT("Deferred chain builds from captured settings"), Built.IsValid())) { return false; }
 	TestTrue(TEXT("Immediate and deferred results match"), SameGeometry(FinalMesh, Built.MeshData));
-	TestTrue(TEXT("Builder result carries a cap selection"), Built.HasSelection() && IsCapAtHeight(Built.MeshData, Built.SelectionData->GetSelection(), 100));
+	TestFalse(TEXT("Without Output Selection Data the Builder hands no selection on, like the realised node's bare mesh"), Built.HasSelection());
 	TestTrue(TEXT("Prebuilt Selector resolves on realized geometry"), IsCapAtHeight(Built.MeshData, Evaluate(Selector(Deferred3), Built.MeshData), 100));
 	const auto Shifted = Build(Main(Deferred3), FVector(200, 30, 40));
 	if (!TestTrue(TEXT("Same expression works for another seed"), Shifted.IsValid())) { return false; }

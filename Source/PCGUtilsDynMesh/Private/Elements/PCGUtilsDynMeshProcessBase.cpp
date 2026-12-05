@@ -58,6 +58,28 @@ void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
 	bShowDisableParallelInputs = SupportsParallelInputs();
 }
 
+void UPCGUtilsDynMeshProcessBaseSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject) &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BuilderSelectionParity)
+	{
+		ApplyBuilderSelectionLegacyLoadDefaults();
+	}
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::ApplyBuilderSelectionLegacyLoadDefaults()
+{
+	// Saved before Builder chains matched realised meshes. Such a node may sit in a chain whose look depends on it
+	// handing its result faces to the next node (the Tidepool Box -> Bevel -> Smooth chain does), so it keeps doing
+	// that until someone unticks it. Only nodes that can sit in a Builder chain get the flag: on the rest it would
+	// change nothing and only add a row.
+	if (SupportsDeferredBuilderProcessing())
+	{
+		bLegacyBuilderSelectionHandoff = true;
+	}
+}
+
 namespace
 {
 	/** The concrete data types every DynMesh process accepts and can answer with. */
@@ -355,6 +377,36 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 	return ResolveInput(InputData, Selector, Settings->CaptureSelectionPolicy(), Context);
 }
 
+bool FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(
+	const UE::Geometry::FDynamicMesh3& ProcessedMesh,
+	const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
+	const FPCGUtilsDynMeshProcessOutcome& Outcome,
+	const UPCGDynamicMeshSelectionData* EffectiveSelection,
+	UE::Geometry::FGeometrySelection& OutSelection)
+{
+	using namespace UE::Geometry;
+	const UPCGDynamicMeshSelectionData* Emitted =
+		Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Replace ? Outcome.NewSelectionData
+		: Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Preserve ? EffectiveSelection
+		: nullptr;
+	if (Emitted)
+	{
+		OutSelection = Emitted->GetSelection();
+		return true;
+	}
+	if (Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Preserve)
+	{
+		// A whole-mesh application that kept the topology: every element is still "the selection".
+		const EGeometryElementType ElementType = Policy.bRequiresSpecificDomain
+			? Policy.RequiredDomain : PCGUtilsDynMeshProcess::ToGeometryElementType(Policy.SelectorEvaluationDomain);
+		return BuildCompleteSelection(ProcessedMesh, ElementType, OutSelection);
+	}
+	// Cleared topology must never fall back to stale IDs or a full-mesh selection.
+	OutSelection = FGeometrySelection();
+	OutSelection.InitializeTypes(EGeometryElementType::Face, EGeometryTopologyType::Triangle);
+	return true;
+}
+
 int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	FPCGContext* Context,
 	const UPCGUtilsDynMeshProcessBaseSettings* Settings,
@@ -402,6 +454,10 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 		Decorator->Selector = Selector;
 		Decorator->Operation = Operation;
 		Decorator->Policy = Settings->CaptureSelectionPolicy();
+		// The next node of the chain gets what it would get from this node on a realised mesh (see the enum).
+		Decorator->SelectionHandoff = Settings->bLegacyBuilderSelectionHandoff ? EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy
+			: Settings->bOutputSelectionData ? EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData
+			: EPCGUtilsDynMeshBuilderSelectionHandoff::None;
 		Decorator->OperationConfigCrc = ConfigCrc;
 #if WITH_EDITOR
 		Decorator->ProcessLabel = Settings->GetDefaultNodeName();
@@ -632,7 +688,6 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 
 		const FPCGTaggedData& Input = *Slot.Input;
 		UPCGDynamicMeshData* OutputData = Slot.OutputData;
-		const UPCGDynamicMeshSelectionData* ProcessSelectionData = Slot.ProcessSelectionData;
 		const FPCGUtilsDynMeshProcessOutcome& Outcome = Slot.Outcome;
 
 		if (FreeProperties)
@@ -651,50 +706,23 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 			PCGUtilsDynMeshProperties::Write(*OutputData, *ComputedProperties, &OutputTags);
 		}
 
-		// Immediate output follows the same selection contract as the deferred Builder decorator.
-		if (Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Replace)
-		{
-			ProcessSelectionData = Outcome.NewSelectionData;
-		}
-		else if (Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Clear)
-		{
-			ProcessSelectionData = nullptr;
-		}
-
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Tags = MoveTemp(OutputTags);
 		if (Settings->bOutputSelectionData)
 		{
+			// The same function decides what a Builder chain hands on, so both modes always agree.
 			UE::Geometry::FGeometrySelection OutputSelection;
-			if (ProcessSelectionData)
+			const UDynamicMesh* ProcessedObject = OutputData->GetDynamicMesh();
+			const UE::Geometry::FDynamicMesh3* ProcessedMesh = ProcessedObject ? ProcessedObject->GetMeshPtr() : nullptr;
+			if (!ProcessedMesh || !FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(
+				*ProcessedMesh, Policy, Outcome, Slot.ProcessSelectionData, OutputSelection))
 			{
-				OutputSelection = ProcessSelectionData->GetSelection();
-			}
-			else if (Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Preserve)
-			{
-				const UDynamicMesh* ProcessedObject = OutputData->GetDynamicMesh();
-				const UE::Geometry::FDynamicMesh3* ProcessedMesh =
-					ProcessedObject ? ProcessedObject->GetMeshPtr() : nullptr;
-				const UE::Geometry::EGeometryElementType OutputElementType =
-					Policy.bRequiresSpecificDomain
-						? Policy.RequiredDomain
-						: PCGUtilsDynMeshProcess::ToGeometryElementType(Policy.SelectorEvaluationDomain);
-				if (!ProcessedMesh || !BuildCompleteSelection(
-					*ProcessedMesh, OutputElementType, OutputSelection))
-				{
-					PCGLog::LogErrorOnGraph(
-						LOCTEXT("CompleteSelectionOutputFailed", "DynMesh processor could not create its full-mesh selection output."),
-						Context);
-					// The output entry was already added; drop it again so nothing half-made is emitted.
-					Context->OutputData.TaggedData.Pop();
-					continue;
-				}
-			}
-			else
-			{
-				// Cleared topology must never fall back to stale IDs or a full-mesh selection.
-				OutputSelection.InitializeTypes(UE::Geometry::EGeometryElementType::Face,
-					UE::Geometry::EGeometryTopologyType::Triangle);
+				PCGLog::LogErrorOnGraph(
+					LOCTEXT("CompleteSelectionOutputFailed", "DynMesh processor could not create its full-mesh selection output."),
+					Context);
+				// The output entry was already added; drop it again so nothing half-made is emitted.
+				Context->OutputData.TaggedData.Pop();
+				continue;
 			}
 			UPCGDynamicMeshSelectionData* OutputSelectionData =
 				PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshSelectionData>(Context);
