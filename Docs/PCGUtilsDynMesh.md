@@ -360,9 +360,29 @@ Both meshes must already be in the same coordinate space (normally target-actor-
   `FPCGUtilsDynMeshProcessOutcome::AuxiliaryMeshOutputs` channel, so it is a reusable secondary-output mechanism
   rather than a Boolean-specific one.
 
-**Output Selectors** (Settings > Selection Outputs; off by default) adds one `Selector` output. It requires concrete DynMesh inputs;
-realize Builders before enabling it. The Boolean still operates on whole solids. This output does not add a
-Selector input or enable partial Boolean operations.
+**Output Selectors** (Settings > Selection Outputs; off by default) adds one `Selector` output. It works on
+DynMeshes and in Builder chains (since 2026-12-07; before that the node skipped Builder inputs while it was on). The
+Boolean still operates on whole solids. This output does not add a Selector input or enable partial Boolean
+operations.
+
+The Selectors are **layer-backed**: the Boolean writes its regions to one extended PolyGroup layer on the result, and
+each Selector reads that layer on whatever mesh it is evaluated on. That is what lets them work in a Builder chain
+(the Builder is only realised later) and keeps them valid after a Transform or any edit that keeps PolyGroup layers.
+The pin is the gold bound-Selector type, like a topology node's Result pin.
+
+- **Selection Layer Name** (default None: `PCGUtils.Boolean.<node path>`, one layer per node) names the layer, an
+  int32 per face: 0 untouched InA face, **1 face from InB** (the primary value, so `Select | By PolyGroup` with this
+  name and Group ID 1 selects InB's faces), 2 InA face with an edge the Boolean left open, 3 hole-fill face, 4 face
+  of a `New PolyGroup*` operation's new group, 5 InA face that was cut (Include Split Faces). Overlapping is read as
+  the edges between faces of different origin (InA, InB, fill, new group) plus the open edges of faces marked 2;
+  Effected as faces 1, 3, 4, 5. A sequential fold adds each operand's regions to the layer.
+- Limits: **Remesh** and other nodes that regenerate PolyGroup layers drop the region (the Selectors then select
+  nothing); a **weld** that merges faces keeps one face's value. An open cut edge on an InB face or a split face is not
+  told apart from an ordinary open edge, so it is missed from Overlapping.
+- **Snapshot Selection Outputs (Legacy)** (Deprecated category) appears only on nodes saved with Output Selectors on
+  before 2026-12-07. On DynMesh inputs such a node keeps the old snapshot Selectors (element IDs of one result,
+  routed by mesh identity, plain Selector pin) and writes no layer; Builder inputs, which it used to skip, get the
+  layer-backed Selectors. Untick it to switch to the layer.
 
 - **Overlapping Selector** (on by default when output is enabled) selects the intersection rim: the edges where
   the two operands meet, the vertices on those edges, or incident faces, according to the consuming node's domain.
@@ -400,11 +420,11 @@ Selector input or enable partial Boolean operations.
   Operand Contributions**, each emitted partition gets its own route, remapped after compaction. As with the
   existing geometry outputs, only the final operand's B partition is emitted.
 - Missing operands, unchanged geometry, or an empty result rejected by **Allow Empty Result** produce empty
-  categories. In a sequential fold, rejecting a later result retains the earlier regions. An operand entirely
+  categories (a mesh the Boolean did not run on has no layer, so its Selector selects nothing). In a sequential fold, rejecting a later result retains the earlier regions. An operand entirely
   inside the primary can produce cavity faces without any intersection rim.
 
-Result selectors capture element membership on their corresponding Boolean output and unchanged descendant
-copies. Routing uses native PCG metadata inheritance through `InitializeFromData` / `DuplicateData`, so it needs
+The rest of this paragraph describes the legacy snapshot Selectors. Result selectors capture element membership on
+their corresponding Boolean output and unchanged descendant copies. Routing uses native PCG metadata inheritance through `InitializeFromData` / `DuplicateData`, so it needs
 no extra `@Data` identifier or authored attribute. An unrelated identical mesh or a sibling branch is an empty
 match. Copies that discard metadata inheritance also lose the route. Bevel/Extrude/Inset result selectors already
 use one named-region selector for the complete batch, including deferred Builders; they retain that contract.
@@ -413,8 +433,12 @@ changing topology or positions, regenerate the selectors from a Boolean result. 
 write PCG attributes, recolor the mesh, or replace existing PolyGroups. With output disabled, the ordinary
 Geometry Script execution and deferred Builder support are unchanged.
 
-**DynMesh | Planar Cut** has the same **Output Selectors** option (Settings > Selection Outputs), with the same pin, tagging, bundling and
-concrete-mesh requirement. Its categories are **Cut** (tag `Cut`): the edges the plane left on the mesh, which is
+**DynMesh | Planar Cut** has the same **Output Selectors** option (Settings > Selection Outputs), with the same pin,
+tagging, layer-backed Selectors and legacy row, and it works in Builder chains. **Selection Layer Name** (default
+`PCGUtils.PlanarCut.<node path>`) holds 1 for a cap face (Fill; Group ID 1 selects the cap), 2 for a kept face with an
+edge the cut left open, 0 otherwise; Cut is read as the edges between a cap face and any other face plus the open edges
+of faces marked 2. With the cut left open, an edge that was already open on a face touching the cut is selected too.
+Its categories are **Cut** (tag `Cut`): the edges the plane left on the mesh, which is
 the outline of the cross section, with their vertices and the faces touching them; and **Fill** (tag `Fill`): the
 faces capping the cut, offered and output only while Fill Holes is on. For a cross-section path, filter `Selector`
 by `Cut`, realize it in the Edge domain and feed **Selection To Paths**. Geometry Script's plane cut reports
@@ -422,6 +446,12 @@ nothing about what it made, so the regions are read back from the result: a cap 
 plane, and a cut edge has both ends on the plane and is either open or has a cap face on exactly one side. A mesh
 face that already lay in the cut plane before the cut is therefore counted as cap. When the cut is applied to a
 selected region, the selectors describe the finished mesh after the region is put back.
+
+**Builder inputs with a selection.** Boolean and Planar Boolean refuse DynMesh Selection data on either input. Since
+2026-12-07 a Builder that would realise with an active selection (after Realize Selection, or a node with Output
+Selection Data) is refused at realisation with the same error, instead of the selection being silently ignored. With
+nothing on the operand pin a Builder still passes through untouched (same object), so it is not checked there. A selection handed on only by a legacy node (Pass Selection On In Builders) is still
+ignored, as before.
 
 
 For a hole-rim bevel: connect the Boolean's mesh output to **DynMesh | Bevel Edges**, filter `Selector` by
@@ -1070,6 +1100,83 @@ pin of DynMesh | Merge is the first reader. The code is `PCGUtilsDynMeshIdentity
 Limits: Builders carry no identity until realized, and nodes outside the process base (Boolean's operand executor,
 Append) pass through whatever `@Data` their output inherits without raising the count.
 
+## Debugging selections and Builders
+
+DynMesh Selection data, DynMesh Selectors and DynMesh Builders have their own entry in the engine's data
+visualization registry (`PCGUtilsEditor`, `DataVisualizations/PCGUtilsDynMeshDataVisualizations`), so the usual PCG
+keys show them:
+
+- **A (Toggle Inspection)**, then click the output pin: the data viewport draws the mesh in grey with selected
+  triangles orange and selected edges and vertices as small yellow boxes (wireframe on). The viewport toolbar has
+  a one-line summary. The attribute list has two domains: **Summary** (one row: kind, element type, selected and
+  total counts, mesh counts, a Selector's settings, a Builder's chain, status and failure message) and **Elements**
+  (one row per selected element: mesh index, element ID, position, normal).
+- **D (Toggle Debug)**: the same coloured mesh is drawn in the level through the engine's DynMesh debug display.
+  Only the node's first connected output pin is debug-drawn (an engine rule).
+
+What each kind shows:
+
+| Data | Shown |
+|---|---|
+| DynMesh Selection | Its mesh, the selection highlighted. |
+| Builder | One preview build on a fixed seed: at the origin, unrotated, bounds -50 to 50 (a 1 m cube), as Realize Builders with Convert Seeds To Local Space off. Its active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
+| Selector (Bound) | A topology node's **Result** pin. Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
+| Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
+| Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
+
+**DynMesh | Realize Selection** also takes a Builder on its Mesh pin. It emits a Builder (the generic process
+decorator, no new Builder type) whose realised mesh carries the selection as its active selection, so the next node
+works on it exactly as it would downstream of the realised node. The output pin reads Builder while a Builder is
+wired in, DynMesh Selection otherwise. Other selection nodes skip a Builder input with a warning naming Realize
+Selection.
+
+### Select | Bind and bound compositors
+
+**Select | Bind** (pins: `Mesh` first, then `Selector`; output `Selector`, gold) turns any rule Selector into a bound
+Selector for one mesh, so A shows it solved on that mesh. Mesh accepts DynMesh, DynMesh Selection (bound to its mesh;
+its selection is not applied) or a Builder (shown through its preview). Several meshes and Selectors give one bound
+Selector per pair, mesh-major, carrying both inputs' tags. A bound Selector wired in is re-bound, never nested.
+
+Binding is for seeing, not freezing. `UPCGDynMeshBoundSelectionFactoryData` holds the rule (`Inner`) and the targets
+(`BoundTargets`, display only) and evaluates by calling the rule, so a consumer selects exactly what the rule would
+select, on whatever mesh it runs, in its own element type. Nothing is written to the mesh and no element IDs are
+stored. The cost to a consumer is one forwarding call per Selector (`PCGUtils.DynMesh.Perf.BoundCompositorCost`
+measures a three-level chain on about 100k triangles). Evaluation is lazy: solving happens only in the consumer and,
+for the picture, once per data object in the inspector's memo.
+
+Cache identity: full CRC = the rule's full CRC + each target's cheap (object-ID) CRC. A different mesh, a different
+rule setting or a rebuilt upstream mesh gives a new identity; a mesh's full CRC is never taken (it would serialize
+the mesh).
+
+**Compositors and decorators.** AND, OR, NOT (`Selector | Group`), and Expand, Contract, Select Connected and Select
+Boundary in Selector representation, emit a bound Selector when at least one input is bound and a rule otherwise.
+Rule inputs mixed with bound ones are evaluated on the bound mesh like everything else. Bound inputs must share
+their targets exactly; otherwise the node logs `<node>: bound Selectors on pin '<pin>' are bound to different meshes.
+Input i is bound to ...; input j is bound to ...` and emits nothing. The output pin reads gold while a wire into the
+Selector pin comes from a gold pin (pin types follow wires, not executions, so a yellow reroute in between shows
+yellow even when the data is bound).
+
+**Builders.** Bind on a Builder is not a chain step: the bound Selector's target is the Builder and only the picture
+goes through the Builder preview. Because evaluation is the rule, Builder parity is unchanged for Bind and for
+compositors (`PCGUtils.DynMesh.BuilderParity.BoundSelectors`).
+
+**What makes a bound Selector stale.** Only the picture. Used after the mesh changed (Extrude, Remesh, a weld) it
+selects what its rule selects on the changed mesh, which can differ from what A showed. A bound region-layer Selector
+(Result pins, Planar Cut and Boolean outputs) selects nothing once a node drops the layer (Remesh), and a weld keeps
+one face's value. No change detection is done.
+
+**Bind vs Realize Selection.** Realize Selection is unchanged and not superseded: it applies Selectors and outputs
+DynMesh Selection data (or a Builder carrying an active selection). Use Bind to look at a Selector and keep wiring it
+as a Selector; use Realize Selection when a node needs selection data.
+
+Tests: `PCGUtils.DynMesh.BindSelection.*`, `PCGUtils.DynMesh.BuilderParity.BoundSelectors`,
+`PCGUtils.DynMesh.Perf.BoundCompositorCost`, `PCGUtils.DynMesh.Visualization.BoundCompositor`.
+
+Tests: `PCGUtils.DynMesh.Visualization.*` (registration, highlight counts, tables, Builder preview equal to Realize
+Builders, failure messages, rule and bound Selectors), `PCGUtils.DynMesh.RealizeSelection.Builder.*`,
+`PCGUtils.DynMesh.BuilderParity.RealizeSelection`, `PCGUtils.DynMesh.BuilderParity.Sweep.AfterRealizeSelection` and
+`PCGUtils.DynMesh.BoundSelector.ResultPin`.
+
 ## Node colors
 
 Every DynMesh-family node draws in `PCGUtilsDynMeshNodeColor::Title` (`PCGUtilsCore`). PCGUtils nodes report
@@ -1452,6 +1559,11 @@ future C++ renames require Core Redirects.
 The Painter feature family — Axis Gradient Painter, Paint from Points, Painter Math, Combine Painters, Points to
 Painter, and the `Paint DynMesh Vertex Color` consumer — moved into its own module, **`PCGUtilsPainter`**, which
 depends on `PCGUtilsDynMesh`. See `Docs/PCGUtilsPainter.md`.
+
+`Paint DynMesh Vertex Color` accepts Builders (2026-12-07): the paint runs when the chain is realised, with the
+chain's Selectors deciding which vertices are written. It uses the process base's generic hook
+`GatherDeferredBuilderDependencies`, which lets a node hand data from its other pins (the Painter) to its deferred
+decorators as dependencies, so this module still knows nothing about Painters.
 
 `Paint DynMesh Vertex Color` and `Points to Painter` remain DynMesh-specific and still derive from
 `UPCGUtilsDynMeshProcessBaseSettings`; they simply live in the Painter module now. Class, struct and enum names

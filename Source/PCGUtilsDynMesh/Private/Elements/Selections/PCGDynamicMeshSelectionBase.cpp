@@ -4,6 +4,7 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "UDynamicMesh.h"
@@ -115,11 +116,24 @@ TArray<FPCGPinProperties> UPCGDynamicMeshSelectionBaseSettings::OutputPinPropert
 		FPCGDataTypeIdentifier(UPCGDynamicMeshSelectionData::StaticClass()), true, true)};
 }
 
+void FPCGDynamicMeshSelectionBaseElement::ExecuteBuilderInput(FPCGContext* Context, const FPCGTaggedData& Input) const
+{
+	PCGLog::LogWarningOnGraph(LOCTEXT("BuilderNotAccepted",
+		"This selection node skipped a Builder input: it only works on realised DynMesh data. Realize the Builder first, "
+		"or use DynMesh | Realize Selection, which accepts Builders."), Context);
+}
+
 bool FPCGDynamicMeshSelectionBaseElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
 	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGDynamicMeshSelectionConstants::MeshInputPin))
 	{
+		if (Input.Data && Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>())
+		{
+			ExecuteBuilderInput(Context, Input);
+			continue;
+		}
+
 		const UPCGDynamicMeshSelectionData* IncomingSelectionData = Cast<const UPCGDynamicMeshSelectionData>(Input.Data);
 		const UPCGDynamicMeshData* MeshData = IncomingSelectionData
 			? IncomingSelectionData->GetSourceMeshData() : Cast<const UPCGDynamicMeshData>(Input.Data);

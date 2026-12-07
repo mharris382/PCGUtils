@@ -14,6 +14,8 @@
 #include "Elements/Deform/PCGTransformDynMesh.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
+#include "Elements/PCGUtilsDynMeshOperandProcessBase.h"
+#include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
 #include "Elements/Topology/PCGBevelEdges.h"
@@ -23,6 +25,7 @@
 #include "Elements/Topology/PCGDynMeshMirror.h"
 #include "Elements/Topology/PCGDynMeshPlanarCut.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Tests/PCGUtilsDynMeshBuilderParity.h"
 #include "UObject/UObjectIterator.h"
 
@@ -57,7 +60,7 @@ namespace PCGUtilsDynMeshBuilderParityTests
 		return Factory;
 	}
 
-	FStep MakeStep(UPCGUtilsDynMeshProcessBaseSettings* Settings, const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr,
+	FStep MakeStep(UPCGSettings* Settings, const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr,
 		int32 ResultOfStep = INDEX_NONE)
 	{
 		FStep Step;
@@ -113,7 +116,7 @@ namespace PCGUtilsDynMeshBuilderParityTests
 	}
 
 	/** A node's `Space` setting (Mirror, Array, ...), if it has one of type EPCGUtilsDynMeshTransformSpace. */
-	FEnumProperty* SpaceProperty(const UPCGUtilsDynMeshProcessBaseSettings* Settings)
+	FEnumProperty* SpaceProperty(const UPCGSettings* Settings)
 	{
 		FEnumProperty* Property = Settings ? CastField<FEnumProperty>(Settings->GetClass()->FindPropertyByName(TEXT("Space"))) : nullptr;
 		return Property && Property->GetEnum() == StaticEnum<EPCGUtilsDynMeshTransformSpace>() ? Property : nullptr;
@@ -395,5 +398,312 @@ bool FPCGUtilsBuilderParityAfterTopologySweepTest::RunTest(const FString&)
 	return true;
 }
 
-#endif
 
+// Realize Selection on a Builder (slice 1, 2026-12-06): Star -> Realize Selection [up] in each element type -> every
+// node that takes a Builder. Same classification as the other sweeps (Builder Local frame, Decimate tie order).
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParityAfterRealizeSelectionSweepTest, FPCGUtilsBuilderParitySweepTestBase,
+	"PCGUtils.DynMesh.BuilderParity.Sweep.AfterRealizeSelection", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParityAfterRealizeSelectionSweepTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	FSweepTally Tally, Operand;
+	for (UClass* Class : BuilderProcessClasses())
+	{
+		// Boolean and Planar Boolean refuse DynMesh Selection data when realised ("Selections and mixed types are not
+		// supported"); since 2026-12-07 their Builder path refuses an active selection with the same error, so both
+		// runs produce nothing and the chains count as matching. They get an operand (a Box), since with nothing on the
+		// operand pin a Builder passes through untouched (object identity is kept) and is not checked. Tallied apart.
+		const bool bOperand = Class->IsChildOf(UPCGUtilsDynMeshOperandProcessBaseSettings::StaticClass());
+		for (const EPCGUtilsDynMeshSelectionElementType ElementType :
+			{ EPCGUtilsDynMeshSelectionElementType::Triangle, EPCGUtilsDynMeshSelectionElementType::Edge, EPCGUtilsDynMeshSelectionElementType::Vertex })
+		{
+			UPCGBuildDynMeshSelectionSettings* Realize = NewObject<UPCGBuildDynMeshSelectionSettings>();
+			Realize->ElementType = ElementType;
+			FStep Second = MakeStep(MakeNode(Class));
+			if (bOperand)
+			{
+				FPCGTaggedData& OperandInput = Second.ExtraBuilderInputs.Emplace_GetRef();
+				OperandInput.Data = Cast<UPCGUtilsDynMeshBuilderFactoryData>(NewObject<UPCGBoxBuilderSettings>()->CreateFactory(nullptr));
+				OperandInput.Pin = PCGUtilsDynMeshOperandProcessConstants::OperandPin;
+			}
+			(bOperand ? Operand : Tally).Add(StarBuilder(), { MakeStep(Realize, ByNormal(FVector::UpVector, 0.9)), Second });
+		}
+	}
+	AddInfo(FString::Printf(TEXT("After Realize Selection: %d chains compared, %d produced nothing either way, %d differ only by Builder Local, %d only in Decimate tie order."),
+		Tally.Compared, Tally.Skipped.Num(), Tally.ByDesign.Num(), Tally.OrderSensitive.Num()));
+	for (const FString& Line : Tally.Skipped) { AddInfo(TEXT("Produced nothing either way: ") + Line); }
+	for (const FString& Line : Tally.ByDesign) { AddInfo(TEXT("Builder Local frame (by design): ") + Line); }
+	for (const FString& Line : Tally.OrderSensitive) { AddInfo(TEXT("Same counts, different collapses (Decimate tie order): ") + Line); }
+	for (const FString& Line : Tally.Differing) { AddError(TEXT("Builder differs from realised first: ") + Line); }
+	AddInfo(FString::Printf(TEXT("Operand nodes after Realize Selection: %d chains, %d refused both ways."),
+		Operand.Compared + Operand.Skipped.Num(), Operand.Skipped.Num()));
+	for (const FString& Line : Operand.Differing) { AddError(TEXT("Operand node: Builder differs from realised first: ") + Line); }
+	TestTrue(TEXT("Some chains were compared"), Tally.Compared > 0);
+	TestTrue(TEXT("Operand nodes were run"), Operand.Compared + Operand.Skipped.Num() > 0);
+	return true;
+}
+
+// Selection Outputs in Builder chains (2026-12-07): Planar Cut's Cut/Fill and Boolean's Overlapping/Effected used to
+// refuse Builders (the node skipped them and emitted nothing). They now write a region layer on the mesh and the
+// Selectors read it, so in a Builder chain they select the same elements as on the realised mesh, and still do after a
+// later Transform. Compared in the Vertex, Edge and Face domains by position.
+namespace PCGUtilsDynMeshBuilderParityTests
+{
+	UPCGTransformDynMeshSettings* MoveAndTurn()
+	{
+		UPCGTransformDynMeshSettings* Transform = NewObject<UPCGTransformDynMeshSettings>();
+		Transform->Transform = FTransform(FRotator(20.0, 35.0, 0.0), FVector(40.0, -25.0, 60.0));
+		return Transform;
+	}
+
+	FStep FromSelectorOutput(UPCGSettings* Settings, int32 Step, const TCHAR* Tag)
+	{
+		FStep Result = MakeStep(Settings, nullptr, Step);
+		Result.SelectorSourcePin = PCGUtilsDynMeshSelectionFactoryConstants::OutputPin;
+		Result.SelectorSourceTag = Tag;
+		return Result;
+	}
+
+	/** A smaller box above the middle of each seed, as a Builder: overlaps the Star without sharing its faces. */
+	const UPCGUtilsDynMeshBuilderFactoryData* OperandBox()
+	{
+		UPCGTransformDynMeshSettings* Shrink = NewObject<UPCGTransformDynMeshSettings>();
+		Shrink->Space = EPCGUtilsDynMeshTransformSpace::DynMeshLocal;
+		Shrink->Transform = FTransform(FRotator(0.0, 20.0, 0.0), FVector(15.0, 5.0, 25.0), FVector(0.55));
+		return BuildChain(Cast<UPCGUtilsDynMeshBuilderFactoryData>(NewObject<UPCGBoxBuilderSettings>()->CreateFactory(nullptr)),
+			{ MakeStep(Shrink) });
+	}
+
+	UPCGDynMeshBooleanSettings* BooleanWithSelectors(EGeometryScriptBooleanOperation Operation)
+	{
+		UPCGDynMeshBooleanSettings* Boolean = NewObject<UPCGDynMeshBooleanSettings>();
+		Boolean->BooleanOperation = Operation;
+		Boolean->bOutputSelectors = true;
+		return Boolean;
+	}
+
+	FStep BooleanStep(UPCGDynMeshBooleanSettings* Boolean, const UPCGUtilsDynMeshBuilderFactoryData* Operand)
+	{
+		FStep Step = MakeStep(Boolean);
+		FPCGTaggedData& OperandInput = Step.ExtraBuilderInputs.Emplace_GetRef();
+		OperandInput.Data = Operand;
+		OperandInput.Pin = PCGUtilsDynMeshOperandProcessConstants::OperandPin;
+		return Step;
+	}
+
+	int32 SelectedOnEverySeed(const FReport& Report, const FString& Key)
+	{
+		int32 Least = MAX_int32;
+		for (const FSeedResult& Seed : Report.Seeds)
+		{
+			const int32* Count = Seed.SelectedCounts.Find(Key);
+			Least = FMath::Min(Least, Count ? *Count : 0);
+		}
+		return Report.Seeds.IsEmpty() ? 0 : Least;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParityPlanarCutOutputsTest,
+	"PCGUtils.DynMesh.BuilderParity.SelectionOutputs.PlanarCut", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParityPlanarCutOutputsTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	FOptions Options;
+	Options.CompareSelectorOutputTags = { TEXT("Cut"), TEXT("Fill") };
+	auto MakeCut = []
+	{
+		UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>();
+		Cut->bOutputSelectors = true;
+		// Through the middle of each seed's mesh, wherever the seed is.
+		Cut->TransformMode = EPCGUtilsPlaneTransformMode::BoundsRelative;
+		return Cut;
+	};
+
+	for (const bool bFill : { true, false })
+	{
+		const TCHAR* Variant = bFill ? TEXT("Fill Holes on") : TEXT("Fill Holes off (open cut)");
+		{
+			UPCGDynMeshPlanarCutSettings* Cut = MakeCut();
+			Cut->Options.bFillHoles = bFill;
+			const TArray<FStep> Steps = { MakeStep(Cut) };
+			if (!TestNotNull(FString::Printf(TEXT("%s: Planar Cut with Selection Outputs emits a Builder"), Variant), BuildChain(StarBuilder(), Steps))) { continue; }
+			const FReport Report = Run(StarBuilder(), Steps, Options);
+			TestTrue(FString::Printf(TEXT("%s: Star -> Planar Cut: Selection Outputs match (%s)"), Variant, *Report.Summary()), Report.Matches());
+			TestTrue(FString::Printf(TEXT("%s: Cut selects edges on every seed"), Variant), SelectedOnEverySeed(Report, TEXT("step 1 Cut Edge")) > 0);
+			if (bFill) { TestTrue(TEXT("Fill selects faces on every seed"), SelectedOnEverySeed(Report, TEXT("step 1 Fill Face")) > 0); }
+		}
+		{
+			UPCGDynMeshPlanarCutSettings* Cut = MakeCut();
+			Cut->Options.bFillHoles = bFill;
+			const FReport Report = Run(StarBuilder(), { MakeStep(Cut), MakeStep(MoveAndTurn()) }, Options);
+			TestTrue(FString::Printf(TEXT("%s: Star -> Planar Cut -> Transform: Selection Outputs still match (%s)"), Variant, *Report.Summary()), Report.Matches());
+			TestTrue(FString::Printf(TEXT("%s: Cut still selects edges after the Transform"), Variant), SelectedOnEverySeed(Report, TEXT("step 1 Cut Edge")) > 0);
+		}
+	}
+	{
+		// Used downstream: extrude the cap the cut filled, then transform.
+		const FReport Report = Run(StarBuilder(), { MakeStep(MakeCut()), FromSelectorOutput(NewObject<UPCGDynMeshExtrudeSettings>(), 0, TEXT("Fill")),
+			MakeStep(MoveAndTurn()) }, Options);
+		TestFalse(TEXT("Planar Cut -> Extrude [Fill]: produced a mesh"), Report.BothEmpty());
+		TestTrue(FString::Printf(TEXT("Star -> Planar Cut -> Extrude [Fill] -> Transform: as a Builder = realised first (%s)"), *Report.Summary()), Report.Matches());
+	}
+	{
+		const FReport Report = Run(StarBuilder(), { MakeStep(MakeCut()), FromSelectorOutput(NewObject<UPCGBevelEdgesSettings>(), 0, TEXT("Cut")) }, Options);
+		TestTrue(FString::Printf(TEXT("Star -> Planar Cut -> Bevel Edges [Cut]: as a Builder = realised first (%s)"), *Report.Summary()), Report.Matches());
+	}
+	for (const bool bFill : { true, false })
+	{
+		// What changes for a node that is unticked from the legacy row: a legacy node keeps snapshot Selectors on the
+		// realised mesh, and its Builder path uses the layer, so this compares the old Selectors with the new ones.
+		UPCGDynMeshPlanarCutSettings* Legacy = MakeCut();
+		Legacy->Options.bFillHoles = bFill;
+		Legacy->bLegacySnapshotSelectors = true;
+		const FReport Report = Run(StarBuilder(), { MakeStep(Legacy) }, Options);
+		TestTrue(FString::Printf(TEXT("Fill Holes %s: layer Selectors select what the snapshot Selectors did (%s)"), bFill ? TEXT("on") : TEXT("off"),
+			*Report.Summary()), Report.Matches());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParityBooleanOutputsTest,
+	"PCGUtils.DynMesh.BuilderParity.SelectionOutputs.Boolean", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParityBooleanOutputsTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	const UPCGUtilsDynMeshBuilderFactoryData* Operand = OperandBox();
+	if (!TestNotNull(TEXT("The operand Builder builds"), Operand)) { return false; }
+	FOptions Options;
+	Options.CompareSelectorOutputTags = { TEXT("Overlapping"), TEXT("Effected") };
+	for (const EGeometryScriptBooleanOperation Operation : { EGeometryScriptBooleanOperation::Union, EGeometryScriptBooleanOperation::Subtract,
+		EGeometryScriptBooleanOperation::Intersection })
+	{
+		const FString Name = StaticEnum<EGeometryScriptBooleanOperation>()->GetNameStringByValue(static_cast<int64>(Operation));
+		{
+			const TArray<FStep> Steps = { BooleanStep(BooleanWithSelectors(Operation), Operand) };
+			if (!TestNotNull(FString::Printf(TEXT("%s: Boolean with Selection Outputs emits a Builder"), *Name), BuildChain(StarBuilder(), Steps))) { continue; }
+			const FReport Report = Run(StarBuilder(), Steps, Options);
+			TestFalse(FString::Printf(TEXT("%s: produced a mesh"), *Name), Report.BothEmpty());
+			TestTrue(FString::Printf(TEXT("%s: Star -> Boolean: Selection Outputs match (%s)"), *Name, *Report.Summary()), Report.Matches());
+			TestTrue(FString::Printf(TEXT("%s: Overlapping selects rim edges on every seed"), *Name), SelectedOnEverySeed(Report, TEXT("step 1 Overlapping Edge")) > 0);
+			TestTrue(FString::Printf(TEXT("%s: Effected selects faces on every seed"), *Name), SelectedOnEverySeed(Report, TEXT("step 1 Effected Face")) > 0);
+		}
+		{
+			const FReport Report = Run(StarBuilder(), { BooleanStep(BooleanWithSelectors(Operation), Operand), MakeStep(MoveAndTurn()) }, Options);
+			TestTrue(FString::Printf(TEXT("%s: Star -> Boolean -> Transform: Selection Outputs still match (%s)"), *Name, *Report.Summary()), Report.Matches());
+			TestTrue(FString::Printf(TEXT("%s: Overlapping still selects after the Transform"), *Name), SelectedOnEverySeed(Report, TEXT("step 1 Overlapping Edge")) > 0);
+		}
+		{
+			const FReport Report = Run(StarBuilder(), { BooleanStep(BooleanWithSelectors(Operation), Operand),
+				FromSelectorOutput(NewObject<UPCGBevelEdgesSettings>(), 0, TEXT("Overlapping")) }, Options);
+			TestTrue(FString::Printf(TEXT("%s: Star -> Boolean -> Bevel Edges [Overlapping]: as a Builder = realised first (%s)"), *Name, *Report.Summary()),
+				Report.Matches());
+		}
+		{
+			// Legacy node: snapshot Selectors realised, layer Selectors in the Builder. Old against new.
+			UPCGDynMeshBooleanSettings* Legacy = BooleanWithSelectors(Operation);
+			Legacy->bLegacySnapshotSelectors = true;
+			const FReport Report = Run(StarBuilder(), { BooleanStep(Legacy, Operand) }, Options);
+			TestTrue(FString::Printf(TEXT("%s: layer Selectors select what the snapshot Selectors did (%s)"), *Name, *Report.Summary()), Report.Matches());
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParitySelectionOutputsContractTest,
+	"PCGUtils.DynMesh.BuilderParity.SelectionOutputs.Contract", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParitySelectionOutputsContractTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	// New nodes: the Selector pin is the bound (gold) type and the Selectors are region-layer Selectors.
+	UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>();
+	Cut->bOutputSelectors = true;
+	const TArray<FPCGPinProperties> CutPins = Cut->AllOutputPinProperties();
+	const FPCGPinProperties* SelectorPin = CutPins.FindByPredicate([](const FPCGPinProperties& Pin)
+		{ return Pin.Label == PCGUtilsDynMeshSelectionFactoryConstants::OutputPin; });
+	if (TestNotNull(TEXT("Planar Cut has a Selector pin"), SelectorPin))
+	{
+		TestTrue(TEXT("Planar Cut's Selector pin is the bound Selector type"),
+			SelectorPin->AllowedTypes == FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId());
+	}
+	const UPCGUtilsDynMeshBuilderFactoryData* WithAuto = BuildChain(StarBuilder(), { MakeStep(Cut) });
+	const UPCGUtilsDynMeshBuilderFactoryData* WithAutoAgain = BuildChain(StarBuilder(), { MakeStep(Cut) });
+	UPCGDynMeshPlanarCutSettings* OtherCut = DuplicateObject(Cut, GetTransientPackage());
+	const UPCGUtilsDynMeshBuilderFactoryData* OtherNode = BuildChain(StarBuilder(), { MakeStep(OtherCut) });
+	Cut->SelectionLayerName = TEXT("MyCut");
+	const UPCGUtilsDynMeshBuilderFactoryData* Named = BuildChain(StarBuilder(), { MakeStep(Cut) });
+	if (TestNotNull(TEXT("Chains build"), WithAuto) && TestNotNull(TEXT("Chains build"), OtherNode) && TestNotNull(TEXT("Chains build"), Named))
+	{
+		const uint32 Base = WithAuto->GetOrComputeCrc(true).GetValue();
+		TestEqual(TEXT("An unchanged rebuild has the same full CRC"), WithAutoAgain->GetOrComputeCrc(true).GetValue(), Base);
+		TestNotEqual(TEXT("Another Planar Cut node writes another layer: different full CRC"), OtherNode->GetOrComputeCrc(true).GetValue(), Base);
+		TestNotEqual(TEXT("Naming the layer changes the full CRC"), Named->GetOrComputeCrc(true).GetValue(), Base);
+	}
+	TestEqual(TEXT("Selection Layer Name is used when set"), Cut->GetSelectionLayerName(), FName(TEXT("MyCut")));
+	TestTrue(TEXT("The automatic name is per node"), OtherCut->GetSelectionLayerName() != Cut->GetSelectionLayerName() &&
+		OtherCut->GetSelectionLayerName().ToString().StartsWith(TEXT("PCGUtils.PlanarCut.")));
+
+	// Legacy (saved before 2026-12-07 with Output Selectors on): snapshot Selectors on DynMeshes, plain Selector pin.
+	UPCGDynMeshBooleanSettings* Legacy = BooleanWithSelectors(EGeometryScriptBooleanOperation::Union);
+	Legacy->bLegacySnapshotSelectors = true;
+	const TArray<FPCGPinProperties> LegacyPins = Legacy->AllOutputPinProperties();
+	const FPCGPinProperties* LegacyPin = LegacyPins.FindByPredicate([](const FPCGPinProperties& Pin)
+		{ return Pin.Label == PCGUtilsDynMeshSelectionFactoryConstants::OutputPin; });
+	if (TestNotNull(TEXT("Legacy Boolean has a Selector pin"), LegacyPin))
+	{
+		TestTrue(TEXT("Legacy Boolean's Selector pin keeps the plain Selector type"),
+			LegacyPin->AllowedTypes == FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+	}
+	// Legacy nodes still accept Builders and give them the layer Selectors, which match the realised layer Selectors.
+	const UPCGUtilsDynMeshBuilderFactoryData* Operand = OperandBox();
+	TestNotNull(TEXT("A legacy Boolean with Selection Outputs accepts Builders"), BuildChain(StarBuilder(), { BooleanStep(Legacy, Operand) }));
+	return true;
+}
+
+// Select | Bind and bound compositors in Builder chains (2026-12-07). A bound Selector selects exactly what its rule
+// does, so a chain wired with Selectors bound to the leaf Builder must (1) still give the same mesh as the realised
+// wiring and (2) give the same mesh as the same chain wired with the plain rules.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParityBoundSelectorsTest,
+	"PCGUtils.DynMesh.BuilderParity.BoundSelectors", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParityBoundSelectorsTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	const UPCGUtilsDynMeshBuilderFactoryData* Star = StarBuilder();
+	const UPCGData* Targets[] = { Star };
+	for (const FDeleteVariant& Variant : DeleteVariants())
+	{
+		const UPCGDynMeshNormalSelectionFactoryData* Up = ByNormal(FVector::UpVector, 0.9);
+		const UPCGDynMeshNormalSelectionFactoryData* DeleteRule = Variant.Make();
+		// Bind on the Builder, and a bound NOT (a compositor with a bound input) for the Extrude.
+		const UPCGUtilsDynMeshSelectionFactoryData* BoundUp = PCGUtilsDynMeshBoundSelectors::Bind(nullptr, Up, Targets, TEXT("Bind"));
+		const UPCGUtilsDynMeshSelectionFactoryData* BoundDelete = PCGUtilsDynMeshBoundSelectors::Bind(nullptr, DeleteRule, Targets, TEXT("Bind"));
+		UPCGDynMeshSelectionFactoryGroupData* NotOfBound = Not(BoundDelete);
+		const UPCGUtilsDynMeshSelectionFactoryData* BoundNot = PCGUtilsDynMeshBoundSelectors::Bind(nullptr, NotOfBound, Targets, TEXT("NOT"));
+
+		auto Chain = [](const UPCGUtilsDynMeshSelectionFactoryData* BevelSelector, const UPCGUtilsDynMeshSelectionFactoryData* DeleteSelector,
+			const UPCGUtilsDynMeshSelectionFactoryData* ExtrudeSelector)
+		{
+			return TArray<FStep>{
+				MakeStep(NewObject<UPCGBevelEdgesSettings>(), BevelSelector),
+				MakeStep(NewObject<UPCGDeleteDynamicMeshSelectionSettings>(), DeleteSelector),
+				MakeStep(NewObject<UPCGDynMeshExtrudeSettings>(), ExtrudeSelector) };
+		};
+		const FReport Bound = Run(Star, Chain(BoundUp, BoundDelete, BoundNot));
+		const FReport Rules = Run(Star, Chain(Up, DeleteRule, Not(DeleteRule)));
+		TestFalse(FString::Printf(TEXT("Bound chain (%s) produced a mesh"), Variant.Name), Bound.BothEmpty());
+		TestTrue(FString::Printf(TEXT("Star -> Bevel [bound up] -> Delete [bound %s] -> Extrude [bound NOT]: as a Builder = realised first (%s)"),
+			Variant.Name, *Bound.Summary()), Bound.Matches());
+		if (TestEqual(FString::Printf(TEXT("Bound and rule chains (%s) ran the same seeds"), Variant.Name), Bound.Seeds.Num(), Rules.Seeds.Num()))
+		{
+			for (int32 Seed = 0; Seed < Bound.Seeds.Num(); ++Seed)
+			{
+				TestEqual(FString::Printf(TEXT("Seed %d (%s): the bound chain gives the rule chain's triangle count"), Seed, Variant.Name),
+					Bound.Seeds[Seed].BuilderTriangles, Rules.Seeds[Seed].BuilderTriangles);
+				TestEqual(FString::Printf(TEXT("Seed %d (%s): realised, too"), Seed, Variant.Name),
+					Bound.Seeds[Seed].ImmediateTriangles, Rules.Seeds[Seed].ImmediateTriangles);
+			}
+		}
+	}
+	return true;
+}
+
+#endif

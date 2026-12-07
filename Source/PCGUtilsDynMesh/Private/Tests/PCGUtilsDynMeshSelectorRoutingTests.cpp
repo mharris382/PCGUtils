@@ -2,6 +2,10 @@
 
 #include "Misc/AutomationTest.h"
 
+// These tests cover the snapshot Selection Outputs (element IDs routed by mesh identity), which since 2026-12-07 only
+// nodes saved before then with Output Selectors on keep (Snapshot Selection Outputs (Legacy)). New nodes use the
+// layer-backed Selectors, covered by PCGUtils.DynMesh.BuilderParity.SelectionOutputs.*.
+
 #if WITH_AUTOMATION_TESTS
 
 #include "Data/PCGDynamicMeshData.h"
@@ -81,7 +85,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBatchPipelineTest, "PCGUtils
 bool FPCGDynMeshSelectorBatchPipelineTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshSelectorRoutingTests;
-	auto* Boolean = NewObject<UPCGDynMeshBooleanSettings>(); Boolean->bOutputSelectors = true;
+	auto* Boolean = NewObject<UPCGDynMeshBooleanSettings>(); Boolean->bOutputSelectors = true; Boolean->bLegacySnapshotSelectors = true;
 	Boolean->Mode = EPCGBooleanOperationMode::EachAWithEveryB;
 	Boolean->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 	// Two overlapping pairs plus two disjoint combinations produce four outputs, including empty rims.
@@ -131,7 +135,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorMissingOperandBatchTest, "PC
 bool FPCGDynMeshSelectorMissingOperandBatchTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshSelectorRoutingTests;
-	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>(); Settings->bOutputSelectors = true;
+	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>(); Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 	const auto Output = Run(Settings, {Tagged(Box(), TEXT("InA")), Tagged(Box(FVector(300,0,0)), TEXT("InA"))});
 	const auto Selectors = OnPin(Output, TEXT("Selector")); TestEqual(TEXT("Missing operand still emits one datum per category"), Selectors.Num(), 2);
 	for (const auto& S : Selectors)
@@ -147,7 +151,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorRetainedSnapshotTest, "PCGUt
 bool FPCGDynMeshSelectorRetainedSnapshotTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshSelectorRoutingTests;
-	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>(); Settings->bOutputSelectors = true;
+	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>(); Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 	Settings->Mode = EPCGBooleanOperationMode::EachAWithEachBSequentially;
 	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 	Settings->BooleanOperationOptions.bAllowEmptyResult = false;

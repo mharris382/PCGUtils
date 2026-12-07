@@ -18,6 +18,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshConstantPainterFactoryData
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	UPROPERTY()
 	EPCGUtilsDynMeshPainterValueType ValueType = EPCGUtilsDynMeshPainterValueType::Scalar;
 

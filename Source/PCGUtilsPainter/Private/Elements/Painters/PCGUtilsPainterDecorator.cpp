@@ -80,4 +80,9 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshPainterDecoratorProviderSettings::C
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGUtilsDynMeshPainterDecoratorFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	return !Source || Source->CanEvaluateDeferred(OutReason);
+}
+
 #undef LOCTEXT_NAMESPACE

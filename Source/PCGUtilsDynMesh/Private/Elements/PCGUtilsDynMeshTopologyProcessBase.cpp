@@ -8,6 +8,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "PCGContext.h"
 #include "PCGNode.h"
 #include "PCGPin.h"
@@ -134,8 +135,10 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshTopologyProcessBaseSettings::OutputPin
 	TArray<FPCGPinProperties> Pins = Super::OutputPinProperties();
 	if (bOutputResultSelector)
 	{
+		// A child of the Selector type: plugs into every Selector pin as before, but is coloured as a bound
+		// selection (it comes with the meshes it describes) rather than a pure rule.
 		Pins.Emplace(PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin,
-			FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(), false, false);
+			FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), false, false);
 	}
 	return Pins;
 }
@@ -154,10 +157,15 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshTopologyProcessBaseSettings::GetCurrentPi
 void UPCGUtilsDynMeshTopologyProcessBaseSettings::EmitAdditionalOutputs(FPCGContext* Context) const
 {
 	if (!bOutputResultSelector || Context->OutputData.GetInputsByPin(GetMainOutputPinLabel()).IsEmpty()) { return; }
-	auto* Selector = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshPolygroupSelectionFactoryData>(Context);
+	auto* Selector = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshResultSelectionFactoryData>(Context);
 	Selector->GroupLayerName = GetResultPolygroupName();
 	Selector->GroupIDs = { 1 };
 	Selector->bAllowMissingNamedLayer = true;
+	// Display only: lets inspecting the Result pin show the region on what this node emitted. Never selects.
+	for (const FPCGTaggedData& MainOutput : Context->OutputData.GetInputsByPin(GetMainOutputPinLabel()))
+	{
+		if (MainOutput.Data) { Selector->BoundTargets.Add(MainOutput.Data); }
+	}
 	// One descriptor serves every result mesh and every seed. It owns no mesh and contains no allocated group ID.
 	FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
 	Output.Data = Selector;

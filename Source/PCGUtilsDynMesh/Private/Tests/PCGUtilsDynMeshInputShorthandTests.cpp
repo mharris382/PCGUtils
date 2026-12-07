@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Misc/AutomationTest.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 
 #if WITH_AUTOMATION_TESTS
 
@@ -355,8 +356,8 @@ bool FPCGUtilsConcreteOutputPinTypeTest::RunTest(const FString&)
 	Settings->bOutputSelectionData = false;
 	Settings->Distance.Input = EPCGUtilsInputValueType::Attribute;
 	TestTrue(TEXT("A node that cannot take Builders still shows Dynamic Mesh"), Out->GetCurrentTypesID() == MeshType);
-	TestTrue(TEXT("Companion Result pin keeps its own type"),
-		Node->GetOutputPin(TEXT("Result"))->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
+	TestTrue(TEXT("Companion Result pin keeps its own type (the bound Selector)"),
+		Node->GetOutputPin(TEXT("Result"))->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId()));
 	Settings->Distance.Input = EPCGUtilsInputValueType::Constant;
 
 	auto* Anchor = NewObject<UPCGNode>();

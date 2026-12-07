@@ -35,6 +35,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshPainterMathFactoryData
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	UPROPERTY()
 	EPCGUtilsDynMeshPainterMathOperation Operation = EPCGUtilsDynMeshPainterMathOperation::Multiply;
 

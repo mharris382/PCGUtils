@@ -97,6 +97,16 @@ public:
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
 		FPCGContext* InContext) const override;
 
+	/**
+	 * Builders are painted when they are realised, with the chain's Selectors (Selector pin, Result Selectors, Realize
+	 * Selection) deciding which vertices are written, exactly as on the realised mesh. LOD painting plans across all of
+	 * this node's inputs at once and reads their @Data, so it needs concrete DynMeshes.
+	 */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return !bPaintLODsFromHighest; }
+	virtual FText GetBuilderInputRejectionReason() const override;
+	/** The Painter is read at realisation: it is kept alive and part of the Builder's identity. */
+	virtual bool GatherDeferredBuilderDependencies(FPCGContext* InContext, TArray<const UPCGData*>& OutDependencies) const override;
+
 protected:
 	virtual FName GetMainInputPinLabel() const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

@@ -17,6 +17,7 @@
 #include "Elements/Topology/PCGDynMeshExtrude.h"
 #include "Elements/Topology/PCGDynMeshInset.h"
 #include "Factories/PCGUtilsDynMeshProcessBuilderFactory.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Generators/GridBoxMeshGenerator.h"
 #include "OrientedBoxTypes.h"
 #include "Selections/GeometrySelection.h"
@@ -303,7 +304,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshTopologyResultPinTest,
 
 bool FPCGDynMeshTopologyResultPinTest::RunTest(const FString&)
 {
-	const FPCGDataTypeIdentifier SelectorType(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+	// The Result pin carries the bound Selector: a child of the Selector type, so it still fits every Selector pin.
+	const FPCGDataTypeIdentifier SelectorType(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId());
 	TGuardValue<bool> ConcreteTypes(GetMutableDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes, false);
 	for (bool bBevel : { false, true })
 	{
@@ -378,7 +380,7 @@ bool FPCGDynMeshTopologyIdentityTest::RunTest(const FString&)
 	Node->GetInputPin(TEXT("In"))->AddEdgeTo(Anchor->GetOutputPin(TEXT("Out")));
 	TestTrue(TEXT("Builder input narrows primary output to Builder"), Node->GetOutputPin(TEXT("Out"))->GetCurrentTypesID() == BuilderType);
 	TestTrue(TEXT("Companion pin stays Selector when primary output becomes Builder"),
-		Node->GetOutputPin(TEXT("Result"))->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
+		Node->GetOutputPin(TEXT("Result"))->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId()));
 	Settings->bOutputResultSelector = true;
 	Settings->Distance.Constant = 20;
 	auto A = Build(BoxBuilder());

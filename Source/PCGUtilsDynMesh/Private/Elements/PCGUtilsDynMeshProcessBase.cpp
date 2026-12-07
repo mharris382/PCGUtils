@@ -419,6 +419,7 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation;
 	uint32 ConfigCrc = 0;
 	const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder = nullptr;
+	TArray<const UPCGData*> ExtraDependencies;
 
 	for (const FPCGTaggedData& Input : Inputs)
 	{
@@ -431,6 +432,13 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 
 		if (!Operation)
 		{
+			// What the deferred operation reads from other pins, checked before anything is wrapped: a refusal (logged
+			// by the node with its exact reason) drops this execution's Builder inputs.
+			if (!Settings->GatherDeferredBuilderDependencies(Context, ExtraDependencies))
+			{
+				return 0;
+			}
+
 			// Resolved once, while *this* node is executing - the whole point of the operation abstraction.
 			Operation = Settings->CreateProcessOperation(Context);
 			if (!Operation)
@@ -472,6 +480,10 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 		if (Selector)
 		{
 			Decorator->AddDataDependency(Selector);
+		}
+		for (const UPCGData* Dependency : ExtraDependencies)
+		{
+			Decorator->AddDataDependency(Dependency);
 		}
 
 		if (!Decorator->Prepare(Context))

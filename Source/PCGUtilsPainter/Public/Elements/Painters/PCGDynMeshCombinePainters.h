@@ -16,6 +16,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshCombinePaintersFactoryData
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	/** Always four entries in R/G/B/A order; null entries are unspecified output channels. */
 	UPROPERTY()
 	TArray<TObjectPtr<const UPCGUtilsDynMeshPainterFactoryData>> ChannelPainters;

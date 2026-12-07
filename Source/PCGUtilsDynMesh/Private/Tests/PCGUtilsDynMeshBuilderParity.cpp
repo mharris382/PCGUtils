@@ -8,6 +8,8 @@
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Data/PCGPointArrayData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "DynamicMesh/DynamicMeshOverlay.h"
 #include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
@@ -16,6 +18,7 @@
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGSettings.h"
 #include "UDynamicMesh.h"
 
 namespace PCGUtilsDynMeshBuilderParity
@@ -40,7 +43,7 @@ namespace PCGUtilsDynMeshBuilderParity
 			return INDEX_NONE;
 		}
 
-		FName MainInputPin(const UPCGUtilsDynMeshProcessBaseSettings* Settings)
+		FName MainInputPin(const UPCGSettings* Settings)
 		{
 			const FPCGDataTypeIdentifier Mesh(EPCGDataType::DynamicMesh);
 			for (const FPCGPinProperties& Pin : Settings->AllInputPinProperties())
@@ -50,15 +53,26 @@ namespace PCGUtilsDynMeshBuilderParity
 			return NAME_None;
 		}
 
-		FName MainOutputPin(const UPCGUtilsDynMeshProcessBaseSettings* Settings)
+		/** The process base's Selector pin, or Realize Selection's Selectors pin: the first input typed Selector. */
+		FName SelectorInputPin(const UPCGSettings* Settings)
+		{
+			const FPCGDataTypeIdentifier Selector(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+			for (const FPCGPinProperties& Pin : Settings->AllInputPinProperties())
+			{
+				if (Pin.AllowedTypes.Intersects(Selector)) { return Pin.Label; }
+			}
+			return PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin;
+		}
+
+		FName MainOutputPin(const UPCGSettings* Settings)
 		{
 			const TArray<FPCGPinProperties> Pins = Settings->AllOutputPinProperties();
 			return Pins.IsEmpty() ? NAME_None : Pins[0].Label;
 		}
 
 		/** Runs one node once. Builder and concrete inputs both go on its main pin, tags kept. */
-		FPCGDataCollection RunElement(UPCGUtilsDynMeshProcessBaseSettings* Settings, const TArray<FPCGTaggedData>& MainInputs,
-			const UPCGUtilsDynMeshSelectionFactoryData* Selector)
+		FPCGDataCollection RunElement(UPCGSettings* Settings, const TArray<FPCGTaggedData>& MainInputs,
+			const UPCGUtilsDynMeshSelectionFactoryData* Selector, const TArray<FPCGTaggedData>& ExtraInputs = {})
 		{
 			FPCGDataCollection Input;
 			const FName MainPin = MainInputPin(Settings);
@@ -71,8 +85,9 @@ namespace PCGUtilsDynMeshBuilderParity
 			{
 				FPCGTaggedData& Tagged = Input.TaggedData.Emplace_GetRef();
 				Tagged.Data = Selector;
-				Tagged.Pin = PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin;
+				Tagged.Pin = SelectorInputPin(Settings);
 			}
+			Input.TaggedData.Append(ExtraInputs);
 			Input.TaggedData.Emplace_GetRef().Data = Settings;
 			const FPCGElementPtr Element = Settings->GetElement();
 			TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
@@ -292,17 +307,137 @@ namespace PCGUtilsDynMeshBuilderParity
 			return Count;
 		}
 
-		bool EvaluateFaces(const UPCGUtilsDynMeshSelectionFactoryData* Selector, const UPCGDynamicMeshData* Data, TSet<int32>& OutFaces)
+		bool EvaluateElements(const UPCGUtilsDynMeshSelectionFactoryData* Selector, const UPCGDynamicMeshData* Data,
+			EGeometryElementType ElementType, TSet<int32>& OutFaces)
 		{
 			const FDynamicMesh3* Mesh = GeometryOf(Data);
 			if (!Selector || !Mesh) { return false; }
 			FPCGUtilsDynMeshSelectionDomain Domain;
-			Domain.ElementType = EGeometryElementType::Face;
+			Domain.ElementType = ElementType;
 			FPCGUtilsDynMeshSelectionEvaluationContext Context(Data, *Mesh, Domain);
 			FGeometrySelection Selection;
 			if (!PCGUtilsDynMeshSelectionFactories::EvaluateFactory(Selector, Context, nullptr, Selection)) { return false; }
-			for (const uint64 Encoded : Selection.Selection) { OutFaces.Add(FGeoSelectionID(Encoded).GeometryID); }
+			for (const uint64 Encoded : Selection.Selection)
+			{
+				const uint32 GeometryID = FGeoSelectionID(Encoded).GeometryID;
+				if (ElementType == EGeometryElementType::Edge)
+				{
+					// An edge selection stores a triangle and one of its three edges, not the edge ID.
+					const FMeshTriEdgeID TriEdge(GeometryID);
+					if (Mesh->IsTriangle(TriEdge.TriangleID)) { OutFaces.Add(Mesh->GetTriEdge(TriEdge.TriangleID, TriEdge.TriEdgeIndex)); }
+					continue;
+				}
+				OutFaces.Add(GeometryID);
+			}
 			return true;
+		}
+
+		bool EvaluateFaces(const UPCGUtilsDynMeshSelectionFactoryData* Selector, const UPCGDynamicMeshData* Data, TSet<int32>& OutFaces)
+		{
+			return EvaluateElements(Selector, Data, EGeometryElementType::Face, OutFaces);
+		}
+
+		/**
+		 * Selected elements as position-only "triangles", so MatchTriangles compares them across meshes: a vertex is its
+		 * point three times, an edge its endpoints in a fixed order plus its midpoint, a face its corners.
+		 */
+		TArray<FTri> ElementShapes(const FDynamicMesh3& Mesh, EGeometryElementType ElementType, const TSet<int32>& IDs)
+		{
+			if (ElementType == EGeometryElementType::Face) { return Triangles(Mesh, &IDs); }
+			TArray<FTri> Result;
+			for (const int32 ID : IDs)
+			{
+				FTri& Tri = Result.Emplace_GetRef();
+				Tri.ID = ID;
+				if (ElementType == EGeometryElementType::Vertex)
+				{
+					if (!Mesh.IsVertex(ID)) { Result.Pop(); continue; }
+					Tri.V[0] = Tri.V[1] = Tri.V[2] = Mesh.GetVertex(ID);
+				}
+				else
+				{
+					if (!Mesh.IsEdge(ID)) { Result.Pop(); continue; }
+					const FIndex2i V = Mesh.GetEdgeV(ID);
+					FVector3d A = Mesh.GetVertex(V.A), B = Mesh.GetVertex(V.B);
+					// Endpoints in a fixed order, deciding on the first axis where they differ by more than float noise.
+					const double Noise = 1.e-4;
+					const bool bSwap = FMath::Abs(A.X - B.X) > Noise ? A.X > B.X : (FMath::Abs(A.Y - B.Y) > Noise ? A.Y > B.Y : A.Z > B.Z);
+					if (bSwap) { Swap(A, B); }
+					Tri.V[0] = A; Tri.V[1] = B; Tri.V[2] = (A + B) * 0.5;
+				}
+				Tri.Centroid = (Tri.V[0] + Tri.V[1] + Tri.V[2]) / 3.0;
+			}
+			return Result;
+		}
+
+		/** The colour at one corner of a triangle: the colour overlay's element, else the vertex colour. */
+		bool CornerColor(const FDynamicMesh3& Mesh, int32 TriangleID, int32 Corner, FVector4f& OutColor)
+		{
+			if (Mesh.HasAttributes() && Mesh.Attributes()->HasPrimaryColors())
+			{
+				const FDynamicMeshColorOverlay* Colors = Mesh.Attributes()->PrimaryColors();
+				const FIndex3i Elements = Colors->GetTriangle(TriangleID);
+				if (Elements[Corner] < 0) { return false; }
+				OutColor = Colors->GetElement(Elements[Corner]);
+				return true;
+			}
+			if (Mesh.HasVertexColors())
+			{
+				const FVector3f Color = Mesh.GetVertexColor(Mesh.GetTriangle(TriangleID)[Corner]);
+				OutColor = FVector4f(Color.X, Color.Y, Color.Z, 1.0f);
+				return true;
+			}
+			return false;
+		}
+
+		/** Compares the corner colours of every matched triangle pair. */
+		void CompareColors(const FDynamicMesh3& A, const FDynamicMesh3& B, double Tolerance, TArray<FString>& OutDifferences)
+		{
+			const TArray<FTri> TrisA = Triangles(A), TrisB = Triangles(B);
+			TArray<int32> AToB;
+			MatchTriangles(TrisA, TrisB, Tolerance, AToB);
+			const TBitArray<> TwinA = CoincidentTriangles(TrisA, Tolerance);
+			int32 Differing = 0, Missing = 0, Compared = 0;
+			FString First;
+			for (int32 Index = 0; Index < TrisA.Num(); ++Index)
+			{
+				if (AToB[Index] == INDEX_NONE || TwinA[Index]) { continue; }
+				const FTri& TA = TrisA[Index];
+				const FTri& TB = TrisB[AToB[Index]];
+				int32 Shift = 0;
+				for (; Shift < 3; ++Shift) { if (TA.V[0].Equals(TB.V[Shift], Tolerance)) { break; } }
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					FVector4f ColorA, ColorB;
+					const bool bA = CornerColor(A, TA.ID, Corner, ColorA);
+					const bool bB = CornerColor(B, TB.ID, (Corner + Shift) % 3, ColorB);
+					++Compared;
+					if (bA != bB) { ++Missing; continue; }
+					if (bA && !ColorA.Equals(ColorB, 1.e-3f))
+					{
+						if (First.IsEmpty())
+						{
+							First = FString::Printf(TEXT("first at (%s): Builder %s, realised first %s"), *TA.V[Corner].ToString(),
+								*FLinearColor(ColorA).ToString(), *FLinearColor(ColorB).ToString());
+						}
+						++Differing;
+					}
+				}
+			}
+			if (Missing > 0) { OutDifferences.Add(FString::Printf(TEXT("%d of %d corners have a colour in only one mesh"), Missing, Compared)); }
+			if (Differing > 0) { OutDifferences.Add(FString::Printf(TEXT("%d of %d corner colours differ, %s"), Differing, Compared, *First)); }
+		}
+
+		const UPCGUtilsDynMeshSelectionFactoryData* TaggedSelector(const FPCGDataCollection& Output, FName Pin, const FString& Tag)
+		{
+			for (const FPCGTaggedData& Value : Output.GetInputsByPin(Pin))
+			{
+				if (Tag.IsEmpty() || Value.Tags.Contains(Tag))
+				{
+					if (const UPCGUtilsDynMeshSelectionFactoryData* Selector = Cast<UPCGUtilsDynMeshSelectionFactoryData>(Value.Data)) { return Selector; }
+				}
+			}
+			return nullptr;
 		}
 
 		FString DescribeSelector(const UPCGUtilsDynMeshSelectionFactoryData* Selector)
@@ -416,10 +551,12 @@ namespace PCGUtilsDynMeshBuilderParity
 	namespace
 	{
 		const UPCGUtilsDynMeshSelectionFactoryData* SelectorFor(const FStep& Step, int32 StepIndex,
-			const TArray<const UPCGUtilsDynMeshSelectionFactoryData*>& Results, const TCHAR* RunName, TArray<FString>* Notes)
+			const TArray<FPCGDataCollection>& Outputs, const TCHAR* RunName, TArray<FString>* Notes)
 		{
 			if (Step.SelectorFromResultOfStep == INDEX_NONE) { return Step.Selector; }
-			const UPCGUtilsDynMeshSelectionFactoryData* Result = Results.IsValidIndex(Step.SelectorFromResultOfStep) ? Results[Step.SelectorFromResultOfStep] : nullptr;
+			const FName Pin = Step.SelectorSourcePin.IsNone() ? PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin : Step.SelectorSourcePin;
+			const UPCGUtilsDynMeshSelectionFactoryData* Result = Outputs.IsValidIndex(Step.SelectorFromResultOfStep)
+				? TaggedSelector(Outputs[Step.SelectorFromResultOfStep], Pin, Step.SelectorSourceTag) : nullptr;
 			if (!Result && Notes)
 			{
 				Notes->Add(FString::Printf(TEXT("%s: step %d has no Result to feed step %d"), RunName, Step.SelectorFromResultOfStep + 1, StepIndex + 1));
@@ -428,7 +565,7 @@ namespace PCGUtilsDynMeshBuilderParity
 		}
 
 		const UPCGUtilsDynMeshBuilderFactoryData* BuildChainInternal(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
-			TArray<const UPCGUtilsDynMeshSelectionFactoryData*>& OutResults, TArray<FString>* Notes)
+			TArray<FPCGDataCollection>& OutOutputs, TArray<FString>* Notes)
 		{
 			const UPCGUtilsDynMeshBuilderFactoryData* Chain = Leaf;
 			for (int32 StepIndex = 0; StepIndex < Steps.Num() && Chain; ++StepIndex)
@@ -436,10 +573,12 @@ namespace PCGUtilsDynMeshBuilderParity
 				const FStep& Step = Steps[StepIndex];
 				FPCGTaggedData In;
 				In.Data = Chain;
-				const FPCGDataCollection Output = RunElement(Step.Settings, { In }, SelectorFor(Step, StepIndex, OutResults, TEXT("Builder"), Notes));
+				TArray<FPCGTaggedData> Extra = Step.ExtraInputs;
+				Extra.Append(Step.ExtraBuilderInputs);
+				const FPCGDataCollection Output = RunElement(Step.Settings, { In }, SelectorFor(Step, StepIndex, OutOutputs, TEXT("Builder"), Notes), Extra);
 				const TArray<FPCGTaggedData> Main = Output.GetInputsByPin(MainOutputPin(Step.Settings));
 				Chain = Main.IsEmpty() ? nullptr : Cast<UPCGUtilsDynMeshBuilderFactoryData>(Main[0].Data);
-				OutResults.Add(ResultSelector(Output));
+				OutOutputs.Add(Output);
 				if (!Chain && Notes) { Notes->Add(FString::Printf(TEXT("Builder: step %d emitted no Builder"), StepIndex + 1)); }
 			}
 			return Chain;
@@ -449,9 +588,13 @@ namespace PCGUtilsDynMeshBuilderParity
 	const UPCGUtilsDynMeshBuilderFactoryData* BuildChain(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
 		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors)
 	{
-		TArray<const UPCGUtilsDynMeshSelectionFactoryData*> Results;
-		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, Results, nullptr);
-		if (OutResultSelectors) { *OutResultSelectors = MoveTemp(Results); }
+		TArray<FPCGDataCollection> Outputs;
+		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, Outputs, nullptr);
+		if (OutResultSelectors)
+		{
+			OutResultSelectors->Reset();
+			for (const FPCGDataCollection& Output : Outputs) { OutResultSelectors->Add(ResultSelector(Output)); }
+		}
 		return Chain;
 	}
 
@@ -467,21 +610,32 @@ namespace PCGUtilsDynMeshBuilderParity
 		if (!Leaf) { Report.Notes.Add(TEXT("no leaf Builder")); return Report; }
 
 		// As a Builder: one deferred chain, realised at the end.
-		TArray<const UPCGUtilsDynMeshSelectionFactoryData*> BuilderResults;
-		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, BuilderResults, &Report.Notes);
+		TArray<FPCGDataCollection> BuilderOutputs;
+		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, BuilderOutputs, &Report.Notes);
 		const TArray<const UPCGDynamicMeshData*> BuilderMeshes = Chain
 			? Realize(Chain, Transforms, Options.SeedBounds, /*bOneDataset=*/false) : TArray<const UPCGDynamicMeshData*>();
 
 		// Realised first: the same nodes on the realised meshes, every seed an input of one node run.
-		TArray<const UPCGUtilsDynMeshSelectionFactoryData*> ImmediateResults;
+		TArray<FPCGDataCollection> ImmediateOutputs;
 		TArray<FPCGTaggedData> Current;
 		Realize(Leaf, Transforms, Options.SeedBounds, /*bOneDataset=*/false, &Current);
 		for (int32 StepIndex = 0; StepIndex < Steps.Num() && !Current.IsEmpty(); ++StepIndex)
 		{
 			const FStep& Step = Steps[StepIndex];
-			const FPCGDataCollection Output = RunElement(Step.Settings, Current, SelectorFor(Step, StepIndex, ImmediateResults, TEXT("Realised first"), &Report.Notes));
+			TArray<FPCGTaggedData> Extra = Step.ExtraInputs;
+			for (const FPCGTaggedData& BuilderInput : Step.ExtraBuilderInputs)
+			{
+				const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(BuilderInput.Data);
+				for (const UPCGDynamicMeshData* Mesh : Builder ? Realize(Builder, Transforms, Options.SeedBounds, /*bOneDataset=*/false) : TArray<const UPCGDynamicMeshData*>())
+				{
+					if (!Mesh) { continue; }
+					FPCGTaggedData& Tagged = Extra.Emplace_GetRef(BuilderInput);
+					Tagged.Data = Mesh;
+				}
+			}
+			const FPCGDataCollection Output = RunElement(Step.Settings, Current, SelectorFor(Step, StepIndex, ImmediateOutputs, TEXT("Realised first"), &Report.Notes), Extra);
 			Current = Output.GetInputsByPin(MainOutputPin(Step.Settings));
-			ImmediateResults.Add(ResultSelector(Output));
+			ImmediateOutputs.Add(Output);
 		}
 		TArray<const UPCGDynamicMeshData*> ImmediateMeshes;
 		ImmediateMeshes.Init(nullptr, Transforms.Num());
@@ -519,11 +673,50 @@ namespace PCGUtilsDynMeshBuilderParity
 			}
 			CompareMeshes(*BuilderMesh, *ImmediateMesh, Options.Tolerance, Seed.Differences);
 			Seed.bSameElementOrder = SameElementOrder(*BuilderMesh, *ImmediateMesh, Options.Tolerance);
+			if (Options.bCompareVertexColors) { CompareColors(*BuilderMesh, *ImmediateMesh, Options.Tolerance, Seed.Differences); }
 
 			for (int32 StepIndex = 0; StepIndex < Steps.Num(); ++StepIndex)
 			{
-				const UPCGUtilsDynMeshSelectionFactoryData* BuilderResult = BuilderResults.IsValidIndex(StepIndex) ? BuilderResults[StepIndex] : nullptr;
-				const UPCGUtilsDynMeshSelectionFactoryData* ImmediateResult = ImmediateResults.IsValidIndex(StepIndex) ? ImmediateResults[StepIndex] : nullptr;
+				for (const FString& Tag : Options.CompareSelectorOutputTags)
+				{
+					const UPCGUtilsDynMeshSelectionFactoryData* BuilderSelector = BuilderOutputs.IsValidIndex(StepIndex)
+						? TaggedSelector(BuilderOutputs[StepIndex], Options.SelectorOutputPin, Tag) : nullptr;
+					const UPCGUtilsDynMeshSelectionFactoryData* ImmediateSelector = ImmediateOutputs.IsValidIndex(StepIndex)
+						? TaggedSelector(ImmediateOutputs[StepIndex], Options.SelectorOutputPin, Tag) : nullptr;
+					if (!BuilderSelector && !ImmediateSelector) { continue; }
+					if (!BuilderSelector || !ImmediateSelector)
+					{
+						Seed.Differences.Add(FString::Printf(TEXT("step %d %s Selector emitted %s"), StepIndex + 1, *Tag,
+							BuilderSelector ? TEXT("only as a Builder") : TEXT("only realised first")));
+						continue;
+					}
+					for (const EGeometryElementType ElementType : { EGeometryElementType::Vertex, EGeometryElementType::Edge, EGeometryElementType::Face })
+					{
+						const TCHAR* DomainName = ElementType == EGeometryElementType::Vertex ? TEXT("Vertex") : ElementType == EGeometryElementType::Edge ? TEXT("Edge") : TEXT("Face");
+						TSet<int32> InBuilder, InImmediate;
+						if (!EvaluateElements(BuilderSelector, BuilderData, ElementType, InBuilder) ||
+							!EvaluateElements(ImmediateSelector, ImmediateData, ElementType, InImmediate))
+						{
+							Seed.Differences.Add(FString::Printf(TEXT("step %d %s Selector (%s) could not be evaluated"), StepIndex + 1, *Tag, DomainName));
+							continue;
+						}
+						Seed.SelectedCounts.Add(FString::Printf(TEXT("step %d %s %s"), StepIndex + 1, *Tag, DomainName), InBuilder.Num());
+						TArray<int32> AToB;
+						const int32 Unmatched = MatchTriangles(ElementShapes(*BuilderMesh, ElementType, InBuilder),
+							ElementShapes(*ImmediateMesh, ElementType, InImmediate), Options.Tolerance, AToB);
+						if (Unmatched > 0 || InBuilder.Num() != InImmediate.Num())
+						{
+							Seed.Differences.Add(FString::Printf(TEXT("step %d %s Selector (%s) selects %d as a Builder, %d realised first (%d unmatched)"),
+								StepIndex + 1, *Tag, DomainName, InBuilder.Num(), InImmediate.Num(), Unmatched));
+						}
+					}
+				}
+			}
+
+			for (int32 StepIndex = 0; StepIndex < Steps.Num(); ++StepIndex)
+			{
+				const UPCGUtilsDynMeshSelectionFactoryData* BuilderResult = BuilderOutputs.IsValidIndex(StepIndex) ? ResultSelector(BuilderOutputs[StepIndex]) : nullptr;
+				const UPCGUtilsDynMeshSelectionFactoryData* ImmediateResult = ImmediateOutputs.IsValidIndex(StepIndex) ? ResultSelector(ImmediateOutputs[StepIndex]) : nullptr;
 				if (!BuilderResult && !ImmediateResult) { continue; }
 				if (!BuilderResult || !ImmediateResult)
 				{

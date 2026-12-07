@@ -64,8 +64,9 @@ public:
 #endif
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* Context) const override;
 
-	/** Contribution partitions and result selectors require concrete Boolean geometry. */
-	virtual bool SupportsDeferredBuilderProcessing() const override { return !bSeparateOperandContributions && !bOutputSelectors; }
+	/** Contribution partitions require concrete Boolean geometry. Selection Outputs read a layer, so they work in Builders. */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return !bSeparateOperandContributions; }
+	virtual void PostLoad() override;
 
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual bool HasDynamicPins() const override { return true; }
@@ -107,11 +108,40 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable, EditCondition="bSelfUnionOperand", EditConditionHides))
 	FGeometryScriptMeshSelfUnionOptions OperandSelfUnionOptions;
 
-	/** Adds one Selector output carrying one routed selector per enabled tagged region, across all result meshes.
-	 * Filter by category tag before connecting to a process Selector input. Requires concrete DynMeshes.
+	/**
+	 * Adds one Selector output carrying one Selector per enabled region (Overlapping, Effected), tagged with the category,
+	 * for every result mesh at once. Filter by category tag before connecting to a process Selector input. Works on
+	 * DynMeshes and in Builder chains alike: the Boolean writes the regions to a named PolyGroup layer on the result
+	 * (Selection Layer Name) and the Selectors read it, so they still pick the rim after a later Transform. Remesh and
+	 * other nodes that regenerate PolyGroup layers lose it; a weld keeps one face's value where faces merge.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
 	bool bOutputSelectors = false;
+
+	/**
+	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs are read from, written on every result
+	 * while Output Selectors is on: 1 = a face from InB (cavity walls for Subtract), 2 = a face from InA with an edge the
+	 * Boolean left open, 3 = a hole-fill face, 4 = a face of a new PolyGroup (New PolyGroup operations), 5 = a cut face of
+	 * InA (Include Split Faces), 0 = every other face. Overlapping is read as the edges between faces of different origin
+	 * (InA, InB, fill, new group) plus the open edges of faces marked 2; Effected as faces 1, 3, 4 and 5. A sequential fold
+	 * adds to the layer, so the regions of every operand are kept. None generates a name from this node's path
+	 * (PCGUtils.Boolean.<path>). Select | By PolyGroup with this name and Group IDs 1 selects InB's faces. Reusing a name
+	 * replaces that region.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	FName SelectionLayerName = NAME_None;
+
+	/**
+	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the Selectors keep the element IDs
+	 * of each result (they select nothing after a move, and route only to that result), and no layer is written. Builder
+	 * inputs always use the layer. Untick for the layer-backed Selectors.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Snapshot Selection Outputs (Legacy)", EditCondition="bLegacySnapshotSelectors", EditConditionHides, HideEditConditionToggle))
+	bool bLegacySnapshotSelectors = false;
+
+	/** The layer name in effect: Selection Layer Name, or the automatic name. */
+	FName GetSelectionLayerName() const;
 
 	/**
 	 * Select the intersection rim: the edges where the two operands meet, their vertices, and incident faces.
@@ -171,4 +201,5 @@ protected:
 	}
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual void EmitAdditionalOutputs(FPCGContext* Context) const override;
+	virtual void AddProcessOperationToCrc(FArchiveCrc32& Ar) const override;
 };

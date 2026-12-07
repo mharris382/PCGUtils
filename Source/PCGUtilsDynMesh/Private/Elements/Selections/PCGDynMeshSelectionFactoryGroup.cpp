@@ -4,6 +4,7 @@
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Factories/PCGUtilsDynMeshFactories.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "Serialization/ArchiveCrc32.h"
@@ -244,7 +245,32 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshSelectionFactoryGroupProviderSettings::C
 	Factory->Priority = Priority;
 	Factory->Mode = Mode;
 	Factory->ChildFactories = MoveTemp(Children);
-	return Super::CreateFactory(InContext, Factory);
+	UPCGUtilsDynMeshSelectionFactoryData* Composed = Cast<UPCGUtilsDynMeshSelectionFactoryData>(Super::CreateFactory(InContext, Factory));
+	if (!Composed || InFactory || Representation != EPCGUtilsDynMeshSelectionRepresentation::Selector)
+	{
+		return Composed;
+	}
+	// A bound input makes the output bound to the same mesh; the group inside selects exactly as before.
+	const FString NodeName = StaticEnum<EPCGUtilsDynMeshSelectionFactoryGroupMode>()->GetDisplayNameTextByValue(static_cast<int64>(Mode)).ToString();
+	return PCGUtilsDynMeshBoundSelectors::BindComposition(InContext, Composed,
+		PCGUtilsDynMeshBoundSelectors::GatherInputs(InContext, PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin),
+		PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, NodeName);
+}
+
+FPCGDataTypeIdentifier UPCGDynMeshSelectionFactoryGroupProviderSettings::GetCurrentPinTypesID(const UPCGPin* InPin) const
+{
+	if (!InPin || !InPin->IsOutputPin())
+	{
+		return Super::GetCurrentPinTypesID(InPin);
+	}
+	if (InPin->Properties.Label == PCGUtilsDynMeshSelectionFactoryConstants::OutputPin &&
+		Representation == EPCGUtilsDynMeshSelectionRepresentation::Selector &&
+		PCGUtilsDynMeshBoundSelectors::AnyIncidentEdgeIsBound(this, { PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin }))
+	{
+		return FPCGDataTypeIdentifier(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId());
+	}
+	// Declared types otherwise: the engine's dynamic-pin fallback would copy the first input's type onto every output.
+	return InPin->Properties.AllowedTypes;
 }
 
 #undef LOCTEXT_NAMESPACE

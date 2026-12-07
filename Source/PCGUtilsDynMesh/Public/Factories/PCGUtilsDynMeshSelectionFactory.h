@@ -100,6 +100,15 @@ public:
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationInternal() const;
 
+	/**
+	 * CreateOperation's first step. Defaults to CreateOperationInternal(); a Selector that wraps another (the bound
+	 * Selector) overrides it to create the wrapped Selector's operation with the same context.
+	 */
+	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationWithContextInternal(FPCGContext* InContext) const
+	{
+		return CreateOperationInternal();
+	}
+
 	/** Conversion rule used when a fixed Selection Domain result converts to the consumer's element type. */
 	virtual bool AllowsPartialInclusionWhenConverting() const { return true; }
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;

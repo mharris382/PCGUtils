@@ -8,6 +8,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -128,7 +129,39 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshSelectionOperationSettings::CreateF
 		return nullptr;
 	}
 
-	return CreateDecoratorFactory(InContext, ChildSelectors[0]);
+	// A bound child makes the decorator bound to the same mesh; the decorator inside selects exactly as before.
+#if WITH_EDITOR
+	const FString NodeName = GetDefaultNodeTitle().ToString();
+#else
+	const FString NodeName = GetClass()->GetName();
+#endif
+	return PCGUtilsDynMeshBoundSelectors::BindComposition(InContext, CreateDecoratorFactory(InContext, ChildSelectors[0]),
+		PCGUtilsDynMeshBoundSelectors::GatherInputs(InContext, SelectorPins[0].Label), SelectorPins[0].Label, NodeName);
+}
+
+bool UPCGUtilsDynMeshSelectionOperationSettings::HasDynamicPins() const
+{
+	return true;
+}
+
+FPCGDataTypeIdentifier UPCGUtilsDynMeshSelectionOperationSettings::GetCurrentPinTypesID(const UPCGPin* InPin) const
+{
+	if (!InPin || !InPin->IsOutputPin())
+	{
+		return Super::GetCurrentPinTypesID(InPin);
+	}
+	if (OperationMode == EPCGUtilsDynMeshSelectionOperationMode::Selector &&
+		InPin->Properties.Label == PCGUtilsDynMeshSelectionFactoryConstants::OutputPin)
+	{
+		TArray<FName> Labels;
+		for (const FPCGPinProperties& Pin : SelectorInputPinProperties()) { Labels.Add(Pin.Label); }
+		if (PCGUtilsDynMeshBoundSelectors::AnyIncidentEdgeIsBound(this, Labels))
+		{
+			return FPCGDataTypeIdentifier(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId());
+		}
+	}
+	// Declared types otherwise: the engine's dynamic-pin fallback would copy the first input's type onto every output.
+	return InPin->Properties.AllowedTypes;
 }
 
 UE::Geometry::EGeometryElementType

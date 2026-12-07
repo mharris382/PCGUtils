@@ -4,7 +4,9 @@
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshRoutedSelectionFactory.h"
+#include "PCGUtilsCustomVersion.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/MeshTransforms.h"
 #include "Materials/MaterialInterface.h"
@@ -352,6 +354,40 @@ namespace
 		}
 	}
 
+	/**
+	 * Writes one Boolean application's regions to the node's layer on the result (see PCGUtilsDynMeshBooleanLayerValues).
+	 * A fold's later application keeps what earlier ones wrote on the faces that survived from InA, so the final layer
+	 * holds every operand's regions, as the snapshot Selectors combined them.
+	 */
+	void BooleanStampLayer(FDynamicMesh3& Result, const FDynamicMesh3& MeshA, const TArray<int8>& TriangleSource,
+		const TSet<int32>& FillTriangles, const TSet<int32>& OpenCutEdges, bool bSingleMesh, bool bNewGroups,
+		bool bIncludeSplitFaces, bool bContinuesFold, FName LayerName)
+	{
+		using namespace UE::Geometry;
+		if (LayerName.IsNone()) { return; }
+		FDynamicMeshPolygroupAttribute* Layer = PCGUtilsDynMeshRegionLayers::FindOrAddLayer(Result, LayerName);
+		for (const int32 TID : Result.TriangleIndicesItr())
+		{
+			const int32 Earlier = bContinuesFold ? Layer->GetValue(TID) : 0;
+			int32 Value = 0;
+			if (FillTriangles.Contains(TID)) { Value = PCGUtilsDynMeshBooleanLayerValues::HoleFill; }
+			else if (!bSingleMesh && TriangleSource.IsValidIndex(TID) && TriangleSource[TID] == 1) { Value = PCGUtilsDynMeshBooleanLayerValues::Operand; }
+			else if (bNewGroups && Result.HasTriangleGroups() && Result.GetTriangleGroup(TID) >= MeshA.MaxGroupID()) { Value = PCGUtilsDynMeshBooleanLayerValues::NewGroup; }
+			else if (Earlier != 0) { Value = Earlier; }
+			else if (bIncludeSplitFaces && !BooleanSourceTriangleUnchanged(MeshA, Result, TID)) { Value = PCGUtilsDynMeshBooleanLayerValues::SplitFace; }
+			Layer->SetValue(TID, Value);
+		}
+		for (const int32 EID : OpenCutEdges)
+		{
+			if (!Result.IsEdge(EID)) { continue; }
+			const FIndex2i T = Result.GetEdgeT(EID);
+			if (T.B == FDynamicMesh3::InvalidID && Result.IsTriangle(T.A) && Layer->GetValue(T.A) == 0)
+			{
+				Layer->SetValue(T.A, PCGUtilsDynMeshBooleanLayerValues::OpenCutFace);
+			}
+		}
+	}
+
 	class FDynMeshBooleanOperation final : public FPCGUtilsDynMeshProcessOperation
 	{
 	public:
@@ -364,6 +400,9 @@ namespace
 		int32 OperandPolygroup = 0;
 		FName ContributionPinB;
 		bool bOutputSelectors = false;
+		/** Snapshot (legacy) Selectors on concrete inputs; Builders always write the layer. */
+		bool bLegacySnapshot = false;
+		FName LayerName;
 		bool bOverlap = true;
 		bool bEffected = true;
 		bool bIncludeAdjacentVertices = false;
@@ -412,6 +451,10 @@ namespace
 
 			OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
 
+			// A Builder decorator ignores companion data, so in a Builder chain the regions always go on the mesh.
+			const bool bSnapshot = bOutputSelectors && bLegacySnapshot && !Invocation.bDeferred;
+			const bool bStamp = bOutputSelectors && !bSnapshot;
+
 			const bool bSingleMesh = FMeshBoolean::OperatesOnSingleMesh(ToBooleanOp(BooleanOperation));
 
 			// Normal mode, or a single-mesh operation whose result is entirely InA-derived: run the vanilla
@@ -442,11 +485,20 @@ namespace
 				PCGLog::LogWarningOnGraph(LOCTEXT("EmptyResult",
 					"DynMesh Boolean produced an empty result and Allow Empty Result is disabled; the primary mesh passes through unchanged."),
 					Invocation.Context);
-				if (bOutputSelectors)
+				if (bSnapshot)
 				{
 					// Rejected empty result is a no-op; retain regions from earlier sequential applications.
 					if (Invocation.PreviousOperandOutcome) { OutOutcome.AuxiliaryDataOutputs = Invocation.PreviousOperandOutcome->AuxiliaryDataOutputs; }
 					if (OutOutcome.AuxiliaryDataOutputs.IsEmpty()) { BooleanEmitSelectors(Invocation.MeshData, {}, bOverlap, bEffected, bIncludeAdjacentVertices, OverlapTag, EffectedTag, Invocation.Context, OutOutcome); }
+				}
+				else if (bStamp && !Invocation.bContinuesFold && !LayerName.IsNone())
+				{
+					// Nothing changed, so nothing is selected; a fold's later operand keeps the earlier regions instead.
+					Target->EditMesh([this](UE::Geometry::FDynamicMesh3& Mesh)
+					{
+						UE::Geometry::FDynamicMeshPolygroupAttribute* Layer = PCGUtilsDynMeshRegionLayers::FindOrAddLayer(Mesh, LayerName);
+						for (const int32 TID : Mesh.TriangleIndicesItr()) { Layer->SetValue(TID, 0); }
+					});
 				}
 				return true;
 			}
@@ -469,7 +521,7 @@ namespace
 					}
 				}
 				TSet<int32> PreviousTriangles;
-				if (Invocation.PreviousOperandOutcome)
+				if (bSnapshot && Invocation.PreviousOperandOutcome)
 				{
 					for (const auto& Aux : Invocation.PreviousOperandOutcome->AuxiliaryDataOutputs)
 					{
@@ -492,9 +544,18 @@ namespace
 				}
 			}
 
+			if (bStamp)
+			{
+				const bool bNewGroups = BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupInside ||
+					BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupOutside;
+				BooleanStampLayer(ResultMesh, *MeshAPtr, TriangleSource, FillTriangles, OpenCutEdges, bSingleMesh, bNewGroups,
+					bIncludeSplitFaces, Invocation.bContinuesFold, LayerName);
+			}
+
 			if (!bSeparateContributions || bSingleMesh)
 			{
 				Target->SetMesh(MoveTemp(ResultMesh));
+				if (!bSnapshot) { return true; }
 				const auto* Reference = Invocation.bLastOperand ? Invocation.MeshData : CastChecked<UPCGDynamicMeshData>(Invocation.MeshData->DuplicateData(Invocation.Context));
 				BooleanEmitSelectors(Reference, Regions, bOverlap, bEffected, bIncludeAdjacentVertices, OverlapTag, EffectedTag, Invocation.Context, OutOutcome, Invocation.MeshData);
 				return true;
@@ -509,7 +570,7 @@ namespace
 			BooleanCompactRegions(MeshA, RegionsA);
 			BooleanCompactRegions(MeshB, RegionsB);
 			Target->SetMesh(MoveTemp(MeshA));
-			if (bOutputSelectors)
+			if (bSnapshot)
 			{
 				const auto* Reference = Invocation.bLastOperand ? Invocation.MeshData : CastChecked<UPCGDynamicMeshData>(Invocation.MeshData->DuplicateData(Invocation.Context));
 				BooleanEmitSelectors(Reference, RegionsA, bOverlap, bEffected, bIncludeAdjacentVertices, OverlapTag, EffectedTag, Invocation.Context, OutOutcome, Invocation.MeshData);
@@ -528,7 +589,7 @@ namespace
 				BData->InitializeFromData(Invocation.OperandMeshData);
 				BData->Initialize(MoveTemp(MeshB), Materials);
 				OutOutcome.AuxiliaryMeshOutputs.Add({ ContributionPinB, BData });
-				if (bOutputSelectors) { BooleanEmitSelectors(BData, RegionsB, bOverlap, bEffected, bIncludeAdjacentVertices, OverlapTag, EffectedTag, Invocation.Context, OutOutcome); }
+				if (bSnapshot) { BooleanEmitSelectors(BData, RegionsB, bOverlap, bEffected, bIncludeAdjacentVertices, OverlapTag, EffectedTag, Invocation.Context, OutOutcome); }
 			}
 			return true;
 		}
@@ -543,7 +604,7 @@ FText UPCGDynMeshBooleanSettings::GetDefaultNodeTitle() const
 
 FText UPCGDynMeshBooleanSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Boolean operation on whole DynMeshes or deferred Builders. InA passes through unchanged when InB provides no data. Partial input selections are unsupported. Output Selectors adds one pin carrying tagged selectors for downstream beveling, painting, and Selection Logic: Overlapping is the intersection rim itself, Effected is the geometry the operation added (operand faces, cavity walls, hole fills) plus the rim. Edges and vertices the Boolean only inserted to re-triangulate cut faces are in neither unless Include Split Faces is on. Selectors require concrete DynMeshes and describe the matching Boolean result or unchanged copies retaining PCG metadata inheritance. Union and Subtract can place operand faces in a fresh PolyGroup. Separate Operand Contributions splits the result into Out A and Out B by triangle provenance and also requires concrete meshes. Both meshes must already share the same coordinate space.");
+	return LOCTEXT("Tooltip", "Boolean operation on whole DynMeshes or deferred Builders. InA passes through unchanged when InB provides no data. Partial input selections are unsupported. Output Selectors adds one pin carrying tagged selectors for downstream beveling, painting, and Selection Logic: Overlapping is the intersection rim itself, Effected is the geometry the operation added (operand faces, cavity walls, hole fills) plus the rim. Edges and vertices the Boolean only inserted to re-triangulate cut faces are in neither unless Include Split Faces is on. The selectors read a PolyGroup layer the Boolean writes on its result, so they work in Builder chains and after a Transform; Remesh loses it. Union and Subtract can place operand faces in a fresh PolyGroup. Separate Operand Contributions splits the result into Out A and Out B by triangle provenance and also requires concrete meshes. Both meshes must already share the same coordinate space.");
 }
 #endif
 
@@ -551,6 +612,8 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshBooleanSettings::C
 {
 	TSharedPtr<FDynMeshBooleanOperation> Operation = MakeShared<FDynMeshBooleanOperation>();
 	Operation->bOutputSelectors = bOutputSelectors;
+	Operation->bLegacySnapshot = bLegacySnapshotSelectors;
+	Operation->LayerName = GetSelectionLayerName();
 	Operation->bOverlap = bOverlappingSelector;
 	Operation->bIncludeAdjacentVertices = bIncludeAdjacentVertices;
 	Operation->bEffected = bEffectedSelector && IsEffectedSelectorRelevant();
@@ -581,9 +644,11 @@ TArray<FPCGPinProperties> UPCGDynMeshBooleanSettings::OutputPinProperties() cons
 	else { Pins = Super::OutputPinProperties(); }
 	if (bOutputSelectors)
 	{
+		// Layer-backed Selectors come with the meshes they describe: the bound (gold) Selector type, as a Result pin.
 		Pins.Emplace(PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
-			FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(), true, true,
-			LOCTEXT("SelectorPin", "One tagged selector per region category across all Boolean results. Each selector routes to the matching mesh. Filter by category tag before connecting to a Selector input."));
+			bLegacySnapshotSelectors ? FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId() : FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(),
+			true, true,
+			LOCTEXT("SelectorPin", "One tagged selector per region category for all Boolean results. Filter by category tag before connecting to a Selector input."));
 	}
 	return Pins;
 }
@@ -591,8 +656,38 @@ TArray<FPCGPinProperties> UPCGDynMeshBooleanSettings::OutputPinProperties() cons
 FPCGDataTypeIdentifier UPCGDynMeshBooleanSettings::GetCurrentPinTypesID(const UPCGPin* Pin) const
 {
 	if (Pin && Pin->IsOutputPin() && Pin->Properties.Label == PCGUtilsDynMeshSelectionFactoryConstants::OutputPin)
-	{ return FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(); }
+	{ return Pin->Properties.AllowedTypes; }
 	return Super::GetCurrentPinTypesID(Pin);
+}
+
+FName UPCGDynMeshBooleanSettings::GetSelectionLayerName() const
+{
+	if (!SelectionLayerName.IsNone()) { return SelectionLayerName; }
+	// Property overrides duplicate settings into the transient package. Always derive identity from the authoring node.
+	const UPCGSettings* Source = OriginalSettings ? OriginalSettings : this;
+	return FName(*(TEXT("PCGUtils.Boolean.") + Source->GetPathName()));
+}
+
+void UPCGDynMeshBooleanSettings::PostLoad()
+{
+	Super::PostLoad();
+	// Saved with Output Selectors on before the layer-backed Selectors: keep the snapshot Selectors on realised meshes.
+	if (!HasAnyFlags(RF_ClassDefaultObject) && bOutputSelectors &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::RegionLayerSelectionOutputs)
+	{
+		bLegacySnapshotSelectors = true;
+	}
+}
+
+void UPCGDynMeshBooleanSettings::AddProcessOperationToCrc(FArchiveCrc32& Ar) const
+{
+	Super::AddProcessOperationToCrc(Ar);
+	if (bOutputSelectors)
+	{
+		// The automatic name comes from the node's path, which Serialize does not see: two nodes write different layers.
+		FName LayerName = GetSelectionLayerName();
+		Ar << LayerName;
+	}
 }
 
 void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) const
@@ -600,6 +695,17 @@ void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) con
 	// The operand base's by-reference passthrough skips the operation. Still emit empty selectors so a
 	// downstream Selector input cannot become disconnected in effect and accidentally process the whole mesh.
 	if (!bOutputSelectors) { return; }
+	const bool bEffected = bEffectedSelector && IsEffectedSelectorRelevant();
+	if (!bLegacySnapshotSelectors)
+	{
+		// One layer-backed Selector per category for every result, DynMesh or Builder, passthrough included (a mesh the
+		// Boolean did not run on has no layer, so the Selector selects nothing there).
+		PCGUtilsDynMeshRegionLayers::EmitSelectors(Context, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
+			GetSelectionLayerName(), /*bOnlyBuilderTargets=*/false, {
+				{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices },
+				{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false } });
+		return;
+	}
 	if (Context->InputData.GetInputsByPin(PCGUtilsDynMeshOperandProcessConstants::OperandPin).IsEmpty())
 	{
 		const TArray<FPCGTaggedData> MeshOutputs = Context->OutputData.TaggedData;
@@ -617,6 +723,11 @@ void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) con
 		}
 	}
 	UPCGDynMeshBooleanSelectionFactoryData::BundleByCategory(Context);
+	// A legacy node given Builders: they have no snapshot to keep, so they get the layer-backed Selectors.
+	PCGUtilsDynMeshRegionLayers::EmitSelectors(Context, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
+		GetSelectionLayerName(), /*bOnlyBuilderTargets=*/true, {
+			{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices },
+			{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false } });
 }
 
 void UPCGDynMeshBooleanSelectionFactoryData::BundleByCategory(FPCGContext* Context)

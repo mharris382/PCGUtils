@@ -46,12 +46,36 @@ public:
 	FGeometryScriptMeshPlaneCutOptions Options;
 
 	/**
-	 * Adds one Selector output carrying one tagged selector per enabled category, across all result meshes, as
-	 * DynMesh | Boolean does. Filter by category tag before connecting to a process Selector input. Requires
-	 * concrete DynMeshes: Builder inputs are unsupported while it is on. Not overridable: it changes the node's pins.
+	 * Adds one Selector output carrying one Selector per enabled category (Cut, Fill), tagged with the category, for
+	 * every result mesh at once. Filter by category tag before connecting to a process Selector input. Works on DynMeshes
+	 * and in Builder chains alike: the node writes the regions to a named PolyGroup layer on the mesh (Selection Layer
+	 * Name) and the Selectors read it, so they still pick the cut after a later Transform. Remesh and other nodes that
+	 * regenerate PolyGroup layers lose it. Not overridable: it changes the node's pins.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
 	bool bOutputSelectors = false;
+
+	/**
+	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs are read from. Written while Output
+	 * Selectors is on, on every result: 1 = a cap face (Fill), 2 = a kept face with an edge the cut left open, 0 = every
+	 * other face. The Cut outline is read from it as the edges between a cap face and any other face, plus the open edges
+	 * of faces marked 2. None generates a name from this node's path (PCGUtils.PlanarCut.<path>). Select | By PolyGroup
+	 * with this name and Group IDs 1 selects the cap. Reusing a name replaces that region.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	FName SelectionLayerName = NAME_None;
+
+	/**
+	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the Selectors keep the element IDs
+	 * of each result (they select nothing after a move, and route only to that result), and no layer is written. Builder
+	 * inputs always use the layer. Untick for the layer-backed Selectors.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Snapshot Selection Outputs (Legacy)", EditCondition="bLegacySnapshotSelectors", EditConditionHides, HideEditConditionToggle))
+	bool bLegacySnapshotSelectors = false;
+
+	/** The layer name in effect: Selection Layer Name, or the automatic name. */
+	FName GetSelectionLayerName() const;
 
 	/**
 	 * Select the cut itself: the edges the plane left on the mesh (the outline of the cross section), their
@@ -89,9 +113,10 @@ public:
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* Context) const override;
-	/** Result selectors name elements of a concrete mesh. */
-	virtual bool SupportsDeferredBuilderProcessing() const override { return !bOutputSelectors; }
+	/** Selection Outputs are read from a layer the operation writes, so they work in Builders too. */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
 	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
+	virtual void PostLoad() override;
 
 protected:
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

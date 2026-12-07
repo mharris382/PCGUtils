@@ -26,6 +26,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshPointsToPainterFactoryData
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	UPROPERTY()
 	TArray<TObjectPtr<const UPCGBasePointData>> PointDataSets;
 

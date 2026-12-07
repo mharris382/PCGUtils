@@ -215,7 +215,7 @@ bool UPCGUtilsDynMeshSelectionFactoryData::SupportsDomain(
 TSharedPtr<FPCGUtilsDynMeshSelectionOperation> UPCGUtilsDynMeshSelectionFactoryData::CreateOperation(
 	FPCGContext* InContext) const
 {
-	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> Operation = CreateOperationInternal();
+	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> Operation = CreateOperationWithContextInternal(InContext);
 	UE::Geometry::EGeometryElementType FixedElementType;
 	if (Operation && GetFixedElementType(FixedElementType))
 	{

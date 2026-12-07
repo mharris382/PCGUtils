@@ -27,6 +27,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshBlurPainterFactoryData : public UPCGUtilsDy
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	UPROPERTY()
 	FPCGUtilsInputShorthandDoubleAbs Radius;
 

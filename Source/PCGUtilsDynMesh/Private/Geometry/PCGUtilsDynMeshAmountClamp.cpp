@@ -1,14 +1,25 @@
 // Copyright Max Harris
 
 #include "Geometry/PCGUtilsDynMeshAmountClamp.h"
+#include "Algo/BinarySearch.h"
+#include "BoxTypes.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
 #include "Spatial/PointHashGrid3.h"
 #include "TriangleTypes.h"
+#include "HAL/IConsoleManager.h"
 
 namespace PCGUtilsDynMeshAmountClamp
 {
 	namespace
 	{
+		// The Per Vertex restore pass checks only what each trial can change (see Resolve). This switches it back to
+		// re-checking the whole mesh per trial: same result, quadratic cost. For A/B timing and the equality test.
+		int32 GAmountClampFullRestoreCheck = 0;
+		FAutoConsoleVariableRef CVarAmountClampFullRestoreCheck(
+			TEXT("pcgutils.AmountClamp.FullRestoreCheck"), GAmountClampFullRestoreCheck,
+			TEXT("1: Clamp Overlap's Per Vertex restore pass re-checks the complete mesh for every trial amount (the pre-2026-12-07 behaviour; ")
+			TEXT("same result, cost grows with endpoints x mesh size). 0 (default): checks only the faces and pairs the trial moves."));
+
 		using UE::Geometry::FDynamicMesh3;
 		using UE::Geometry::FIndex3i;
 		struct FAmountNode
@@ -396,21 +407,181 @@ namespace PCGUtilsDynMeshAmountClamp
 		}
 		if (Mode == EPCGUtilsDynMeshAmountClampMode::Regional)
 		{
-			// Restore unnecessarily reduced endpoints. Every trial is checked against the complete mesh,
-			// including intersections that were not present in the original list of conflicts.
+			// Restore unnecessarily reduced endpoints. Every trial gives the same answer as checking the complete
+			// mesh (Gather), including intersections that were not present in the original list of conflicts, but
+			// only the constraints the trial can change are evaluated. The state before each trial passes Gather
+			// (the solve above ended with no violations, and a trial is only kept when it passes), and a trial
+			// moves only the vertices owned by its endpoint. Every constraint whose triangles keep their positions
+			// keeps its result, so the trial passes Gather exactly when the faces, generated faces and
+			// intersection pairs touching the moved triangles pass. Re-running Gather per trial made this loop
+			// cost (reduced endpoints x mesh size): quadratic on one mesh holding many shapes, which is what
+			// Realize Builders' Single output hands a Bevel Edges node (2026-12-07 regression report).
+			TArray<int32> Restorable;
 			for (int32 I = 0; I < Nodes.Num(); ++I)
 			{
-				const double Saved = Nodes[I].Amount;
-				if (Saved >= RequestedAmount || Nodes[I].Speed == 0.0) { continue; }
-				Nodes[I].Amount = RequestedAmount;
-				if (Gather(Compose()).IsEmpty()) { continue; }
-				double Low = Saved, High = RequestedAmount;
-				for (int32 Step = 0; Step < 16; ++Step)
+				if (Nodes[I].Amount < RequestedAmount && Nodes[I].Speed != 0.0) { Restorable.Add(I); }
+			}
+			if (!Restorable.IsEmpty() && GAmountClampFullRestoreCheck != 0)
+			{
+				for (int32 I : Restorable)
 				{
-					Nodes[I].Amount = (Low + High) * 0.5;
-					if (Gather(Compose()).IsEmpty()) { Low = Nodes[I].Amount; } else { High = Nodes[I].Amount; }
+					const double Saved = Nodes[I].Amount;
+					Nodes[I].Amount = RequestedAmount;
+					if (Gather(Compose()).IsEmpty()) { continue; }
+					double Low = Saved, High = RequestedAmount;
+					for (int32 Step = 0; Step < 16; ++Step)
+					{
+						Nodes[I].Amount = (Low + High) * 0.5;
+						if (Gather(Compose()).IsEmpty()) { Low = Nodes[I].Amount; } else { High = Nodes[I].Amount; }
+					}
+					Nodes[I].Amount = Low;
 				}
-				Nodes[I].Amount = Low;
+			}
+			else if (!Restorable.IsEmpty())
+			{
+				FSample Working = Compose();
+				auto VertexIsFinite = [&Working](int32 V) { return AmountClampFinite(Working.Mesh.GetVertex(V)); };
+				int32 NonFinite = 0;
+				for (int32 V : Working.Mesh.VertexIndicesItr()) { NonFinite += VertexIsFinite(V) ? 0 : 1; }
+
+				// Which vertices each endpoint moves, and which faces/generated faces each triangle is.
+				TArray<TArray<int32>> NodeVertices; NodeVertices.SetNum(Nodes.Num());
+				for (int32 V : First.Mesh.VertexIndicesItr()) { if (Owners[V] != INDEX_NONE) { NodeVertices[Owners[V]].Add(V); } }
+				TArray<int32> FaceOfTriangle; FaceOfTriangle.Init(INDEX_NONE, First.Mesh.MaxTriangleID());
+				for (int32 F = 0; F < Faces.Num(); ++F) { FaceOfTriangle[Faces[F].ID] = F; }
+
+				// Every triangle's box over every amount an endpoint can take here (0 to RequestedAmount: positions are
+				// linear in the amount, so the two ends bound the path). Candidates for an intersection with a moved
+				// triangle are found once from these boxes; each trial then tests the current positions exactly.
+				const int32 MaxTID = First.Mesh.MaxTriangleID();
+				TArray<UE::Geometry::FAxisAlignedBox3d> Swept; Swept.SetNum(MaxTID);
+				double SizeSum = 0.0; int32 SizeCount = 0;
+				for (int32 TID : First.Mesh.TriangleIndicesItr())
+				{
+					UE::Geometry::FAxisAlignedBox3d Box = UE::Geometry::FAxisAlignedBox3d::Empty();
+					const FIndex3i V = First.Mesh.GetTriangle(TID);
+					for (int32 C = 0; C < 3; ++C)
+					{
+						const FVector3d Start = Anchor + Origins[V[C]];
+						Box.Contain(Start);
+						if (Owners[V[C]] != INDEX_NONE) { Box.Contain(Start + Velocities[V[C]] * RequestedAmount); }
+						Box.Contain(Working.Mesh.GetVertex(V[C]));
+					}
+					Swept[TID] = Box;
+					if (AmountClampFinite(Box.Min) && AmountClampFinite(Box.Max)) { SizeSum += Box.MaxDim(); ++SizeCount; }
+				}
+				// Wider than the AABB tree's box tolerance, so the candidates are a superset of the pairs Gather tests.
+				const double BoxTolerance = FMath::Max(MinEdge * 1.e-6, 1.e-6);
+				const double Cell = FMath::Max3(SizeCount > 0 ? SizeSum / SizeCount : 0.0, MinEdge, 1.e-3);
+				TMap<FIntVector, TArray<int32>> Grid3; TArray<int32> Oversized;
+				auto CellOf = [Cell](const FVector3d& P)
+				{ return FIntVector(FMath::FloorToInt32(P.X / Cell), FMath::FloorToInt32(P.Y / Cell), FMath::FloorToInt32(P.Z / Cell)); };
+				auto CellRange = [&](const UE::Geometry::FAxisAlignedBox3d& Box, FIntVector& Lo, FIntVector& Hi)
+				{
+					if (!AmountClampFinite(Box.Min) || !AmountClampFinite(Box.Max)) { return false; }
+					Lo = CellOf(Box.Min - FVector3d(BoxTolerance)); Hi = CellOf(Box.Max + FVector3d(BoxTolerance));
+					return int64(Hi.X - Lo.X + 1) * int64(Hi.Y - Lo.Y + 1) * int64(Hi.Z - Lo.Z + 1) <= 512;
+				};
+				for (int32 TID : First.Mesh.TriangleIndicesItr())
+				{
+					FIntVector Lo, Hi;
+					if (!CellRange(Swept[TID], Lo, Hi)) { Oversized.Add(TID); continue; }
+					for (int32 X = Lo.X; X <= Hi.X; ++X) for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y) for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
+					{ Grid3.FindOrAdd(FIntVector(X, Y, Z)).Add(TID); }
+				}
+				auto Overlap = [BoxTolerance](const UE::Geometry::FAxisAlignedBox3d& A, const UE::Geometry::FAxisAlignedBox3d& B)
+				{
+					return A.Min.X <= B.Max.X + BoxTolerance && B.Min.X <= A.Max.X + BoxTolerance &&
+						A.Min.Y <= B.Max.Y + BoxTolerance && B.Min.Y <= A.Max.Y + BoxTolerance &&
+						A.Min.Z <= B.Max.Z + BoxTolerance && B.Min.Z <= A.Max.Z + BoxTolerance;
+				};
+
+				struct FRestoreScope { TArray<int32> Moved, MovedFaces, MovedAdded, Candidates; bool bOversized = false; };
+				auto BuildScope = [&](int32 I)
+				{
+					FRestoreScope Scope; TSet<int32> MovedSet;
+					for (int32 V : NodeVertices[I]) { for (int32 TID : First.Mesh.VtxTrianglesItr(V)) { MovedSet.Add(TID); } }
+					Scope.Moved = MovedSet.Array(); Scope.Moved.Sort();
+					TSet<int32> CandidateSet;
+					for (int32 TID : Scope.Moved)
+					{
+						if (FaceOfTriangle[TID] != INDEX_NONE) { Scope.MovedFaces.Add(FaceOfTriangle[TID]); }
+						if (AddedFirst.Contains(TID)) { Scope.MovedAdded.Add(TID); }
+						FIntVector Lo, Hi;
+						if (!CellRange(Swept[TID], Lo, Hi)) { Scope.bOversized = true; continue; }
+						for (int32 X = Lo.X; X <= Hi.X; ++X) for (int32 Y = Lo.Y; Y <= Hi.Y; ++Y) for (int32 Z = Lo.Z; Z <= Hi.Z; ++Z)
+						{
+							if (const TArray<int32>* InCell = Grid3.Find(FIntVector(X, Y, Z)))
+							{
+								for (int32 Other : *InCell) { if (Overlap(Swept[TID], Swept[Other])) { CandidateSet.Add(Other); } }
+							}
+						}
+						for (int32 Other : Oversized) { CandidateSet.Add(Other); }
+					}
+					Scope.Candidates = CandidateSet.Array(); Scope.Candidates.Sort();
+					return Scope;
+				};
+
+				// Moves endpoint I's vertices to its current amount and answers what Gather(Compose()).IsEmpty() would.
+				auto TrialPasses = [&](int32 I, const FRestoreScope& Scope)
+				{
+					const int32 NonFiniteBefore = NonFinite;
+					for (int32 V : NodeVertices[I])
+					{
+						NonFinite -= VertexIsFinite(V) ? 0 : 1;
+						Working.Mesh.SetVertex(V, Anchor + Point(V));
+						NonFinite += VertexIsFinite(V) ? 0 : 1;
+					}
+					// Gather skips the intersection test while any vertex is non-finite, so a state that had or has one
+					// cannot rely on unmoved pairs having been tested: check everything, exactly as before.
+					if (NonFiniteBefore > 0 || NonFinite > 0 || Scope.bOversized) { return Gather(Working).IsEmpty(); }
+					for (int32 F : Scope.MovedFaces) { if (!ValidConstraint({0, F}, &Working.Mesh)) { return false; } }
+					for (int32 T : Scope.MovedAdded) { if (!ValidConstraint({1, T}, &Working.Mesh)) { return false; } }
+					for (int32 A : Scope.Moved)
+					{
+						const FIndex3i VA = Working.Mesh.GetTriangle(A);
+						UE::Geometry::FTriangle3d TA; Working.Mesh.GetTriVertices(A, TA.V[0], TA.V[1], TA.V[2]);
+						UE::Geometry::FAxisAlignedBox3d BoxA(TA.V[0], TA.V[1]); BoxA.Contain(TA.V[2]);
+						for (int32 B : Scope.Candidates)
+						{
+							if (B == A || (B < A && Algo::BinarySearch(Scope.Moved, B) != INDEX_NONE)) { continue; } // each moved pair once
+							const FIndex3i VB = Working.Mesh.GetTriangle(B);
+							if (VA.Contains(VB.A) || VA.Contains(VB.B) || VA.Contains(VB.C)) { continue; } // as FindAllSelfIntersections(true)
+							UE::Geometry::FTriangle3d TB; Working.Mesh.GetTriVertices(B, TB.V[0], TB.V[1], TB.V[2]);
+							UE::Geometry::FAxisAlignedBox3d BoxB(TB.V[0], TB.V[1]); BoxB.Contain(TB.V[2]);
+							if (!Overlap(BoxA, BoxB)) { continue; }
+							const int32 Lo = FMath::Min(A, B), Hi = FMath::Max(A, B);
+							UE::Geometry::FIntrTriangle3Triangle3d Intr(Lo == A ? TA : TB, Lo == A ? TB : TA);
+							Intr.SetReportCoplanarIntersection(true);
+							// Gather only sees pairs the tree reports, which needs at least one intersection point.
+							if (!Intr.Find() || Intr.Quantity < 1) { continue; }
+							if (!ValidConstraint({2, Lo, Hi}, &Working.Mesh)) { return false; }
+						}
+					}
+					return true;
+				};
+
+				for (int32 I : Restorable)
+				{
+					const double Saved = Nodes[I].Amount;
+					const FRestoreScope Scope = BuildScope(I);
+					Nodes[I].Amount = RequestedAmount;
+					if (TrialPasses(I, Scope)) { continue; }
+					double Low = Saved, High = RequestedAmount;
+					for (int32 Step = 0; Step < 16; ++Step)
+					{
+						Nodes[I].Amount = (Low + High) * 0.5;
+						if (TrialPasses(I, Scope)) { Low = Nodes[I].Amount; } else { High = Nodes[I].Amount; }
+					}
+					Nodes[I].Amount = Low;
+					// Leave the working mesh in the kept state, which is what the next endpoint's trials start from.
+					for (int32 V : NodeVertices[I])
+					{
+						NonFinite -= VertexIsFinite(V) ? 0 : 1;
+						Working.Mesh.SetVertex(V, Anchor + Point(V));
+						NonFinite += VertexIsFinite(V) ? 0 : 1;
+					}
+				}
 			}
 		}
 		Result.MinimumAmount = RequestedAmount; Result.MaximumAmount = 0.0;

@@ -165,4 +165,13 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshPainterMathProviderSettings::CreateFacto
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGDynMeshPainterMathFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	for (const UPCGUtilsDynMeshPainterFactoryData* Child : { A.Get(), B.Get(), Mask.Get() })
+	{
+		if (Child && !Child->CanEvaluateDeferred(OutReason)) { return false; }
+	}
+	return true;
+}
+
 #undef LOCTEXT_NAMESPACE

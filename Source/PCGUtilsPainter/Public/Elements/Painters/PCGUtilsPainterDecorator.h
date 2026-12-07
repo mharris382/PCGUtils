@@ -25,6 +25,8 @@ class PCGUTILSPAINTER_API UPCGUtilsDynMeshPainterDecoratorFactoryData : public U
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshPainterFactoryData> Source;
 };

@@ -189,4 +189,13 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshCombinePaintersProviderSettings::CreateF
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGDynMeshCombinePaintersFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	for (const UPCGUtilsDynMeshPainterFactoryData* Channel : ChannelPainters)
+	{
+		if (Channel && !Channel->CanEvaluateDeferred(OutReason)) { return false; }
+	}
+	return true;
+}
+
 #undef LOCTEXT_NAMESPACE

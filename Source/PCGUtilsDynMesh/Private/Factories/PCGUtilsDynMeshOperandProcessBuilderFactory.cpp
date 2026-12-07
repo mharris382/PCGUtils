@@ -41,6 +41,17 @@ namespace
 				return false;
 			}
 			FPCGContext* EvaluationContext = BuildContext.Context ? BuildContext.Context : Context;
+			// Realised, these nodes refuse DynMesh Selection data on either input; a child Builder with an active
+			// selection (Realize Selection, Output Selection Data) is the same input, so it is refused with the same
+			// error. A selection handed on only by a legacy node (Pass Selection On In Builders) stands for the bare
+			// mesh in the realised graph and is ignored, as it always was.
+			if ((A.HasSelection() && !A.bLegacySelection) || (B.HasSelection() && !B.bLegacySelection))
+			{
+				PCGLog::LogErrorOnGraph(LOCTEXT("SelectionInput",
+					"DynMesh operand processes require only DynMeshes on both inputs or only Builders on both inputs. Selections and mixed types are not supported."),
+					EvaluationContext);
+				return false;
+			}
 			const FPCGUtilsDynMeshProcessSelectionPolicy WholeMeshPolicy;
 			const FPCGUtilsDynMeshResolvedInput ResolvedA = FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 				A.MeshData, nullptr, WholeMeshPolicy, EvaluationContext);
@@ -58,6 +69,8 @@ namespace
 			Invocation.OperandMeshData = ResolvedB.MeshData;
 			Invocation.bHasBuilderFrame = A.bHasBuilderFrame;
 			Invocation.BuilderFrame = A.BuilderFrame;
+			Invocation.bDeferred = true;
+			Invocation.bContinuesFold = Source->bContinuesFold;
 			FPCGUtilsDynMeshProcessOutcome Outcome;
 			if (!Source->Operation->Execute(Invocation, Outcome))
 			{
@@ -93,5 +106,12 @@ void UPCGUtilsDynMeshOperandProcessBuilderFactoryData::AddToCrc(FArchiveCrc32& A
 		uint32 OperandCrc = OperandBuilder ? OperandBuilder->GetOrComputeCrc(true).GetValue() : 0;
 		uint32 ConfigCrc = OperationConfigCrc;
 		Ar << PrimaryCrc << OperandCrc << ConfigCrc;
+		if (bContinuesFold)
+		{
+			// Only added when set, so existing identities do not change.
+			uint8 Continues = 1;
+			Ar << Continues;
+		}
+
 	}
 }

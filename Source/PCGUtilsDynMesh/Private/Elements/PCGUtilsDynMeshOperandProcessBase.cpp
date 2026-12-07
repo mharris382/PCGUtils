@@ -228,6 +228,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 				Builder->OperandBuilder = CastChecked<UPCGUtilsDynMeshBuilderFactoryData>(Operands[BIndex].Data);
 				Builder->Operation = Operation;
 				Builder->OperationConfigCrc = ConfigAr.GetCrc();
+				Builder->bContinuesFold = BIndex > FirstB;
 				Builder->AddDataDependency(Builder->PrimaryBuilder);
 				Builder->AddDataDependency(Builder->OperandBuilder);
 				Output.Data = Builder;
@@ -241,6 +242,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 				Invocation.OperandMeshData = CastChecked<UPCGDynamicMeshData>(Operands[BIndex].Data);
 				Invocation.PreviousOperandOutcome = &PendingOutcome;
 				Invocation.bLastOperand = BIndex + 1 == EndB;
+				Invocation.bContinuesFold = BIndex > FirstB;
 				Invocation.InputIndex = OutputIndex;
 				Invocation.InputCount = OutputCount;
 				FPCGUtilsDynMeshProcessOutcome Outcome;

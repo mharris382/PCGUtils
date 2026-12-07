@@ -40,6 +40,7 @@ public class PCGUtilsEditor : ModuleRules
             {
                 "GeometryCore",
                 "GeometryFramework",
+                "DynamicMesh",
                 "ModelingComponents",
                 
                 "PCGEditor",

@@ -39,6 +39,13 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		BuilderSelectionParity,
 
+		/**
+		 * Planar Cut's and Boolean's Selection Outputs read a region layer the node writes on the mesh, so they work in
+		 * Builder chains and after moves. Older nodes with Output Selectors on keep their snapshot selectors on realised
+		 * meshes (Snapshot Selection Outputs (Legacy)).
+		 */
+		RegionLayerSelectionOutputs,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

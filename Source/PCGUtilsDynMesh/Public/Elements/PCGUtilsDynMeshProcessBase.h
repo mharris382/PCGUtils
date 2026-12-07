@@ -112,6 +112,15 @@ public:
 	virtual FText GetBuilderInputRejectionReason() const { return FText::GetEmpty(); }
 
 	/**
+	 * Called once, while this node executes, before it wraps any Builder input in a deferred decorator. Add every piece
+	 * of graph data the deferred operation reads at realisation (a Painter from another pin, say) to OutDependencies:
+	 * each decorator keeps it alive and folds its CRC into its cache identity, so changing it re-realises the chain.
+	 * Return false, after logging on the graph exactly why, to refuse this execution's Builder inputs (for an input that
+	 * cannot be evaluated deferred, such as one that reads the mesh's @Data). Default: nothing to add.
+	 */
+	virtual bool GatherDeferredBuilderDependencies(FPCGContext* InContext, TArray<const UPCGData*>& OutDependencies) const { return true; }
+
+	/**
 	 * Mesh properties this node writes to each result's @Data domain after it runs (see PCGUtilsDynMeshProperties),
 	 * or null when it offers none. A node exposes a FPCGUtilsDynMeshFreeProperties UPROPERTY and returns it here;
 	 * the executor validates the names once and writes after every successful input. Immediate results only: a

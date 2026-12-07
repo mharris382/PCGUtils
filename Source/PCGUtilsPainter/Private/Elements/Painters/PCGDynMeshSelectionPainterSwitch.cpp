@@ -313,4 +313,13 @@ void UPCGDynMeshSelectionPainterSwitchProviderSettings::ConfigureBranches(
 	Factory.UnselectedConstant = UnselectedValue;
 }
 
+bool UPCGDynMeshSelectionPainterSwitchFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	for (const UPCGUtilsDynMeshPainterFactoryData* Branch : { SelectedPainter.Get(), UnselectedPainter.Get() })
+	{
+		if (Branch && !Branch->CanEvaluateDeferred(OutReason)) { return false; }
+	}
+	return true;
+}
+
 #undef LOCTEXT_NAMESPACE

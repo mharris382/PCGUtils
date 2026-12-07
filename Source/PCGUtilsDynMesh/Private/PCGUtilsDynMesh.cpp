@@ -8,6 +8,7 @@
 #include "Data/Registry/PCGDataTypeRegistry.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 #include "Geometry/PCGUtilsStaticMeshBrushCache.h"
@@ -79,6 +80,15 @@ void FPCGUtilsDynMeshModule::RegisterPinColors()
 		FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(),
 		[](const FPCGDataTypeIdentifier&) { return DynamicMeshSelectionPinColor; });
 
+	// A Selector that came with the geometry it selects (a topology node's Result pin) is a deeper gold (FFB31A)
+	// than a pure rule, so a bound selection reads apart from a rule at a glance. Registered on a child type of
+	// the Selector, so the registry (children first) picks it for that pin only.
+	static const FLinearColor BoundSelectorPinColor =
+		FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("FFB31AFF")));
+	FPCGModule::GetMutableDataTypeRegistry().RegisterPinColorFunction(
+		FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(),
+		[](const FPCGDataTypeIdentifier&) { return BoundSelectorPinColor; });
+
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinColorFunction(
 		FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(),
 		[](const FPCGDataTypeIdentifier&) { return BuilderPinColor; });
@@ -116,6 +126,7 @@ void FPCGUtilsDynMeshModule::OnPreExit()
 
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGDataTypeInfoDynamicMeshSelection::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId());
 	bPinColorsRegistered = false;

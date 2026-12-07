@@ -4,6 +4,10 @@
 
 #include "Misc/AutomationTest.h"
 
+// These tests cover the snapshot Selection Outputs (element IDs routed by mesh identity), which since 2026-12-07 only
+// nodes saved before then with Output Selectors on keep (Snapshot Selection Outputs (Legacy)). New nodes use the
+// layer-backed Selectors, covered by PCGUtils.DynMesh.BuilderParity.SelectionOutputs.*.
+
 #if WITH_AUTOMATION_TESTS
 
 #include "Data/PCGDynamicMeshData.h"
@@ -84,14 +88,15 @@ bool FPCGDynMeshPlanarCutSelectorsTest::RunTest(const FString&)
 		Node->SetSettingsInterface(Settings);
 		TestNull(TEXT("Selectors are off by default"), Node->GetOutputPin(SelectorPin));
 		TestTrue(TEXT("Without selectors the cut can still be deferred"), Settings->SupportsDeferredBuilderProcessing());
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Node->SetSettingsInterface(Settings);
 		const UPCGPin* Pin = Node->GetOutputPin(SelectorPin);
 		if (TestNotNull(TEXT("One optional selector output"), Pin))
 		{
 			TestTrue(TEXT("The pin is a Selector pin"), Pin->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
 		}
-		TestFalse(TEXT("Selector output requires concrete meshes"), Settings->SupportsDeferredBuilderProcessing());
+		// Until 2026-12-07 Selection Outputs refused Builders; they now work in Builder chains (layer-backed Selectors).
+		TestTrue(TEXT("Selector output accepts deferred Builders"), Settings->SupportsDeferredBuilderProcessing());
 		TestTrue(TEXT("Fill is offered while Fill Holes is on"), Settings->ShowFillSelector());
 		Settings->Options.bFillHoles = false;
 		TestFalse(TEXT("Fill is hidden when the cut has no cap"), Settings->ShowFillSelector());
@@ -114,7 +119,7 @@ bool FPCGDynMeshPlanarCutSelectorsTest::RunTest(const FString&)
 	for (const bool bFillHoles : { true, false })
 	{
 		UPCGDynMeshPlanarCutSettings* Settings = NewObject<UPCGDynMeshPlanarCutSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->PlaneTransform = Plane;
 		Settings->Options.bFillHoles = bFillHoles;
 		const TArray<FPCGTaggedData> Output = RunCut(Settings, { CutTestBox(FVector::ZeroVector) });
@@ -174,7 +179,7 @@ bool FPCGDynMeshPlanarCutSelectorsTest::RunTest(const FString&)
 	// A plane that misses the mesh cuts nothing: selectors are still output, and are empty.
 	{
 		UPCGDynMeshPlanarCutSettings* Settings = NewObject<UPCGDynMeshPlanarCutSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->PlaneTransform = FTransform(FVector(0.0, 0.0, 500.0));
 		const TArray<FPCGTaggedData> Selectors = ByPin(RunCut(Settings, { CutTestBox(FVector::ZeroVector) }), SelectorPin);
 		TestEqual(TEXT("A miss still outputs both categories"), Selectors.Num(), 2);
@@ -188,7 +193,7 @@ bool FPCGDynMeshPlanarCutSelectorsTest::RunTest(const FString&)
 	// Several meshes: still one datum per category, routed to each result.
 	{
 		UPCGDynMeshPlanarCutSettings* Settings = NewObject<UPCGDynMeshPlanarCutSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->PlaneTransform = Plane;
 		const TArray<FPCGTaggedData> Output = RunCut(Settings, { CutTestBox(FVector::ZeroVector), CutTestBox(FVector(300.0, 0.0, 0.0)) });
 		const TArray<FPCGTaggedData> Selectors = ByPin(Output, SelectorPin);

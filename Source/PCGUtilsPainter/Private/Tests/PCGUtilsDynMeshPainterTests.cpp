@@ -346,4 +346,344 @@ bool FPCGUtilsDynMeshPainterSplitOverlayTest::RunTest(const FString&)
 	return true;
 }
 
+
+// Painters in Builder chains (2026-12-07). Paint Vertex Color on a Builder paints at realisation, with the chain's
+// Selectors deciding which vertices are written: the realised mesh must carry the same colour at every corner as the
+// same nodes run on the realised mesh. Painters that cannot be evaluated deferred refuse with the exact reason.
+#if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+
+#include "Elements/Attributes/PCGDynMeshPaintVertexColor.h"
+#include "Data/PCGDynamicMeshData.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilders.h"
+#include "PCGContext.h"
+#include "UDynamicMesh.h"
+#include "Elements/Painters/PCGDynMeshBlurPainter.h"
+#include "Elements/Painters/PCGDynMeshConstantPainter.h"
+#include "Elements/Painters/PCGDynMeshDistancePainter.h"
+#include "Elements/Painters/PCGDynMeshRandomValueByIslandPainter.h"
+#include "Elements/Painters/PCGDynMeshSelectionPainterSwitch.h"
+#include "Elements/Selections/PCGBuildDynMeshSelection.h"
+#include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
+#include "Elements/Topology/PCGDynMeshExtrude.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "Tests/PCGUtilsDynMeshBuilderParity.h"
+
+namespace PCGUtilsPainterBuilderTests
+{
+	using namespace PCGUtilsDynMeshBuilderParity;
+
+	const UPCGUtilsDynMeshBuilderFactoryData* PainterTestStar()
+	{
+		return Cast<UPCGUtilsDynMeshBuilderFactoryData>(NewObject<UPCGStarBuilderSettings>()->CreateFactory(nullptr));
+	}
+
+	UPCGDynMeshNormalSelectionFactoryData* PainterTestFacingUp(bool bInvert = false)
+	{
+		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
+		Factory->ReferenceDirection = FVector::UpVector;
+		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.DotConstant = 0.9;
+		Factory->bInvertSelection = bInvert;
+		return Factory;
+	}
+
+	UPCGDynMeshAxisGradientPainterFactoryData* PainterTestGradient()
+	{
+		UPCGDynMeshAxisGradientPainterFactoryData* Gradient = NewObject<UPCGDynMeshAxisGradientPainterFactoryData>();
+		Gradient->Axis = FVector(0.3, 0.2, 1.0).GetSafeNormal();
+		Gradient->StartDistance = -60.0f;
+		Gradient->EndDistance = 80.0f;
+		Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::World;
+		return Gradient;
+	}
+
+	UPCGDynMeshPainterFromPointsFactoryData* PainterTestBrush()
+	{
+		UPCGDynMeshPainterFromPointsFactoryData* Brush = NewObject<UPCGDynMeshPainterFromPointsFactoryData>();
+		Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
+		Brush->bClampValue = true;
+		FPCGUtilsDynMeshPreparedPaintPoint& Point = Brush->Points.Emplace_GetRef();
+		Point.bUseBoundsShape = false;
+		Point.WorldTransform = FTransform(FVector(20.0, 10.0, 0.0));
+		Point.OuterRadius = 120.0f;
+		Point.Value = 1.0f;
+		return Brush;
+	}
+
+	struct FPainterCase { const TCHAR* Name; TFunction<const UPCGUtilsDynMeshPainterFactoryData*()> Make; };
+
+	/** Every Painter type that can be evaluated deferred, each with settings that give varied colours on a Star. */
+	TArray<FPainterCase> DeferredPainterCases()
+	{
+		return {
+			{ TEXT("Axis Gradient"), [] { return PainterTestGradient(); } },
+			{ TEXT("Bounds Brush"), [] { return PainterTestBrush(); } },
+			{ TEXT("Distance"), []
+				{
+					UPCGDynMeshDistancePainterFactoryData* Distance = NewObject<UPCGDynMeshDistancePainterFactoryData>();
+					Distance->Points.Emplace_GetRef().Transform = FTransform(FVector(60.0, -30.0, 10.0));
+					Distance->MaxRadius = 150.0;
+					return Distance;
+				} },
+			{ TEXT("Random Value By Island"), []
+				{
+					UPCGDynMeshRandomValueByIslandPainterFactoryData* Random = NewObject<UPCGDynMeshRandomValueByIslandPainterFactoryData>();
+					Random->Seed = 7;
+					return Random;
+				} },
+			{ TEXT("Constant"), []
+				{
+					UPCGDynMeshConstantPainterFactoryData* Constant = NewObject<UPCGDynMeshConstantPainterFactoryData>();
+					Constant->Value.Constant = 0.4f;
+					return Constant;
+				} },
+			{ TEXT("Blur (of Axis Gradient)"), []
+				{
+					UPCGDynMeshBlurPainterFactoryData* Blur = NewObject<UPCGDynMeshBlurPainterFactoryData>();
+					Blur->Source = PainterTestGradient();
+					Blur->Radius.Constant = 30.0;
+					return Blur;
+				} },
+			{ TEXT("Math (Gradient x Brush)"), []
+				{
+					UPCGDynMeshPainterMathFactoryData* Math = NewObject<UPCGDynMeshPainterMathFactoryData>();
+					Math->Operation = EPCGUtilsDynMeshPainterMathOperation::Multiply;
+					Math->A = PainterTestGradient();
+					Math->B = PainterTestBrush();
+					return Math;
+				} },
+			{ TEXT("Combine (R Gradient, G Brush)"), []
+				{
+					UPCGDynMeshCombinePaintersFactoryData* Combine = NewObject<UPCGDynMeshCombinePaintersFactoryData>();
+					Combine->ChannelPainters.SetNum(4);
+					Combine->ChannelPainters[0] = PainterTestGradient();
+					Combine->ChannelPainters[1] = PainterTestBrush();
+					return Combine;
+				} },
+			{ TEXT("Selection Painter Switch (facing up)"), []
+				{
+					UPCGDynMeshSelectionPainterSwitchFactoryData* Switch = NewObject<UPCGDynMeshSelectionPainterSwitchFactoryData>();
+					Switch->Selector = PainterTestFacingUp();
+					Switch->SelectedSource = EPCGUtilsPainterBranchSource::Painter;
+					Switch->SelectedPainter = PainterTestGradient();
+					Switch->UnselectedConstant = 0.2f;
+					return Switch;
+				} },
+		};
+	}
+
+	FStep PaintStep(const UPCGUtilsDynMeshPainterFactoryData* Painter, const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr,
+		int32 ResultOfStep = INDEX_NONE, UPCGDynMeshPaintVertexColorSettings* Settings = nullptr)
+	{
+		FStep Step;
+		Step.Settings = Settings ? Settings : NewObject<UPCGDynMeshPaintVertexColorSettings>();
+		Step.Selector = Selector;
+		Step.SelectorFromResultOfStep = ResultOfStep;
+		FPCGTaggedData& PainterInput = Step.ExtraInputs.Emplace_GetRef();
+		PainterInput.Data = Painter;
+		PainterInput.Pin = TEXT("Painter");
+		return Step;
+	}
+
+	FStep PlainStep(UPCGSettings* Settings, const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr)
+	{
+		FStep Step;
+		Step.Settings = Settings;
+		Step.Selector = Selector;
+		return Step;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsPainterBuilderParityTest, "PCGUtils.DynMesh.Painter.BuilderParity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsPainterBuilderParityTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsPainterBuilderTests;
+	struct FSeedSet { const TCHAR* Name; TArray<FTransform> Seeds; };
+	const TArray<FSeedSet> SeedSets = {
+		{ TEXT("one plain seed"), { FTransform::Identity } },
+		{ TEXT("one moved and turned seed"), { FTransform(FRotator(10.0, 37.0, -5.0), FVector(300.0, -120.0, 40.0)) } },
+		{ TEXT("three seeds"), DefaultSeeds() },
+	};
+	for (const FPainterCase& Case : DeferredPainterCases())
+	{
+		// Without a Selector; with one on the node; with an Extrude's gold Result Selector; after Realize Selection.
+		struct FChain { const TCHAR* Name; TFunction<TArray<FStep>()> Make; };
+		const TArray<FChain> Chains = {
+			{ TEXT("whole mesh"), [&] { return TArray<FStep>{ PaintStep(Case.Make()) }; } },
+			{ TEXT("Selector facing up"), [&] { return TArray<FStep>{ PaintStep(Case.Make(), PainterTestFacingUp()) }; } },
+			{ TEXT("Result of Extrude [up]"), [&]
+				{
+					UPCGDynMeshExtrudeSettings* Extrude = NewObject<UPCGDynMeshExtrudeSettings>();
+					Extrude->bOutputResultSelector = true;
+					return TArray<FStep>{ PlainStep(Extrude, PainterTestFacingUp()), PaintStep(Case.Make(), nullptr, 0) };
+				} },
+			{ TEXT("after Realize Selection [up]"), [&]
+				{
+					return TArray<FStep>{ PlainStep(NewObject<UPCGBuildDynMeshSelectionSettings>(), PainterTestFacingUp()), PaintStep(Case.Make()) };
+				} },
+		};
+		for (const FChain& Chain : Chains)
+		{
+			const TArray<FStep> Steps = Chain.Make();
+			if (!TestNotNull(FString::Printf(TEXT("%s, %s: Paint Vertex Color emits a Builder"), Case.Name, Chain.Name),
+				BuildChain(PainterTestStar(), Steps)))
+			{
+				continue;
+			}
+			for (const FSeedSet& Seeds : SeedSets)
+			{
+				FOptions Options;
+				Options.SeedTransforms = Seeds.Seeds;
+				Options.bCompareVertexColors = true;
+				const FReport Report = Run(PainterTestStar(), Steps, Options);
+				TestFalse(FString::Printf(TEXT("%s, %s, %s: produced a mesh"), Case.Name, Chain.Name, Seeds.Name), Report.BothEmpty());
+				TestTrue(FString::Printf(TEXT("%s, %s, %s: painted Builder = painted realised mesh (%s)"), Case.Name, Chain.Name, Seeds.Name,
+					*Report.Summary()), Report.Matches());
+			}
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsPainterBuilderPaintsTest, "PCGUtils.DynMesh.Painter.BuilderPaintsColours",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsPainterBuilderPaintsTest::RunTest(const FString&)
+{
+	// The parity test would pass if neither run painted. Realise a painted Builder and require varied colours.
+	using namespace PCGUtilsPainterBuilderTests;
+	const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChain(PainterTestStar(), { PaintStep(PainterTestGradient()) });
+	if (!TestNotNull(TEXT("Paint Vertex Color emits a Builder"), Chain)) { return false; }
+	FPCGContext Context;
+	FPCGTaggedData& Seeds = Context.InputData.TaggedData.Emplace_GetRef();
+	UPCGPointArrayData* SeedPoints = NewObject<UPCGPointArrayData>();
+	SeedPoints->SetNumPoints(1);
+	SeedPoints->SetBoundsMin(FVector(-50.0));
+	SeedPoints->SetBoundsMax(FVector(50.0));
+	Seeds.Data = SeedPoints;
+	Seeds.Pin = PCGDynMeshRealizeBuildersConstants::SeedsPin;
+	FPCGTaggedData& BuilderInput = Context.InputData.TaggedData.Emplace_GetRef();
+	BuilderInput.Pin = PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin;
+	BuilderInput.Data = Chain;
+	PCGUtilsDynMeshBuilderRealization::Realize(&Context, false, EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Painter test")));
+	const UPCGDynamicMeshData* Mesh = Context.OutputData.TaggedData.IsEmpty() ? nullptr : Cast<UPCGDynamicMeshData>(Context.OutputData.TaggedData[0].Data);
+	const UE::Geometry::FDynamicMesh3* Geometry = Mesh && Mesh->GetDynamicMesh() ? Mesh->GetDynamicMesh()->GetMeshPtr() : nullptr;
+	if (!TestNotNull(TEXT("The painted Builder realises"), Geometry)) { return false; }
+	if (!TestTrue(TEXT("The realised mesh has a colour overlay"), Geometry->HasAttributes() && Geometry->Attributes()->HasPrimaryColors())) { return false; }
+	const UE::Geometry::FDynamicMeshColorOverlay* Colors = Geometry->Attributes()->PrimaryColors();
+	float Min = TNumericLimits<float>::Max(), Max = TNumericLimits<float>::Lowest();
+	for (const int32 Element : Colors->ElementIndicesItr())
+	{
+		Min = FMath::Min(Min, Colors->GetElement(Element).X);
+		Max = FMath::Max(Max, Colors->GetElement(Element).X);
+	}
+	TestTrue(FString::Printf(TEXT("The gradient varies across the realised mesh (red %.3f to %.3f)"), Min, Max), Max - Min > 0.1f);
+	return true;
+}
+
+/** The refusals log on the graph (Error with an execution source, Verbose without); the reasons are checked directly. */
+class FPCGUtilsPainterBuilderRefusalTestBase : public FAutomationTestBase
+{
+public:
+	FPCGUtilsPainterBuilderRefusalTestBase(const FString& InName, const bool bInComplexTask) : FAutomationTestBase(InName, bInComplexTask) {}
+	virtual bool SuppressLogErrors() override { return true; }
+};
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FPCGUtilsPainterBuilderRefusalTest, FPCGUtilsPainterBuilderRefusalTestBase,
+	"PCGUtils.DynMesh.Painter.BuilderRefusals", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsPainterBuilderRefusalTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsPainterBuilderTests;
+	struct FRefusal { const TCHAR* Name; const TCHAR* Expected; TFunction<FStep()> Make; };
+	const TArray<FRefusal> Refusals = {
+		{ TEXT("Constant Value from @Data"), TEXT("Painter | Constant reads its Value from the mesh's @Data"), []
+			{
+				UPCGDynMeshConstantPainterFactoryData* Constant = NewObject<UPCGDynMeshConstantPainterFactoryData>();
+				Constant->Value.Input = EPCGUtilsInputValueType::Attribute;
+				return PaintStep(Constant);
+			} },
+		{ TEXT("Blur Radius from @Data, inside Math"), TEXT("Painter | Blur reads its Radius from the mesh's @Data"), []
+			{
+				UPCGDynMeshBlurPainterFactoryData* Blur = NewObject<UPCGDynMeshBlurPainterFactoryData>();
+				Blur->Source = PainterTestGradient();
+				Blur->Radius.Input = EPCGUtilsInputValueType::Attribute;
+				UPCGDynMeshPainterMathFactoryData* Math = NewObject<UPCGDynMeshPainterMathFactoryData>();
+				Math->A = PainterTestBrush();
+				Math->B = Blur;
+				return PaintStep(Math);
+			} },
+		{ TEXT("By Vertex ID"), TEXT("Painter | By Vertex ID pairs each point dataset"), []
+			{
+				return PaintStep(NewObject<UPCGDynMeshPointsToPainterFactoryData>());
+			} },
+		{ TEXT("Paint LODs From Highest Detail"), TEXT("Paint LODs From Highest Detail is on"), []
+			{
+				UPCGDynMeshPaintVertexColorSettings* Settings = NewObject<UPCGDynMeshPaintVertexColorSettings>();
+				Settings->bPaintLODsFromHighest = true;
+				return PaintStep(PainterTestGradient(), nullptr, INDEX_NONE, Settings);
+			} },
+	};
+	for (const FRefusal& Refusal : Refusals)
+	{
+		// The graph error is only Verbose without a PCG component, so the reason is read where the node gets it.
+		const FStep Step = Refusal.Make();
+		const UPCGDynMeshPaintVertexColorSettings* Paint = CastChecked<UPCGDynMeshPaintVertexColorSettings>(Step.Settings);
+		const UPCGUtilsDynMeshPainterFactoryData* Painter = Cast<UPCGUtilsDynMeshPainterFactoryData>(Step.ExtraInputs[0].Data);
+		FText Reason = Paint->GetBuilderInputRejectionReason();
+		if (Reason.IsEmpty() && Painter) { Painter->CanEvaluateDeferred(Reason); }
+		TestTrue(FString::Printf(TEXT("%s: the reason names the exact cause (\"%s\")"), Refusal.Name, *Reason.ToString()),
+			Reason.ToString().Contains(Refusal.Expected));
+		TestNull(FString::Printf(TEXT("%s: the Builder is refused"), Refusal.Name), BuildChain(PainterTestStar(), { Step }));
+	}
+	// The Painters that work deferred all say so.
+	for (const FPainterCase& Case : DeferredPainterCases())
+	{
+		FText Reason;
+		TestTrue(FString::Printf(TEXT("%s can be evaluated in a Builder"), Case.Name), Case.Make()->CanEvaluateDeferred(Reason));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsPainterBuilderCrcTest, "PCGUtils.DynMesh.Painter.BuilderCacheIdentity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsPainterBuilderCrcTest::RunTest(const FString&)
+{
+	// A changed Painter or Selector node emits a fresh object (factories cache their CRC), so each build duplicates them.
+	using namespace PCGUtilsPainterBuilderTests;
+	UPCGDynMeshAxisGradientPainterFactoryData* Gradient = PainterTestGradient();
+	UPCGDynMeshNormalSelectionFactoryData* Selector = PainterTestFacingUp();
+	UPCGDynMeshPaintVertexColorSettings* Paint = NewObject<UPCGDynMeshPaintVertexColorSettings>();
+	auto Build = [&]() -> uint32
+	{
+		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChain(PainterTestStar(), { PaintStep(
+			DuplicateObject(Gradient, GetTransientPackage()), DuplicateObject(Selector, GetTransientPackage()), INDEX_NONE, Paint) });
+		return Chain ? Chain->GetOrComputeCrc(true).GetValue() : 0u;
+	};
+	const uint32 Base = Build();
+	TestNotEqual(TEXT("The painted chain builds"), Base, 0u);
+	TestEqual(TEXT("An unchanged rebuild has the same full CRC"), Build(), Base);
+	struct FChange { const TCHAR* What; TFunction<void()> Apply; TFunction<void()> Undo; };
+	const FChange Changes[] = {
+		{ TEXT("Painter end distance"), [&] { Gradient->EndDistance = 50.0f; }, [&] { Gradient->EndDistance = 80.0f; } },
+		{ TEXT("Painter axis"), [&] { Gradient->Axis = FVector::ForwardVector; }, [&] { Gradient->Axis = FVector(0.3, 0.2, 1.0).GetSafeNormal(); } },
+		{ TEXT("Painter invert"), [&] { Gradient->bInvert = true; }, [&] { Gradient->bInvert = false; } },
+		{ TEXT("Paint write channels"), [&] { Paint->WriteChannels.bRed = !Paint->WriteChannels.bRed; }, [&] { Paint->WriteChannels.bRed = !Paint->WriteChannels.bRed; } },
+		{ TEXT("Paint base colour mode"), [&] { Paint->BaseColorMode = EPCGUtilsDynMeshPainterBaseColorMode::Constant; }, [&] { Paint->BaseColorMode = EPCGUtilsDynMeshPainterBaseColorMode::Existing; } },
+		{ TEXT("Selector threshold"), [&] { Selector->Comparison.DotConstant = 0.5; }, [&] { Selector->Comparison.DotConstant = 0.9; } },
+		{ TEXT("Selector invert"), [&] { Selector->bInvertSelection = true; }, [&] { Selector->bInvertSelection = false; } },
+	};
+	for (const FChange& Change : Changes)
+	{
+		Change.Apply();
+		TestNotEqual(FString::Printf(TEXT("Changing %s changes the painted chain's full CRC"), Change.What), Build(), Base);
+		Change.Undo();
+	}
+	TestEqual(TEXT("Back to the original settings: the original full CRC"), Build(), Base);
+	return true;
+}
+
+#endif // WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
+
 #endif // WITH_AUTOMATION_TESTS

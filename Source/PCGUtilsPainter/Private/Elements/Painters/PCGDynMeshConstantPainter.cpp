@@ -209,4 +209,17 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshConstantPainterProviderSettings::CreateF
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGDynMeshConstantPainterFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	const bool bScalar = ValueType == EPCGUtilsDynMeshPainterValueType::Scalar;
+	if (bScalar ? Value.IsAttribute() : Color.IsAttribute())
+	{
+		OutReason = bScalar
+			? LOCTEXT("ValueFromData", "Painter | Constant reads its Value from the mesh's @Data attribute, and a Builder has no @Data until it is realised. Set Value to a constant.")
+			: LOCTEXT("ColorFromData", "Painter | Constant reads its Color from the mesh's @Data attribute, and a Builder has no @Data until it is realised. Set Color to a constant.");
+		return false;
+	}
+	return true;
+}
+
 #undef LOCTEXT_NAMESPACE

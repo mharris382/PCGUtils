@@ -238,6 +238,34 @@ The Painter consumers:
 - **Point | Paint**: the same Painter evaluated once per point, written to `$Color` or a point attribute. See
   [Point | Paint](#point--paint) below.
 
+### Painting in Builder chains
+
+**Paint DynMesh Vertex Color** accepts Builders and outputs a Builder (2026-12-07). The paint is deferred: it runs when
+the chain is realised (DynMesh | Realize Builders), on each seed's mesh, with the same result as painting the
+realised mesh. The chain's Selectors decide which vertices are written, exactly as on a realised mesh: the node's own
+`Selector` pin, a gold Result Selector from an earlier Extrude or Bevel, or a selection made by Realize Selection.
+The Painter on the `Painter` pin is captured when the node runs and becomes part of the Builder's cache identity, so
+changing any Painter setting (or a Selector, or a setting on the paint node) re-realises the chain.
+
+A Builder has no `@Data` and no input order until it is realised, so these refuse Builders with a graph error naming
+the Painter and the setting (the Builder is skipped):
+
+| Refused in a Builder | Why | Instead |
+|---|---|---|
+| **Painter \| Constant** with `Value` (or `Color`) set to an attribute | reads the mesh's `@Data` | a constant |
+| **Painter \| Blur** with `Radius` set to an attribute | reads the mesh's `@Data` | a constant |
+| **Painter \| By Vertex ID** | pairs its point datasets with the paint node's inputs in order | realise first |
+| **Paint LODs From Highest Detail** on the paint node | groups the node's inputs by their `@Data` | realise first |
+
+Composites (Painter Math, Combine Painters, Selection Painter Switch, Blur's source) are refused when any Painter
+inside them is. Everything else works deferred: Axis Gradient, Bounds Brush, Distance, Random Value by Mesh Island,
+Constant and Blur with constants, and the composites. A Painter says whether it can through
+`UPCGUtilsDynMeshPainterFactoryData::CanEvaluateDeferred(OutReason)`; a new Painter that reads per-target data must
+override it. Implementation: the node overrides the process base's `GatherDeferredBuilderDependencies`, which hands the
+Painter to each deferred decorator as a data dependency, so `PCGUtilsDynMesh` still knows nothing about Painters.
+
+Not done: a Painter used as a per-vertex amount (Extrude and Displace `Amount From Painter`) still refuses Builders.
+
 ### LOD groups
 
 `Paint LODs From Highest Detail` (off by default) on **Paint DynMesh Vertex Color** paints a mesh's LODs as one.

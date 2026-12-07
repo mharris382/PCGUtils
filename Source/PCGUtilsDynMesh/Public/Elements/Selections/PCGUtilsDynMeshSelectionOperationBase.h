@@ -45,6 +45,10 @@ public:
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
 
+	/** In Selector mode the Selector pin reads bound (gold) while a bound Selector is wired in, rule (yellow) otherwise. */
+	virtual bool HasDynamicPins() const override;
+	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
+
 #if WITH_EDITOR
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }

@@ -68,6 +68,13 @@ class PCGUTILSDYNMESH_API FPCGDynamicMeshSelectionBaseElement : public IPCGDynam
 {
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
+
+	/**
+	 * Called, in input order, for a Builder on the Mesh pin instead of CreateSelection. Only a node whose Mesh pin
+	 * accepts Builders (Realize Selection) receives one; the default reports that the node cannot take it.
+	 */
+	virtual void ExecuteBuilderInput(FPCGContext* Context, const FPCGTaggedData& Input) const;
+
 	virtual bool CreateSelection(const UPCGDynamicMeshData* MeshData,
 		const UE::Geometry::FDynamicMesh3& Mesh, const FPCGDynamicMeshSelectionCandidates& Candidates,
 		FPCGContext* Context,

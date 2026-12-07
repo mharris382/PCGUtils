@@ -27,6 +27,7 @@ void FPCGUtilsDynMeshBuildResult::SetMeshData(UPCGDynamicMeshData* InMeshData)
 	{
 		// The old selection referenced the mesh being replaced, so it cannot stay active.
 		SelectionData = nullptr;
+		bLegacySelection = false;
 	}
 	MeshData = InMeshData;
 }
@@ -59,6 +60,7 @@ void FPCGUtilsDynMeshBuildResult::SetSelectionData(const UPCGDynamicMeshSelectio
 	checkf(!InSelectionData || InSelectionData->GetSourceMeshData() == MeshData,
 		TEXT("A Builder result's active selection must reference that result's own mesh data."));
 	SelectionData = InSelectionData;
+	bLegacySelection = false;
 }
 
 TSharedPtr<FPCGUtilsDynMeshBuilderOperation> UPCGUtilsDynMeshBuilderFactoryData::CreateOperation(

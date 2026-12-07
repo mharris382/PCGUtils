@@ -84,6 +84,7 @@ namespace
 			Invocation.SourceMeshData = Resolved.MeshData;
 			Invocation.bHasBuilderFrame = ChildResult.bHasBuilderFrame;
 			Invocation.BuilderFrame = ChildResult.BuilderFrame;
+			Invocation.bDeferred = true;
 
 			// The reference is realised for the same seed, after the child, and only read.
 			FPCGUtilsDynMeshBuildResult ReferenceResult;
@@ -155,6 +156,9 @@ namespace
 					OutResult.ClearSelection();
 					break;
 				}
+				// Marked, so a node that refuses a selection (Boolean) keeps ignoring this one as it always did: the
+				// realised graph this legacy chain stands for hands on the bare mesh.
+				OutResult.bLegacySelection = OutResult.HasSelection();
 				break;
 			case EPCGUtilsDynMeshBuilderSelectionHandoff::None:
 			default:

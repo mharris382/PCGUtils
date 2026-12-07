@@ -90,6 +90,18 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessInvocation
 	const FPCGUtilsDynMeshProcessOutcome* PreviousOperandOutcome = nullptr;
 	/** Last application in this result's fold; companion data may reference the final mesh without a snapshot. */
 	bool bLastOperand = true;
+	/**
+	 * A sequential operand fold's second or later application, in either mode: the mesh already carries what the earlier
+	 * applications of this same node wrote (a region layer, say), and the operation adds to it instead of replacing it.
+	 */
+	bool bContinuesFold = false;
+
+	/**
+	 * True when a Builder decorator runs the operation while a Builder chain is realised; false on the node's own
+	 * concrete inputs. Companion data (auxiliary outputs) is ignored in deferred mode, so an operation whose outputs
+	 * describe the mesh must record them on the mesh itself there.
+	 */
+	bool bDeferred = false;
 
 	/** Read-only second mesh supplied by an operand process. Null for unary processes. */
 	const UPCGDynamicMeshData* OperandMeshData = nullptr;

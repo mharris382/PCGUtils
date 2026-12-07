@@ -9,31 +9,50 @@
 // PolyGroup partition, and the same faces in every Result selection a step emits. Each step's Selector is wired
 // the same way in both runs: a fixed Selector, or the Result pin of an earlier step of that same run.
 //
-// Reuse it from any test in this module: build the steps, call Run, and assert Report.Matches().
+// Reuse it from any test in this module or one that depends on it (the Painter module's tests do): build the steps,
+// call Run, and assert Report.Matches(). Exported only in builds with dev automation tests.
 
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PCGData.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
 class UPCGUtilsDynMeshBuilderFactoryData;
+class UPCGSettings;
 class UPCGUtilsDynMeshProcessBaseSettings;
 class UPCGUtilsDynMeshSelectionFactoryData;
 namespace UE::Geometry { class FDynamicMesh3; }
 
 namespace PCGUtilsDynMeshBuilderParity
 {
-	/** One process node in the chain, with what is wired into its Selector pin. */
+	/**
+	 * One node in the chain, with what is wired into its Selector pin. Usually a DynMesh process; any node whose main
+	 * input takes DynMesh and a Builder works (DynMesh | Realize Selection, whose Selector pin is its Selectors pin).
+	 */
 	struct FStep
 	{
-		UPCGUtilsDynMeshProcessBaseSettings* Settings = nullptr;
+		UPCGSettings* Settings = nullptr;
 
-		/** A fixed Selector on the Selector pin (null for none). Ignored when SelectorFromResultOfStep is set. */
+		/** A fixed Selector on the node's first Selector-typed input pin (null for none). Ignored when SelectorFromResultOfStep is set. */
 		const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr;
 
 		/** Index of an earlier step whose Result pin feeds this step's Selector pin, in each run separately. */
 		int32 SelectorFromResultOfStep = INDEX_NONE;
+		/** With SelectorFromResultOfStep: the earlier step's output pin to take it from instead of Result (eg Selector). */
+		FName SelectorSourcePin = NAME_None;
+		/** With SelectorFromResultOfStep: only a Selector carrying this tag (eg Cut). Empty: the first one. */
+		FString SelectorSourceTag;
+
+		/** More inputs, the same in both runs, each with its Pin set (a Painter on Paint Vertex Color's Painter pin, say). */
+		TArray<FPCGTaggedData> ExtraInputs;
+
+		/**
+		 * Builder inputs on other pins (a Boolean's operand, say), each with its Pin set: given as they are to the Builder
+		 * run, and realised for every seed (in seed order) for the realised-first run, so each seed meets its own copy.
+		 */
+		TArray<FPCGTaggedData> ExtraBuilderInputs;
 
 		/** For messages. Defaults to the node class and its Selector. */
 		FString Label;
@@ -53,10 +72,19 @@ namespace PCGUtilsDynMeshBuilderParity
 		 * between seeds of one realisation.
 		 */
 		bool bCheckSharedSeedRealize = true;
+		/** Also compare the colour of every corner of the matched triangles (colour overlay, else vertex colours). */
+		bool bCompareVertexColors = false;
+		/**
+		 * Selection Outputs to compare: for every step, each Selector it emits on SelectorOutputPin carrying one of these
+		 * tags is evaluated on the final mesh of both runs in the Vertex, Edge and Face domains, and the elements must
+		 * match by position (so a Transform after the step is included).
+		 */
+		TArray<FString> CompareSelectorOutputTags;
+		FName SelectorOutputPin = TEXT("Selector");
 	};
 
 	/** Identity; moved and turned; moved, turned on every axis and non-uniformly scaled. */
-	TArray<FTransform> DefaultSeeds();
+	PCGUTILSDYNMESH_API TArray<FTransform> DefaultSeeds();
 
 	struct FSeedResult
 	{
@@ -72,9 +100,11 @@ namespace PCGUtilsDynMeshBuilderParity
 		/** Both meshes have the same vertices and triangles at the same element IDs (not required for a match). */
 		bool bSameElementOrder = false;
 		TArray<FString> Differences;
+		/** Elements each compared Selection Output selected on the Builder's mesh, keyed "step N Tag Domain". */
+		TMap<FString, int32> SelectedCounts;
 	};
 
-	struct FReport
+	struct PCGUTILSDYNMESH_API FReport
 	{
 		FString Chain;
 		TArray<FSeedResult> Seeds;
@@ -93,22 +123,22 @@ namespace PCGUtilsDynMeshBuilderParity
 	 * Runs only the Builder half: every step's node on the Builder, in order, as the graph would. Returns the final
 	 * Builder (null if a step emitted none). OutResultSelectors, if given, receives each step's Result pin (or null).
 	 */
-	const UPCGUtilsDynMeshBuilderFactoryData* BuildChain(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
+	PCGUTILSDYNMESH_API const UPCGUtilsDynMeshBuilderFactoryData* BuildChain(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
 		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors = nullptr);
 
 	/** Runs the chain both ways for every seed and compares. Logs nothing itself. */
-	FReport Run(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps, const FOptions& Options = FOptions());
+	PCGUTILSDYNMESH_API FReport Run(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps, const FOptions& Options = FOptions());
 
 	/**
 	 * Compares two meshes in the same frame without relying on element IDs: vertex and triangle counts, open edge
 	 * count, each triangle matched by its corner positions (winding kept), and the PolyGroup partition of the
 	 * matched triangles. Returns true when equal; otherwise appends a reason per failed check.
 	 */
-	bool CompareMeshes(const UE::Geometry::FDynamicMesh3& A, const UE::Geometry::FDynamicMesh3& B, double Tolerance,
+	PCGUTILSDYNMESH_API bool CompareMeshes(const UE::Geometry::FDynamicMesh3& A, const UE::Geometry::FDynamicMesh3& B, double Tolerance,
 		TArray<FString>& OutDifferences);
 
 	/** "Bevel Edges [By Normal]"-style label. */
-	FString DescribeStep(const FStep& Step);
+	PCGUTILSDYNMESH_API FString DescribeStep(const FStep& Step);
 }
 
 #endif

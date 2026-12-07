@@ -167,7 +167,8 @@ bool UPCGDynMeshPaintVertexColorSettings::GetRequiredSelectionDomain(
 FPCGDataTypeIdentifier UPCGDynMeshPaintVertexColorSettings::GetCurrentPinTypesID(
 	const UPCGPin* InPin) const
 {
-	if (InPin && InPin->IsOutputPin())
+	// Builder-capable: the base narrows the output to Builder or DynMesh by what is connected.
+	if (InPin && InPin->IsOutputPin() && !SupportsDeferredBuilderProcessing())
 	{
 		return bOutputSelectionData
 			? FPCGDataTypeIdentifier(UPCGDynamicMeshSelectionData::StaticClass())
@@ -175,6 +176,35 @@ FPCGDataTypeIdentifier UPCGDynMeshPaintVertexColorSettings::GetCurrentPinTypesID
 	}
 
 	return Super::GetCurrentPinTypesID(InPin);
+}
+
+FText UPCGDynMeshPaintVertexColorSettings::GetBuilderInputRejectionReason() const
+{
+	return bPaintLODsFromHighest
+		? LOCTEXT("LODBuilders", "Paint Vertex Color: Paint LODs From Highest Detail is on, and it groups this node's inputs by their @Data "
+			"before painting, which a Builder does not have until it is realised. Realise the Builders "
+			"first (DynMesh | Realize Builders), or turn Paint LODs From Highest Detail off.")
+		: FText::GetEmpty();
+}
+
+bool UPCGDynMeshPaintVertexColorSettings::GatherDeferredBuilderDependencies(
+	FPCGContext* InContext, TArray<const UPCGData*>& OutDependencies) const
+{
+	const UPCGUtilsDynMeshPainterFactoryData* Painter = nullptr;
+	if (!PCGUtilsDynMeshPainterFactories::GetSinglePainter(InContext, PainterPin, Painter, true))
+	{
+		return false;
+	}
+	FText Reason;
+	if (!Painter->CanEvaluateDeferred(Reason))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PainterNotDeferred",
+			"Paint Vertex Color: the Builder input was skipped. {0} Realise the Builders first (DynMesh | Realize Builders), then paint."),
+			Reason), InContext);
+		return false;
+	}
+	OutDependencies.Add(Painter);
+	return true;
 }
 
 FName UPCGDynMeshPaintVertexColorSettings::GetMainInputPinLabel() const

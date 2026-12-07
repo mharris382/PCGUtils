@@ -26,6 +26,10 @@ public:
 	UPROPERTY()
 	uint32 OperationConfigCrc = 0;
 
+	/** A sequential fold's second or later operand: handed to the operation as Invocation.bContinuesFold. */
+	UPROPERTY()
+	bool bContinuesFold = false;
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperationInternal() const override;
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;

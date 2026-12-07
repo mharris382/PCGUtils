@@ -79,6 +79,14 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshBuildResult
 	const UPCGDynamicMeshSelectionData* SelectionData = nullptr;
 
 	/**
+	 * The active selection was handed on only because a node saved before FPCGUtilsCustomVersion::BuilderSelectionParity
+	 * passes its selection on (Pass Selection On In Builders). The realised graph such a chain stands for hands on the
+	 * bare mesh, so a node that refuses selections (Boolean, Planar Boolean) ignores this one, as it always did.
+	 * Cleared whenever the selection or the mesh is replaced.
+	 */
+	bool bLegacySelection = false;
+
+	/**
 	 * Where this subtree's content sits: the rigid frame a leaf placed its primitive at, after fitting and
 	 * alignment resolved against the seed. Expressed in the same space as the geometry (target-actor-local).
 	 *
@@ -107,7 +115,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshBuildResult
 	void SetMeshData(UPCGDynamicMeshData* InMeshData);
 
 	/** Drops the active selection without touching the mesh. */
-	void ClearSelection() { SelectionData = nullptr; }
+	void ClearSelection() { SelectionData = nullptr; bLegacySelection = false; }
 
 	/** Sets the active selection. It must already reference `MeshData`. */
 	void SetSelectionData(const UPCGDynamicMeshSelectionData* InSelectionData);

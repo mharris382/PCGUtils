@@ -313,4 +313,14 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshBlurPainterProviderSettings::CreateFacto
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGDynMeshBlurPainterFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	if (Radius.IsAttribute())
+	{
+		OutReason = LOCTEXT("RadiusFromData", "Painter | Blur reads its Radius from the mesh's @Data attribute, and a Builder has no @Data until it is realised. Set Radius to a constant.");
+		return false;
+	}
+	return Super::CanEvaluateDeferred(OutReason);
+}
+
 #undef LOCTEXT_NAMESPACE

@@ -1,6 +1,10 @@
 // Copyright Max Harris
 
 #include "Misc/AutomationTest.h"
+
+// These tests cover the snapshot Selection Outputs (element IDs routed by mesh identity), which since 2026-12-07 only
+// nodes saved before then with Output Selectors on keep (Snapshot Selection Outputs (Legacy)). New nodes use the
+// layer-backed Selectors, covered by PCGUtils.DynMesh.BuilderParity.SelectionOutputs.*.
 #include "Factories/PCGUtilsDynMeshRoutedSelectionFactory.h"
 
 #if WITH_AUTOMATION_TESTS
@@ -469,20 +473,21 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>(Node);
 		Node->SetSettingsInterface(Settings);
 		TestNull(TEXT("Selectors are off by default"), Node->GetOutputPin(SelectorPin));
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Node->SetSettingsInterface(Settings);
 		const UPCGPin* Pin = Node->GetOutputPin(SelectorPin);
 		if (!TestNotNull(TEXT("One optional selector output"), Pin)) { return false; }
 		TestTrue(TEXT("Output retains selector type"), Pin->GetCurrentTypesID() == FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId()));
-		TestFalse(TEXT("Selector output requires concrete meshes"), Settings->SupportsDeferredBuilderProcessing());
-		TestFalse(TEXT("Primary rejects deferred Builders"), Node->GetInputPin(TEXT("InA"))->Properties.AllowedTypes.Intersects(FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId())));
+		// Until 2026-12-07 Selection Outputs refused Builders; they now work in Builder chains (layer-backed Selectors).
+		TestTrue(TEXT("Selector output accepts deferred Builders"), Settings->SupportsDeferredBuilderProcessing());
+		TestTrue(TEXT("Primary accepts deferred Builders"), Node->GetInputPin(TEXT("InA"))->Properties.AllowedTypes.Intersects(FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId())));
 	}
 	auto* A = Box();
 	auto* B = Box(FVector(40, 15, 10), 80);
 	for (int32 Op = 0; Op <= static_cast<int32>(EGeometryScriptBooleanOperation::NewPolyGroupOutside); ++Op)
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->BooleanOperation = static_cast<EGeometryScriptBooleanOperation>(Op);
 		Settings->BooleanOperationOptions.bAllowEmptyResult = true;
 		Settings->BooleanOperationOptions.bFillHoles = false;
@@ -558,7 +563,7 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 	// must still select those cavity vertices, while excluding the untouched exterior.
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 		const auto Output = Run(Settings, { Tagged(A, TEXT("A")) }, { Tagged(Box(FVector::ZeroVector, 40), TEXT("B")) });
 		const auto Selectors = ByPin(Output, SelectorPin);
@@ -578,7 +583,7 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 	// Verify the intended graph: Boolean mesh + tagged rim Selector directly into Bevel Edges.
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 		auto* Cutter = Box(FVector(40, 15, 11), 80);
 		const auto Output = Run(Settings, { Tagged(A, TEXT("A")) }, { Tagged(Cutter, TEXT("B")) });
@@ -630,7 +635,7 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 	for (bool bMissing : { true, false })
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Intersection;
 		const auto Output = Run(Settings, { Tagged(A, TEXT("A")) }, bMissing ? TArray<FPCGTaggedData>() : TArray<FPCGTaggedData>{ Tagged(Box(FVector(1000, 0, 0)), TEXT("B")) });
 		const auto Selectors = ByPin(Output, SelectorPin);
@@ -641,7 +646,7 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 	for (bool bOnlyEffected : { false, true })
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = true;
+		Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->bOverlappingSelector = !bOnlyEffected;
 		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 		Settings->Mode = EPCGBooleanOperationMode::EachAWithEachBSequentially;
@@ -664,7 +669,7 @@ bool FPCGDynMeshBooleanResultSelectorsTest::RunTest(const FString&)
 	// Contribution compaction must remap selectors separately for both final meshes.
 	{
 		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
-		Settings->bOutputSelectors = Settings->bSeparateOperandContributions = true;
+		Settings->bOutputSelectors = Settings->bSeparateOperandContributions = true; Settings->bLegacySnapshotSelectors = true;
 		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 		const auto Output = Run(Settings, { Tagged(A, TEXT("A")) }, { Tagged(B, TEXT("B")) });
 		const auto Selectors = ByPin(Output, SelectorPin);
@@ -691,7 +696,7 @@ bool FPCGDynMeshBooleanAdjacentVerticesTest::RunTest(const FString&)
 	using namespace UE::Geometry;
 	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
 	TestFalse(TEXT("Adjacent vertices are excluded by default"), Settings->bIncludeAdjacentVertices);
-	Settings->bOutputSelectors = true;
+	Settings->bOutputSelectors = true; Settings->bLegacySnapshotSelectors = true;
 	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 	auto* A = Box();
 	auto* B = Box(FVector(40, 15, 11), 80);

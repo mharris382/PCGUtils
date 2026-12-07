@@ -5,6 +5,7 @@
 #include "Factories/PCGUtilsFactoryData.h"
 
 #include "PCGContext.h"
+#include "Data/Registry/PCGDataTypeIdentifier.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -83,7 +84,19 @@ bool PCGUtilsFactories::GetInputFactoriesInternal(
 		}
 
 		const UPCGUtilsFactoryData* Factory = Cast<UPCGUtilsFactoryData>(TaggedData.Data);
-		if (!Factory || !AcceptedTypes.Contains(Factory->GetDataTypeId()))
+		// A child type is accepted wherever its parent is, as the pin accepted the wire (eg a bound DynMesh Selector,
+		// the Result pin's type, on any Selector pin).
+		auto IsAccepted = [&AcceptedTypes](const UPCGUtilsFactoryData* Candidate)
+		{
+			if (AcceptedTypes.Contains(Candidate->GetDataTypeId())) { return true; }
+			const FPCGDataTypeIdentifier CandidateType(Candidate->GetDataTypeId());
+			for (const FPCGDataTypeBaseId& Accepted : AcceptedTypes)
+			{
+				if (CandidateType.IsChildOf(FPCGDataTypeIdentifier(Accepted))) { return true; }
+			}
+			return false;
+		};
+		if (!Factory || !IsAccepted(Factory))
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
 				LOCTEXT("UnsupportedFactory", "Input '{0}' is not supported on pin '{1}'."),

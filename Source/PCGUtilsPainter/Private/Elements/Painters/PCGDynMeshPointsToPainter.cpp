@@ -295,4 +295,10 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshPointsToPainterProviderSettings::CreateF
 	return Super::CreateFactory(InContext, Factory);
 }
 
+bool UPCGDynMeshPointsToPainterFactoryData::CanEvaluateDeferred(FText& OutReason) const
+{
+	OutReason = LOCTEXT("PairedByInput", "Painter | By Vertex ID pairs each point dataset with one DynMesh input of the painting node, in order, and a Builder chain paints each realised seed on its own, so the pairing does not exist there.");
+	return false;
+}
+
 #undef LOCTEXT_NAMESPACE

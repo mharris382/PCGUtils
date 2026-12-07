@@ -17,7 +17,13 @@ namespace PCGUtilsDynMeshBevelClamp
 		TArray<int32>& OutTriangles, FResult* OutResult)
 	{
 		TArray<int32> Active;
-		for (int32 E : Edges) { if (Mesh.IsEdge(E) && !Mesh.IsBoundaryEdge(E)) { Active.AddUnique(E); } }
+		// First-seen order, as AddUnique gave, without its quadratic scan over a merged mesh's many edges.
+		TSet<int32> Seen; Seen.Reserve(Edges.Num()); Active.Reserve(Edges.Num());
+		for (int32 E : Edges)
+		{
+			bool bAlreadySeen = false;
+			if (Mesh.IsEdge(E) && !Mesh.IsBoundaryEdge(E)) { Seen.Add(E, &bAlreadySeen); if (!bAlreadySeen) { Active.Add(E); } }
+		}
 		OutTriangles.Reset();
 		int32 Skipped = 0, Evaluations = 0;
 		FResult Last;

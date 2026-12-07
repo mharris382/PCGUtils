@@ -8,6 +8,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionMeshPresentation.h"
@@ -38,8 +39,9 @@ namespace
 	{
 		OutDomain.TopologyType = EGeometryTopologyType::Triangle;
 
+		// A bound Selector selects exactly as its rule, so it is resolved as its rule.
 		if (const UPCGUtilsDynMeshDomainSelectionFactoryData* DomainSelector =
-			Cast<const UPCGUtilsDynMeshDomainSelectionFactoryData>(InSelector))
+			Cast<const UPCGUtilsDynMeshDomainSelectionFactoryData>(PCGUtilsDynMeshBoundSelectors::Unwrap(InSelector)))
 		{
 			OutDomain.ElementType = DomainSelector->GetNativeElementType();
 			return true;

@@ -35,6 +35,8 @@ class PCGUTILSPAINTER_API UPCGDynMeshSelectionPainterSwitchFactoryData
 	GENERATED_BODY()
 
 public:
+	virtual bool CanEvaluateDeferred(FText& OutReason) const override;
+
 	/** The Value Selection predicate. Any DynMesh Selector (including composite Selection Logic) is accepted. */
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData> Selector;

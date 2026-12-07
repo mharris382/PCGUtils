@@ -200,3 +200,12 @@ types, and why selector pins are not made that way).
 Tests: `PCGUtils.Selectors.*` (element points, In Bounds on points, each wrapper, the node, All / None per domain),
 `PCGUtils.Voxel.Patterns.*` for how Apply Patterns uses voxel selectors, and `PCGUtils.Voxel.SelectorPin.*` for the
 optional Selector pin of Voxel | Extrude, Compress and Offset Surface (`Docs/PCGUtilsVoxel.md`, 4p.3).
+
+## Debugging selections and Builders
+
+DynMesh Selection data, DynMesh Selectors and Builders show in the editor with A (inspect: data viewport plus a
+Summary and an Elements table) and D (debug: drawn in the level). Bound Selectors (a topology node's Result pin) are
+gold and are drawn on the meshes they came with; rule Selectors stay yellow and show a summary of their rule.
+**Select | Bind** binds any DynMesh rule Selector to a mesh or Builder so it can be inspected; AND / OR / NOT and the
+Selector decorators stay bound when fed a bound Selector. A bound Selector selects exactly what its rule selects. See
+`Docs/PCGUtilsDynMesh.md`, "Debugging selections and Builders".

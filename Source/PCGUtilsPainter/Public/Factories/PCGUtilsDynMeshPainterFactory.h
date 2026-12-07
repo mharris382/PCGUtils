@@ -163,6 +163,14 @@ public:
 	 */
 	virtual TSharedPtr<IPCGUtilsDynMeshVertexValueEvaluator> CreateVertexValueEvaluator(FPCGContext* InContext) const override;
 
+	/**
+	 * Whether this Painter gives the same result when it is evaluated while a Builder chain is realised (Paint Vertex
+	 * Color on a Builder) as on the realised mesh. False, with OutReason naming the Painter, the setting and why, for a
+	 * Painter that reads the mesh's @Data (a Builder has none until it is realised) or pairs its data with the consuming
+	 * node's input order. A composite asks its children. Default: true.
+	 */
+	virtual bool CanEvaluateDeferred(FText& OutReason) const { return true; }
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshPainterOperation> CreateOperationInternal() const;
 };

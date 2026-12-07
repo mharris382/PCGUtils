@@ -3,6 +3,7 @@
 #include "PCGModule.h"
 #include "PCGPin.h"
 #include "Customizations/PluginCustomizations.h"
+#include "DataVisualizations/PCGUtilsDynMeshDataVisualizations.h"
 #include "Data/Registry/PCGDataTypeRegistry.h"
 #include "Elements/PCGVoxelPattern.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
@@ -25,6 +26,8 @@ void FPCGUtilsEditor::StartupModule()
 	FPCGUtilsEditorStyle::Initialize();
 	RegisterPinIcons();
 	PluginCustomizations::RegisterCustomizations();
+	// Inspect (A) / Debug (D) for DynMesh Selection data, Selectors and Builders.
+	FPCGUtilsDynMeshDataVisualization::Register();
 
 	FPCGUtilsComponentsEditor::Register();
 
@@ -39,6 +42,7 @@ void FPCGUtilsEditor::StartupModule()
 void FPCGUtilsEditor::ShutdownModule()
 {
 	PluginCustomizations::UnregisterCustomizations();
+	FPCGUtilsDynMeshDataVisualization::Unregister();
 	FPCGUtilsComponentsEditor::Unregister();
 
 	if (GUnrealEd)
