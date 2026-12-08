@@ -1128,10 +1128,10 @@ Cells are in Z, Y, X order.
 ## 4m. Voxel | Build Nav Grid
 
 Started 2026-11-16 from the designer's spec (vault note `Excalidraw/Voxel Element - Create Nav Grid`), for a baked
-flying-cube effect in a tower. Builds a navigation graph from a voxel set as a **PCGEx cluster**. Plan: pass 1
-(flying, one vertex per cell) and pass 2 (compression into free boxes, aerial collapse; 2026-11-17) are built; pass 3
-adds Surface mode and Use Surface Offset. Digger
-mode (caves, tunnels) is deferred.
+flying-cube effect in a tower. Builds a navigation graph from a voxel set as a **PCGEx cluster**. Pass 1
+(flying, one vertex per cell), pass 2 (compression into free boxes, aerial collapse; 2026-11-17) and pass 3 (Surface
+mode, Use Surface Offset, plus Jumping, which the designer added to the plan; 2026-12-07) are built. Digger mode
+(caves, tunnels) is deferred.
 
 **Pins.** In: `VoxelGrid` (required, voxel sets, one cluster per input) and `Bounds` (optional Spatial: one data for
 all inputs or one per input). Out: `Vtx` and `Edges`.
@@ -1197,11 +1197,56 @@ empty) and
 `Nearest Voxel Axis Priority` settles equal distances, the cell further along the first axis winning). Both come from
 `PCGVoxelMorphology::NearestSet`, an exact separable distance-to-box field with that tie rule.
 
-**Errors and warnings.** Surface mode is an error (not built yet). An enabled output with an empty name, two outputs
+**Surface (pass 3, `Agent Nav Type` Surface).** Surface Clearance, Flying Space and Padding are Flying only (hidden):
+a surface agent touches the surface, so the agent's box needs only empty cells (`Filled` after Ignore Gaps, so a thin
+gap is stood on, not fallen into). Without Bounds the work box is the set's bounds plus the agent's largest side + 1.
+- **Standing** (default): `Primary Surface Axis` (default +Z, any of the six grid directions) is the agent's up. A
+  vertex cell is one where the agent's box fits and some cell under its footprint (the layer below its bottom) is
+  filled. Walks go one cell to a side and up to `Step Height` cells up or down (data shorthand Double >= 0, default 1,
+  attribute `StepHeight`, rounded down): stepping up, the cells above the take-off must fit while it rises; stepping
+  down, the cells above the landing from the take-off's level. `Enable Diagonals`: diagonal walks at one level when
+  both cells beside the corner are standable.
+- **Compression** merges standable cells into flat rectangles (Compression Size on the two side axes, one cell along
+  up; shared `GrowBoxes`). Two rectangles with the same side at one level join centre to centre; otherwise each run of
+  linked cells along a shared side (also across a step) is cut into tiles of at most Compression Size with a portal at
+  each tile's middle, halfway up a step. A rectangle no walk or jump leaves is split in two. Hub cubes are Flying and
+  climbing only.
+- **Can Climb**: any face. Vertex cells are those where the agent's box fits and touches a filled cell (face, edge or
+  corner), which also gives the way round outside edges. Edges, diagonals, compression and hub cubes then run exactly
+  as Flying over those cells.
+- **Placement.** `Surface Vtx Offset` (data shorthand Double from -1 to 1, default 0, attribute `SurfaceVtxOffset`):
+  standing, the vertex sits in the agent's bottom cell at its centre (0), on the floor's face (1) or half a cell above
+  the centre (-1), the footprint's middle across; climbing, on vertices at a cell centre, half a cell times the offset
+  towards each axis's touching face (none when both sides touch). Bounds stay the agent's box. `Use Surface Offset`
+  moves vertices by how far the filled points' bounds reach past their cells (`ComputeSurfaceOffsets`): standing, the
+  highest reach among the filled cells under the footprint; climbing, the facing side of the touching cells.
+- **Jumping** (`Enable Jumping`, standing only; designer's addition 2026-12-07; the settings are my choice):
+  `Jump Distance` (default 3, cells centre to centre on the side plane, 1 or greater), `Jump Height` (default 2, most
+  rise), `Max Drop Height` (default 4, most fall), `Jump Arc Height` (default 1, headroom above the higher end), all
+  data shorthands with attributes of the same names, and `Jump Along Axes Only` (default off: every lattice direction
+  within reach, each once). Rules:
+  1. Take-offs are ledges: cells with a side they cannot walk to.
+  2. Along each direction, column by column out to Jump Distance, a standable cell from Max Drop below to Jump Height
+     above is a landing when it is beyond Step Height up or down (a ledge or drop), or at walking height with a column
+     on the straight line between that has nothing standable within Step Height of either end (a real gap; thin gaps
+     Ignore Gaps fills are walked). The ray ends at the first column with ground at walking height, and keeps only the
+     nearest landing at each height.
+  3. The agent's box must fit rising from the take-off to the higher end + Jump Arc Height, across every column the line
+     passes over at that band, and dropping onto the landing (a low ceiling blocks it).
+  Uncompressed, a jump is an edge between the two cells; compressed, the shortest jump between two rectangles gets a
+  take-off and a landing vertex (the centre itself for a one-cell rectangle) joined to their centres. Edge outputs,
+  only with jumping (names exposed, each can be turned off): `IsJump` (Boolean), `JumpRise` (Double, world units from
+  the edge's first vertex, the start of PCGEx/EData, to its second, along up), `IsOneWay` (Boolean: within Max Drop
+  one way but over Jump Height the other). PCGEx edges have no direction, so a one-way edge must be filtered (or
+  weighted) downstream using JumpRise.
+
+**Errors and warnings.** An enabled output with an empty name, two outputs
 sharing a name, an output named `PCGEx/VData`, Padding below 0, a Bounds count that is neither 1 nor the input count,
 non-spatial or empty Bounds, an Agent Size axis that is not a number above 0 (names the axis), and a working box over
 `Max Cells` (default 64M; names the box), Aerial Cell Distance below 0, an Aerial Cell Collapse Size axis below 1
-(names the axis) a Compression Size below 1, Hub Cubes below 0 and Hub Subdivisions below 1 are errors. No two vertices connecting is a warning naming how many cells the
+(names the axis) a Compression Size below 1, Hub Cubes below 0 and Hub Subdivisions below 1 are errors; so are a
+Surface Vtx Offset outside -1 to 1, a Jump Distance below 1, a non-finite surface or jump value, and an enabled edge
+output with an empty name, a name shared with another edge output, or named `PCGEx/EData`. No two vertices connecting is a warning naming how many cells the
 agent fits in.
 
 **Tests** (`PCGUtils.Voxel.BuildNavGrid`): Flying checks a sealed 7 wide room (125 vertices and 300 edges at clearance
@@ -1212,7 +1257,14 @@ count cells). Compression checks a 1 x 1 x 10 tunnel (three centres at 4, 4 and 
 a sealed 2 x 2 x 2 pocket (split into two vertices), a room with a pillar at 0, 1 and 2 hub cubes and 2 subdivisions (the
 boxes cover every free cell once, portals exist, every edge sampled stays in free cells, hubs add only hub points), a
 5 x 5 x 5 box with two portals (13 vertices, 32 edges, corners exactly halfway) and an open room (the 3 x 3 x 3 aerial
-middle is one box). Every case also checks the
+middle is one box). Surface checks a 5 x 5 floor
+(25 vertices, 40 edges, cell centre; offset 1 on the face, bounds from the floor for a 2 tall agent; Use Surface Offset
+on points reaching 20 above), up -Z under the floor, a one-cell step (walked at Step Height 1, two islands at 0),
+climbing round one cell (26 vertices, 48 edges, face cells moved onto the faces), an 8 x 8 floor compressed to four
+rectangles and a compressed step (one portal). Jumping checks a thin gap walked with no jump, a two-cell gap (two
+islands without jumping, one level two-way jump at distance 3, none at 2), a low ceiling blocking it (not at arc 0), a
+platform 3 up (one one-way jump, nearest landing only; two way at Jump Height 3; none at Max Drop 2) and the compressed
+gap (2 centres + take-off + landing). Every case also checks the
 PCGEx contract: tags, ids, EData endpoints and every vertex's VData degree against its edges.
 
 ## 4j. Voxel | Match Rules (rule tiles)

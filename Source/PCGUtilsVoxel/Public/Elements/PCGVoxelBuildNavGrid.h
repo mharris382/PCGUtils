@@ -25,8 +25,23 @@ enum class EPCGVoxelNavAgentType : uint8
 {
 	/** Moves freely through empty space, keeping Surface Clearance from filled cells. */
 	Flying,
-	/** Walks on the surface of filled cells. Planned; not built yet. */
+	/**
+	 * Stands on the surface of filled cells: on the face that points along Primary Surface Axis, stepping up and down
+	 * by Step Height (and jumping, with Enable Jumping), or on any face with Can Climb.
+	 */
 	Surface,
+};
+
+/** The face a surface agent stands on: the agent's up. It falls the other way. */
+UENUM(BlueprintType)
+enum class EPCGVoxelNavUpAxis : uint8
+{
+	PositiveZ UMETA(DisplayName="+Z"),
+	NegativeZ UMETA(DisplayName="-Z"),
+	PositiveX UMETA(DisplayName="+X"),
+	NegativeX UMETA(DisplayName="-X"),
+	PositiveY UMETA(DisplayName="+Y"),
+	NegativeY UMETA(DisplayName="-Y"),
 };
 
 /** Which empty space a flying nav grid fills when no Bounds limit it further. */
@@ -51,6 +66,11 @@ enum class EPCGVoxelNavFlyingSpace : uint8
  * neighbours when no corner is cut). Compressed (default), those cells are merged into boxes: one vertex at each box's
  * centre, portal vertices on the faces boxes share, hub cubes round each centre (Hub Cubes), and every edge a
  * straight line inside one box.
+ *
+ * Surface: the agent stands on filled cells, up being Primary Surface Axis. Vertices are the cells it can stand in;
+ * edges walk to the side, stepping up or down by Step Height. With Enable Jumping, jump edges cross gaps, climb ledges
+ * and drop off them within the agent's jump limits (edge outputs IsJump, JumpRise, IsOneWay). With Can Climb it may
+ * stand on any face instead, and moves round edges and corners.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Voxel",
 	meta=(Keywords="voxel voxels nav navigation grid graph cluster pcgex vtx edges flying fly agent path pathfinding air"))
@@ -65,7 +85,7 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	/** How the agent moves: Flying through empty space, or Surface (walking on filled cells; planned, not built yet). */
+	/** How the agent moves: Flying through empty space, or Surface (standing on filled cells). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGVoxelNavAgentType AgentNavType = EPCGVoxelNavAgentType::Flying;
 
@@ -94,11 +114,11 @@ public:
 	int64 MaxCells = 64 * 1024 * 1024;
 
 	/** Flying: which empty space to fill. Bounds, when connected, limits it further. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Flying", EditConditionHides))
 	EPCGVoxelNavFlyingSpace FlyingSpace = EPCGVoxelNavFlyingSpace::PaddedBox;
 
 	/** Flying: cells of empty space added round the set's bounds on every side (no Bounds connected). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Flying", EditConditionHides, ClampMin=0, UIMin=0, UIMax=16))
 	int32 Padding = 2;
 
 	/**
@@ -106,7 +126,7 @@ public:
 	 * next to one, diagonals included). Per filled point (an attribute gives hazardous cells a wider berth), or constant.
 	 * Optional attribute: Double, 0 or greater, default name SurfaceClearance.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Flying", EditConditionHides))
 	FPCGUtilsPointShorthandDoubleAbs SurfaceClearance = FPCGUtilsPointShorthandDoubleAbs(1.0, TEXT("SurfaceClearance"));
 
 	/**
@@ -115,6 +135,86 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Flying", meta=(PCG_Overridable, ClampMin=0, UIMin=0, UIMax=16))
 	int32 AerialCellDistance = 2;
+
+	/**
+	 * Surface: the agent may stand on any face of a filled cell (walls and ceilings too) and moves round outside edges
+	 * and corners; Primary Surface Axis, Step Height and jumping do not apply. Compression and hub cubes work as in
+	 * Flying, over the cells that touch a filled cell.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface", EditConditionHides))
+	bool bCanClimb = false;
+
+	/** Surface: the agent's up, in the grid's frame. It stands on the face of a filled cell that points this way. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb", EditConditionHides))
+	EPCGVoxelNavUpAxis PrimarySurfaceAxis = EPCGVoxelNavUpAxis::PositiveZ;
+
+	/**
+	 * Surface: the most cells the agent steps up or down when it moves to the side; the cells above the lower side must
+	 * be clear for it to pass. Rounded down to whole cells, 0 or greater (0: flat floors only). Constant, or one value per
+	 * input from @Data (Double, default attribute StepHeight).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb", EditConditionHides))
+	FPCGUtilsInputShorthandDoubleAbs StepHeight = FPCGUtilsInputShorthandDoubleAbs(1.0, TEXT("StepHeight"));
+
+	/**
+	 * Surface: where along up a vertex sits in the cell the agent stands in. 1: on the filled cell's face; 0: the cell's
+	 * centre; -1: half a cell above the centre. From -1 to 1. With Can Climb it moves towards (or away from) the faces
+	 * the cell touches, on vertices at a cell centre. Constant, or one value per input from @Data (Double, default
+	 * attribute SurfaceVtxOffset).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface", EditConditionHides))
+	FPCGUtilsInputShorthandDouble SurfaceVtxOffset = FPCGUtilsInputShorthandDouble(0.0, TEXT("SurfaceVtxOffset"));
+
+	/**
+	 * Surface: move vertices by how far the filled points' bounds reach past their cells (a surface offset from Voxel |
+	 * Offset Surface, for example), so they sit on the visible surface rather than the cell face.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface", EditConditionHides))
+	bool bUseSurfaceOffset = false;
+
+	/**
+	 * Surface, not climbing: add jump edges where walking cannot go: across gaps in the floor, up ledges taller than Step
+	 * Height and down drops deeper than it, within Jump Distance, Jump Height and Max Drop Height. Jumps start from the
+	 * last cell before the edge and land on the nearest cell at each height in each direction, and the agent's box must fit along the jump: up from
+	 * the take-off, across at the higher end plus Jump Arc Height, down to the landing. Thin gaps Ignore Gaps fills are
+	 * walked over, not jumped. PCGEx edges have no direction: IsOneWay and JumpRise tell which way a jump can go.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb"))
+	bool bEnableJumping = false;
+
+	/**
+	 * Jumping: the farthest the agent jumps to the side, in cells, centre to centre (a gap of Jump Distance - 1 cells).
+	 * 1 or greater. Constant, or one value per input from @Data (Double, default attribute JumpDistance).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb && bEnableJumping"))
+	FPCGUtilsInputShorthandDoubleAbs JumpDistance = FPCGUtilsInputShorthandDoubleAbs(3.0, TEXT("JumpDistance"));
+
+	/**
+	 * Jumping: the most cells the agent rises in a jump, take-off to landing. Rounded down to whole cells. Constant, or
+	 * one value per input from @Data (Double, default attribute JumpHeight).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb && bEnableJumping"))
+	FPCGUtilsInputShorthandDoubleAbs JumpHeight = FPCGUtilsInputShorthandDoubleAbs(2.0, TEXT("JumpHeight"));
+
+	/**
+	 * Jumping: the most cells the agent falls in a jump or off a ledge. Rounded down to whole cells. A jump within Max
+	 * Drop Height one way but over Jump Height the other is one way (IsOneWay). Constant, or one value per input from
+	 * @Data (Double, default attribute MaxDropHeight).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb && bEnableJumping"))
+	FPCGUtilsInputShorthandDoubleAbs MaxDropHeight = FPCGUtilsInputShorthandDoubleAbs(4.0, TEXT("MaxDropHeight"));
+
+	/**
+	 * Jumping: headroom in cells the jump needs above its higher end, all the way across: a low ceiling over a gap blocks
+	 * the jump. Rounded up to whole cells, 0 or greater. Constant, or one value per input from @Data (Double, default
+	 * attribute JumpArcHeight).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb && bEnableJumping"))
+	FPCGUtilsInputShorthandDoubleAbs JumpArcHeight = FPCGUtilsInputShorthandDoubleAbs(1.0, TEXT("JumpArcHeight"));
+
+	/** Jumping: jump only along the grid's two side axes, not at angles (far fewer edges). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Jumping", meta=(PCG_Overridable, EditCondition="AgentNavType==EPCGVoxelNavAgentType::Surface && !bCanClimb && bEnableJumping"))
+	bool bJumpAlongAxesOnly = false;
 
 	/**
 	 * Merge the cells the agent fits in into boxes instead of one vertex per cell: each box gets a centre vertex, the
@@ -211,6 +311,33 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputChunkSize"))
 	FName ChunkSizeAttribute = TEXT("ChunkSize");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bOutputIsJump = true;
+
+	/** Optional output on Edges, Boolean, written when jumping is on: true on a jump edge, false on a walking edge. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputIsJump"))
+	FName IsJumpAttribute = TEXT("IsJump");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bOutputJumpRise = true;
+
+	/**
+	 * Optional output on Edges, Double, written when jumping is on: on a jump, how far in world units the landing at the edge's second vertex (the
+	 * end of PCGEx/EData) lies above the first, along the agent's up; negative when it is below. 0 on other edges.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputJumpRise"))
+	FName JumpRiseAttribute = TEXT("JumpRise");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bOutputIsOneWay = true;
+
+	/**
+	 * Optional output on Edges, Boolean, written when jumping is on: true on a jump the agent can only take downwards (its rise is over Jump Height
+	 * but its drop within Max Drop Height); JumpRise says which end is lower. False on every other edge.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputIsOneWay"))
+	FName IsOneWayAttribute = TEXT("IsOneWay");
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

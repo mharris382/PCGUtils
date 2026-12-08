@@ -1,7 +1,8 @@
 // Copyright Max Harris
 //
 // Voxel | Build Nav Grid: flying vertices where the agent fits with clearance, face (and diagonal) edges, islands as
-// separate Edges datas, and a well formed PCGEx cluster (tags, VData degrees, EData endpoints).
+// separate Edges datas, and a well formed PCGEx cluster (tags, VData degrees, EData endpoints). Surface: standing
+// cells, steps, climbing, other up axes, vertex placement, compression into rectangles, and jump edges.
 
 #include "Misc/AutomationTest.h"
 
@@ -525,6 +526,323 @@ bool FPCGVoxelBuildNavGridCompressionTest::RunTest(const FString&)
 			}
 		}
 		TestEqual(TEXT("Open room: one aerial box"), AerialCentres, 1);
+	}
+	return true;
+}
+
+namespace PCGVoxelBuildNavGridTests
+{
+	/** A floor one cell thick at Z = 0: X from 0 to SizeX - 1 and Y from 0 to SizeY - 1, minus the X columns in Holes. */
+	TArray<FIntVector> Floor(int32 SizeX, int32 SizeY, const TArray<int32>& Holes = {})
+	{
+		TArray<FIntVector> Cells;
+		for (int32 Y = 0; Y < SizeY; ++Y)
+			for (int32 X = 0; X < SizeX; ++X)
+			{
+				if (!Holes.Contains(X))
+				{
+					Cells.Add(FIntVector(X, Y, 0));
+				}
+			}
+		return Cells;
+	}
+
+	void SurfaceDefaults(UPCGVoxelBuildNavGridSettings& S)
+	{
+		S.AgentNavType = EPCGVoxelNavAgentType::Surface;
+	}
+
+	int32 CountTrue(const UPCGBasePointData* Points, FName Name)
+	{
+		const FPCGMetadataAttribute<bool>* A = Attr<bool>(Points, Name);
+		int32 Count = 0;
+		const auto Entries = Points->GetConstMetadataEntryValueRange();
+		for (int32 K = 0; A && K < Points->GetNumPoints(); ++K)
+		{
+			Count += A->GetValueFromItemKey(Entries[K]) ? 1 : 0;
+		}
+		return Count;
+	}
+
+	/** Over every Edges data: the jump edges' rises (in edge order), and how many are one way. */
+	void Jumps(const FResult& R, TArray<double>& Rises, int32& OneWay)
+	{
+		Rises.Reset();
+		OneWay = 0;
+		for (const UPCGBasePointData* E : R.Edges)
+		{
+			const FPCGMetadataAttribute<bool>* IsJump = Attr<bool>(E, TEXT("IsJump"));
+			const FPCGMetadataAttribute<bool>* IsOneWay = Attr<bool>(E, TEXT("IsOneWay"));
+			const FPCGMetadataAttribute<double>* Rise = Attr<double>(E, TEXT("JumpRise"));
+			const auto Entries = E->GetConstMetadataEntryValueRange();
+			for (int32 K = 0; IsJump && IsOneWay && Rise && K < E->GetNumPoints(); ++K)
+			{
+				if (IsJump->GetValueFromItemKey(Entries[K]))
+				{
+					Rises.Add(Rise->GetValueFromItemKey(Entries[K]));
+					OneWay += IsOneWay->GetValueFromItemKey(Entries[K]) ? 1 : 0;
+				}
+			}
+		}
+	}
+
+	bool HasVertexAt(const FResult& R, const FVector& Pos)
+	{
+		if (!R.Vtx)
+		{
+			return false;
+		}
+		const auto Transforms = R.Vtx->GetConstTransformValueRange();
+		for (int32 K = 0; K < R.Vtx->GetNumPoints(); ++K)
+		{
+			if (Transforms[K].GetLocation().Equals(Pos, 1e-3))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	double LowestZ(const FResult& R)
+	{
+		double Lowest = TNumericLimits<double>::Max();
+		const auto Transforms = R.Vtx->GetConstTransformValueRange();
+		for (int32 K = 0; K < R.Vtx->GetNumPoints(); ++K)
+		{
+			Lowest = FMath::Min(Lowest, Transforms[K].GetLocation().Z);
+		}
+		return Lowest;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelBuildNavGridSurfaceTest, "PCGUtils.Voxel.BuildNavGrid.Surface",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelBuildNavGridSurfaceTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelBuildNavGridTests;
+	const UPCGPointArrayData* Floor5 = MakeVoxels(Floor(5, 5));
+
+	// A 5 x 5 floor: one vertex on every cell, 40 side edges, vertices at the centre of the cell above the floor.
+	{
+		const FResult R = Build(Floor5, [](UPCGVoxelBuildNavGridSettings& S) { SurfaceDefaults(S); });
+		TestEqual(TEXT("Floor: vertices"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 25);
+		TestEqual(TEXT("Floor: edges"), R.NumEdges(), 40);
+		TestEqual(TEXT("Floor: cluster"), CheckCluster(R), FString());
+		TestTrue(TEXT("Floor: vertex at the cell centre"), HasVertexAt(R, FVector(0.0, 0.0, 100.0)));
+		TestFalse(TEXT("Floor: no jump attribute without jumping"), R.Edges.Num() > 0 && Attr<bool>(R.Edges[0], TEXT("IsJump")) != nullptr);
+	}
+	// Surface Vtx Offset 1 puts vertices on the floor's face; a 2 tall agent keeps them there, its bounds above.
+	{
+		const FResult R = Build(Floor5, [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.SurfaceVtxOffset.Constant = 1.0;
+			S.AgentSize.Constant = FVector(1.0, 1.0, 2.0);
+		});
+		TestEqual(TEXT("Floor offset 1: vertices"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 25);
+		TestTrue(TEXT("Floor offset 1: vertex on the face"), HasVertexAt(R, FVector(0.0, 0.0, 50.0)));
+		if (R.Vtx && R.Vtx->GetNumPoints() > 0)
+		{
+			TestEqual(TEXT("Floor offset 1: bounds start at the floor"), R.Vtx->GetConstBoundsMinValueRange()[0].Z, 0.0, 1e-6);
+			TestEqual(TEXT("Floor offset 1: bounds are the agent"), R.Vtx->GetConstBoundsMaxValueRange()[0].Z, 200.0, 1e-6);
+		}
+	}
+	// Use Surface Offset: a floor whose points reach 20 above their cells lifts the vertices by 20.
+	{
+		UPCGPointArrayData* Raised = MakeVoxels(Floor(5, 5));
+		TPCGValueRange<FVector> Maxs = Raised->GetBoundsMaxValueRange();
+		for (int32 K = 0; K < Raised->GetNumPoints(); ++K)
+		{
+			Maxs[K].Z = 70.0;
+		}
+		const FResult R = Build(Raised, [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.SurfaceVtxOffset.Constant = 1.0;
+			S.bUseSurfaceOffset = true;
+		});
+		TestTrue(TEXT("Surface offset: vertex on the visible top"), HasVertexAt(R, FVector(0.0, 0.0, 70.0)));
+	}
+	// Up -Z: the agent stands under the floor.
+	{
+		const FResult R = Build(Floor5, [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.PrimarySurfaceAxis = EPCGVoxelNavUpAxis::NegativeZ;
+		});
+		TestEqual(TEXT("Ceiling: vertices"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 25);
+		TestEqual(TEXT("Ceiling: edges"), R.NumEdges(), 40);
+		TestTrue(TEXT("Ceiling: vertex under the floor"), HasVertexAt(R, FVector(0.0, 0.0, -100.0)));
+	}
+	// A step one cell up: Step Height 1 walks it, Step Height 0 splits the line in two.
+	{
+		TArray<FIntVector> Cells = Floor(5, 1);
+		for (int32 X = 2; X < 5; ++X)
+		{
+			Cells.Add(FIntVector(X, 0, 1));
+		}
+		const UPCGPointArrayData* Steps = MakeVoxels(Cells);
+		const FResult R1 = Build(Steps, [](UPCGVoxelBuildNavGridSettings& S) { SurfaceDefaults(S); });
+		TestEqual(TEXT("Step: vertices"), R1.Vtx ? R1.Vtx->GetNumPoints() : -1, 5);
+		TestEqual(TEXT("Step: edges"), R1.NumEdges(), 4);
+		TestEqual(TEXT("Step: one island"), R1.Edges.Num(), 1);
+		TestEqual(TEXT("Step: cluster"), CheckCluster(R1), FString());
+		const FResult R0 = Build(Steps, [](UPCGVoxelBuildNavGridSettings& S) { SurfaceDefaults(S); S.StepHeight.Constant = 0.0; });
+		TestEqual(TEXT("Step 0: edges"), R0.NumEdges(), 3);
+		TestEqual(TEXT("Step 0: two islands"), R0.Edges.Num(), 2);
+	}
+	// Climbing round one cell: the 26 cells touching it, 48 face edges between them.
+	{
+		const UPCGPointArrayData* One = MakeVoxels({ FIntVector(0, 0, 0) });
+		const FResult R = Build(One, [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.bCanClimb = true;
+			S.SurfaceVtxOffset.Constant = 1.0;
+		});
+		TestEqual(TEXT("Climb: vertices"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 26);
+		TestEqual(TEXT("Climb: edges"), R.NumEdges(), 48);
+		TestEqual(TEXT("Climb: cluster"), CheckCluster(R), FString());
+		TestTrue(TEXT("Climb: the cell above sits on the top face"), HasVertexAt(R, FVector(0.0, 0.0, 50.0)));
+		TestTrue(TEXT("Climb: the cell beside sits on the side face"), HasVertexAt(R, FVector(50.0, 0.0, 0.0)));
+		TestTrue(TEXT("Climb: an edge cell does not move"), HasVertexAt(R, FVector(100.0, 0.0, 100.0)));
+	}
+	// Compression: an 8 x 8 floor at Compression Size 4 is four rectangles, joined centre to centre.
+	{
+		const FResult R = Build(MakeVoxels(Floor(8, 8)), [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.bEnableCompression = true;
+		});
+		TestEqual(TEXT("Compressed floor: vertices"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 4);
+		TestEqual(TEXT("Compressed floor: edges"), R.NumEdges(), 4);
+		TestEqual(TEXT("Compressed floor: cluster"), CheckCluster(R), FString());
+	}
+	// Compression across a step: two rectangles at different heights meet through portals.
+	{
+		TArray<FIntVector> Cells = Floor(8, 2);
+		for (int32 Y = 0; Y < 2; ++Y)
+			for (int32 X = 4; X < 8; ++X)
+			{
+				Cells.Add(FIntVector(X, Y, 1));
+			}
+		const FResult R = Build(MakeVoxels(Cells), [](UPCGVoxelBuildNavGridSettings& S)
+		{
+			SurfaceDefaults(S);
+			S.bEnableCompression = true;
+		});
+		TestEqual(TEXT("Compressed step: vertices (2 centres, 1 portal)"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 3);
+		TestEqual(TEXT("Compressed step: edges"), R.NumEdges(), 2);
+		TestEqual(TEXT("Compressed step: one portal"), R.Vtx ? CountTrue(R.Vtx, TEXT("IsPortal")) : -1, 1);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGVoxelBuildNavGridJumpingTest, "PCGUtils.Voxel.BuildNavGrid.Jumping",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGVoxelBuildNavGridJumpingTest::RunTest(const FString&)
+{
+	using namespace PCGVoxelBuildNavGridTests;
+	auto Jumping = [](UPCGVoxelBuildNavGridSettings& S)
+	{
+		SurfaceDefaults(S);
+		S.bEnableJumping = true;
+	};
+
+	// A one-cell hole: Ignore Gaps fills it, so the agent walks over; no jump.
+	{
+		const FResult R = Build(MakeVoxels(Floor(7, 1, { 3 })), Jumping);
+		TestEqual(TEXT("Thin gap: walked"), R.NumEdges(), 6);
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Thin gap: no jump"), Rises.Num(), 0);
+	}
+	// A two-cell gap: without jumping, two islands; with Jump Distance 3, one jump across it.
+	const UPCGPointArrayData* Gap = MakeVoxels(Floor(8, 1, { 3, 4 }));
+	{
+		const FResult R = Build(Gap, [](UPCGVoxelBuildNavGridSettings& S) { SurfaceDefaults(S); S.bIgnoreGaps = false; });
+		TestEqual(TEXT("Gap, no jumping: islands"), R.Edges.Num(), 2);
+		TestEqual(TEXT("Gap, no jumping: edges"), R.NumEdges(), 4);
+	}
+	{
+		const FResult R = Build(Gap, [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.bIgnoreGaps = false; });
+		TestEqual(TEXT("Gap: one island"), R.Edges.Num(), 1);
+		TestEqual(TEXT("Gap: edges"), R.NumEdges(), 5);
+		TestEqual(TEXT("Gap: cluster"), CheckCluster(R), FString());
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Gap: one jump"), Rises.Num(), 1);
+		TestEqual(TEXT("Gap: level jump"), Rises.Num() == 1 ? Rises[0] : -1.0, 0.0, 1e-6);
+		TestEqual(TEXT("Gap: two way"), OneWay, 0);
+	}
+	{
+		const FResult R = Build(Gap, [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.bIgnoreGaps = false; S.JumpDistance.Constant = 2.0; });
+		TestEqual(TEXT("Gap, short jump: still two islands"), R.Edges.Num(), 2);
+	}
+	// A low ceiling over the gap blocks the jump (Jump Arc Height 1 needs the cell above the path). The ceiling is a block
+	// 4 tall, so its top is out of jumping and dropping reach.
+	{
+		TArray<FIntVector> Cells = Floor(8, 1, { 3, 4 });
+		for (int32 Z = 2; Z < 6; ++Z)
+		{
+			Cells.Add(FIntVector(3, 0, Z));
+			Cells.Add(FIntVector(4, 0, Z));
+		}
+		const FResult R = Build(MakeVoxels(Cells), [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.bIgnoreGaps = false; });
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Low ceiling: no jump"), Rises.Num(), 0);
+		const FResult R0 = Build(MakeVoxels(Cells), [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.bIgnoreGaps = false; S.JumpArcHeight.Constant = 0.0; });
+		Jumps(R0, Rises, OneWay);
+		TestEqual(TEXT("Low ceiling, arc 0: jump"), Rises.Num(), 1);
+	}
+	// A platform 3 above the floor: a drop the agent can take down (Max Drop 4) but not up (Jump Height 2).
+	TArray<FIntVector> Ledge = Floor(3, 1);
+	for (int32 X = 3; X < 6; ++X)
+		for (int32 Z = 0; Z < 4; ++Z)
+		{
+			Ledge.Add(FIntVector(X, 0, Z));
+		}
+	const UPCGPointArrayData* LedgeData = MakeVoxels(Ledge);
+	{
+		const FResult R = Build(LedgeData, Jumping);
+		TestEqual(TEXT("Ledge: one island"), R.Edges.Num(), 1);
+		TestEqual(TEXT("Ledge: edges"), R.NumEdges(), 5);
+		TestEqual(TEXT("Ledge: cluster"), CheckCluster(R), FString());
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Ledge: one jump (nearest landing only)"), Rises.Num(), 1);
+		TestEqual(TEXT("Ledge: rise from floor to platform"), Rises.Num() == 1 ? FMath::Abs(Rises[0]) : -1.0, 300.0, 1e-6);
+		TestEqual(TEXT("Ledge: one way"), OneWay, 1);
+	}
+	{
+		const FResult R = Build(LedgeData, [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.JumpHeight.Constant = 3.0; });
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Ledge, high jump: one jump"), Rises.Num(), 1);
+		TestEqual(TEXT("Ledge, high jump: two way"), OneWay, 0);
+	}
+	{
+		const FResult R = Build(LedgeData, [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.MaxDropHeight.Constant = 2.0; });
+		TestEqual(TEXT("Ledge, short drop: two islands"), R.Edges.Num(), 2);
+	}
+	// Compressed: the two sides of the gap stay whole rectangles, joined by one jump between take-off and landing cells.
+	{
+		const FResult R = Build(Gap, [&](UPCGVoxelBuildNavGridSettings& S) { Jumping(S); S.bIgnoreGaps = false; S.bEnableCompression = true; });
+		TestEqual(TEXT("Compressed gap: vertices (2 centres, take-off, landing)"), R.Vtx ? R.Vtx->GetNumPoints() : -1, 4);
+		TestEqual(TEXT("Compressed gap: edges"), R.NumEdges(), 3);
+		TestEqual(TEXT("Compressed gap: cluster"), CheckCluster(R), FString());
+		TArray<double> Rises;
+		int32 OneWay = 0;
+		Jumps(R, Rises, OneWay);
+		TestEqual(TEXT("Compressed gap: one jump"), Rises.Num(), 1);
 	}
 	return true;
 }
