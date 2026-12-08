@@ -74,3 +74,6 @@ Plugins/*/Intermediate/*
 DerivedDataCache/*
 /Tools/FabRelease
 Resources\Icons\PCGUtils_Pin_IN_PrimitiveFactories - Copy.svg
+# Local agent guidance (kept on disk, not in the repo)
+/AGENTS.md
+/CLAUDE.md
