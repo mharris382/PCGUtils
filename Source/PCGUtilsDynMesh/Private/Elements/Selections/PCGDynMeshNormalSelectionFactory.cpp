@@ -146,7 +146,7 @@ void UPCGDynMeshNormalSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFu
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshNormalSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshNormalSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By Normal");
 }

@@ -26,7 +26,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshExpandToConnectedSelectionSettings : public
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshExpandToConnectedSelection"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
@@ -86,7 +86,7 @@ public:
 	}
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshExpandToConnectedSelectionFactory"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
 #endif

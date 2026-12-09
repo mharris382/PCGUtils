@@ -46,7 +46,7 @@ void UPCGDynMeshConstantSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshConstantSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshConstantSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return bAlwaysPass
 		? LOCTEXT("AlwaysPassTitle", "DynMesh | Selection | Constants | Always Pass")

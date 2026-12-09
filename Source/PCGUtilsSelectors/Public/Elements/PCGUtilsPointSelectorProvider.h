@@ -39,6 +39,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	bool bInvert = false;
 
+#if WITH_EDITOR
+	/** Invert flags the placed node's title. No domain glyph: the domain it lands in is chosen downstream. */
+	virtual bool IsNodeTitleInverted() const override { return bInvert; }
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override
+	{
+		return InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsPointSelectorProviderSettings, bInvert);
+	}
+#endif
+
 protected:
 	/**
 	 * The one thing a subclass implements: makes this node's point selector from its settings and input pins. Null

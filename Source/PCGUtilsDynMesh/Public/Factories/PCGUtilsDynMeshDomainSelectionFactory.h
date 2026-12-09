@@ -112,6 +112,15 @@ public:
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
 
+#if WITH_EDITOR
+	/** Invert Selection flags the placed node's title. No domain glyph: these nodes keep their input's domain. */
+	virtual bool IsNodeTitleInverted() const override { return bInvertSelection; }
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override
+	{
+		return InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshDomainSelectionFactoryProviderSettings, bInvertSelection);
+	}
+#endif
+
 protected:
 #if WITH_EDITOR
 	virtual void ApplyDeprecationBeforeUpdatePins(

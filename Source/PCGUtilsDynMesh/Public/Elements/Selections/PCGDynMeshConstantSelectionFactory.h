@@ -50,7 +50,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshConstantSelectionFactoryProviderSettings
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshConstantSelectionFactory"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }

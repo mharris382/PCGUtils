@@ -100,7 +100,7 @@ void UPCGGeometryCollectionSelectRandomFactoryData::AddToCrc(
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectRandomSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectRandomSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "GC | Select | Random");
 }

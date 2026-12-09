@@ -56,7 +56,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshExpandContractSelectionSettings : public UP
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshExpandContractSelection"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	/** Drawn compact with the Expand or Contract icon, chosen by Contract; pin labels are hidden on a compact node. */

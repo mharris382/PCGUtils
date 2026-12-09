@@ -146,7 +146,7 @@ void UPCGUtilsCompoundPointSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullD
 }
 
 #if WITH_EDITOR
-FText UPCGUtilsCompoundPointSelectorSettings::GetDefaultNodeTitle() const
+FText UPCGUtilsCompoundPointSelectorSettings::GetUndecoratedNodeTitle() const
 {
 	return PCGUtilsCompoundSelectors::GetModeTitle(Mode);
 }

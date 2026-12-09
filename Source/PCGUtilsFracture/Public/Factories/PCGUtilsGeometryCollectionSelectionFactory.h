@@ -114,6 +114,15 @@ public:
 
 	virtual UPCGUtilsGeometryCollectionFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory = nullptr) const override;
+
+#if WITH_EDITOR
+	/** Invert Selection flags the placed node's title. Bones have no element domain, so there is no domain glyph. */
+	virtual bool IsNodeTitleInverted() const override { return bInvertSelection; }
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override
+	{
+		return InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsGeometryCollectionSelectionFactoryProviderSettings, bInvertSelection);
+	}
+#endif
 };
 
 namespace PCGUtilsGeometryCollectionSelectionFactories

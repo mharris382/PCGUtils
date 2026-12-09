@@ -82,7 +82,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGEdgeDirectionSettings::GetDefaultNodeTitle() const
+FText UPCGEdgeDirectionSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Edge Direction");
 }

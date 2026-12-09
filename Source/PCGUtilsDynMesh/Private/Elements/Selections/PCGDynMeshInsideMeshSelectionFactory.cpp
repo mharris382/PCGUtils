@@ -322,7 +322,7 @@ void UPCGDynMeshInsideMeshSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshInsideMeshSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshInsideMeshSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Mesh Inclusion");
 }

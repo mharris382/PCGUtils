@@ -102,6 +102,15 @@ optionally from a named PolyGroup layer, with or without open boundary edges, or
 border between two. On a vertex or face consumer it gives the any-adjacent vertices or faces, then Invert. See
 `PCGUtilsDynMesh.md`, "PolyGroup Edges" and the recipe "bevel the quad edges only".
 
+**Title marks.** A placed selector node whose Invert (or Invert Selection) is on shows a flag in front of its title,
+as PCGEx does for an inverted filter: `🚩 Select | In Bounds`. A DynMesh selector also shows the element domain it
+outputs after its title: ▲ triangles, △ edges, ● vertices; nothing for Auto. That is its Selection Domain as a
+Selector (only where the node shows that setting), or its Element Type as a Selection (only where the user can choose
+one). Both read the saved values, so a setting driven by an override pin is not reflected; a renamed node shows only
+its new name; the palette and its search text never carry either mark. One hook implements both:
+`UPCGUtilsFactoryProviderSettings::GetDefaultNodeTitle`, which decorates `GetUndecoratedNodeTitle()` (the method a
+selector overrides for its title) with the family base's `IsNodeTitleInverted()` and `GetNodeTitleDomainGlyph()`.
+
 ## Selector | In Bounds
 
 Input pin `Bounds` (points, required). Selects what lies in the bounds of any point on it, each point's Bounds

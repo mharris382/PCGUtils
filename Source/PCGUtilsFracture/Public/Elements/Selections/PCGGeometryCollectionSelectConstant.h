@@ -45,7 +45,7 @@ class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectConstantSettings
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectConstant"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }

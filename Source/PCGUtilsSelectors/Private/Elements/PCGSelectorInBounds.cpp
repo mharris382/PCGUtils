@@ -10,7 +10,7 @@
 #define LOCTEXT_NAMESPACE "PCGSelectorInBounds"
 
 #if WITH_EDITOR
-FText UPCGSelectorInBoundsSettings::GetDefaultNodeTitle() const
+FText UPCGSelectorInBoundsSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Selector | In Bounds");
 }

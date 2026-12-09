@@ -140,7 +140,7 @@ UPCGDynMeshPolyGroupEdgesSelectionSettings::UPCGDynMeshPolyGroupEdgesSelectionSe
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshPolyGroupEdgesSelectionSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshPolyGroupEdgesSelectionSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | PolyGroup Edges");
 }

@@ -34,7 +34,7 @@ class PCGUTILSSELECTORS_API UPCGSelectorConstantSettings : public UPCGUtilsPoint
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("SelectorConstant"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }

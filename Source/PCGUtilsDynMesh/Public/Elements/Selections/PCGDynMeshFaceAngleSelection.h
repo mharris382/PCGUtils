@@ -43,7 +43,7 @@ public:
 	UPCGDynMeshFaceAngleSelectionSettings();
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshFaceAngleSelection"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 #endif
 	/** Compares geometric face-normal agreement. The default Less or Equal at 45 degrees uses unsigned normal agreement, selecting turns

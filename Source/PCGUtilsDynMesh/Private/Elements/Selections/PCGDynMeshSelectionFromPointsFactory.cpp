@@ -124,7 +124,7 @@ void UPCGDynMeshSelectionFromPointsFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshSelectionFromPointsFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshSelectionFromPointsFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return IDMode == EPCGDynMeshSelectionFromPointsIDMode::TriangleIDs
 		? LOCTEXT("TitleTriangle", "Select | From Triangle IDs")

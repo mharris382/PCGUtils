@@ -61,7 +61,7 @@ public:
 	UPCGDynMeshPolyGroupEdgesSelectionSettings();
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshPolyGroupEdgesSelection"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 #endif
 	virtual FString GetAdditionalTitleInformation() const override;

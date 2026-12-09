@@ -143,7 +143,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshExpandToConnectedSelectionSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshExpandToConnectedSelectionSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("ElementTitle", "Select | Connected Region");
 }
@@ -158,7 +158,7 @@ FString UPCGDynMeshExpandToConnectedSelectionSettings::GetAdditionalTitleInforma
 	return GetConnectionTypeName(ConnectionType);
 }
 
-FText UPCGDynMeshExpandToConnectedSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshExpandToConnectedSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("FactoryTitle", "DEPRECATED: Select Connected Provider");
 }

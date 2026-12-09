@@ -173,7 +173,7 @@ void UPCGGeometryCollectionSelectionFromPointsFactoryData::AddToCrc(FArchiveCrc3
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectionFromPointsSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectionFromPointsSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "GC | Select | Bones From Points");
 }

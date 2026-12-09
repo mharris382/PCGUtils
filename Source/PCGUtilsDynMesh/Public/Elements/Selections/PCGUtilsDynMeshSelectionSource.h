@@ -86,6 +86,16 @@ public:
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
 	virtual bool GroupPreconfiguredSettings() const override { return false; }
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
+
+	/** Invert Selection flags the placed node's title. */
+	virtual bool IsNodeTitleInverted() const override { return bInvertSelection; }
+	/**
+	 * The element domain this node outputs, as a title glyph. As a Selection: its Element Type, when the node lets
+	 * the user choose one. As a Selector: its Selection Domain, when the node shows that setting (Auto is no glyph,
+	 * since the consumer decides). Nothing when the node has no user-facing domain setting.
+	 */
+	virtual FString GetNodeTitleDomainGlyph() const override;
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override;
 #endif
 
 protected:

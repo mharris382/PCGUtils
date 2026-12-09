@@ -11,6 +11,47 @@
 
 #define LOCTEXT_NAMESPACE "PCGUtilsFactoryProvider"
 
+#if WITH_EDITOR
+FText UPCGUtilsFactoryProviderSettings::GetDefaultNodeTitle() const
+{
+	const FText Title = GetUndecoratedNodeTitle();
+
+	// The palette builds its entries (and their search text) from the class default object: keep it plain.
+	if (HasAnyFlags(RF_ClassDefaultObject))
+	{
+		return Title;
+	}
+
+	const bool bInverted = IsNodeTitleInverted();
+	const FString Glyph = GetNodeTitleDomainGlyph();
+	if (!bInverted && Glyph.IsEmpty())
+	{
+		return Title;
+	}
+
+	FString Decorated = Title.ToString();
+	if (bInverted)
+	{
+		Decorated = FString(PCGUtilsNodeTitleMarks::InvertedFlag) + TEXT(" ") + Decorated;
+	}
+	if (!Glyph.IsEmpty())
+	{
+		Decorated += TEXT(" ") + Glyph;
+	}
+	return FText::FromString(Decorated);
+}
+
+EPCGChangeType UPCGUtilsFactoryProviderSettings::GetChangeTypeForProperty(const FName& InPropertyName) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
+	if (IsNodeTitleDecorationProperty(InPropertyName))
+	{
+		ChangeType |= EPCGChangeType::Cosmetic;
+	}
+	return ChangeType;
+}
+#endif
+
 TArray<FPCGPinProperties> UPCGUtilsFactoryProviderSettings::InputPinProperties() const
 {
 	return {};

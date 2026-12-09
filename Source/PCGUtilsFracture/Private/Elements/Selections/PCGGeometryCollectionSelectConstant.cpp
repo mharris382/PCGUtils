@@ -55,7 +55,7 @@ void UPCGGeometryCollectionSelectConstantFactoryData::AddToCrc(FArchiveCrc32& Ar
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectConstantSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectConstantSettings::GetUndecoratedNodeTitle() const
 {
 	return bAlwaysPass
 		? LOCTEXT("AlwaysPassTitle", "GC | Selection | Constants | Always Pass")

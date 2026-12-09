@@ -78,7 +78,7 @@ EPCGSettingsType UPCGGeometryCollectionCompoundSelectorSettings::GetType() const
 	return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::GeometryCollectionSelection);
 }
 
-FText UPCGGeometryCollectionCompoundSelectorSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionCompoundSelectorSettings::GetUndecoratedNodeTitle() const
 {
 	return PCGUtilsCompoundSelectors::GetModeTitle(Mode);
 }

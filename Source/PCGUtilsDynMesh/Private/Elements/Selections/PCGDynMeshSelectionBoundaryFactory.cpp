@@ -134,7 +134,7 @@ void UPCGDynMeshSelectionBoundaryFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshSelectionBoundaryFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshSelectionBoundaryFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "DEPRECATED: Select Boundary Provider");
 }

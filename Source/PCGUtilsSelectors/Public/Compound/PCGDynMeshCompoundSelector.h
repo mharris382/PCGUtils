@@ -61,7 +61,7 @@ protected:
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshSelectionFactoryGroup"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual bool ShouldDrawNodeCompact() const override { return true; }
 	virtual bool ShouldShowCompactNodeTitle() const override { return true; }

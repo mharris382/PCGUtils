@@ -39,7 +39,7 @@ UPCGDynMeshIssuesSelectionSettings::UPCGDynMeshIssuesSelectionSettings()
 	bSupportsMaterializedElementTypeOverride = false;
 }
 #if WITH_EDITOR
-FText UPCGDynMeshIssuesSelectionSettings::GetDefaultNodeTitle() const { return LOCTEXT("Title", "Select | Mesh Issues"); }
+FText UPCGDynMeshIssuesSelectionSettings::GetUndecoratedNodeTitle() const { return LOCTEXT("Title", "Select | Mesh Issues"); }
 FText UPCGDynMeshIssuesSelectionSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip", "Find crossing triangles, coplanar overlaps, collapsed faces and optionally thin slivers. Both faces of each intersection are selected. Shared boundary contact is excluded. Emits a reusable Selector or an immediate Selection; never modifies the mesh.");

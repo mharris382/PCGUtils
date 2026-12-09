@@ -66,7 +66,7 @@ UPCGDynMeshFaceAngleSelectionSettings::UPCGDynMeshFaceAngleSelectionSettings()
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshFaceAngleSelectionSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshFaceAngleSelectionSettings::GetUndecoratedNodeTitle() const
 { return LOCTEXT("Title", "Select | By Face Angle"); }
 
 FText UPCGDynMeshFaceAngleSelectionSettings::GetNodeTooltipText() const

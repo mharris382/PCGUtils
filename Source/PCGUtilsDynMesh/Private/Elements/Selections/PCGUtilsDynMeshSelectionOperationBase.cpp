@@ -54,7 +54,7 @@ bool UPCGUtilsDynMeshSelectionOperationSettings::ApplyRepresentationPreset(
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsDynMeshSelectionOperationSettings::GetPreconfiguredInfo() const
 {
-	return MakeRepresentationPresets(GetDefaultNodeTitle(),
+	return MakeRepresentationPresets(GetUndecoratedNodeTitle(),
 		PCGUtilsDynMeshSelectionOperationConstants::SelectorPreconfiguredIndex,
 		PCGUtilsDynMeshSelectionOperationConstants::SelectionPreconfiguredIndex);
 }
@@ -131,7 +131,7 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshSelectionOperationSettings::CreateF
 
 	// A bound child makes the decorator bound to the same mesh; the decorator inside selects exactly as before.
 #if WITH_EDITOR
-	const FString NodeName = GetDefaultNodeTitle().ToString();
+	const FString NodeName = GetUndecoratedNodeTitle().ToString();
 #else
 	const FString NodeName = GetClass()->GetName();
 #endif

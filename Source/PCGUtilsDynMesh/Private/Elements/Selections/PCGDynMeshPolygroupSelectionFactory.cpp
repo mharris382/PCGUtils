@@ -131,7 +131,7 @@ void UPCGDynMeshPolygroupSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool 
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshPolygroupSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshPolygroupSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By PolyGroup");
 }

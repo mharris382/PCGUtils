@@ -353,7 +353,7 @@ UPCGDynMeshBoundsSelectionFactoryProviderSettings::UPCGDynMeshBoundsSelectionFac
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshBoundsSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshBoundsSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | In Bounds");
 }

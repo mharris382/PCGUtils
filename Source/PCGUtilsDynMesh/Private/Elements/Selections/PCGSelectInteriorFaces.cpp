@@ -145,7 +145,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGSelectInteriorFacesSettings::GetDefaultNodeTitle() const
+FText UPCGSelectInteriorFacesSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Interior Faces");
 }

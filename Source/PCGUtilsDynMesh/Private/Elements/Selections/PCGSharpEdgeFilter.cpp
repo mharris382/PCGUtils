@@ -44,7 +44,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGSharpEdgeFilterSettings::GetDefaultNodeTitle() const
+FText UPCGSharpEdgeFilterSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Sharp Edges");
 }

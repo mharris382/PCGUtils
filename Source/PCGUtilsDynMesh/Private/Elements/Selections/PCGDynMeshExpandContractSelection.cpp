@@ -195,7 +195,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshExpandContractSelectionSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshExpandContractSelectionSettings::GetUndecoratedNodeTitle() const
 {
 	return bContract
 		? LOCTEXT("ContractTitle", "Select | Contract")

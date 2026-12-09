@@ -107,7 +107,7 @@ FLinearColor UPCGVoxelCompoundSelectorSettings::GetNodeTitleColor() const
 	return PCGUtilsVoxelNodeColor::Title;
 }
 
-FText UPCGVoxelCompoundSelectorSettings::GetDefaultNodeTitle() const
+FText UPCGVoxelCompoundSelectorSettings::GetUndecoratedNodeTitle() const
 {
 	return PCGUtilsCompoundSelectors::GetModeTitle(Mode);
 }

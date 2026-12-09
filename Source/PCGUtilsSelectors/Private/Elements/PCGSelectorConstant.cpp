@@ -16,7 +16,7 @@ namespace PCGSelectorConstantPrivate
 }
 
 #if WITH_EDITOR
-FText UPCGSelectorConstantSettings::GetDefaultNodeTitle() const
+FText UPCGSelectorConstantSettings::GetUndecoratedNodeTitle() const
 {
 	return PCGSelectorConstantPrivate::SelectorConstantTitle(Selects);
 }

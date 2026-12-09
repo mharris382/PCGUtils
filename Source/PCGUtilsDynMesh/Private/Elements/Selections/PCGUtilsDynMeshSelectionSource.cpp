@@ -72,7 +72,7 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshSelectionSourceSettings::CreateFact
 		}
 		const UEnum* DomainEnum = StaticEnum<EPCGUtilsDynMeshSelectorDomain>();
 #if WITH_EDITOR
-		const FText NodeName = GetDefaultNodeTitle();
+		const FText NodeName = GetUndecoratedNodeTitle();
 #else
 		const FText NodeName = FText::FromString(GetClass()->GetName());
 #endif
@@ -126,9 +126,55 @@ bool UPCGUtilsDynMeshSelectionSourceSettings::ApplyRepresentationPreset(
 	return false;
 }
 
+FString UPCGUtilsDynMeshSelectionSourceSettings::GetNodeTitleDomainGlyph() const
+{
+	if (Representation == EPCGUtilsDynMeshSelectionRepresentation::Selection)
+	{
+		if (!bSupportsMaterializedElementTypeOverride)
+		{
+			return FString();
+		}
+		switch (SelectionElementType)
+		{
+		case EPCGUtilsDynMeshSelectionElementType::Vertex:
+			return PCGUtilsNodeTitleMarks::VertexGlyph;
+		case EPCGUtilsDynMeshSelectionElementType::Edge:
+			return PCGUtilsNodeTitleMarks::EdgeGlyph;
+		case EPCGUtilsDynMeshSelectionElementType::Triangle:
+		default:
+			return PCGUtilsNodeTitleMarks::TriangleGlyph;
+		}
+	}
+
+	if (!ExposesSelectionDomain())
+	{
+		return FString();
+	}
+	switch (SelectionDomain)
+	{
+	case EPCGUtilsDynMeshSelectorDomain::Vertices:
+		return PCGUtilsNodeTitleMarks::VertexGlyph;
+	case EPCGUtilsDynMeshSelectorDomain::Edges:
+		return PCGUtilsNodeTitleMarks::EdgeGlyph;
+	case EPCGUtilsDynMeshSelectorDomain::Triangles:
+		return PCGUtilsNodeTitleMarks::TriangleGlyph;
+	case EPCGUtilsDynMeshSelectorDomain::Auto:
+	default:
+		return FString();
+	}
+}
+
+bool UPCGUtilsDynMeshSelectionSourceSettings::IsNodeTitleDecorationProperty(const FName& InPropertyName) const
+{
+	return InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshSelectionSourceSettings, bInvertSelection) ||
+		InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshSelectionSourceSettings, SelectionDomain) ||
+		InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshSelectionSourceSettings, Representation) ||
+		InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshSelectionSourceSettings, SelectionElementType);
+}
+
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsDynMeshSelectionSourceSettings::GetPreconfiguredInfo() const
 {
-	return MakeRepresentationPresets(GetDefaultNodeTitle(),
+	return MakeRepresentationPresets(GetUndecoratedNodeTitle(),
 		PCGUtilsDynMeshSelectionSourceConstants::SelectorPreconfiguredIndex,
 		PCGUtilsDynMeshSelectionSourceConstants::SelectionPreconfiguredIndex);
 }

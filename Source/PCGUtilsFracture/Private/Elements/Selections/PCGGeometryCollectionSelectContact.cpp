@@ -57,7 +57,7 @@ UPCGGeometryCollectionSelectContactSettings::UPCGGeometryCollectionSelectContact
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectContactSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectContactSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "GC | Select | Contact");
 }

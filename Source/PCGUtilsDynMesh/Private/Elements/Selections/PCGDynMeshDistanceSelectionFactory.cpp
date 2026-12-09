@@ -263,7 +263,7 @@ void UPCGDynMeshDistanceSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshDistanceSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshDistanceSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By Distance");
 }

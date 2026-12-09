@@ -128,7 +128,7 @@ void UPCGDynMeshCompoundSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullData
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshCompoundSelectorSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshCompoundSelectorSettings::GetUndecoratedNodeTitle() const
 {
 	return PCGUtilsCompoundSelectors::GetModeTitle(Mode);
 }

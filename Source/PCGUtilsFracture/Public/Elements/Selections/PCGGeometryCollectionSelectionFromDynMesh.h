@@ -87,7 +87,7 @@ class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectionFromDynMeshSettings
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectionFromDynMesh"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	/** Fully compact: the aggregation mode is the whole title, and the pins say what it operates on. */
 	virtual bool ShouldDrawNodeCompact() const override { return true; }

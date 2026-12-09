@@ -288,7 +288,7 @@ void UPCGGeometryCollectionSelectionHierarchyFactoryData::AddToCrc(FArchiveCrc32
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectionHierarchySettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectionHierarchySettings::GetUndecoratedNodeTitle() const
 {
 	return Operation == EOperation::Invert
 		? LOCTEXT("InvertCompactTitle", "Invert")

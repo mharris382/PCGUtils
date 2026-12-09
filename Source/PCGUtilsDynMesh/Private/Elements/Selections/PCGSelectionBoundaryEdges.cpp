@@ -18,7 +18,7 @@
 #define LOCTEXT_NAMESPACE "PCGSelectionBoundaryEdges"
 
 #if WITH_EDITOR
-FText UPCGSelectionBoundaryEdgesSettings::GetDefaultNodeTitle() const
+FText UPCGSelectionBoundaryEdgesSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Boundary");
 }

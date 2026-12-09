@@ -88,7 +88,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGSelectionFromSplineSettings::GetDefaultNodeTitle() const
+FText UPCGSelectionFromSplineSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("NodeTitle", "Select | Near Spline");
 }

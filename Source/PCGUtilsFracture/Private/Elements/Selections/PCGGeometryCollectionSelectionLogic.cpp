@@ -135,7 +135,7 @@ void UPCGGeometryCollectionSelectionLogicFactoryData::AddToCrc(FArchiveCrc32& Ar
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectionLogicSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectionLogicSettings::GetUndecoratedNodeTitle() const
 {
 	return ModeTitle(Mode);
 }

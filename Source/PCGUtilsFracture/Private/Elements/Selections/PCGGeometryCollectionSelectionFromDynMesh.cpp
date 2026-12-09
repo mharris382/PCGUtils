@@ -299,7 +299,7 @@ void UPCGGeometryCollectionSelectionFromDynMeshFactoryData::AddToCrc(FArchiveCrc
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectionFromDynMeshSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectionFromDynMeshSettings::GetUndecoratedNodeTitle() const
 {
 	// Drawn compact, so the title is only the aggregation mode; the surface qualifier is appended because it
 	// changes the answer and would otherwise be invisible on a collapsed node.

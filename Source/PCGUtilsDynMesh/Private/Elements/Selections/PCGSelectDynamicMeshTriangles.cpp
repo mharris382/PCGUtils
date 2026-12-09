@@ -84,7 +84,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGSelectDynamicMeshTrianglesSettings::GetDefaultNodeTitle() const
+FText UPCGSelectDynamicMeshTrianglesSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | Triangles");
 }

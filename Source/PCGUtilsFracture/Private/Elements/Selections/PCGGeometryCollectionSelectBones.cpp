@@ -131,7 +131,7 @@ void UPCGGeometryCollectionSelectBonesFactoryData::AddToCrc(FArchiveCrc32& Ar, b
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectBonesSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectBonesSettings::GetUndecoratedNodeTitle() const
 {
 	switch (Mode)
 	{

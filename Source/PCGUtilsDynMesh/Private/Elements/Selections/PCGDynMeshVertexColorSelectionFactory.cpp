@@ -244,7 +244,7 @@ void UPCGDynMeshVertexColorSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, boo
 }
 
 #if WITH_EDITOR
-FText UPCGDynMeshVertexColorSelectionFactoryProviderSettings::GetDefaultNodeTitle() const
+FText UPCGDynMeshVertexColorSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By Vertex Color");
 }

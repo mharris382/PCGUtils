@@ -76,7 +76,7 @@ void UPCGGeometryCollectionSelectSurfaceFactoryData::AddToCrc(
 }
 
 #if WITH_EDITOR
-FText UPCGGeometryCollectionSelectSurfaceSettings::GetDefaultNodeTitle() const
+FText UPCGGeometryCollectionSelectSurfaceSettings::GetUndecoratedNodeTitle() const
 {
 	return SurfaceTitle(SurfaceClass);
 }

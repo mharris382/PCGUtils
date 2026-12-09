@@ -132,7 +132,7 @@ namespace
 }
 
 #if WITH_EDITOR
-FText UPCGSelectSelfOcclusionSettings::GetDefaultNodeTitle() const
+FText UPCGSelectSelfOcclusionSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By Self Occlusion");
 }

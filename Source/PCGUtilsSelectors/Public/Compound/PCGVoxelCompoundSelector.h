@@ -51,7 +51,7 @@ public:
 	virtual EPCGSettingsType GetType() const override;
 	virtual FLinearColor GetNodeTitleColor() const override;
 	virtual FName GetDefaultNodeName() const override { return TEXT("VoxelCompoundSelector"); }
-	virtual FText GetDefaultNodeTitle() const override;
+	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual bool ShouldDrawNodeCompact() const override { return true; }
 	virtual bool ShouldShowCompactNodeTitle() const override { return true; }
@@ -73,6 +73,15 @@ public:
 	int32 Priority = 0;
 
 	virtual FName GetMainOutputPin() const override;
+
+#if WITH_EDITOR
+	/** Invert flags the placed node's title. */
+	virtual bool IsNodeTitleInverted() const override { return bInvert; }
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override
+	{
+		return InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGVoxelCompoundSelectorSettings, bInvert);
+	}
+#endif
 
 protected:
 	virtual UPCGUtilsFactoryData* CreateFactoryBase(FPCGContext* InContext) const override;

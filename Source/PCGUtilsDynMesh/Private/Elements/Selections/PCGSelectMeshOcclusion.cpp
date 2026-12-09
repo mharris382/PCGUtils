@@ -145,7 +145,7 @@ namespace PCGSelectMeshOcclusionImpl
 }
 
 #if WITH_EDITOR
-FText UPCGSelectMeshOcclusionSettings::GetDefaultNodeTitle() const
+FText UPCGSelectMeshOcclusionSettings::GetUndecoratedNodeTitle() const
 {
 	return LOCTEXT("Title", "Select | By Mesh Occlusion");
 }
