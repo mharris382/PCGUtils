@@ -337,6 +337,7 @@ TArray<FPCGPinProperties> UPCGDynMeshSampleSettings::OutputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace(PCGPinConstants::DefaultOutputLabel, EPCGDataType::Point, true, true);
+	AppendSelectorOutputPins(Pins);
 	return Pins;
 }
 

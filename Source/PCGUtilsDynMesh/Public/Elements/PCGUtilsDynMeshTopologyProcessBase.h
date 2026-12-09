@@ -192,9 +192,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="!bOutputResultSelector"))
 	bool bAssignResultPolygroup = false;
 
-	/** Show the Result pin and emit a reusable Selector. Automatically enables result PolyGroup assignment, including on deferred Builders. Changes graph layout, so this option cannot be overridden during execution. */
+	/**
+	 * Show the Result pin and emit a reusable Selector for the faces this node made. On by default for new nodes
+	 * (2026-12-09); nodes saved before then keep what they had. The result layer it reads is written only while the
+	 * Result pin is wired (or Result PolyGroup Name is set, or Assign Result PolyGroup is on), including on deferred
+	 * Builders, so an unwired Result costs nothing; inspecting an unwired Result pin therefore shows nothing. Changes
+	 * graph layout, so this option cannot be overridden during execution.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
-	bool bOutputResultSelector = false;
+	bool bOutputResultSelector = true;
+
+	/**
+	 * Whether this execution writes the result layer: Assign Result PolyGroup, or Result with its pin wired or an
+	 * explicit Result PolyGroup Name (a name can be read by Select | PolyGroup without the wire).
+	 */
+	bool ShouldWriteResultLayer() const;
+
+	virtual void ApplySelectorOutputLegacyLoadDefaults() override;
+	virtual uint32 GetOutputWiringCrc() const override;
 
 	/**
 	 * Also put every result face into one fresh default PolyGroup, replacing the groups the operation gave them. That

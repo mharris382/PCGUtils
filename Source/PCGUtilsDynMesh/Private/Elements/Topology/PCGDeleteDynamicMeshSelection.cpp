@@ -52,7 +52,9 @@ TArray<FPCGPinProperties> UPCGDeleteDynamicMeshSelectionSettings::OutputPinPrope
 	{
 		OutputTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	}
-	return {FPCGPinProperties(DeleteMeshPin, MoveTemp(OutputTypes), true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(DeleteMeshPin, MoveTemp(OutputTypes), true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGDeleteDynamicMeshSelectionSettings::CreateElement() const

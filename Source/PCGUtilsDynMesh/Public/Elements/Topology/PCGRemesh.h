@@ -71,7 +71,7 @@ public:
 	FName AdaptiveWeightMapAttributeName = "RemeshDensityWeight";
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

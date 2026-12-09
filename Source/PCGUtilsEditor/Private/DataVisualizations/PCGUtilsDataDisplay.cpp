@@ -2,13 +2,17 @@
 
 #include "DataVisualizations/PCGUtilsDataDisplay.h"
 
+#include "Components/DynamicMeshComponent.h"
 #include "Data/PCGDynamicMeshData.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Engine/Engine.h"
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Metadata/PCGMetadata.h"
 #include "PCGParamData.h"
+#include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 
 namespace PCGUtilsDataDisplay
@@ -90,13 +94,60 @@ namespace PCGUtilsDataDisplay
 		return Cached.Get();
 	}
 
+	UMaterialInterface* GetWireframeBaseMaterial()
+	{
+		static TWeakObjectPtr<UMaterialInterface> Cached;
+		if (!Cached.IsValid())
+		{
+			UMaterialInterface* Material = LoadObject<UMaterial>(nullptr, TEXT("/Engine/EngineDebugMaterials/WireframeMaterial"));
+			if (!Material && GEngine) { Material = GEngine->WireframeMaterial; }
+			Cached = Material;
+		}
+		return Cached.Get();
+	}
+
+	FLinearColor GetWireframeColor() { return FLinearColor(0.32f, 0.34f, 0.38f, 1.0f); }
+
+	namespace
+	{
+		/** A wireframe material instance in the display colour. A new one per display data: the data and its component keep it. */
+		UMaterialInterface* MakeWireframeDisplayMaterial()
+		{
+			UMaterialInterface* Base = GetWireframeBaseMaterial();
+			if (!Base) { return nullptr; }
+			UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Base, GetTransientPackage());
+			if (!Instance) { return Base; }
+			// The engine material's colour parameter is named Color; an unknown name is ignored, leaving its default.
+			Instance->SetVectorParameterValue(TEXT("Color"), GetWireframeColor());
+			return Instance;
+		}
+	}
+
 	UPCGDynamicMeshData* MakeDisplayData(const UE::Geometry::FDynamicMesh3& Mesh)
 	{
 		UPCGDynamicMeshData* Data = NewObject<UPCGDynamicMeshData>(GetTransientPackage(), NAME_None, RF_Transient);
 		UE::Geometry::FDynamicMesh3 Copy = Mesh;
 		TArray<UMaterialInterface*> Materials;
-		if (UMaterialInterface* Material = GetDisplayMaterial()) { Materials.Add(Material); }
+		UMaterialInterface* VertexColors = GetDisplayMaterial();
+		Materials.Add(VertexColors);
+		if (Copy.HasAttributes() && Copy.Attributes()->HasMaterialID())
+		{
+			// Slot 1 is the wireframe; without a wireframe material it falls back to the vertex colours.
+			UMaterialInterface* Wireframe = MakeWireframeDisplayMaterial();
+			Materials.Add(Wireframe ? Wireframe : VertexColors);
+		}
+		Materials.RemoveAll([](const UMaterialInterface* Material) { return Material == nullptr; });
 		Data->Initialize(MoveTemp(Copy), Materials);
 		return Data;
+	}
+
+	UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh)
+	{
+		UDynamicMeshComponent* Component = NewObject<UDynamicMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
+		UPCGDynamicMeshData* DisplayData = MakeDisplayData(Mesh);
+		DisplayData->InitializeDynamicMeshComponentFromData(Component);
+		// No SetEnableWireframeRenderPass: the viewport's Mesh Edges show flag draws plain edges when the user wants them.
+		Component->SetEnableWireframeRenderPass(false);
+		return Component;
 	}
 }

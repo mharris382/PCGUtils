@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "DataVisualizations/PCGUtilsDataDisplay.h"
+#include "UObject/WeakObjectPtr.h"
+#include "UObject/WeakObjectPtrTemplates.h"
 
 class UPCGData;
 class UPCGGeometryCollectionData;

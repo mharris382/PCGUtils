@@ -662,6 +662,7 @@ bool FPCGUtilsTransformBonesSelectionTest::RunTest(const FString&)
 
 	UPCGGeometryCollectionTransformBonesSettings* Settings =
 		NewObject<UPCGGeometryCollectionTransformBonesSettings>();
+	Settings->Mode = EPCGGeometryCollectionTransformBonesMode::FromPoints;
 	Settings->bPointsAreWorldSpace = false;
 
 	const FVector Offset(0.0, 0.0, 300.0);

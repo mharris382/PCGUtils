@@ -166,3 +166,15 @@ struct PCGUTILSCORE_API FPCGUtilsPointShorthandVector : public FPCGUtilsPointSho
 	FVector Constant = FVector::ZeroVector;
 };
 PCGUTILS_INPUT_SHORTHAND_MISMATCHED_TAG_TRAITS(FPCGUtilsPointShorthandVector)
+
+/** A rotator (Pitch, Yaw, Roll in degrees). No range check; the owning setting validates what it needs. */
+USTRUCT(BlueprintType)
+struct PCGUTILSCORE_API FPCGUtilsPointShorthandRotator : public FPCGUtilsPointShorthandBase
+{
+	GENERATED_BODY()
+	PCGUTILS_POINT_SHORTHAND_BODY(Rotator, FRotator)
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	FRotator Constant = FRotator::ZeroRotator;
+};
+PCGUTILS_INPUT_SHORTHAND_MISMATCHED_TAG_TRAITS(FPCGUtilsPointShorthandRotator)

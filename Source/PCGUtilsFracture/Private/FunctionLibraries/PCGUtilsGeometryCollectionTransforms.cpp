@@ -365,4 +365,75 @@ namespace PCGUtilsGeometryCollectionTransforms
 		return ApplyDesiredGlobals(
 			InOutCollection, InBones, DesiredGlobals, InNestedHandling, GlobalTransforms, OutResult);
 	}
+
+	void ComputeBoneCenters(const FGeometryCollection& InCollection, const TConstArrayView<FTransform> InGlobalTransforms,
+		TArray<FVector>& OutCenters, TArray<bool>& OutValid)
+	{
+		using namespace PCGUtilsGeometryCollectionHierarchy;
+		const int32 NumBones = InCollection.NumElements(FGeometryCollection::TransformGroup);
+		OutCenters.Init(FVector::ZeroVector, NumBones);
+		OutValid.Init(false, NumBones);
+
+		TArray<TArray<int32>> Children;
+		Children.SetNum(NumBones);
+		TArray<int32> Order;
+		Order.Reserve(NumBones);
+		for (int32 Bone = 0; Bone < NumBones; ++Bone)
+		{
+			const int32 Parent = GetParent(InCollection, Bone);
+			if (Children.IsValidIndex(Parent))
+			{
+				Children[Parent].Add(Bone);
+			}
+			Order.Add(Bone);
+		}
+		// Deepest first, so a cluster's children are known before it.
+		Order.Sort([&InCollection](int32 A, int32 B) { return GetLevel(InCollection, A) > GetLevel(InCollection, B); });
+
+		for (const int32 Bone : Order)
+		{
+			if (IsEmbedded(InCollection, Bone))
+			{
+				continue;
+			}
+			if (IsPiece(InCollection, Bone))
+			{
+				const FBox Local = PCGUtilsGeometryCollectionHelpers::GetBoneLocalBounds(InCollection, Bone);
+				if (Local.IsValid && InGlobalTransforms.IsValidIndex(Bone))
+				{
+					OutCenters[Bone] = InGlobalTransforms[Bone].TransformPosition(Local.GetCenter());
+					OutValid[Bone] = true;
+				}
+				continue;
+			}
+			FVector Sum = FVector::ZeroVector;
+			int32 Count = 0;
+			for (const int32 Child : Children[Bone])
+			{
+				if (OutValid[Child])
+				{
+					Sum += OutCenters[Child];
+					++Count;
+				}
+			}
+			if (Count > 0)
+			{
+				OutCenters[Bone] = Sum / Count;
+				OutValid[Bone] = true;
+			}
+		}
+
+		for (int32 Bone = 0; Bone < NumBones; ++Bone)
+		{
+			if (IsEmbedded(InCollection, Bone))
+			{
+				const int32 Parent = GetParent(InCollection, Bone);
+				if (OutValid.IsValidIndex(Parent) && OutValid[Parent])
+				{
+					OutCenters[Bone] = OutCenters[Parent];
+					OutValid[Bone] = true;
+				}
+			}
+		}
+	}
 }

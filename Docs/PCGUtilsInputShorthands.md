@@ -59,8 +59,9 @@ differs from NumElements fails (`has 11 values but there are 10 bones`). `TryRea
 
 Same override labels (`<Member>`, `<Member>Attribute`), same details row (the toggle reads Constant / Attribute), and
 a saved bare number loads into `Constant`. Available types: `Integer32`, `Integer32Abs`, `Double`, `DoubleAbs`,
-`Double01`, `Vector` (no range check; the owning node validates components); add more to the two macro lists when a
-node needs them.
+`Double01`, `Vector` (no range check; the owning node validates components), `Rotator` (added 2026-12-09 for GC |
+Transform Bones' Rotation Min / Max; reads Rotator attributes, no range check); add more to the two macro lists when
+a node needs them.
 
 ## Keeping existing graphs working
 
@@ -127,6 +128,7 @@ no pin rename. A label that would collide falls back to the full property path.
 | Voxel \| Rasterize (new setting) | ExtraCellsBelow | `Integer32Abs` point shorthand (default attribute `ExtraCellsBelow`) | none (new) | none. `@Data` = one value per path; per-point reads warn and use 0 until per-segment interpolation is built | n/a |
 | Path \| Offset (new node, 2026-12-03) | Distance (`Double`, must be finite; 0 passes the path on) | default `@Data.OffsetDistance`, read from each path's `@Data`; a missing attribute fails that path | none (new) | none | n/a |
 | GC \| Explode (new node, 2026-12-08) | Amount | point `Double` read per bone through `TryReadElements` (default attribute `ExplodeAmount` in the Bones domain; `@Data.ExplodeAmount` = one per collection) | none (new) | none | n/a |
+| GC \| Transform Bones (Random Ranges mode, 2026-12-09) | Offset Min / Max, Scale Min / Max (point `Vector`), Rotation Min / Max (point `Rotator`, new type) | read per bone through `TryReadElements`; default attributes `OffsetMin`, `OffsetMax`, `RotationMin`, `RotationMax`, `ScaleMin`, `ScaleMax` in the Bones domain (`@Data.<Name>` = one per collection) | none (new settings) | none for the shorthands; the node's new Mode uses save version `TransformBonesRandomRanges` so older nodes load in From Points mode. Snap steps stay plain properties | n/a |
 
 ## Candidates
 

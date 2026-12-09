@@ -329,6 +329,7 @@ TArray<FPCGPinProperties> UPCGDynMeshSeparateIslandsSettings::OutputPinPropertie
 	Islands.Tooltip = LOCTEXT("IslandsTip", "One DynMesh per island, in order of each island's lowest triangle ID.");
 	Unselected.Tooltip = LOCTEXT("UnselectedTip", "With a selection, the unselected part of each mesh, whole. Empty without a selection.");
 #endif
+	AppendSelectorOutputPins(Pins);
 	return Pins;
 }
 

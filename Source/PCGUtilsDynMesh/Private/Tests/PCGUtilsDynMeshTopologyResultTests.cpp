@@ -358,7 +358,11 @@ bool FPCGDynMeshTopologyResultPinTest::RunTest(const FString&)
 			FPropertyChangedEvent Change(FindFProperty<FProperty>(Settings->GetClass(), PropertyName));
 			static_cast<UObject*>(Settings)->PostEditChangeProperty(Change);
 		};
-		TestNull(TEXT("Selector output is absent by default"), Node->GetOutputPin(TEXT("Result")));
+		// On by default for new nodes since 2026-12-09 (saved nodes keep what they had).
+		TestNotNull(TEXT("Selector output is present by default on a new node"), Node->GetOutputPin(TEXT("Result")));
+		Settings->bOutputResultSelector = false;
+		RefreshPins(GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshTopologyProcessBaseSettings, bOutputResultSelector));
+		TestNull(TEXT("Selector output is absent when turned off"), Node->GetOutputPin(TEXT("Result")));
 
 		Settings->bOutputResultSelector = true;
 		RefreshPins(GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshTopologyProcessBaseSettings, bOutputResultSelector));

@@ -6,15 +6,22 @@
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
+#include "Details/PCGUtilsInputShorthands.h"
+#include "Details/PCGUtilsPointShorthands.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionTransforms.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "Metadata/PCGMetadata.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "PCGUtilsFracture.h"
+#include "Math/RandomStream.h"
+#include "Serialization/Archive.h"
+#include "UObject/ObjectMacros.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGGCTransformBones"
@@ -359,6 +366,341 @@ namespace
 		// Strip the output-space placement back off: GetRelativeTransform(X) is `this * X^-1`.
 		return (CurrentFrame * DeltaInOutputSpace).GetRelativeTransform(LocalToWorld);
 	}
+
+	// --- Random Ranges ----------------------------------------------------------------------------------
+
+	/** Rounds each component to its step; a step of 0 or less leaves that component alone. */
+	FVector SnapTransformBonesVector(const FVector& Value, const FVector& Step)
+	{
+		return FVector(
+			Step.X > 0.0 ? FMath::GridSnap(Value.X, Step.X) : Value.X,
+			Step.Y > 0.0 ? FMath::GridSnap(Value.Y, Step.Y) : Value.Y,
+			Step.Z > 0.0 ? FMath::GridSnap(Value.Z, Step.Z) : Value.Z);
+	}
+
+	FRotator SnapTransformBonesRotator(const FRotator& Value, const FRotator& Step)
+	{
+		return FRotator(
+			Step.Pitch > 0.0 ? FMath::GridSnap(Value.Pitch, Step.Pitch) : Value.Pitch,
+			Step.Yaw > 0.0 ? FMath::GridSnap(Value.Yaw, Step.Yaw) : Value.Yaw,
+			Step.Roll > 0.0 ? FMath::GridSnap(Value.Roll, Step.Roll) : Value.Roll);
+	}
+
+	/** One bone's ranges, already resolved from constants or attributes. */
+	struct FTransformBonesRanges
+	{
+		FVector OffsetMin = FVector::ZeroVector;
+		FVector OffsetMax = FVector::ZeroVector;
+		FRotator RotationMin = FRotator::ZeroRotator;
+		FRotator RotationMax = FRotator::ZeroRotator;
+		FVector ScaleMin = FVector::OneVector;
+		FVector ScaleMax = FVector::OneVector;
+	};
+
+	/**
+	 * Applies the random variation to a bone's pivot frame, in collection space, with PCGEx Transform Points'
+	 * semantics and draw order: offset (X, Y, Z), rotation (Pitch, Yaw, Roll), scale (X, Y, Z, or one draw when
+	 * uniform). Zero ranges with nothing reset or snapped return the frame bit for bit, which is what lets the
+	 * node pass an untouched collection through.
+	 */
+	FTransform ApplyTransformBonesVariation(
+		const UPCGGeometryCollectionTransformBonesSettings* Settings,
+		const FTransformBonesRanges& Ranges,
+		const FRandomStream& Random,
+		const FTransform& Frame)
+	{
+		FTransform Out = Frame;
+		if (Settings->bResetScale)
+		{
+			Out.SetScale3D(FVector::OneVector);
+		}
+		if (Settings->bResetRotation)
+		{
+			Out.SetRotation(FQuat::Identity);
+		}
+
+		// Offset, along the bone's own axes unless Absolute Offset.
+		FVector Offset(
+			Random.FRandRange(Ranges.OffsetMin.X, Ranges.OffsetMax.X),
+			Random.FRandRange(Ranges.OffsetMin.Y, Ranges.OffsetMax.Y),
+			Random.FRandRange(Ranges.OffsetMin.Z, Ranges.OffsetMax.Z));
+		if (Settings->SnapPosition == EPCGGeometryCollectionVariationSnapping::SnapVariation)
+		{
+			Offset = SnapTransformBonesVector(Offset, Settings->OffsetSnap);
+		}
+		if (!Offset.IsZero())
+		{
+			Out.SetTranslation(Out.GetTranslation()
+				+ (Settings->bAbsoluteOffset ? Offset : Out.GetRotation().RotateVector(Offset)));
+		}
+		if (Settings->SnapPosition == EPCGGeometryCollectionVariationSnapping::SnapResult)
+		{
+			Out.SetTranslation(SnapTransformBonesVector(Out.GetTranslation(), Settings->OffsetSnap));
+		}
+
+		// Rotation, per Pitch/Yaw/Roll component: added, or replacing the axes in Absolute Rotation.
+		FRotator Turn(
+			Random.FRandRange(Ranges.RotationMin.Pitch, Ranges.RotationMax.Pitch),
+			Random.FRandRange(Ranges.RotationMin.Yaw, Ranges.RotationMax.Yaw),
+			Random.FRandRange(Ranges.RotationMin.Roll, Ranges.RotationMax.Roll));
+		if (Settings->SnapRotation == EPCGGeometryCollectionVariationSnapping::SnapVariation)
+		{
+			Turn = SnapTransformBonesRotator(Turn, Settings->RotationSnap);
+		}
+		const EPCGGeometryCollectionRotationAxes Absolute =
+			static_cast<EPCGGeometryCollectionRotationAxes>(Settings->AbsoluteRotation);
+		const bool bSnapRotationResult = Settings->SnapRotation == EPCGGeometryCollectionVariationSnapping::SnapResult;
+		// Going through a rotator and back is not exact, so it only happens when the rotation actually changes.
+		if (!Turn.IsZero() || Absolute != EPCGGeometryCollectionRotationAxes::None || bSnapRotationResult)
+		{
+			FRotator Rotation = Out.GetRotation().Rotator();
+			Rotation.Pitch = EnumHasAnyFlags(Absolute, EPCGGeometryCollectionRotationAxes::Pitch) ? Turn.Pitch : Rotation.Pitch + Turn.Pitch;
+			Rotation.Yaw = EnumHasAnyFlags(Absolute, EPCGGeometryCollectionRotationAxes::Yaw) ? Turn.Yaw : Rotation.Yaw + Turn.Yaw;
+			Rotation.Roll = EnumHasAnyFlags(Absolute, EPCGGeometryCollectionRotationAxes::Roll) ? Turn.Roll : Rotation.Roll + Turn.Roll;
+			if (bSnapRotationResult)
+			{
+				Rotation = SnapTransformBonesRotator(Rotation, Settings->RotationSnap);
+			}
+			Out.SetRotation(Rotation.Quaternion());
+		}
+
+		// Scale, multiplying the bone's scale.
+		FVector Factor;
+		if (Settings->bUniformScale)
+		{
+			Factor = FVector(Random.FRandRange(Ranges.ScaleMin.X, Ranges.ScaleMax.X));
+		}
+		else
+		{
+			Factor = FVector(
+				Random.FRandRange(Ranges.ScaleMin.X, Ranges.ScaleMax.X),
+				Random.FRandRange(Ranges.ScaleMin.Y, Ranges.ScaleMax.Y),
+				Random.FRandRange(Ranges.ScaleMin.Z, Ranges.ScaleMax.Z));
+		}
+		if (Settings->SnapScale == EPCGGeometryCollectionVariationSnapping::SnapVariation)
+		{
+			Factor = SnapTransformBonesVector(Factor, Settings->ScaleSnap);
+		}
+		Out.SetScale3D(Out.GetScale3D() * Factor);
+		if (Settings->SnapScale == EPCGGeometryCollectionVariationSnapping::SnapResult)
+		{
+			Out.SetScale3D(SnapTransformBonesVector(Out.GetScale3D(), Settings->ScaleSnap));
+		}
+
+		return Out;
+	}
+
+	/**
+	 * A bone identity that survives reindexing and re-running the graph: its rest centre relative to its root bone,
+	 * rounded to 0.01 cm, plus its hierarchy level. The collection's own BoneId is a fresh Guid every execution, so
+	 * it cannot seed a repeatable result; the index changes when other bones are pruned. Relative to the root so
+	 * moving the source actor (a placement composed onto the root) does not reshuffle anything.
+	 */
+	uint32 ComputeTransformBonesRandomKey(
+		const FGeometryCollection& Collection,
+		const int32 Bone,
+		TConstArrayView<FTransform> Globals,
+		TConstArrayView<FVector> Centers,
+		TConstArrayView<bool> CenterValid)
+	{
+		int32 Root = Bone;
+		for (int32 Guard = 0; Guard < 4096; ++Guard)
+		{
+			const int32 Parent = PCGUtilsGeometryCollectionHierarchy::GetParent(Collection, Root);
+			if (Parent == INDEX_NONE)
+			{
+				break;
+			}
+			Root = Parent;
+		}
+
+		const FVector Center = CenterValid[Bone] ? Centers[Bone] : Globals[Bone].GetTranslation();
+		const FVector RootSpace = Globals.IsValidIndex(Root) ? Globals[Root].InverseTransformPosition(Center) : Center;
+
+		uint32 Hash = GetTypeHash(FMath::RoundToInt64(RootSpace.X * 100.0));
+		Hash = HashCombineFast(Hash, GetTypeHash(FMath::RoundToInt64(RootSpace.Y * 100.0)));
+		Hash = HashCombineFast(Hash, GetTypeHash(FMath::RoundToInt64(RootSpace.Z * 100.0)));
+		return HashCombineFast(Hash, GetTypeHash(PCGUtilsGeometryCollectionHierarchy::GetLevel(Collection, Bone)));
+	}
+
+	/** Random Ranges for one GC input. Emits the input itself when nothing moves. */
+	void ExecuteTransformBonesRandom(
+		FPCGContext* Context,
+		const UPCGGeometryCollectionTransformBonesSettings* Settings,
+		const FPCGTaggedData& Input,
+		const UPCGGeometryCollectionData& InputData,
+		const int32 DataIndex)
+	{
+		auto PassThrough = [Context, &Input]()
+		{
+			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+			Output.Pin = PCGGeometryCollectionTransformBonesConstants::CollectionOutputPin;
+		};
+
+		const FGeometryCollection& Source = InputData.GetCollection();
+		const int32 NumBones = InputData.NumTransforms();
+
+		// Each range is read on its own so a failure names exactly which setting and attribute it was.
+		const FText BoneNoun = LOCTEXT("BoneNoun", "bone");
+		const FText BonesNoun = LOCTEXT("BonesNoun", "bones");
+		TPCGUtilsPointValues<FVector> OffsetMins, OffsetMaxs, ScaleMins, ScaleMaxs;
+		TPCGUtilsPointValues<FRotator> RotationMins, RotationMaxs;
+		FText Error;
+		const bool bRead =
+			Settings->OffsetMin.TryReadElements(&InputData, NumBones, OffsetMins, Error, BoneNoun, BonesNoun, LOCTEXT("OffsetMinLabel", "Offset Min"), DataIndex)
+			&& Settings->OffsetMax.TryReadElements(&InputData, NumBones, OffsetMaxs, Error, BoneNoun, BonesNoun, LOCTEXT("OffsetMaxLabel", "Offset Max"), DataIndex)
+			&& Settings->RotationMin.TryReadElements(&InputData, NumBones, RotationMins, Error, BoneNoun, BonesNoun, LOCTEXT("RotationMinLabel", "Rotation Min"), DataIndex)
+			&& Settings->RotationMax.TryReadElements(&InputData, NumBones, RotationMaxs, Error, BoneNoun, BonesNoun, LOCTEXT("RotationMaxLabel", "Rotation Max"), DataIndex)
+			&& Settings->ScaleMin.TryReadElements(&InputData, NumBones, ScaleMins, Error, BoneNoun, BonesNoun, LOCTEXT("ScaleMinLabel", "Scale Min"), DataIndex)
+			&& Settings->ScaleMax.TryReadElements(&InputData, NumBones, ScaleMaxs, Error, BoneNoun, BonesNoun, LOCTEXT("ScaleMaxLabel", "Scale Max"), DataIndex);
+		if (!bRead)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("RangeReadFailed", "GC | Transform Bones: {0}"), Error), Context);
+			return;
+		}
+
+		FDataflowTransformSelection Selection;
+		bool bHasSelection = false;
+		{
+			const FPCGUtilsGeometryCollectionSelectionEvaluationContext EvaluationContext(InputData, Source);
+			if (!PCGUtilsGeometryCollectionSelectionFactories::ResolveSelectionFromPin(
+				Context, PCGUtilsGeometryCollectionSelectionFactoryConstants::SelectionInputPin,
+				EvaluationContext, /*bRequired=*/false, Selection, bHasSelection))
+			{
+				return;
+			}
+		}
+
+		// Without a Selection, every piece; with one, exactly the bones it selects.
+		TArray<int32> Targets;
+		if (bHasSelection)
+		{
+			Targets = Selection.AsArrayValidated(Source);
+			if (Targets.IsEmpty())
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("EmptySelection",
+					"GC | Transform Bones (GC input {0}): the Selection selected no bones, so nothing moved."),
+					FText::AsNumber(DataIndex)), Context);
+			}
+		}
+		else
+		{
+			PCGUtilsGeometryCollectionHierarchy::GatherPieces(Source, Targets);
+		}
+		if (Targets.IsEmpty())
+		{
+			PassThrough();
+			return;
+		}
+
+		TArray<FTransform> Globals;
+		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Source, Globals);
+		TArray<FVector> Centers;
+		TArray<bool> CenterValid;
+		PCGUtilsGeometryCollectionTransforms::ComputeBoneCenters(Source, Globals, Centers, CenterValid);
+
+		const int32 Seed = Context->GetSeed();
+
+		TArray<int32> Bones;
+		TArray<FTransform> Desired;
+		for (const int32 Bone : Targets)
+		{
+			if (!Globals.IsValidIndex(Bone))
+			{
+				continue;
+			}
+
+			FTransformBonesRanges Ranges;
+			Ranges.OffsetMin = OffsetMins.Get(Bone);
+			Ranges.OffsetMax = OffsetMaxs.Get(Bone);
+			Ranges.RotationMin = RotationMins.Get(Bone);
+			Ranges.RotationMax = RotationMaxs.Get(Bone);
+			Ranges.ScaleMin = ScaleMins.Get(Bone);
+			Ranges.ScaleMax = ScaleMaxs.Get(Bone);
+
+			// The pivot frame: the bone's orientation and scale, at its centre or its origin.
+			const FTransform& Global = Globals[Bone];
+			FTransform Frame = Global;
+			if (Settings->Pivot == EPCGGeometryCollectionRandomTransformPivot::BoneCenter && CenterValid[Bone])
+			{
+				Frame.SetTranslation(Centers[Bone]);
+			}
+
+			const FRandomStream Random(static_cast<int32>(HashCombineFast(
+				GetTypeHash(Seed), ComputeTransformBonesRandomKey(Source, Bone, Globals, Centers, CenterValid))));
+			const FTransform Varied = ApplyTransformBonesVariation(Settings, Ranges, Random, Frame);
+			if (Varied.Equals(Frame, UE_KINDA_SMALL_NUMBER * 0.01))
+			{
+				continue;
+			}
+
+			// The bone keeps its placement relative to the pivot frame, and the frame moves.
+			Bones.Add(Bone);
+			Desired.Add(Global.GetRelativeTransform(Frame) * Varied);
+		}
+
+		// Zero ranges (or a variation that rounded to nothing): the input itself, so StateId and every downstream
+		// selection survive and the result is bit-identical.
+		if (Bones.IsEmpty())
+		{
+			PassThrough();
+			return;
+		}
+
+		TSharedRef<FGeometryCollection> Collection = InputData.CreateMutableCopy();
+		FPCGUtilsGeometryCollectionBoneTransformResult ApplyResult;
+		if (!PCGUtilsGeometryCollectionTransforms::SetBoneGlobalTransforms(
+			*Collection, Bones, Desired, Settings->NestedBoneHandling, ApplyResult))
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("RandomNestedTargets",
+				"GC | Transform Bones (GC input {0}): the Selection selects a bone and one of its ancestors, and "
+				"Nested Bone Handling is Error (first nested bone is {1}). Choose Topmost or Independent, or narrow "
+				"the Selection."),
+				FText::AsNumber(DataIndex),
+				FText::AsNumber(ApplyResult.NestedBonesDropped.IsEmpty() ? INDEX_NONE : ApplyResult.NestedBonesDropped[0])), Context);
+			return;
+		}
+
+		if (!ApplyResult.NestedBonesDropped.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("RandomNestedDropped",
+				"GC | Transform Bones (GC input {0}): {1} selected bone(s) were skipped because an ancestor was also "
+				"selected and Nested Bone Handling is Topmost; the ancestor's move carries them. First is bone {2}."),
+				FText::AsNumber(DataIndex), FText::AsNumber(ApplyResult.NestedBonesDropped.Num()),
+				FText::AsNumber(ApplyResult.NestedBonesDropped[0])), Context);
+		}
+		if (!ApplyResult.UnrepresentableBones.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("RandomUnrepresentable",
+				"GC | Transform Bones (GC input {0}): {1} bone(s) were left unchanged because their new transform "
+				"cannot be stored (a scale of 0 on some axis, or a sheared parent). First is bone {2}."),
+				FText::AsNumber(DataIndex), FText::AsNumber(ApplyResult.UnrepresentableBones.Num()),
+				FText::AsNumber(ApplyResult.UnrepresentableBones[0])), Context);
+		}
+		if (ApplyResult.NumApplied == 0)
+		{
+			PassThrough();
+			return;
+		}
+
+		FPCGUtilsGeometryCollectionMutationResult Mutation;
+		Mutation.bTransformsChanged = true;
+		UPCGGeometryCollectionData* OutputData =
+			PCGUtilsGeometryCollectionRevisionPublisher::PublishRevision(Context, &InputData, Collection, Mutation);
+		if (!OutputData)
+		{
+			return;
+		}
+
+		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+		Output.Data = OutputData;
+		Output.Pin = PCGGeometryCollectionTransformBonesConstants::CollectionOutputPin;
+
+		UE_LOG(LogPCGUtilsFracture, Log,
+			TEXT("GC | Transform Bones (Random Ranges): %d bone(s) transformed (%d skipped as nested). Result %s (revision %d)"),
+			ApplyResult.NumApplied, ApplyResult.NestedBonesDropped.Num(),
+			*PCGUtilsGeometryCollectionHelpers::DescribeCollection(*Collection), OutputData->GetRevision());
+	}
 }
 
 #if WITH_EDITOR
@@ -370,32 +712,74 @@ FText UPCGGeometryCollectionTransformBonesSettings::GetDefaultNodeTitle() const
 FText UPCGGeometryCollectionTransformBonesSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
-		"Writes point transforms back onto the Geometry Collection bones they came from, completing the round "
-		"trip GC Bones To Points starts. Move, rotate or randomise the bone points with any PCG node in "
-		"between. Only the difference from where each point started is applied, so untouched points change "
-		"nothing. Transforming a cluster moves everything beneath it and preserves their relative placement.");
+		"Moves, rotates and scales Geometry Collection bones. Random Ranges (default): each piece, or each bone in "
+		"the Selection, gets a random offset, rotation and scale from the Min/Max ranges, the same every run for "
+		"the same collection and Seed; the ranges can be constants or Bones / @Data attributes. From Points: "
+		"writes point transforms back onto the bones they came from, completing the round trip GC Bones To "
+		"Points starts; only the difference from where each point started is applied. Transforming a cluster "
+		"moves everything beneath it and preserves their relative placement.");
+}
+
+TArray<FPCGSettingsOverridableParam> UPCGGeometryCollectionTransformBonesSettings::GatherOverridableParams() const
+{
+	TArray<FPCGSettingsOverridableParam> Params = Super::GatherOverridableParams();
+	PCGUtilsInputShorthands::ApplyOverrideLabels(Params);
+	return Params;
+}
+
+EPCGChangeType UPCGGeometryCollectionTransformBonesSettings::GetChangeTypeForProperty(
+	FPropertyChangedEvent& PropertyChangedEvent) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
+	// The Points pin exists only in From Points mode.
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGGeometryCollectionTransformBonesSettings, Mode))
+	{
+		ChangeType |= EPCGChangeType::Structural;
+	}
+	return ChangeType;
 }
 
 FString UPCGGeometryCollectionTransformBonesSettings::GetAdditionalTitleInformation() const
 {
-	// Translation + rotation is the default and says nothing worth the graph width. Anything else changes what
-	// the node visibly does, which is exactly what a subtitle is for.
-	if (bApplyTranslation && bApplyRotation && !bApplyScale)
+	// Random Ranges is the default and says nothing worth the graph width.
+	if (!IsFromPoints())
 	{
 		return FString();
 	}
+
+	// From Points: translation + rotation is the default and says nothing worth the graph width. Anything else changes what
+	// the node visibly does, which is exactly what a subtitle is for.
+	if (bApplyTranslation && bApplyRotation && !bApplyScale)
+	{
+		return TEXT("From Points");
+	}
 	if (AppliesNothing())
 	{
-		return TEXT("Nothing");
+		return TEXT("From Points, Nothing");
 	}
 
 	TArray<FString> Parts;
 	if (bApplyTranslation) { Parts.Add(TEXT("Move")); }
 	if (bApplyRotation) { Parts.Add(TEXT("Rotate")); }
 	if (bApplyScale) { Parts.Add(TEXT("Scale")); }
-	return FString::Join(Parts, TEXT(" + "));
+	return TEXT("From Points, ") + FString::Join(Parts, TEXT(" + "));
 }
 #endif
+
+void UPCGGeometryCollectionTransformBonesSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Random Ranges became the default mode. A node saved before then never wrote a Mode, so From Points is put
+	// back here, before the saved properties are read, and its Points pin (and wires) come back with it. Only for
+	// real loads of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::TransformBonesRandomRanges)
+	{
+		ApplyLegacyLoadDefaults();
+	}
+	Super::Serialize(Ar);
+}
 
 TArray<FPCGPinProperties> UPCGGeometryCollectionTransformBonesSettings::InputPinProperties() const
 {
@@ -404,12 +788,16 @@ TArray<FPCGPinProperties> UPCGGeometryCollectionTransformBonesSettings::InputPin
 		PCGGeometryCollectionTransformBonesConstants::CollectionInputPin,
 		FPCGGeometryCollectionDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true, /*bAllowMultipleData=*/true)
 		.SetRequiredPin();
-	Pins.Emplace_GetRef(
-		PCGGeometryCollectionTransformBonesConstants::PointsInputPin,
-		EPCGDataType::Point, /*bAllowMultipleConnections=*/true, /*bAllowMultipleData=*/true)
-		.SetRequiredPin();
-	// Optional: the Points pin is already a selection mechanism, since a bone with no point is not touched. A
-	// Selection narrows that further without having to filter the points themselves.
+	if (IsFromPoints())
+	{
+		Pins.Emplace_GetRef(
+			PCGGeometryCollectionTransformBonesConstants::PointsInputPin,
+			EPCGDataType::Point, /*bAllowMultipleConnections=*/true, /*bAllowMultipleData=*/true)
+			.SetRequiredPin();
+	}
+	// Optional. In From Points mode the Points pin is already a selection mechanism, since a bone with no point is
+	// not touched, and a Selection narrows that further without filtering the points. In Random Ranges mode it
+	// replaces the default target (every piece) with exactly the bones it selects.
 	Pins.Emplace(
 		PCGUtilsGeometryCollectionSelectionFactoryConstants::SelectionInputPin,
 		FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId(),
@@ -438,8 +826,10 @@ bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* C
 		Context->GetInputSettings<UPCGGeometryCollectionTransformBonesSettings>();
 	check(Settings);
 
-	const FTransform LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		Context, /*MeshData=*/nullptr, Settings->bPointsAreWorldSpace);
+	// Points are only read in From Points mode; Random Ranges works in collection space.
+	const FTransform LocalToWorld = Settings->IsFromPoints()
+		? PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, /*MeshData=*/nullptr, Settings->bPointsAreWorldSpace)
+		: FTransform::Identity;
 
 	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
@@ -463,6 +853,12 @@ bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* C
 		{
 			PCGLog::LogErrorOnGraph(
 				LOCTEXT("EmptyCollection", "GC Transform Bones received an empty Geometry Collection."), Context);
+			continue;
+		}
+
+		if (!Settings->IsFromPoints())
+		{
+			ExecuteTransformBonesRandom(Context, Settings, Input, *InputData, DataIndex);
 			continue;
 		}
 

@@ -304,7 +304,7 @@ namespace PCGUtilsFractureTests
 	}
 
 	/**
-	 * Applies bone points back onto a collection.
+	 * Applies bone points back onto a collection (From Points mode).
 	 *
 	 * Local space by default, matching BonesToPoints above: an automation context has no PCG target actor, so
 	 * both sides must agree to skip the world-space conversion or the round trip is not testing what it claims.
@@ -316,6 +316,7 @@ namespace PCGUtilsFractureTests
 	{
 		UPCGGeometryCollectionTransformBonesSettings* Settings =
 			NewObject<UPCGGeometryCollectionTransformBonesSettings>();
+		Settings->Mode = EPCGGeometryCollectionTransformBonesMode::FromPoints;
 		Settings->bPointsAreWorldSpace = false;
 		Configure(*Settings);
 		return FirstOutput<UPCGGeometryCollectionData>(Run(Settings, {

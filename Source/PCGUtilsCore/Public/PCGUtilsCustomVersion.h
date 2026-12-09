@@ -66,6 +66,18 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		GetStaticMeshDataOutputSwitches,
 
+		/**
+		 * DynMesh process nodes gained the Selected output and topology nodes' Result output became on by default
+		 * (2026-12-09). Older nodes load with both off, unless they saved Result on, so their pins do not change.
+		 */
+		SelectorOutputsOnByDefault,
+
+		/**
+		 * GC | Transform Bones gained Random Ranges mode as its default (2026-12-09). Older nodes load in From Points mode,
+		 * so their Points pin and its wires stay.
+		 */
+		TransformBonesRandomRanges,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

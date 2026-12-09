@@ -90,6 +90,8 @@ namespace PCGUtilsDynMeshDisplay
 			FDynamicMesh3& Mesh;
 			FDynamicMeshColorOverlay* Colors = nullptr;
 			FDynamicMeshNormalOverlay* Normals = nullptr;
+			FDynamicMeshMaterialAttribute* MaterialIDs = nullptr;
+			int32 CurrentMaterialID = PCGUtilsDataDisplay::VertexColorMaterialID;
 
 			explicit FMeshWriter(FDynamicMesh3& InMesh) : Mesh(InMesh)
 			{
@@ -97,7 +99,17 @@ namespace PCGUtilsDynMeshDisplay
 				Mesh.Attributes()->EnablePrimaryColors();
 				Colors = Mesh.Attributes()->PrimaryColors();
 				Normals = Mesh.Attributes()->PrimaryNormals();
+				MaterialIDs = Mesh.Attributes()->HasMaterialID() ? Mesh.Attributes()->GetMaterialID() : nullptr;
 			}
+
+			/** Draws the triangles added after this call with the wireframe slot until UseSolid(). */
+			void UseWireframe()
+			{
+				if (!Mesh.Attributes()->HasMaterialID()) { Mesh.Attributes()->EnableMaterialID(); }
+				MaterialIDs = Mesh.Attributes()->GetMaterialID();
+				CurrentMaterialID = PCGUtilsDataDisplay::WireframeMaterialID;
+			}
+			void UseSolid() { CurrentMaterialID = PCGUtilsDataDisplay::VertexColorMaterialID; }
 
 			int32 AddTriangle(const FVector3d& A, const FVector3d& B, const FVector3d& C, const FLinearColor& Color)
 			{
@@ -106,6 +118,7 @@ namespace PCGUtilsDynMeshDisplay
 				const int32 VC = Mesh.AppendVertex(C);
 				const int32 Triangle = Mesh.AppendTriangle(VA, VB, VC);
 				if (Triangle < 0) { return Triangle; }
+				if (MaterialIDs) { MaterialIDs->SetValue(Triangle, CurrentMaterialID); }
 				const FVector4f Color4(Color.R, Color.G, Color.B, Color.A);
 				Colors->SetTriangle(Triangle, FIndex3i(Colors->AppendElement(Color4), Colors->AppendElement(Color4), Colors->AppendElement(Color4)));
 				FVector3f Normal = FVector3f(VectorUtil::Normal(A, B, C));
@@ -166,9 +179,12 @@ namespace PCGUtilsDynMeshDisplay
 
 		/**
 		 * Adds Source to the display: every triangle in the base colour, the selected ones tinted, selected edges and
-		 * vertices drawn as small boxes. Selected elements become rows of the Elements table.
+		 * vertices drawn as small boxes. Selected elements become rows of the Elements table. With bWireframeUnselected
+		 * (bound Selectors) the unselected triangles are drawn as a faint wireframe instead of solid grey, so the
+		 * selection is the only solid thing in view.
 		 */
-		void AddMesh(FDisplay& Display, const FDynamicMesh3& Source, const FGeometrySelection* Selection, int32 MeshIndex)
+		void AddMesh(FDisplay& Display, const FDynamicMesh3& Source, const FGeometrySelection* Selection, int32 MeshIndex,
+			bool bWireframeUnselected = false)
 		{
 			FMeshWriter Writer(Display.DisplayMesh);
 			Display.bHasMesh = true;
@@ -220,8 +236,11 @@ namespace PCGUtilsDynMeshDisplay
 				FVector3d A, B, C;
 				Source.GetTriVertices(TriangleID, A, B, C);
 				const bool bSelected = SelectedTriangles.Contains(TriangleID);
+				if (bWireframeUnselected && !bSelected) { Writer.UseWireframe(); }
 				Writer.AddTriangle(A, B, C, bSelected ? GetSelectedFaceColor() : GetBaseColor());
+				Writer.UseSolid();
 				++Display.ShownTriangles;
+				Display.WireframeTriangles += bWireframeUnselected && !bSelected ? 1 : 0;
 			}
 
 			TArray<int32> SortedTriangles = SelectedTriangles.Array();
@@ -482,7 +501,7 @@ namespace PCGUtilsDynMeshDisplay
 				FGeometrySelection Selection;
 				Selection.InitializeTypes(ShownType, EGeometryTopologyType::Triangle);
 				if (!EvaluateOn(Bound, MeshData.Get(), Selection, Messages, ShownType)) { continue; }
-				AddMesh(Display, MeshData->GetDynamicMesh()->GetMeshRef(), &Selection, TargetIndex);
+				AddMesh(Display, MeshData->GetDynamicMesh()->GetMeshRef(), &Selection, TargetIndex, /*bWireframeUnselected=*/true);
 				if (!FirstMesh) { FirstMesh = MeshData; }
 				++Drawn;
 			}
@@ -587,7 +606,7 @@ namespace PCGUtilsDynMeshDisplay
 				FGeometrySelection Selection;
 				Selection.InitializeTypes(ShownType, EGeometryTopologyType::Triangle);
 				if (!EvaluateOn(Bound, MeshData.Get(), Selection, Messages, ShownType)) { continue; }
-				AddMesh(Display, MeshData->GetDynamicMesh()->GetMeshRef(), &Selection, TargetIndex);
+				AddMesh(Display, MeshData->GetDynamicMesh()->GetMeshRef(), &Selection, TargetIndex, /*bWireframeUnselected=*/true);
 				if (!FirstMesh) { FirstMesh = MeshData; }
 				++Drawn;
 			}

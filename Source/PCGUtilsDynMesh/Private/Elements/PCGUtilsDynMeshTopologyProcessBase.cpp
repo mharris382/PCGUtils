@@ -323,7 +323,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshTopologyProce
 	TSharedPtr<FPCGUtilsDynMeshTopologyOperation> Operation = CreateTopologyOperation(Context);
 	if (Operation)
 	{
-		Operation->ResultOptions.bAssignPolygroup = bAssignResultPolygroup || bOutputResultSelector;
+		Operation->ResultOptions.bAssignPolygroup = ShouldWriteResultLayer();
 		Operation->ResultOptions.bMergeIntoOneDefaultGroup = Operation->ResultOptions.bAssignPolygroup && bMergeResultIntoOneDefaultGroup;
 		Operation->ResultOptions.PolygroupName = GetResultPolygroupName();
 
@@ -478,6 +478,27 @@ TArray<FString> UPCGUtilsDynMeshTopologyProcessBaseSettings::GetInlineTransformT
 	return Options;
 }
 
+bool UPCGUtilsDynMeshTopologyProcessBaseSettings::ShouldWriteResultLayer() const
+{
+	if (bAssignResultPolygroup) { return true; }
+	if (!bOutputResultSelector) { return false; }
+	return !ResultPolygroupName.IsNone() || IsOutputPinWired(PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin);
+}
+
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::ApplySelectorOutputLegacyLoadDefaults()
+{
+	Super::ApplySelectorOutputLegacyLoadDefaults();
+	// Off before 2026-12-09. A node that saved it on reads it back on right after this.
+	bOutputResultSelector = false;
+}
+
+uint32 UPCGUtilsDynMeshTopologyProcessBaseSettings::GetOutputWiringCrc() const
+{
+	// Only when wiring decides the work: Result on, no explicit name, Assign Result PolyGroup off.
+	if (!bOutputResultSelector || bAssignResultPolygroup || !ResultPolygroupName.IsNone()) { return Super::GetOutputWiringCrc(); }
+	return IsOutputPinWired(PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin) ? 0x52455331u : 0x52455330u;
+}
+
 void UPCGUtilsDynMeshTopologyProcessBaseSettings::ApplyResultGroupLegacyLoadDefaults()
 {
 	// Only a node that wrote result groups changes behaviour; on the rest the flag would do nothing.
@@ -500,7 +521,7 @@ void UPCGUtilsDynMeshTopologyProcessBaseSettings::PostLoad()
 void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddProcessOperationToCrc(FArchiveCrc32& Ar) const
 {
 	Super::AddProcessOperationToCrc(Ar);
-	if (bAssignResultPolygroup || bOutputResultSelector)
+	if (ShouldWriteResultLayer())
 	{
 		FName Name = GetResultPolygroupName();
 		Ar << Name;
@@ -550,6 +571,7 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshTopologyProcessBaseSettings::OutputPin
 		Pins.Emplace(PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin,
 			FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), false, false);
 	}
+	AppendSelectedOutputPin(Pins); // Selected stays last: Out, named outputs, Result, Selected
 	return Pins;
 }
 
@@ -566,7 +588,8 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshTopologyProcessBaseSettings::GetCurrentPi
 
 void UPCGUtilsDynMeshTopologyProcessBaseSettings::EmitAdditionalOutputs(FPCGContext* Context) const
 {
-	if (!bOutputResultSelector || Context->OutputData.GetInputsByPin(GetMainOutputPinLabel()).IsEmpty()) { return; }
+	// Nothing when the layer was not written (Result unwired): the Selector would select nothing.
+	if (!bOutputResultSelector || !ShouldWriteResultLayer() || Context->OutputData.GetInputsByPin(GetMainOutputPinLabel()).IsEmpty()) { return; }
 	auto* Selector = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshResultSelectionFactoryData>(Context);
 	Selector->GroupLayerName = GetResultPolygroupName();
 	Selector->GroupIDs = { 1 };

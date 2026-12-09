@@ -111,7 +111,9 @@ TArray<FPCGPinProperties> UPCGDynamicMeshSelectionToPathsSettings::InputPinPrope
 
 TArray<FPCGPinProperties> UPCGDynamicMeshSelectionToPathsSettings::OutputPinProperties() const
 {
-	return {FPCGPinProperties(SelectionToPathsOutputPin, EPCGDataType::Point, true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(SelectionToPathsOutputPin, EPCGDataType::Point, true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGDynamicMeshSelectionToPathsSettings::CreateElement() const

@@ -555,7 +555,8 @@ namespace PCGUtilsPointShorthands
 	MACRO(Double, double, false, 0, false, 0) \
 	MACRO(DoubleAbs, double, true, 0, false, 0) \
 	MACRO(Double01, double, true, 0, true, 1) \
-	MACRO(Vector, FVector, false, 0, false, 0)
+	MACRO(Vector, FVector, false, 0, false, 0) \
+	MACRO(Rotator, FRotator, false, 0, false, 0)
 
 namespace PCGUtilsInputShorthands
 {

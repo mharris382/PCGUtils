@@ -20,83 +20,6 @@
 
 namespace PCGGeometryCollectionExplodeLocal
 {
-	/**
-	 * Each bone's centre in collection space, as Fracture Mode computes it for its explode view
-	 * (FFractureEngineFracturing::GenerateExplodedViewAttribute): a piece uses the centre of its bounds under its
-	 * global transform, an embedded bone its parent's centre, a cluster the mean of its children's centres.
-	 * OutValid is false for a bone with nothing beneath it to take a centre from.
-	 */
-	void ComputeBoneCenters(const FGeometryCollection& Collection, const TArray<FTransform>& Globals,
-		TArray<FVector>& OutCenters, TArray<bool>& OutValid)
-	{
-		using namespace PCGUtilsGeometryCollectionHierarchy;
-		const int32 NumBones = Collection.NumElements(FGeometryCollection::TransformGroup);
-		OutCenters.Init(FVector::ZeroVector, NumBones);
-		OutValid.Init(false, NumBones);
-
-		TArray<TArray<int32>> Children;
-		Children.SetNum(NumBones);
-		TArray<int32> Order;
-		Order.Reserve(NumBones);
-		for (int32 Bone = 0; Bone < NumBones; ++Bone)
-		{
-			const int32 Parent = GetParent(Collection, Bone);
-			if (Children.IsValidIndex(Parent))
-			{
-				Children[Parent].Add(Bone);
-			}
-			Order.Add(Bone);
-		}
-		// Deepest first, so a cluster's children are known before it.
-		Order.Sort([&Collection](int32 A, int32 B) { return GetLevel(Collection, A) > GetLevel(Collection, B); });
-
-		for (const int32 Bone : Order)
-		{
-			if (IsEmbedded(Collection, Bone))
-			{
-				continue;
-			}
-			if (IsPiece(Collection, Bone))
-			{
-				const FBox Local = PCGUtilsGeometryCollectionHelpers::GetBoneLocalBounds(Collection, Bone);
-				if (Local.IsValid && Globals.IsValidIndex(Bone))
-				{
-					OutCenters[Bone] = Globals[Bone].TransformPosition(Local.GetCenter());
-					OutValid[Bone] = true;
-				}
-				continue;
-			}
-			FVector Sum = FVector::ZeroVector;
-			int32 Count = 0;
-			for (const int32 Child : Children[Bone])
-			{
-				if (OutValid[Child])
-				{
-					Sum += OutCenters[Child];
-					++Count;
-				}
-			}
-			if (Count > 0)
-			{
-				OutCenters[Bone] = Sum / Count;
-				OutValid[Bone] = true;
-			}
-		}
-
-		for (int32 Bone = 0; Bone < NumBones; ++Bone)
-		{
-			if (IsEmbedded(Collection, Bone))
-			{
-				const int32 Parent = GetParent(Collection, Bone);
-				if (OutValid.IsValidIndex(Parent) && OutValid[Parent])
-				{
-					OutCenters[Bone] = OutCenters[Parent];
-					OutValid[Bone] = true;
-				}
-			}
-		}
-	}
-
 	bool IsSelfOrAncestorSelected(const FGeometryCollection& Collection, const TSet<int32>& Selected, int32 Bone)
 	{
 		for (int32 Walk = Bone, Guard = 0; Walk != INDEX_NONE && Guard < 4096; ++Guard)
@@ -246,7 +169,7 @@ bool FPCGGeometryCollectionExplodeElement::ExecuteInternal(FPCGContext* Context)
 		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Source, Globals);
 		TArray<FVector> Centers;
 		TArray<bool> bValid;
-		ComputeBoneCenters(Source, Globals, Centers, bValid);
+		PCGUtilsGeometryCollectionTransforms::ComputeBoneCenters(Source, Globals, Centers, bValid);
 
 		// The bones that take their own offset, before the selection narrows them (Fracture Mode's centre is the
 		// mean of every bone at the view level, whatever is selected).

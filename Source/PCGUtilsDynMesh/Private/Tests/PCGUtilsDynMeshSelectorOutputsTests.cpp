@@ -10,6 +10,7 @@
 
 #include "Data/PCGDynamicMeshData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Elements/Topology/PCGDynMeshBoolean.h"
 #include "Elements/Topology/PCGDynMeshPlanarCut.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
@@ -161,7 +162,10 @@ bool FPCGUtilsNamedSelectorOutputPinsTest::RunTest(const FString&)
 	UPCGNode* CutNode = NewObject<UPCGNode>();
 	UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>(CutNode);
 	CutNode->SetSettingsInterface(Cut);
-	TestEqual(TEXT("A new Planar Cut has no Selector pins"), SelectorPinLabels(CutNode).Num(), 0);
+	// Since 2026-12-09 every process with a Selector input has the Selected output (on for new nodes); no named output
+	// pin is on by default.
+	TestTrue(TEXT("A new Planar Cut has no named Selector output pins, only Selected"),
+		SelectorPinLabels(CutNode) == TArray<FName>({ PCGUtilsDynMeshProcessConstants::SelectedOutputPin }));
 	Cut->FillOutput.bEnabled = true;
 	Cut->Options.bFillHoles = false;
 	CutNode->SetSettingsInterface(Cut);

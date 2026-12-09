@@ -59,7 +59,7 @@ public:
 	EPCGDynMeshSeparationMode SeparationMode = EPCGDynMeshSeparationMode::Triangles;
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
@@ -67,6 +67,8 @@ public:
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
+	/** This node already has an output named Selected (the separated selected part), so it offers no Selected Selector. */
+	virtual bool OffersSelectedOutput() const override { return false; }
 	virtual FPCGElementPtr CreateElement() const override;
 };
 

@@ -31,6 +31,7 @@ TArray<FPCGPinProperties> UPCGDynMeshRepairMeshSettings::OutputPinProperties() c
 {
 	auto Pins = Super::OutputPinProperties();
 	Pins.Emplace(TEXT("Unresolved"), FPCGDataTypeInfoDynamicMeshSelection::AsId(), true, true);
+	AppendSelectedOutputPin(Pins); // Selected stays last
 	return Pins;
 }
 FPCGElementPtr UPCGDynMeshRepairMeshSettings::CreateElement() const { return MakeShared<FPCGUtilsDynMeshProcessBaseElement>(); }

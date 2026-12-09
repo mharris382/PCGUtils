@@ -115,7 +115,9 @@ TArray<FPCGPinProperties> UPCGRoutePathOnDynMeshSettings::InputPinProperties() c
 
 TArray<FPCGPinProperties> UPCGRoutePathOnDynMeshSettings::OutputPinProperties() const
 {
-	return {FPCGPinProperties(PCGRoutePathOnDynMeshConstants::PathsOutputPin, EPCGDataType::Point, true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(PCGRoutePathOnDynMeshConstants::PathsOutputPin, EPCGDataType::Point, true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGRoutePathOnDynMeshSettings::CreateElement() const

@@ -287,3 +287,35 @@ gold and are drawn on the meshes they came with; rule Selectors stay yellow and 
 **Select | Bind** binds any DynMesh rule Selector to a mesh or Builder so it can be inspected; AND / OR / NOT and the
 Selector decorators stay bound when fed a bound Selector. A bound Selector selects exactly what its rule selects. See
 `Docs/PCGUtilsDynMesh.md`, "Debugging selections and Builders".
+
+## The Selected output
+
+Every DynMesh process node with a Selector input has a gold **Selected** output (2026-12-09), last among its pins:
+the Selector it received, bound (as by Select | Bind) to the data on its main input. Inspect it, or wire it into a
+Debug node, to see exactly what the node worked on. Wire it into the next node's Selector to work on the same
+elements. It lives in the process base (`UPCGUtilsDynMeshProcessBaseSettings::SelectedOutput`, a
+`FPCGUtilsDynMeshSelectorOutputSettings` with an optional Tag), so every process node gets it without code of its own.
+The base element emits it in `PostExecuteInternal`, whichever executor ran.
+
+- **Bound to the input.** The Selector was evaluated on the input, so that is what it is bound to: the meshes, a
+  selection's mesh, or the Builders on the main input. Like every bound Selector, a consumer evaluates the rule on the
+  mesh it is handed. Used after a node that changed the mesh, it selects what the rule selects there.
+- **Selection inputs.** For a DynMesh Selection input the node used the selection intersected with the Selector.
+  Selected carries only the Selector, bound to that selection's mesh, not the intersection.
+- **No Selector, nothing emitted.** Downstream that reads as no Selector (the whole mesh), which is what the node used.
+- **Cost.** Binding evaluates nothing. Unwired, the output costs one small object per execution and no geometry work.
+- **Which nodes.** Nodes whose `InputPinProperties` include the Selector pin. **DynMesh | Separate Selection** already
+  has an output named Selected (the separated mesh) and so does not offer it (`OffersSelectedOutput`).
+- **Defaults.** On for new nodes. Nodes saved before `FPCGUtilsCustomVersion::SelectorOutputsOnByDefault` load with it
+  off, so their pin lists do not change. The base's `Serialize` puts the old default back before saved properties are
+  read, for real loads only (never duplication or undo). The same change turned a topology node's **Result** on by
+  default; see `Docs/PCGUtilsDynMesh.md`, "Processes that produce topology".
+
+Why every node rather than only when the Selector input is wired: PCG 5.8 rebuilds a node's pins from its settings
+(`UPCGNode::UpdatePins` calls `OutputPinProperties`). Nodes with dynamic pins are refreshed again when an edge
+changes (`PropagateDynamicPinTypes`), so an output that follows an input wire is technically possible: the settings
+can read their node's pins. But unwiring the Selector would then delete the Selected pin and its downstream wires.
+So the pin follows the setting only.
+
+Coverage: `PCGUtils.DynMesh.SelectedOutput.*` (every process class, binding, Builder chains through Selected, saved
+nodes keep their pins, unwired Result does no work) and `PCGUtils.DynMesh.Visualization.BoundSelectorWireframe`.

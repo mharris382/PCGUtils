@@ -202,4 +202,18 @@ namespace PCGUtilsGeometryCollectionTransforms
 		TConstArrayView<FTransform> InDeltasInCollectionSpace,
 		EPCGGeometryCollectionNestedBoneHandling InNestedHandling,
 		FPCGUtilsGeometryCollectionBoneTransformResult& OutResult);
+
+	/**
+	 * Each bone's centre in collection space, as Fracture Mode computes it for its explode view
+	 * (FFractureEngineFracturing::GenerateExplodedViewAttribute): a piece uses the centre of its bounds under its
+	 * global transform, an embedded bone its parent's centre, a cluster the mean of its children's centres.
+	 *
+	 * The shared "bone centre" of GC | Explode and GC | Transform Bones' random mode, so the two nodes agree on
+	 * where a cluster is. OutValid is false for a bone with nothing beneath it to take a centre from.
+	 */
+	PCGUTILSFRACTURE_API void ComputeBoneCenters(
+		const FGeometryCollection& InCollection,
+		TConstArrayView<FTransform> InGlobalTransforms,
+		TArray<FVector>& OutCenters,
+		TArray<bool>& OutValid);
 }

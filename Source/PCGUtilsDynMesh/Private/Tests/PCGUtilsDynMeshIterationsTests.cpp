@@ -22,8 +22,11 @@
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "PCGContext.h"
+#include "PCGGraph.h"
+#include "PCGNode.h"
 #include "Types/PCGUtilsDynMeshInlineTransform.h"
 #include "UDynamicMesh.h"
+#include "UObject/Package.h"
 
 namespace PCGUtilsDynMeshIterationsTests
 {
@@ -38,7 +41,21 @@ namespace PCGUtilsDynMeshIterationsTests
 		return Data;
 	}
 
-	FPCGDataCollection IterRun(UPCGSettings* Settings, const UPCGData* Data, const UPCGData* Selector = nullptr, FName MainPin = TEXT("In"))
+	/**
+	 * A fresh Extrude as a node in a graph with nothing wired to its outputs. Settings with no node count every output as
+	 * wired (unknown wiring does the work), so a test of what a default node leaves on the mesh needs a real node: there
+	 * an unwired Result (on by default since 2026-12-09) writes no layer.
+	 */
+	UPCGDynMeshExtrudeSettings* IterUnwiredExtrude(const UPCGNode*& OutNode)
+	{
+		UPCGGraph* Graph = NewObject<UPCGGraph>(GetTransientPackage());
+		UPCGSettings* Settings = nullptr;
+		OutNode = Graph->AddNodeOfType(UPCGDynMeshExtrudeSettings::StaticClass(), Settings);
+		return Cast<UPCGDynMeshExtrudeSettings>(Settings);
+	}
+
+	FPCGDataCollection IterRun(UPCGSettings* Settings, const UPCGData* Data, const UPCGData* Selector = nullptr, FName MainPin = TEXT("In"),
+		const UPCGNode* Node = nullptr)
 	{
 		FPCGDataCollection Input;
 		FPCGTaggedData& Main = Input.TaggedData.Emplace_GetRef();
@@ -52,7 +69,7 @@ namespace PCGUtilsDynMeshIterationsTests
 		}
 		Input.TaggedData.Emplace_GetRef().Data = Settings;
 		FPCGElementPtr Element = Settings->GetElement();
-		TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
+		TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, Node)));
 		Context->AsyncState.bIsRunningOnMainThread = true;
 		Context->AsyncState.NumAvailableTasks = 1;
 		for (int32 Attempt = 0; Attempt < 10; ++Attempt)
@@ -343,10 +360,11 @@ bool FPCGUtilsIterationsPassLayerTest::RunTest(const FString&)
 	const TSet<int32> One = GroupsByPass.FindRef(1), Two = GroupsByPass.FindRef(2);
 	TestTrue(TEXT("New faces' default PolyGroups stay distinct per pass"), !One.IsEmpty() && One.Intersect(Two).IsEmpty());
 
-	// Off by default: no layer.
-	auto* Plain = NewObject<UPCGDynMeshExtrudeSettings>();
+	// Off by default: no layer. A fresh node in a graph, outputs unwired (an unwired Result writes no layer either).
+	const UPCGNode* PlainNode = nullptr;
+	auto* Plain = IterUnwiredExtrude(PlainNode);
 	Plain->Iterations = 3;
-	const FDynamicMesh3* PlainMesh = IterMeshPtr(IterOut(IterRun(Plain, IterBox(), Up)));
+	const FDynamicMesh3* PlainMesh = IterMeshPtr(IterOut(IterRun(Plain, IterBox(), Up, TEXT("In"), PlainNode)));
 	TestTrue(TEXT("No pass layer unless asked"), PlainMesh && (!PlainMesh->HasAttributes() || PlainMesh->Attributes()->NumPolygroupLayers() == 0));
 	return true;
 }
@@ -435,7 +453,9 @@ bool FPCGUtilsInlineTransformNodeTest::RunTest(const FString&)
 	Transform->Transform = FTransform(FRotator(0.0, 30.0, 0.0), FVector(5.0, -3.0, 10.0), FVector(1.5, 0.75, 1.0));
 	const FDynamicMesh3* Expected = IterMeshPtr(IterOut(IterRun(Transform, IterOut(Extruded), IterOut(Extruded, TEXT("Cap")))));
 	// ... equals Extrude with the same transform inline on Cap, pivot DynMesh Bounds centre, Actor Local axes, no pin enabled.
-	auto* Inline = NewObject<UPCGDynMeshExtrudeSettings>();
+	// A fresh node in a graph with its outputs unwired, so nothing but the target's own region layer could be written.
+	const UPCGNode* InlineNode = nullptr;
+	auto* Inline = IterUnwiredExtrude(InlineNode);
 	Inline->Distance.Constant = 20;
 	Inline->InlineTransform.bEnabled = true;
 	Inline->InlineTransform.Offset = FVector(5.0, -3.0, 10.0);
@@ -443,7 +463,7 @@ bool FPCGUtilsInlineTransformNodeTest::RunTest(const FString&)
 	Inline->InlineTransform.Scale = FVector(1.5, 0.75, 1.0);
 	Inline->InlineTransform.Pivot = EPCGUtilsDynMeshTransformPivot::MeshBounds;
 	Inline->InlineTransformTarget = TEXT("Cap");
-	const FDynamicMesh3* Actual = IterMeshPtr(IterOut(IterRun(Inline, IterBox(), Up)));
+	const FDynamicMesh3* Actual = IterMeshPtr(IterOut(IterRun(Inline, IterBox(), Up, TEXT("In"), InlineNode)));
 	if (!TestNotNull(TEXT("Transform chain produced"), Expected) || !TestNotNull(TEXT("Inline produced"), Actual)) { return false; }
 	FString Why;
 	TestTrue(TEXT("Inline transform on Cap equals Extrude then Transform on the Cap output"), IterSameMesh(*Actual, *Expected, Why));

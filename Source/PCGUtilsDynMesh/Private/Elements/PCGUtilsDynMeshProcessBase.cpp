@@ -49,7 +49,27 @@ TArray<FPCGSettingsOverridableParam> UPCGUtilsDynMeshProcessBaseSettings::Gather
 void UPCGUtilsDynMeshProcessBaseSettings::Serialize(FArchive& Ar)
 {
 	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Outputs that became on by default must load as they were saved. A node saved before then never wrote the old
+	// default (off), so it is put back here, before the saved properties are read; a value the node did save (Result
+	// on) then overrides it. Only for real loads of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::SelectorOutputsOnByDefault)
+	{
+		ApplySelectorOutputLegacyLoadDefaults();
+	}
 	Super::Serialize(Ar);
+}
+
+UPCGUtilsDynMeshProcessBaseSettings::UPCGUtilsDynMeshProcessBaseSettings()
+{
+	// On for new nodes (2026-12-09); see ApplySelectorOutputLegacyLoadDefaults for saved ones.
+	SelectedOutput.bEnabled = true;
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::ApplySelectorOutputLegacyLoadDefaults()
+{
+	SelectedOutput.bEnabled = false;
 }
 
 void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
@@ -57,6 +77,24 @@ void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
 	Super::PostInitProperties();
 	// SupportsParallelInputs() is per class, so it can be read once here (virtual calls are safe by now).
 	bShowDisableParallelInputs = SupportsParallelInputs();
+	bShowSelectedOutput = OffersSelectedOutput();
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::OffersSelectedOutput() const
+{
+	// Nodes with their own pin named Selected (Separate Selection) override this to false.
+	return InputPinProperties().ContainsByPredicate([](const FPCGPinProperties& Pin)
+	{
+		return Pin.Label == PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin;
+	});
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::IsOutputPinWired(FName Label) const
+{
+	// Property overrides run a transient duplicate; the authoring node is the original's outer.
+	const UPCGSettings* Source = OriginalSettings ? OriginalSettings : this;
+	const UPCGNode* Node = Cast<UPCGNode>(Source->GetOuter());
+	return !Node || Node->IsOutputPinConnected(Label);
 }
 
 void UPCGUtilsDynMeshProcessBaseSettings::PostLoad()
@@ -173,6 +211,58 @@ TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> UPCGUtilsDynMeshProcessBaseSet
 	return Declared;
 }
 
+void UPCGUtilsDynMeshProcessBaseSettings::AppendSelectedOutputPin(TArray<FPCGPinProperties>& Pins) const
+{
+	const FName Label = PCGUtilsDynMeshProcessConstants::SelectedOutputPin;
+	if (!OffersSelectedOutput()) { return; } // a node with its own pin of that name keeps it untouched
+	Pins.RemoveAll([Label](const FPCGPinProperties& Pin) { return Pin.Label == Label; });
+	if (!IsSelectedOutputEnabled()) { return; }
+	Pins.Emplace(Label, FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true,
+		/*bAllowMultipleData=*/false, LOCTEXT("SelectedPinTooltip",
+			"The Selector this node received, bound to the data it used it on: exactly the elements this node worked on. "
+			"Wire it into the next node's Selector to work on the same elements, or into a Debug node to see them. Empty "
+			"when no Selector is connected (the node worked on the whole input)."));
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::EmitSelectedOutput(FPCGContext* Context) const
+{
+	if (!Context || !IsSelectedOutputEnabled()) { return; }
+	// The Selector as the node read it (ResolveSelectorFromPin already reported unusable pin content).
+	const UPCGUtilsDynMeshSelectionFactoryData* Selector = nullptr;
+	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin))
+	{
+		if ((Selector = Cast<UPCGUtilsDynMeshSelectionFactoryData>(Input.Data)) != nullptr) { break; }
+	}
+	if (!Selector) { return; }
+	// The pin the Selector is evaluated on: the main input. Some nodes relabel that pin in InputPinProperties (Sample's
+	// "Mesh") without overriding GetMainInputPinLabel; then it is the first pin, where the base put the main input.
+	const TArray<FPCGPinProperties> InputPins = static_cast<const UPCGSettings*>(this)->AllInputPinProperties();
+	FName MainInput = GetMainInputPinLabel();
+	if (!InputPins.IsEmpty() && !InputPins.ContainsByPredicate([MainInput](const FPCGPinProperties& Pin) { return Pin.Label == MainInput; }))
+	{
+		MainInput = InputPins[0].Label;
+	}
+	TArray<const UPCGData*> Targets;
+	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(MainInput))
+	{
+		if (Input.Data) { Targets.Add(Input.Data); }
+	}
+	FString SourceNode;
+#if WITH_EDITOR
+	SourceNode = GetDefaultNodeTitle().ToString();
+#else
+	SourceNode = GetClass()->GetName();
+#endif
+	// Lazy: binding stores the rule and the targets; nothing is evaluated until a consumer or the display asks.
+	UPCGDynMeshBoundSelectionFactoryData* Bound = PCGUtilsDynMeshBoundSelectors::Bind(Context, Selector, Targets,
+		FString::Printf(TEXT("%s (Selected)"), *SourceNode));
+	if (!Bound) { return; }
+	FPCGTaggedData& Emitted = Context->OutputData.TaggedData.Emplace_GetRef();
+	Emitted.Data = Bound;
+	Emitted.Pin = PCGUtilsDynMeshProcessConstants::SelectedOutputPin;
+	if (!SelectedOutput.Tag.IsNone()) { Emitted.Tags.Add(SelectedOutput.Tag.ToString()); }
+}
+
 void UPCGUtilsDynMeshProcessBaseSettings::AppendSelectorOutputPins(TArray<FPCGPinProperties>& Pins) const
 {
 	// Called at the end of every OutputPinProperties override in the hierarchy; each call moves the named pins to the
@@ -189,6 +279,7 @@ void UPCGUtilsDynMeshProcessBaseSettings::AppendSelectorOutputPins(TArray<FPCGPi
 		Pins.Emplace(Output.PinLabel, FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true,
 			/*bAllowMultipleData=*/true, Output.Tooltip);
 	}
+	AppendSelectedOutputPin(Pins);
 }
 
 bool UPCGUtilsDynMeshProcessBaseSettings::IsSelectorOutputPin(FName Label) const
@@ -275,6 +366,8 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::OutputPinProperti
 
 bool UPCGUtilsDynMeshProcessBaseSettings::HasDynamicPins() const
 {
+	// Selected is a companion output whose type must not follow the main input (see GetCurrentPinTypesID).
+	if (OffersSelectedOutput()) { return true; }
 	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
 	GetSelectorOutputs(Declared);
 	if (!Declared.IsEmpty()) { return true; }
@@ -287,9 +380,10 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 {
 	const bool bShowConcrete = GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
 
-	// Named Selector output pins always keep their bound (gold) type. Checked first: UPCGSettings' dynamic fallback
-	// would infer the type from the first input.
-	if (InPin && InPin->IsOutputPin() && IsSelectorOutputPin(InPin->Properties.Label))
+	// Named Selector output pins and Selected always keep their bound (gold) type. Checked first: UPCGSettings' dynamic
+	// fallback would infer the type from the first input.
+	if (InPin && InPin->IsOutputPin() && (IsSelectorOutputPin(InPin->Properties.Label) ||
+		(InPin->Properties.Label == PCGUtilsDynMeshProcessConstants::SelectedOutputPin && OffersSelectedOutput())))
 	{
 		return InPin->Properties.AllowedTypes;
 	}
@@ -630,6 +724,48 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	}
 
 	return BuilderCount;
+}
+
+void FPCGUtilsDynMeshProcessBaseElement::GetDependenciesCrc(const FPCGGetDependenciesCrcParams& InParams, FPCGCrc& OutCrc) const
+{
+	IPCGDynamicMeshBaseElement::GetDependenciesCrc(InParams, OutCrc);
+	if (const UPCGUtilsDynMeshProcessBaseSettings* Settings = Cast<UPCGUtilsDynMeshProcessBaseSettings>(InParams.Settings))
+	{
+		// A node that skips work for an unwired output (Result) must not reuse a result computed while it was unwired.
+		if (const uint32 WiringCrc = Settings->GetOutputWiringCrc()) { OutCrc.Combine(WiringCrc); }
+	}
+}
+
+void FPCGUtilsDynMeshProcessBaseElement::PostExecuteInternal(FPCGContext* Context) const
+{
+	IPCGDynamicMeshBaseElement::PostExecuteInternal(Context);
+	if (!Context || Context->OutputData.bCancelExecution) { return; }
+	const UPCGUtilsDynMeshProcessBaseSettings* Settings = Context->GetInputSettings<UPCGUtilsDynMeshProcessBaseSettings>();
+	if (!Settings) { return; }
+	// Several executors copy an input's tagged data (pin label "Mesh", "In") into their output and relied on the engine
+	// relabelling every output to the only output pin. The bound Selector pins (Selected, named outputs, Result) make that
+	// pin no longer the only one, so do the same relabelling here: data on an undeclared pin goes to the node's one
+	// non-Selector output. Data on a declared pin is never moved.
+	const TArray<FPCGPinProperties> Pins = static_cast<const UPCGSettings*>(Settings)->AllOutputPinProperties();
+	const FPCGDataTypeIdentifier BoundType = FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId();
+	const FPCGPinProperties* OnlyDataPin = nullptr;
+	int32 DataPins = 0;
+	for (const FPCGPinProperties& Pin : Pins)
+	{
+		if (Pin.AllowedTypes == BoundType) { continue; }
+		OnlyDataPin = &Pin;
+		++DataPins;
+	}
+	if (DataPins == 1 && Pins.Num() > 1)
+	{
+		for (FPCGTaggedData& Output : Context->OutputData.TaggedData)
+		{
+			if (Output.bPinlessData) { continue; }
+			const bool bDeclared = Pins.ContainsByPredicate([&Output](const FPCGPinProperties& Pin) { return Pin.Label == Output.Pin; });
+			if (!bDeclared) { Output.Pin = OnlyDataPin->Label; }
+		}
+	}
+	Settings->EmitSelectedOutput(Context);
 }
 
 bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) const

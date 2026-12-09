@@ -523,7 +523,11 @@ bool FPCGDynMeshPolyGroupEdgesExtrudeTest::RunTest(const FString&)
 	OldAssign->bAssignResultPolygroup = true;
 	OldAssign->ApplyResultGroupLegacyLoadDefaults();
 	TestTrue(TEXT("Saved with Assign Result PolyGroup on: set"), OldAssign->bMergeResultIntoOneDefaultGroup);
+	// A node saved with neither on, loaded as the engine loads it: Serialize first restores the defaults it was saved
+	// under (Output Result Selector off; on by default only since 2026-12-09), then PostLoad applies this migration.
 	UPCGDynMeshExtrudeSettings* OldPlain = NewObject<UPCGDynMeshExtrudeSettings>();
+	OldPlain->ApplySelectorOutputLegacyLoadDefaults();
+	TestFalse(TEXT("Saved with neither on: Output Result Selector loads off"), OldPlain->bOutputResultSelector);
 	OldPlain->ApplyResultGroupLegacyLoadDefaults();
 	TestFalse(TEXT("Saved with neither on: not set"), OldPlain->bMergeResultIntoOneDefaultGroup);
 	TestFalse(TEXT("A new node does not merge"), NewObject<UPCGDynMeshExtrudeSettings>()->bMergeResultIntoOneDefaultGroup);

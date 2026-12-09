@@ -55,7 +55,7 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **Fracture \| Brick** | *(none)* | `Fracture` |
 | **Fracture \| Mesh** | `DynMesh`, `Points` (Static Mesh attribute) - either or both | `Fracture` |
 | **GC \| Bones To Points** | `GC` | `Points`, `Edges` (cluster mode) |
-| **GC \| Transform Bones** | `GC`, `Points`, `Selection` (optional) | `GC` |
+| **GC \| Transform Bones** | `GC`, `Points` (From Points mode only), `Selection` (optional) | `GC` |
 | **GC \| Apply Points By Bone** | `GC`, `Points`, `Selection` (optional) | `GC` (attributes only) |
 | **GC \| Explode** | `GC`, `Selection` (optional) | `GC` |
 | **GC \| Project Bones** | `GC`, `Target` (DynMesh, optional), `Selection` (optional) | `GC` |
@@ -581,10 +581,59 @@ equal to `GC | To DynMesh`, selection highlighting, rule displays, empty and fai
 
 ---
 
+## Moving bones at random: Transform Bones' Random Ranges mode
+
+`GC | Transform Bones` has two modes (**Mode**). **Random Ranges** is the default for new nodes (2026-12-09): no
+Points pin, and every bone it targets gets a random offset, rotation and scale drawn from ranges on the node. It is
+PCGEx Transform Points for bones, with the same setting names and meanings:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Offset Min / Offset Max | (0, 0, 0) / (0, 0, 0), attributes `OffsetMin` / `OffsetMax` | random offset per axis, cm |
+| Absolute Offset | off | offset along the collection axes instead of the bone's own rotated axes |
+| Snap Position, Offset Snap | No snapping, (100, 100, 100) | round the random offset (Snap Variation) or the resulting pivot position (Snap Result) to the step |
+| Reset Rotation | off | start from no rotation before adding the random one |
+| Rotation Min / Rotation Max | (0, 0, 0) / (0, 0, 0), attributes `RotationMin` / `RotationMax` | random Pitch / Yaw / Roll, degrees |
+| Absolute Rotation | none | axes whose random angle replaces the bone's angle instead of adding to it |
+| Snap Rotation, Rotation Snap | No snapping, (90, 90, 90) | as for position, in degrees |
+| Reset Scale | off | start from scale 1 before multiplying |
+| Scale Min / Scale Max | (1, 1, 1) / (1, 1, 1), attributes `ScaleMin` / `ScaleMax` | random scale factor per axis, multiplies the bone's scale |
+| Uniform Scale | off | one factor for all axes, from the X range |
+| Snap Scale, Scale Snap | No snapping, (0.1, 0.1, 0.1) | as for position |
+| Pivot | Bone Center | what the bone rotates and scales about: its centre (a piece's bounds centre, a cluster's mean of its children's centres, the same centre GC \| Explode uses) or its origin |
+| Seed | the node Seed | combined with each bone's identity |
+
+The six Min / Max ranges are point shorthands: a constant, a Bones attribute (one range per bone) or an `@Data`
+attribute (one per collection). Zero ranges with nothing reset or snapped change nothing, and the input itself
+is passed on (same state, so downstream selections still resolve).
+
+**Which bones move.** Without a Selection, every piece. With one, exactly the selected bones, clusters included;
+if it selects a bone and its ancestor, **Nested Bone Handling** decides as in From Points mode (`Topmost` lets the
+ancestor's move carry the bone).
+
+**Repeatable.** Each bone's random stream is seeded from the Seed and the bone's rest centre relative to its root
+bone (rounded to 0.01 cm) plus its hierarchy level. The collection's own bone ids are fresh Guids every execution
+and bone indices change when other bones are pruned, so neither could give a repeatable result. With this key the
+same collection and Seed give the same result, removing or adding other bones does not reshuffle a bone, and moving
+the source actor does not either. A bone that something upstream already moved draws a new value.
+
+**Order and space.** As in PCGEx: offset, then rotation, then scale, all applied to the bone's pivot frame in
+collection space (the bone's orientation and scale at the pivot); the bone keeps its placement relative to that
+frame. Rotations combine as Pitch / Yaw / Roll components, as PCGEx does, which for a bone that already has a large
+rotation is not the same as turning about its own axes. A factor of 0 on any scale axis cannot be stored and leaves
+that bone unchanged with a warning.
+
+**Not ported from PCGEx Transform Points:** the per-range Scaling multipliers, the point-bounds options (Apply Scale
+To Bounds, Reset Point Center) and the point filters (the Selection pin is the bone filter). Snap steps are plain
+properties, not shorthands.
+
+Nodes saved before this change load in **From Points** mode with their Points wires (save version
+`TransformBonesRandomRanges`), so existing graphs are unchanged.
+
 ## Moving bones: the points round trip
 
-`GC | Bones To Points` and `GC | Transform Bones` are the two halves of one round trip. Everything in between is
-ordinary PCG:
+`GC | Bones To Points` and `GC | Transform Bones` (in **From Points** mode) are the two halves of one round trip.
+Everything in between is ordinary PCG:
 
 ```
 GC -> GC | Bones To Points -> [ move / rotate / randomise / filter the points ] -> GC | Transform Bones -> GC

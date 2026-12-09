@@ -94,7 +94,9 @@ TArray<FPCGPinProperties> UPCGTraceSurfacePathSettings::InputPinProperties() con
 
 TArray<FPCGPinProperties> UPCGTraceSurfacePathSettings::OutputPinProperties() const
 {
-	return {FPCGPinProperties(PCGTraceSurfacePathConstants::PathsOutputPin, EPCGDataType::Point, true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(PCGTraceSurfacePathConstants::PathsOutputPin, EPCGDataType::Point, true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGTraceSurfacePathSettings::CreateElement() const

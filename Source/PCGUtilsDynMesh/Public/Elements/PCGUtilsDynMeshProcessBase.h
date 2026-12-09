@@ -26,6 +26,8 @@ namespace PCGUtilsDynMeshProcessConstants
 	inline const FName InputPin = TEXT("In");
 	inline const FName SelectionFactoryInputPin = TEXT("Selector");
 	inline const FName OutputPin = TEXT("Out");
+	/** The bound Selector a node with a Selector input emits: the Selector it used, bound to the data it used it on. */
+	inline const FName SelectedOutputPin = TEXT("Selected");
 }
 
 /**
@@ -42,6 +44,8 @@ class PCGUTILSDYNMESH_API UPCGUtilsDynMeshProcessBaseSettings : public UPCGDynam
 	GENERATED_BODY()
 
 public:
+	UPCGUtilsDynMeshProcessBaseSettings();
+
 #if WITH_EDITOR
 	virtual EPCGSettingsType GetType() const override
 	{
@@ -262,12 +266,62 @@ public:
 	/** True when Label is one of this node's declared named Selector output pins (enabled or not). */
 	bool IsSelectorOutputPin(FName Label) const;
 
+	/**
+	 * The Selected output (2026-12-09): the Selector this node received on its Selector pin, bound to the data on its main
+	 * input (the meshes, selections' meshes or Builders it evaluated the Selector on). Wire it into the next node's
+	 * Selector to work on the same elements, or into a Debug node / inspect it to see what this node worked on. Binding
+	 * solves nothing, so the output costs one small object per execution whether or not it is wired. With no Selector
+	 * connected nothing is emitted, which downstream reads as "no Selector": the whole mesh, which is what this node used.
+	 * On by default for new nodes; nodes saved before FPCGUtilsCustomVersion::SelectorOutputsOnByDefault load with it off,
+	 * so their pin list does not change. Only shown on nodes that have a Selector input pin. The Tag is added to the
+	 * emitted Selector.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs",
+		meta=(DisplayName="Selected", EditCondition="bShowSelectedOutput", EditConditionHides, HideEditConditionToggle))
+	FPCGUtilsDynMeshSelectorOutputSettings SelectedOutput;
+
+	/** True when this node can show the Selected pin at all; drives the row's visibility. Set in PostInitProperties. */
+	UPROPERTY(Transient, DuplicateTransient, NonPIEDuplicateTransient)
+	bool bShowSelectedOutput = true;
+
+	/** Whether the node class offers Selected: by default when it has the Selector input pin and no own pin of that name. */
+	virtual bool OffersSelectedOutput() const;
+
+	/** True when the Selected pin is shown and emitted now. */
+	bool IsSelectedOutputEnabled() const { return SelectedOutput.bEnabled && OffersSelectedOutput(); }
+
+	/**
+	 * What loading a node saved before FPCGUtilsCustomVersion::SelectorOutputsOnByDefault applies, before its saved
+	 * properties are read: the outputs that became on by default go back to the old default (off), and a value the node
+	 * saved explicitly then overrides it. Derived classes with their own such outputs extend it.
+	 */
+	virtual void ApplySelectorOutputLegacyLoadDefaults();
+
+	/**
+	 * Whether Label is wired on the node that owns these settings. True when the settings have no node (a test, a
+	 * settings asset used by several nodes): callers use it to skip optional work, so unknown means do the work.
+	 */
+	bool IsOutputPinWired(FName Label) const;
+
+	/**
+	 * Extra cache identity from how this node's output pins are wired, for nodes that skip work on unwired outputs.
+	 * The element folds it into its dependencies CRC, so wiring such an output re-runs the node instead of reusing a
+	 * result computed without it. 0 (default): wiring changes nothing.
+	 */
+	virtual uint32 GetOutputWiringCrc() const { return 0; }
+
 protected:
 	/**
 	 * Appends one bound Selector pin per enabled named output (moving any already in Pins to the end). Every override of
 	 * OutputPinProperties that does not return Super's pins must call it last.
 	 */
 	void AppendSelectorOutputPins(TArray<FPCGPinProperties>& Pins) const;
+
+	/** Moves (or adds) the Selected pin to the end of Pins, or removes it when disabled. Part of AppendSelectorOutputPins. */
+	void AppendSelectedOutputPin(TArray<FPCGPinProperties>& Pins) const;
+
+	/** Emits the Selected output (see SelectedOutput). Called by the base element after every execution. */
+	void EmitSelectedOutput(FPCGContext* Context) const;
 
 	/** Adds the enabled named outputs (layer name, IDs, tags, rules) to a cache identity. Part of AddProcessOperationToCrc's default. */
 	void AddSelectorOutputsToCrc(FArchiveCrc32& Ar) const;
@@ -375,8 +429,13 @@ class PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessBaseElement : public IPCGDynami
 public:
 	virtual bool CanExecuteOnlyOnMainThread(FPCGContext*) const override { return true; }
 
+	virtual void GetDependenciesCrc(const FPCGGetDependenciesCrcParams& InParams, FPCGCrc& OutCrc) const override;
+
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
+
+	/** Emits the Selected output once the node's own outputs are in place, whichever executor produced them. */
+	virtual void PostExecuteInternal(FPCGContext* Context) const override;
 
 	/**
 	 * The pre-operation hook for a process that has *not* been migrated to the reusable-operation model.

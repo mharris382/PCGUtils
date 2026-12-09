@@ -65,6 +65,8 @@ namespace PCGUtilsDynMeshDisplay
 		int32 HighlightedTriangles = 0;
 		int32 HighlightedEdges = 0;
 		int32 HighlightedVertices = 0;
+		/** How many source triangles were drawn as wireframe (the unselected mesh of a bound Selector). */
+		int32 WireframeTriangles = 0;
 	};
 
 	/** Dispatches on the data's class. Unknown data gives a display with no mesh and a status line saying so. */

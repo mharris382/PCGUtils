@@ -21,7 +21,8 @@
  * (PCGDataVisualizationRegistry.h). A family supplies how to build its display (DisplayType derives from
  * PCGUtilsDataDisplay::FDisplayBase) and how to turn it into an attribute set; this draws it:
  *
- *  - Data viewport (inspect): the display mesh with wireframe, plus the one-line status in the viewport toolbar.
+ *  - Data viewport (inspect): the display mesh, plus the one-line status in the viewport toolbar. No wireframe overlay of
+ *    its own: plain mesh edges are the viewport's Mesh Edges show flag.
  *  - Attribute list (inspect): two domains, Summary (the @Data row) and the family's element rows.
  *  - Level viewport (debug): the same display mesh, through the engine's DynMesh debug display, which draws it as a
  *    transient component on the target actor - so it lands at the actor transform, like any DynMesh.
@@ -93,10 +94,8 @@ public:
 				];
 
 			if (!Display->bHasMesh) { return; }
-			UDynamicMeshComponent* Component = NewObject<UDynamicMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
-			TStrongObjectPtr<UPCGDynamicMeshData> DisplayData(PCGUtilsDataDisplay::MakeDisplayData(Display->DisplayMesh));
-			DisplayData->InitializeDynamicMeshComponentFromData(Component);
-			Component->SetEnableWireframeRenderPass(true);
+			// No wireframe overlay: the viewport's Mesh Edges show flag draws plain edges (see MakePreviewComponent).
+			UDynamicMeshComponent* Component = PCGUtilsDataDisplay::MakePreviewComponent(Display->DisplayMesh);
 			InOutParams.ManagedResources.Add(Component);
 			if (GEditor && GEditor->PreviewPlatform.GetEffectivePreviewFeatureLevel() <= ERHIFeatureLevel::ES3_1)
 			{

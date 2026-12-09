@@ -36,7 +36,7 @@ public:
 #endif
 
 	/** Properties that cost nothing to read. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties Free;
 
 	/** Properties that need one pass over the mesh. Nothing is computed for a property that is off. */

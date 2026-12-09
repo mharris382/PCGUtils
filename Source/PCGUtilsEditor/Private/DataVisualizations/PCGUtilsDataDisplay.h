@@ -6,6 +6,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Templates/Function.h"
 
+class UDynamicMeshComponent;
 class UMaterialInterface;
 class UPCGDynamicMeshData;
 class UPCGParamData;
@@ -27,7 +28,11 @@ namespace PCGUtilsDataDisplay
 		/** The Summary table: one row, these columns, in this order. */
 		TArray<TPair<FString, FString>> Summary;
 
-		/** The mesh to draw, coloured per triangle through its primary colour overlay. */
+		/**
+		 * The mesh to draw, coloured per triangle through its primary colour overlay. A triangle with material ID
+		 * WireframeMaterialID (only when the mesh has a material ID attribute) is drawn as a faint wireframe instead: the
+		 * bound Selector display uses that for the unselected mesh.
+		 */
 		bool bHasMesh = false;
 		UE::Geometry::FDynamicMesh3 DisplayMesh;
 
@@ -52,9 +57,30 @@ namespace PCGUtilsDataDisplay
 	/** A new attribute set whose @Data domain holds the Summary row as FString columns. Elements are the caller's. */
 	UPCGParamData* MakeSummaryTable(const FDisplayBase& Display);
 
+	/** Material slot 0 of every display mesh: the vertex colours. */
+	constexpr int32 VertexColorMaterialID = 0;
+	/** Material slot 1, used only when the display mesh has a material ID attribute: a faint wireframe. */
+	constexpr int32 WireframeMaterialID = 1;
+
 	/** The material that shows a display mesh's vertex colours. */
 	UMaterialInterface* GetDisplayMaterial();
 
-	/** Mesh as DynMesh data with the vertex-colour material, for the preview scene and the engine's debug display. */
+	/** The engine wireframe material (/Engine/EngineDebugMaterials/WireframeMaterial), referenced by path. */
+	UMaterialInterface* GetWireframeBaseMaterial();
+
+	/** The colour the wireframe slot draws in: a muted grey, so a highlighted selection reads over it. */
+	FLinearColor GetWireframeColor();
+
+	/**
+	 * Mesh as DynMesh data for the preview scene and the engine's debug display: the vertex-colour material, plus the
+	 * wireframe material in slot 1 when the mesh has a material ID attribute.
+	 */
 	UPCGDynamicMeshData* MakeDisplayData(const UE::Geometry::FDynamicMesh3& Mesh);
+
+	/**
+	 * The data viewport's component for a display mesh. It draws no wireframe overlay of its own: plain mesh edges are
+	 * the viewport's Mesh Edges show flag, so the overlay would only double them (2026-12-09). Lines that carry meaning
+	 * (selected edges and vertices, a bound Selector's unselected wireframe) are part of the display mesh itself.
+	 */
+	UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh);
 }

@@ -320,7 +320,9 @@ TArray<FPCGPinProperties> UPCGDynMeshProjectPointsSettings::InputPinProperties()
 
 TArray<FPCGPinProperties> UPCGDynMeshProjectPointsSettings::OutputPinProperties() const
 {
-	return {FPCGPinProperties(PCGDynMeshProjectPointsConstants::PointsOutputPin, EPCGDataType::Point, true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(PCGDynMeshProjectPointsConstants::PointsOutputPin, EPCGDataType::Point, true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGDynMeshProjectPointsSettings::CreateElement() const

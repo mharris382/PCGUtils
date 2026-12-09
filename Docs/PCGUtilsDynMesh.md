@@ -74,7 +74,16 @@ contract; it does not implement a second mesh/Builder executor. Derived operatio
    mode hands a selection on (see "A Builder chain is wired exactly like the realised one" below).
 2. Optionally records the result faces in a named PolyGroup layer with **Assign Result Polygroup** (below).
 3. Optionally emits a reusable Selector on the **Result** pin, using the existing PolyGroup Selector and its
-   domain adapter. **Output Result Selector** automatically enables the layer. Both options default off.
+   domain adapter. **Output Result Selector** enables the layer while the Result pin is wired. Assign Result
+   Polygroup defaults off. **Output Result Selector defaults on for new nodes (2026-12-09)**; nodes saved before then
+   load with it off unless they saved it on (`FPCGUtilsCustomVersion::SelectorOutputsOnByDefault`).
+
+**An unwired Result costs nothing (2026-12-09).** The result layer is written only while the Result pin is wired, or
+when Result Polygroup Name is set (a name can be read by Select | By PolyGroup without a wire), or when Assign Result
+Polygroup is on. That holds on deferred Builders too. Whether Result is wired is part of the node's cache identity
+(`UPCGUtilsDynMeshProcessBaseSettings::GetOutputWiringCrc`, folded in by the element's `GetDependenciesCrc`), so wiring
+it later re-runs the node. An unwired Result pin emits nothing, so inspecting it shows nothing: wire it first.
+Coverage: `PCGUtils.DynMesh.SelectedOutput.UnwiredResultDoesNoWork`.
 
 **Result faces keep their default PolyGroups (2026-12-07).** Recording the result writes only the named layer. The
 default PolyGroups stay as the operation made them, so `Select | PolyGroup Edges` still finds every modelling edge
@@ -106,7 +115,7 @@ from a separate **Select | By PolyGroup** node (set **Group Layer Name** to that
 Reusing an explicit name replaces that region. Empty result regions clear the named layer and produce an empty
 Selector result; there is no fallback to the highest group. The emitted Selector also selects nothing on
 meshes that lack its named layer. One descriptor serves all outputs and all Builder seeds without owning a mesh.
-The **Result** pin appears only while **Output Result Selector** is enabled. It keeps its Selector type
+The **Result** pin appears only while **Output Result Selector** is enabled (the default for new nodes). It keeps its Selector type
 when `Out` becomes a Builder pin or an `@Data` distance disables Builder support. The toggle controls graph
 layout and cannot be overridden during execution; enable it on the node before wiring its Result output.
 It emits data only when a primary output was produced.
@@ -1245,6 +1254,16 @@ lit but not in Unlit. A Difference boolean also negates any tangents the cut mes
 Whole mesh only: tangents are averaged across neighbouring triangles, so a partial recompute would leave a seam at
 the selection's edge. A selection or Selector is ignored, with a warning. Coverage: `PCGUtils.DynMesh.ComputeTangents`.
 
+## Sharp edges and UV seams
+
+**DynMesh | Set Sharp Edges**, **Clear Sharp Edges**, **Set UV Seams** and **Clear UV Seams** are one node
+(`Elements/Attributes/PCGDynMeshEdgeSeams.h`) over the engine's `FDynamicMeshEditor::CreateSeamsAtEdges` /
+`RemoveSeamsAtEdges`. The normal variants recompute the normals at the changed edges. With no Selector it works on
+every edge. Faces convert to edges as Blender's Shade Flat / Smooth does: Set uses every edge of the faces, Clear only
+the inner edges. An optional Angle Threshold keeps flat edges for Clear and creases for Set. Builder parity included.
+Full page, with the Disc -> Extrude to Cylinder recipe: `Docs/PCGUtilsDynMesh/SharpEdgesAndUVSeams.md`. Coverage:
+`PCGUtils.DynMesh.EdgeSeams`.
+
 ## Smoothing
 
 **DynMesh | Smooth** runs Uniform Laplacian or Taubin No-Shrink as one native, weighted Jacobi pass (the same
@@ -1331,12 +1350,19 @@ Collections"); both draw through `TPCGUtilsDisplayDataVisualization` (`PCGUtilsD
 shared Summary/mesh layer in `PCGUtilsDataDisplay`. The usual keys:
 
 - **A (Toggle Inspection)**, then click the output pin: the data viewport draws the mesh in grey with selected
-  triangles orange and selected edges and vertices as small yellow boxes (wireframe on). The viewport toolbar has
+  triangles orange and selected edges and vertices as small yellow boxes. A bound Selector draws the unselected mesh
+  as a faint grey wireframe (the engine's `/Engine/EngineDebugMaterials/WireframeMaterial` in a second material
+  slot), so the selection is the only solid thing in view. Since 2026-12-09 the viewport draws no wireframe overlay
+  of its own; turn on the viewport's Mesh Edges show flag for plain edges. The viewport toolbar has
   a one-line summary. The attribute list has two domains: **Summary** (one row: kind, element type, selected and
   total counts, mesh counts, a Selector's settings, a Builder's chain, status and failure message) and **Elements**
   (one row per selected element: mesh index, element ID, position, normal).
 - **D (Toggle Debug)**: the same coloured mesh is drawn in the level through the engine's DynMesh debug display.
   Only the node's first connected output pin is debug-drawn (an engine rule).
+- **A Debug node** wired to a bound Selector (a Result or Selected pin, Select | Bind) draws the same thing in the
+  level: the engine Debug node asks the registered visualisation for the data's class, which is ours, and we hand the
+  display mesh (wireframe slot included) to the engine's DynMesh display. A rule Selector has no mesh, so it only logs
+  its summary. Coverage: `PCGUtils.DynMesh.Visualization.DebugNodeDrawsBoundSelector`.
 
 What each kind shows:
 
@@ -1344,7 +1370,7 @@ What each kind shows:
 |---|---|
 | DynMesh Selection | Its mesh, the selection highlighted. |
 | Builder | One preview build on a fixed seed: at the origin, unrotated, bounds -50 to 50 (a 1 m cube), as Realize Builders with Convert Seeds To Local Space off. Its active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
-| Selector (Bound) | A topology node's **Result** pin. Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
+| Selector (Bound) | A topology node's **Result** pin, or any process node's **Selected** pin (`Docs/PCGUtilsSelectors.md`, "The Selected output"). Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
 | Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
 | Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
 

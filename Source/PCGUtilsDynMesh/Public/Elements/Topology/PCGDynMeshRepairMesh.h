@@ -46,7 +46,7 @@ public:
 	/** Maximum angle in degrees for planar dissolve. @Data requires a number in [0,180]. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Planar Cleanup", meta=(PCG_Overridable, EditCondition="bPlanarCleanup", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs PlanarAngle = FPCGUtilsInputShorthandDoubleAbs(0.1, TEXT("RepairPlanarAngle"));
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& Type) const override;
