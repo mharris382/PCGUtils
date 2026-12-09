@@ -76,4 +76,52 @@ namespace PCGUtilsDynMeshFaceRegion
 			for (const TArray<int32>& Loop : Border) { OutTriangles.Append(Loop); }
 		}
 	}
+
+	/** Every triangle of every loop, in order. */
+	inline void AppendLoops(const TArray<TArray<int32>>& Loops, TArray<int32>& OutTriangles)
+	{
+		for (const TArray<int32>& Loop : Loops) { OutTriangles.Append(Loop); }
+	}
+
+	/**
+	 * How far the border of one area can move in before it meets itself, estimated as the shortest distance from the
+	 * centroid of the area's border vertices to a border edge. Exact for convex areas that are regular about their centre
+	 * (squares, regular polygons, discs); an estimate otherwise. Infinity for an area with no border (a closed shell).
+	 */
+	inline double InsetCollapseDistance(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>& Area)
+	{
+		TSet<int32> InArea(Area);
+		TArray<UE::Geometry::FIndex2i> BorderEdges;
+		TSet<int32> BorderVertices;
+		for (const int32 TriangleID : Area)
+		{
+			if (!Mesh.IsTriangle(TriangleID)) { continue; }
+			const UE::Geometry::FIndex3i Edges = Mesh.GetTriEdges(TriangleID);
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				const UE::Geometry::FIndex2i EdgeTris = Mesh.GetEdgeT(Edges[Corner]);
+				const int32 Other = EdgeTris.A == TriangleID ? EdgeTris.B : EdgeTris.A;
+				if (Other == UE::Geometry::FDynamicMesh3::InvalidID || !InArea.Contains(Other))
+				{
+					const UE::Geometry::FIndex2i EdgeV = Mesh.GetEdgeV(Edges[Corner]);
+					BorderEdges.Add(EdgeV);
+					BorderVertices.Add(EdgeV.A);
+					BorderVertices.Add(EdgeV.B);
+				}
+			}
+		}
+		if (BorderEdges.IsEmpty()) { return TNumericLimits<double>::Max(); }
+		FVector3d Centre = FVector3d::Zero();
+		for (const int32 VertexID : BorderVertices) { Centre += Mesh.GetVertex(VertexID); }
+		Centre /= BorderVertices.Num();
+		double Shortest = TNumericLimits<double>::Max();
+		for (const UE::Geometry::FIndex2i& Edge : BorderEdges)
+		{
+			const FVector3d A = Mesh.GetVertex(Edge.A), B = Mesh.GetVertex(Edge.B);
+			const FVector3d AB = B - A;
+			const double T = FMath::Clamp((Centre - A).Dot(AB) / FMath::Max(AB.SquaredLength(), 1.e-24), 0.0, 1.0);
+			Shortest = FMath::Min(Shortest, (A + AB * T - Centre).Length());
+		}
+		return Shortest;
+	}
 }

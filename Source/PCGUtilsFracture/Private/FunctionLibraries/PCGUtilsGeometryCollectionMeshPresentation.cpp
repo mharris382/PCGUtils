@@ -2,7 +2,10 @@
 
 #include "FunctionLibraries/PCGUtilsGeometryCollectionMeshPresentation.h"
 
+#include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionPieceMesh.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
+#include "GeometryCollection/GeometryCollection.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshTransforms.h"
@@ -114,6 +117,58 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 
 			OutRanges.Add(Range);
 		}
+	}
+
+	int32 PresentCollectionPieces(
+		const UPCGGeometryCollectionData& InCollectionData,
+		TConstArrayView<int32> InPieces,
+		const FPresentationOptions& InOptions,
+		bool bPieceLocal,
+		TArray<FDynamicMesh3>& OutMeshes,
+		TArray<FCombinedPieceRange>& OutIdentities)
+	{
+		OutMeshes.Reset();
+		OutIdentities.Reset();
+		if (!InCollectionData.HasCollection())
+		{
+			return 0;
+		}
+		const FGeometryCollection& Collection = InCollectionData.GetCollection();
+
+		// Bone transforms are parent-relative, so collection space needs the global matrices. They are identity
+		// throughout this module's own round trip, which is why presenting is usually free.
+		TArray<FTransform> GlobalTransforms;
+		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Collection, GlobalTransforms);
+
+		OutMeshes.Reserve(InPieces.Num());
+		OutIdentities.Reserve(InPieces.Num());
+		for (const int32 BoneIndex : InPieces)
+		{
+			if (!Collection.TransformToGeometryIndex.IsValidIndex(BoneIndex))
+			{
+				continue;
+			}
+			const int32 GeometryIndex = Collection.TransformToGeometryIndex[BoneIndex];
+
+			// The shared, lazily-built canonical view: every consumer of this collection state converts each piece
+			// at most once between them.
+			const TSharedPtr<const FPCGUtilsGeometryCollectionPieceMeshView> View =
+				InCollectionData.GetPieceMeshCache().GetOrBuild(Collection, GeometryIndex);
+			if (!View.IsValid())
+			{
+				continue;
+			}
+
+			const FTransform BoneToTarget = bPieceLocal
+				? FTransform::Identity
+				: (GlobalTransforms.IsValidIndex(BoneIndex) ? GlobalTransforms[BoneIndex] : FTransform::Identity);
+			PresentPiece(*View, BoneToTarget, InOptions, OutMeshes.Emplace_GetRef());
+
+			FCombinedPieceRange& Identity = OutIdentities.Emplace_GetRef();
+			Identity.TransformIndex = BoneIndex;
+			Identity.GeometryIndex = GeometryIndex;
+		}
+		return OutIdentities.Num();
 	}
 
 	bool WriteBonePolygroupLayer(

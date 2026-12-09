@@ -209,6 +209,17 @@ FText UPCGDynMeshExpandContractSelectionSettings::GetNodeTooltipText() const
 		: LOCTEXT("ExpandTooltip", "Grows an incoming DynMesh selection to connected neighbouring elements for each iteration.");
 }
 
+EPCGChangeType UPCGDynMeshExpandContractSelectionSettings::GetChangeTypeForProperty(
+	FPropertyChangedEvent& PropertyChangedEvent) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExpandContractSelectionSettings, bContract))
+	{
+		ChangeType |= EPCGChangeType::Cosmetic;
+	}
+	return ChangeType;
+}
+
 TArray<FPCGPreConfiguredSettingsInfo>
 UPCGDynMeshExpandContractSelectionSettings::GetPreconfiguredInfo() const
 {

@@ -28,6 +28,11 @@ namespace
 		PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved VertexScale;
 		/** Only set on the per-invocation copy: this input's values, by vertex ID of the mesh before extrusion. */
 		TSharedPtr<const PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues> VertexValues;
+		/**
+		 * Only on the per-invocation copy, with Vertex Scale and Iterations: the evaluated vertex each new cap vertex took its
+		 * value from, so a later pass gives the moved cap the same values (the position match only works before it moves).
+		 */
+		mutable TMap<int32, int32> CarriedValueVertex;
 
 		virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 			FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override
@@ -91,12 +96,23 @@ namespace
 		virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
 			TArray<int32>& OutTriangles) const override
 		{
+			FPCGUtilsDynMeshTopologyPassResult PassResult;
+			const bool bOk = ApplyPass(Mesh, Selection, FPCGUtilsDynMeshTopologyPass(), PassResult);
+			OutTriangles = MoveTemp(PassResult.ResultTriangles);
+			return bOk;
+		}
+
+		virtual bool ApplyPass(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+			const FPCGUtilsDynMeshTopologyPass& Pass, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override
+		{
 			using namespace UE::Geometry;
+			// The pass amount is computed in double and narrowed once, so one pass at scale 1 is the old float exactly.
+			const float PassDistance = Pass.AmountScale == 1.0 ? Options.Distance : static_cast<float>(double(Options.Distance) * Pass.AmountScale);
 
 			// Per-vertex distance. FOffsetMeshRegion keeps interior vertex IDs but gives the region's boundary vertices
 			// (and bowtie or solid-shell duplicates) new IDs at the same position, so a vertex without a value takes the
 			// value of the evaluated vertex it was split from, found by position.
-			const double BaseDistance = Options.Distance;
+			const double BaseDistance = PassDistance;
 			TArray<FVector3d> EvaluatedPositions;
 			TUniquePtr<TPointHashGrid3d<int32>> EvaluatedGrid;
 			double MatchRadius = 0.0;
@@ -121,8 +137,16 @@ namespace
 				int32 ValueVertex = VertexID;
 				if (!VertexValues->HasValue(ValueVertex))
 				{
-					ValueVertex = Grid->FindNearestInRadius(Position, MatchRadius,
-						[&EvaluatedPositions, &Position](const int32& Other) { return FVector3d::DistSquared(EvaluatedPositions[Other], Position); }).Key;
+					if (const int32* Carried = CarriedValueVertex.Find(VertexID))
+					{
+						ValueVertex = *Carried;
+					}
+					else
+					{
+						ValueVertex = Grid->FindNearestInRadius(Position, MatchRadius,
+							[&EvaluatedPositions, &Position](const int32& Other) { return FVector3d::DistSquared(EvaluatedPositions[Other], Position); }).Key;
+						if (ValueVertex != INDEX_NONE) { CarriedValueVertex.Add(VertexID, ValueVertex); }
+					}
 				}
 				return ValueVertex == INDEX_NONE ? BaseDistance : VertexValues->Apply(ValueVertex, BaseDistance);
 			};
@@ -138,7 +162,7 @@ namespace
 					// applies DefaultOffsetDistance along that vector.
 					Extrude.ExtrusionVectorType = FOffsetMeshRegion::EVertexExtrusionVectorType::SelectionTriNormalsAngleWeightedAdjusted;
 					Extrude.MaxScaleForAdjustingTriNormalsOffset = FMath::Max(1.0, MaxCornerStretch);
-					Extrude.DefaultOffsetDistance = Options.Distance;
+					Extrude.DefaultOffsetDistance = PassDistance;
 				}
 				FVector3d Direction = Options.Direction;
 				if (ExtrudeDirection == EPCGUtilsDynMeshExtrudeDirection::AverageFaceNormal)
@@ -167,19 +191,21 @@ namespace
 						{ return Position + Direction * VertexDistance(VertexID, Position); };
 					}
 				}
-				Direction *= Options.Distance;
+				Direction *= PassDistance;
 				if (!VertexValues && ExtrudeDirection != EPCGUtilsDynMeshExtrudeDirection::FaceNormals)
 				{
 					Extrude.OffsetPositionFunc = [Direction](const FVector3d& Position, const FVector3d&, int32) { return Position + Direction; };
 				}
-				Extrude.bIsPositiveOffset = Options.Distance > 0;
+				Extrude.bIsPositiveOffset = PassDistance > 0;
 				Extrude.UVScaleFactor = Options.UVScale;
 				Extrude.bOffsetFullComponentsAsSolids = Options.bSolidsToShells;
 				if (!Extrude.Apply()) { return false; }
 				for (const auto& Region : Extrude.OffsetRegions)
 				{
 					PCGUtilsDynMeshFaceRegion::ApplyCapGroups(Mesh, Region.OffsetTids, Options.GroupOptions);
-					PCGUtilsDynMeshFaceRegion::AppendResult(Region.OffsetTids, Region.StitchTriangles, ResultRegion, OutTriangles);
+					PCGUtilsDynMeshFaceRegion::AppendResult(Region.OffsetTids, Region.StitchTriangles, ResultRegion, OutResult.ResultTriangles);
+					OutResult.PrimaryTriangles.Append(Region.OffsetTids);
+					PCGUtilsDynMeshFaceRegion::AppendLoops(Region.StitchTriangles, OutResult.SecondaryTriangles);
 				}
 			}
 			return true;
@@ -231,6 +257,18 @@ TArray<FPCGPinProperties> UPCGDynMeshExtrudeSettings::InputPinProperties() const
 	// Optional, so after the Selector.
 	PCGUtilsDynMeshVertexScale::AddPainterPin(Pins, VertexScale);
 	return Pins;
+}
+
+void UPCGDynMeshExtrudeSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	AddSelectorOutput(OutOutputs, TEXT("Cap"), TEXT("Cap"), LOCTEXT("CapOut", "Bound Selector: the cap, the selected faces moved to their new place. Faces natively. With Iterations, the last pass's."),
+		CapOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 1 }));
+	AddSelectorOutput(OutOutputs, TEXT("Sides"), TEXT("Sides"), LOCTEXT("SidesOut", "Bound Selector: the side faces joining the cap to where it was. Faces natively. With Iterations, the last pass's sides (every pass's with Outputs Cover All Passes)."),
+		SidesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("CapRim"), TEXT("Cap Rim"), LOCTEXT("CapRimOut", "Bound Selector: the edges between the cap and the sides. Edges natively; vertices are their ends; faces those either side."),
+		CapRimOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 1 }, { 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("BaseRim"), TEXT("Base Rim"), LOCTEXT("BaseRimOut", "Bound Selector: the edges where the sides meet the rest of the mesh, plus the sides' open edges (where the cap left an open border). Edges natively."),
+		BaseRimOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 2 }, { 0 }).AddOpenEdges({ 2 }));
 }
 
 TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshExtrudeSettings::CreateTopologyOperation(FPCGContext* Context) const

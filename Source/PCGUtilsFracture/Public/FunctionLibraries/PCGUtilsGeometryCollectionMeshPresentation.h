@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 
 struct FPCGUtilsGeometryCollectionPieceMeshView;
+class UPCGGeometryCollectionData;
 
 namespace UE::Geometry { class FDynamicMesh3; }
 
@@ -67,6 +68,26 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 		TArrayView<const FCombinedPieceRange> InPieceIdentities,
 		UE::Geometry::FDynamicMesh3& OutMesh,
 		TArray<FCombinedPieceRange>& OutRanges);
+
+	/**
+	 * Presents the given pieces of a collection, each through the data's shared piece-mesh cache - the one path every
+	 * mesh-shaped consumer uses, so `GC | To DynMesh` and the editor's GC preview cannot disagree about a piece.
+	 *
+	 * Pieces whose view cannot be built are skipped, so OutMeshes and OutIdentities stay index-aligned with each
+	 * other but not necessarily with InPieces. Identities carry TransformIndex and GeometryIndex; their triangle
+	 * ranges are filled by CombinePieces.
+	 *
+	 * @param bPieceLocal  Leave each piece about its own origin instead of placing it by its global bone transform
+	 *                     (collection space).
+	 * @return the number of pieces presented.
+	 */
+	PCGUTILSFRACTURE_API int32 PresentCollectionPieces(
+		const UPCGGeometryCollectionData& InCollectionData,
+		TConstArrayView<int32> InPieces,
+		const FPresentationOptions& InOptions,
+		bool bPieceLocal,
+		TArray<UE::Geometry::FDynamicMesh3>& OutMeshes,
+		TArray<FCombinedPieceRange>& OutIdentities);
 
 	/**
 	 * Writes each triangle's source bone index into a named PolyGroup layer, creating it if needed.

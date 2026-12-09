@@ -10,7 +10,6 @@
 #include "Elements/Selections/PCGDynMeshExpandToConnectedSelection.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshSelectionBoundaryFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
 #include "Elements/Selections/PCGDynMeshSelectionFromPointsFactory.h"
 #include "Elements/Selections/PCGDynMeshVertexColorSelectionFactory.h"
 #include "Elements/Selections/PCGSelectionBoundaryEdges.h"
@@ -33,7 +32,6 @@ bool FPCGDynMeshSelectionPaletteContractTest::RunTest(const FString&)
 		NewObject<UPCGDynMeshExpandContractSelectionSettings>(),
 		NewObject<UPCGDynMeshExpandToConnectedSelectionSettings>(),
 		NewObject<UPCGDynMeshPolygroupSelectionFactoryProviderSettings>(),
-		NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>(),
 		NewObject<UPCGDynMeshSelectionFromPointsFactoryProviderSettings>(),
 		NewObject<UPCGDynMeshVertexColorSelectionFactoryProviderSettings>(),
 		NewObject<UPCGSelectionBoundaryEdgesSettings>(),
@@ -101,9 +99,8 @@ bool FPCGDynMeshSelectionPaletteContractTest::RunTest(const FString&)
 			PCGUtilsDynMeshSelectionSourceConstants::SelectionPin);
 	}
 
-	const auto* Logic = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
-	TestEqual(TEXT("AND, OR, and NOT are three entries, not six"),
-		Logic->GetPreconfiguredInfo().Num(), 3);
+	// Select | AND / OR / NOT moved to PCGUtilsSelectors (2026-12-09); its three-entries check is
+	// PCGUtils.Selectors.Compound.DynMeshPalette there.
 
 	auto VerifyConvertedSource = [this](UPCGUtilsDynMeshSelectionSourceSettings* Settings, const TCHAR* Name)
 	{
@@ -150,10 +147,10 @@ bool FPCGDynMeshSelectionPaletteContractTest::RunTest(const FString&)
 			return Pin.Label == PCGSelectionFromSplineConstants::SplineInputPin;
 		}));
 
-	auto* EqualPriorityA = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
-	auto* HighPriority = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
-	auto* EqualPriorityB = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
-	auto* LowPriority = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
+	auto* EqualPriorityA = NewObject<UPCGDynMeshBoundsSelectionFactoryData>();
+	auto* HighPriority = NewObject<UPCGDynMeshBoundsSelectionFactoryData>();
+	auto* EqualPriorityB = NewObject<UPCGDynMeshBoundsSelectionFactoryData>();
+	auto* LowPriority = NewObject<UPCGDynMeshBoundsSelectionFactoryData>();
 	EqualPriorityA->Priority = 5;
 	HighPriority->Priority = 20;
 	EqualPriorityB->Priority = 5;

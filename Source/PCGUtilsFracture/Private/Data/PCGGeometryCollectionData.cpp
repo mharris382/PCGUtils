@@ -3,22 +3,41 @@
 #include "Data/PCGGeometryCollectionData.h"
 #include "Materials/MaterialInterface.h"
 
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "GeometryCollection/GeometryCollection.h"
+#include "Metadata/PCGAttributePropertySelector.h"
+#include "Metadata/PCGMetadata.h"
 #include "PCGContext.h"
 #include "Serialization/ArchiveCrc32.h"
 
 PCG_DEFINE_TYPE_INFO(FPCGGeometryCollectionDataTypeInfo, UPCGGeometryCollectionData)
 
+UPCGGeometryCollectionData::UPCGGeometryCollectionData(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// UPCGData leaves Metadata null; attribute sets create theirs the same way. Without it every stock attribute
+	// node fails on a GC wire with "invalid metadata".
+	Metadata = ObjectInitializer.CreateDefaultSubobject<UPCGMetadata>(this, TEXT("Metadata"));
+	for (const FPCGMetadataDomainID& DomainID : UPCGGeometryCollectionData::GetAllSupportedMetadataDomainIDs())
+	{
+		Metadata->SetupDomain(DomainID, DomainID == UPCGGeometryCollectionData::GetDefaultMetadataDomainID());
+	}
+}
+
 void UPCGGeometryCollectionData::Initialize(
 	const TSharedRef<const FGeometryCollection>& InCollection,
-	TArray<TObjectPtr<UMaterialInterface>> InMaterials)
+	TArray<TObjectPtr<UMaterialInterface>> InMaterials,
+	FName InBoneGuardAttributeName)
 {
+	BoneGuardAttributeName = InBoneGuardAttributeName.IsNone()
+		? PCGUtilsGeometryCollectionBones::DefaultGuardAttribute : InBoneGuardAttributeName;
 	Collection = InCollection;
 	Materials = MoveTemp(InMaterials);
 	CollectionId = FGuid::NewGuid();
 	Revision = 0;
 	StateId = FGuid::NewGuid();
 	PieceMeshCache = MakeShared<FPCGUtilsGeometryCollectionPieceMeshCache>();
+	PCGUtilsGeometryCollectionBones::InitializeEntries(*this);
 }
 
 void UPCGGeometryCollectionData::InitializeAsRevisionOf(
@@ -34,12 +53,36 @@ void UPCGGeometryCollectionData::InitializeAsRevisionOf(
 		Materials = InSource->Materials;
 		CollectionId = InSource->CollectionId;
 		Revision = InSource->Revision + 1;
+		BoneGuardAttributeName = InSource->BoneGuardAttributeName;
+		PCGUtilsGeometryCollectionBones::CarryAcrossRevision(*InSource, *this);
 	}
 	else
 	{
 		CollectionId = FGuid::NewGuid();
 		Revision = 0;
+		PCGUtilsGeometryCollectionBones::InitializeEntries(*this);
 	}
+}
+
+FPCGMetadataDomainID UPCGGeometryCollectionData::GetMetadataDomainIDFromSelector(
+	const FPCGAttributePropertySelector& InSelector) const
+{
+	if (InSelector.GetDomainName() == PCGUtilsGeometryCollectionBones::DomainName)
+	{
+		return PCGMetadataDomainID::Elements;
+	}
+	return Super::GetMetadataDomainIDFromSelector(InSelector);
+}
+
+bool UPCGGeometryCollectionData::SetDomainFromDomainID(
+	const FPCGMetadataDomainID& InDomainID, FPCGAttributePropertySelector& InOutSelector) const
+{
+	if (InDomainID == PCGMetadataDomainID::Elements)
+	{
+		InOutSelector.SetDomainName(PCGUtilsGeometryCollectionBones::DomainName, /*bResetExtraNames=*/false);
+		return true;
+	}
+	return Super::SetDomainFromDomainID(InDomainID, InOutSelector);
 }
 
 TSharedRef<FGeometryCollection> UPCGGeometryCollectionData::CreateMutableCopy() const
@@ -78,6 +121,14 @@ UPCGData* UPCGGeometryCollectionData::DuplicateData(FPCGContext* Context, bool b
 	NewData->CollectionId = CollectionId;
 	NewData->Revision = Revision;
 	NewData->StateId = StateId;
+	NewData->BoneGuardAttributeName = BoneGuardAttributeName;
+
+	// The metadata is the one part a duplicate may change (that is what attribute nodes duplicate for). Stock nodes
+	// that rebuild entries themselves (Sort, Delete) pass false and initialize it from ours.
+	if (bInitializeMetadata && Metadata && NewData->Metadata)
+	{
+		NewData->Metadata->InitializeAsCopy(FPCGMetadataInitializeParams(Metadata));
+	}
 	return NewData;
 }
 
@@ -93,11 +144,22 @@ void UPCGGeometryCollectionData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) 
 	Ar << LocalStateId;
 	Ar << LocalCollectionId;
 	Ar << LocalRevision;
+	FString GuardName = BoneGuardAttributeName.ToString();
+	Ar << GuardName;
 
 	for (const TObjectPtr<UMaterialInterface>& Material : Materials)
 	{
 		uint32 MaterialHash = Material ? GetTypeHash(Material->GetPathName()) : 0u;
 		Ar << MaterialHash;
+	}
+
+	// An attribute node's output keeps StateId (same collection) but not the same values, so without this an edited
+	// duplicate would share its input's cache key and downstream nodes would return stale results. Same call
+	// attribute sets and splines make; it hashes every attribute's values over every entry, which for bones (one
+	// entry each, plus the guard) is small next to anything a GC node then does.
+	if (Metadata)
+	{
+		Metadata->AddToCrc(Ar, bFullDataCrc);
 	}
 }
 

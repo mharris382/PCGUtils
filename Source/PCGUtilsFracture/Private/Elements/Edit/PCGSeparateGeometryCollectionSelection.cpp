@@ -3,6 +3,7 @@
 #include "Elements/Edit/PCGSeparateGeometryCollectionSelection.h"
 
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "FractureEngineEdit.h"
@@ -78,14 +79,20 @@ FPCGElementPtr UPCGSeparateGeometryCollectionSelectionSettings::CreateElement() 
 bool FPCGSeparateGeometryCollectionSelectionElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(
 		PCGSeparateGeometryCollectionSelectionConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* Source = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!Source || !Source->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "Separate GC Selection skipped an invalid GC input."), Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *Source, DataIndex))
+		{
 			continue;
 		}
 

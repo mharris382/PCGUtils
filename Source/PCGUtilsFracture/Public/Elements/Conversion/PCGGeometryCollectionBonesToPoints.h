@@ -219,6 +219,16 @@ public:
 	bool bOutputCluster = false;
 
 	/**
+	 * Copies every Bones-domain attribute of the GC (one value per bone, written by Create Attribute, Attribute
+	 * Math and so on with a bare name or @Bones.Name) onto the matching point, under the same name and type.
+	 * The GC_BoneId order guard is skipped (Output Bone Id writes it under its own setting). An attribute whose
+	 * name collides with one this node writes itself is skipped and warned about. Optional; on by default.
+	 * The way back is GC | Apply Points By Bone.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	bool bCopyBoneAttributes = true;
+
+	/**
 	 * Measure how much surface each pair of pieces shares, as edge attributes.
 	 *
 	 * Turns flood fill from "spread to neighbours" into "spread along strong joins first", which is much closer

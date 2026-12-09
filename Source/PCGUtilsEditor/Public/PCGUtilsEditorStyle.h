@@ -37,7 +37,16 @@ public:
 	static const FName VoxelPatternsInputPinIcon;
 	static const FName VoxelPatternsOutputPinIcon;
 
+	/**
+	 * Compact-node icons (the node body glyph of a node that ShouldDrawNodeCompact). The PCG editor resolves these in
+	 * its own style set, not ours, so Initialize also adds each of them to "PCGEditorStyle". Returns the names, for
+	 * the test that checks every one resolves there.
+	 */
+	static TArray<FName> GetCompactNodeIconNames();
+
 private:
+	static void RegisterCompactNodeIcons(const TSharedRef<FSlateStyleSet>& Style);
+	static void AddCompactNodeIconsToPCGEditorStyle();
 	static TSharedRef<FSlateStyleSet> Create();
 	static void RegisterActionIcons(const TSharedRef<FSlateStyleSet>& Style);
 	static TSharedPtr<FSlateStyleSet> StyleInstance;

@@ -235,9 +235,45 @@ void PCGUtilsStaticMeshDynMeshOutput::GroupPlacements(TConstArrayView<FPCGUtilsS
 	}
 }
 
+PCGUtilsStaticMeshDynMeshOutput::FSourceOptions PCGUtilsStaticMeshDynMeshOutput::MakeSourceOptions(
+	const UPCGGetStaticMeshDataSettings* Settings, TConstArrayView<FPCGUtilsStaticMeshPlacement> Placements,
+	TArray<FText>& OutWarnings)
+{
+	check(Settings);
+	FSourceOptions Source;
+	Source.Default = Settings->MakeSourceProcessing(FMath::Max(0, Settings->LODIndex));
+	Source.bScaleAfterProcessing = Settings->SourceQuality == EPCGUtilsStaticMeshSourceQuality::Simplified;
+
+	if (Settings->SourceQuality != EPCGUtilsStaticMeshSourceQuality::RenderLOD)
+	{
+		return Source;
+	}
+
+	// Render LOD clamps per asset, so each asset's key names the LOD it actually reads and assets that share it share entries.
+	for (const FPCGUtilsStaticMeshPlacement& Placement : Placements)
+	{
+		if (!Placement.StaticMesh || Source.PerMesh.Contains(Placement.StaticMesh))
+		{
+			continue;
+		}
+		const int32 NumLODs = Placement.StaticMesh->GetNumLODs();
+		const int32 Requested = FMath::Max(0, Settings->LODIndex);
+		const int32 Clamped = FMath::Clamp(Requested, 0, FMath::Max(0, NumLODs - 1));
+		if (Clamped != Requested)
+		{
+			OutWarnings.Add(FText::Format(LOCTEXT("LODClamped",
+				"Get Static Mesh Data: LOD Index is {0}, but Static Mesh '{1}' has {2} render LOD(s) (0 to {3}); its LOD {3} is read instead."),
+				FText::AsNumber(Requested), FText::FromString(Placement.StaticMesh->GetPathName()), FText::AsNumber(NumLODs),
+				FText::AsNumber(FMath::Max(0, NumLODs - 1))));
+		}
+		Source.PerMesh.Add(Placement.StaticMesh, Settings->MakeSourceProcessing(Clamped));
+	}
+	return Source;
+}
+
 PCGUtilsStaticMeshDynMeshOutput::FGroupMesh PCGUtilsStaticMeshDynMeshOutput::FindOrBuildGroupMesh(
 	TConstArrayView<FPCGUtilsStaticMeshPlacement> Placements, TConstArrayView<int32> Group, bool bSelfUnion,
-	const FGeometryScriptMeshSelfUnionOptions& SelfUnionOptions, TArray<FText>& OutWarnings)
+	const FGeometryScriptMeshSelfUnionOptions& SelfUnionOptions, TArray<FText>& OutWarnings, const FSourceOptions& Source)
 {
 	using namespace PCGUtilsStaticMeshDynMeshOutputPrivate;
 	check(IsInGameThread());
@@ -249,15 +285,16 @@ PCGUtilsStaticMeshDynMeshOutput::FGroupMesh PCGUtilsStaticMeshDynMeshOutput::Fin
 	}
 
 	FStaticMeshBrushCache& Cache = FStaticMeshBrushCache::Get();
-	// The asset as it is: highest available LOD, no simplification. Scale is baked per placement by the cache.
-	const FStaticMeshBrushProcessing Processing;
+	// Each asset is read as Source asks (Full Detail by default) and its placement's scale is applied by the cache.
+	const bool bScaleAfter = Source.bScaleAfterProcessing;
 
 	// One mesh and nothing to union: the per-asset entry is the result.
 	if (Group.Num() == 1 && !bSelfUnion)
 	{
 		const FPCGUtilsStaticMeshPlacement& Placement = Placements[Group[0]];
 		FText Error;
-		Result.Mesh = Cache.FindOrBuildBrushMesh(Placement.StaticMesh, Placement.WorldTransform.GetScale3D(), Processing, Error);
+		Result.Mesh = Cache.FindOrBuildBrushMesh(Placement.StaticMesh, Placement.WorldTransform.GetScale3D(),
+			Source.For(Placement.StaticMesh), Error, bScaleAfter);
 		Result.Frame = PlacementFrame(Placement);
 		if (!Result.Mesh)
 		{
@@ -289,7 +326,8 @@ PCGUtilsStaticMeshDynMeshOutput::FGroupMesh PCGUtilsStaticMeshDynMeshOutput::Fin
 		FGroupPart& Entry = Parts.AddDefaulted_GetRef();
 		Entry.PlacementIndex = Index;
 		Entry.Part = FStaticMeshBrushCache::MakeCombinedPart(
-			FStaticMeshBrushCache::MakeMeshKey(Placement.StaticMesh, Placement.WorldTransform.GetScale3D(), Processing),
+			FStaticMeshBrushCache::MakeMeshKey(Placement.StaticMesh, Placement.WorldTransform.GetScale3D(),
+				Source.For(Placement.StaticMesh), bScaleAfter),
 			PlacementFrame(Placement).GetRelativeTransform(Result.Frame));
 	}
 	Algo::StableSort(Parts, [](const FGroupPart& A, const FGroupPart& B) { return FStaticMeshBrushCache::CombinedPartLess(A.Part, B.Part); });
@@ -332,7 +370,7 @@ PCGUtilsStaticMeshDynMeshOutput::FGroupMesh PCGUtilsStaticMeshDynMeshOutput::Fin
 
 		FText Error;
 		const TSharedPtr<const FStaticMeshBrushCachedMesh> Processed = Cache.FindOrBuildBrushMesh(
-			Placement.StaticMesh, Placement.WorldTransform.GetScale3D(), Processing, Error);
+			Placement.StaticMesh, Placement.WorldTransform.GetScale3D(), Source.For(Placement.StaticMesh), Error, bScaleAfter);
 		if (!Processed)
 		{
 			Built->Warnings.Add(FText::Format(LOCTEXT("PlacementLeftOut", "Get Static Mesh Data: {0} was left out of its merged DynMesh: {1}."),
@@ -396,6 +434,17 @@ void PCGUtilsStaticMeshDynMeshOutput::Emit(FPCGContext* Context, const UPCGGetSt
 	TRACE_CPUPROFILER_EVENT_SCOPE(PCGUtilsStaticMeshDynMeshOutput::Emit);
 	check(Context && Settings);
 
+	FStaticMeshBrushCache& Cache = FStaticMeshBrushCache::Get();
+	const FStaticMeshBrushCacheStats StatsBefore = Cache.GetStats();
+	const double StartSeconds = FPlatformTime::Seconds();
+
+	TArray<FText> SourceWarnings;
+	const FSourceOptions Source = MakeSourceOptions(Settings, Placements, SourceWarnings);
+	for (const FText& Warning : SourceWarnings)
+	{
+		PCGLog::LogWarningOnGraph(Warning, Context);
+	}
+
 	TArray<TArray<int32>> Groups;
 	GroupPlacements(Placements, Settings->MergeBehavior, Settings->OverlapPadding, Groups);
 
@@ -408,7 +457,7 @@ void PCGUtilsStaticMeshDynMeshOutput::Emit(FPCGContext* Context, const UPCGGetSt
 	for (const TArray<int32>& Group : Groups)
 	{
 		TArray<FText> Warnings;
-		const FGroupMesh GroupMesh = FindOrBuildGroupMesh(Placements, Group, Settings->bSelfUnion, Settings->SelfUnionOptions, Warnings);
+		const FGroupMesh GroupMesh = FindOrBuildGroupMesh(Placements, Group, Settings->bSelfUnion, Settings->SelfUnionOptions, Warnings, Source);
 		for (const FText& Warning : Warnings)
 		{
 			PCGLog::LogWarningOnGraph(Warning, Context);
@@ -431,7 +480,7 @@ void PCGUtilsStaticMeshDynMeshOutput::Emit(FPCGContext* Context, const UPCGGetSt
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
 		Output.Data = OutputData;
-		Output.Pin = PCGPinConstants::DefaultOutputLabel;
+		Output.Pin = UPCGGetStaticMeshDataSettings::DynMeshPinLabel;
 
 		// Tags of every component and actor in the group. What identifies one source (its asset, its component) is
 		// written only when the whole group shares it.
@@ -472,8 +521,14 @@ void PCGUtilsStaticMeshDynMeshOutput::Emit(FPCGContext* Context, const UPCGGetSt
 		}
 	}
 
-	UE_LOG(LogPCGUtilsDynMesh, Verbose, TEXT("Get Static Mesh Data: %d meshes in %d DynMeshes; %d self-unioned results reused from the cache."),
-		Placements.Num(), NumEmitted, NumFromCache);
+	const FStaticMeshBrushCacheStats StatsAfter = Cache.GetStats();
+	UE_LOG(LogPCGUtilsDynMesh, Verbose, TEXT("Get Static Mesh Data: %d meshes in %d DynMeshes in %.1f ms (Source Quality %s); ")
+		TEXT("%d self-unioned results reused from the cache; asset cache %lld hits, %lld misses, %lld reads, %lld simplifications, %lld scaled copies."),
+		Placements.Num(), NumEmitted, (FPlatformTime::Seconds() - StartSeconds) * 1000.0,
+		*StaticEnum<EPCGUtilsStaticMeshSourceQuality>()->GetDisplayValueAsText(Settings->SourceQuality).ToString(), NumFromCache,
+		StatsAfter.BrushHits - StatsBefore.BrushHits, StatsAfter.BrushMisses - StatsBefore.BrushMisses,
+		StatsAfter.Reads - StatsBefore.Reads, StatsAfter.Simplifications - StatsBefore.Simplifications,
+		StatsAfter.ScaledCopies - StatsBefore.ScaledCopies);
 }
 
 #undef LOCTEXT_NAMESPACE

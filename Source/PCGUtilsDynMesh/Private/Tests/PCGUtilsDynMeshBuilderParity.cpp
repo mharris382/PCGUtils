@@ -13,9 +13,9 @@
 #include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
+#include "PCGComponent.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "PCGSettings.h"
@@ -72,7 +72,8 @@ namespace PCGUtilsDynMeshBuilderParity
 
 		/** Runs one node once. Builder and concrete inputs both go on its main pin, tags kept. */
 		FPCGDataCollection RunElement(UPCGSettings* Settings, const TArray<FPCGTaggedData>& MainInputs,
-			const UPCGUtilsDynMeshSelectionFactoryData* Selector, const TArray<FPCGTaggedData>& ExtraInputs = {})
+			const UPCGUtilsDynMeshSelectionFactoryData* Selector, const TArray<FPCGTaggedData>& ExtraInputs = {},
+			UPCGComponent* ExecutionSource = nullptr)
 		{
 			FPCGDataCollection Input;
 			const FName MainPin = MainInputPin(Settings);
@@ -90,7 +91,7 @@ namespace PCGUtilsDynMeshBuilderParity
 			Input.TaggedData.Append(ExtraInputs);
 			Input.TaggedData.Emplace_GetRef().Data = Settings;
 			const FPCGElementPtr Element = Settings->GetElement();
-			TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
+			TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, ExecutionSource, nullptr)));
 			Context->AsyncState.bIsRunningOnMainThread = true;
 			Context->AsyncState.NumAvailableTasks = 1;
 			for (int32 Attempt = 0; Attempt < 16; ++Attempt)
@@ -122,11 +123,29 @@ namespace PCGUtilsDynMeshBuilderParity
 		 * Returns one mesh per seed index (null where the seed produced nothing).
 		 */
 		TArray<const UPCGDynamicMeshData*> Realize(const UPCGUtilsDynMeshBuilderFactoryData* Builder,
-			const TArray<FTransform>& Transforms, const FBox& Bounds, bool bOneDataset, TArray<FPCGTaggedData>* OutTagged = nullptr)
+			const TArray<FTransform>& Transforms, const FBox& Bounds, bool bOneDataset, TArray<FPCGTaggedData>* OutTagged = nullptr,
+			const FOptions* NoSeedsOptions = nullptr)
 		{
 			TArray<const UPCGDynamicMeshData*> Meshes;
 			Meshes.Init(nullptr, Transforms.Num());
 			FPCGContext Context;
+			if (NoSeedsOptions)
+			{
+				// One implicit seed: the No Seeds output, tagged as seed 0 so the realised-first run can track it.
+				Context.ExecutionSource = NoSeedsOptions->ExecutionSource;
+				FPCGTaggedData& BuilderInput = Context.InputData.TaggedData.Emplace_GetRef();
+				BuilderInput.Pin = PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin;
+				BuilderInput.Data = Builder;
+				PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(&Context, NoSeedsOptions->Space,
+					EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Builder parity")));
+				for (FPCGTaggedData& Output : Context.OutputData.TaggedData)
+				{
+					Output.Tags.Add(SeedTag(0));
+					if (Meshes.IsValidIndex(0)) { Meshes[0] = Cast<UPCGDynamicMeshData>(Output.Data); }
+					if (OutTagged) { OutTagged->Add(Output); }
+				}
+				return Meshes;
+			}
 			if (bOneDataset)
 			{
 				FPCGTaggedData& Seeds = Context.InputData.TaggedData.Emplace_GetRef();
@@ -449,12 +468,15 @@ namespace PCGUtilsDynMeshBuilderParity
 			Name.RemoveFromEnd(TEXT("FactoryData"));
 			Name.RemoveFromEnd(TEXT("SelectionFactory"));
 			Name.RemoveFromEnd(TEXT("Selection"));
-			if (const UPCGDynMeshSelectionFactoryGroupData* Group = Cast<UPCGDynMeshSelectionFactoryGroupData>(Selector))
+			// AND / OR / NOT live in PCGUtilsSelectors; they name themselves and list their operands.
+			const FString Composition = Selector->GetCompositionLabel();
+			if (!Composition.IsEmpty())
 			{
+				TArray<const UPCGUtilsDynMeshSelectionFactoryData*> ChildSelectors;
+				Selector->GetChildSelectors(ChildSelectors);
 				TArray<FString> Children;
-				for (const UPCGUtilsDynMeshSelectionFactoryData* Child : Group->ChildFactories) { Children.Add(DescribeSelector(Child)); }
-				Name = FString::Printf(TEXT("%s(%s)"), *StaticEnum<EPCGUtilsDynMeshSelectionFactoryGroupMode>()->GetDisplayNameTextByValue(
-					static_cast<int64>(Group->Mode)).ToString(), *FString::Join(Children, TEXT(", ")));
+				for (const UPCGUtilsDynMeshSelectionFactoryData* Child : ChildSelectors) { Children.Add(DescribeSelector(Child)); }
+				Name = FString::Printf(TEXT("%s(%s)"), *Composition, *FString::Join(Children, TEXT(", ")));
 			}
 			return Selector->bInvertSelection ? TEXT("Inverted ") + Name : Name;
 		}
@@ -565,7 +587,7 @@ namespace PCGUtilsDynMeshBuilderParity
 		}
 
 		const UPCGUtilsDynMeshBuilderFactoryData* BuildChainInternal(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
-			TArray<FPCGDataCollection>& OutOutputs, TArray<FString>* Notes)
+			TArray<FPCGDataCollection>& OutOutputs, TArray<FString>* Notes, UPCGComponent* ExecutionSource = nullptr)
 		{
 			const UPCGUtilsDynMeshBuilderFactoryData* Chain = Leaf;
 			for (int32 StepIndex = 0; StepIndex < Steps.Num() && Chain; ++StepIndex)
@@ -575,7 +597,7 @@ namespace PCGUtilsDynMeshBuilderParity
 				In.Data = Chain;
 				TArray<FPCGTaggedData> Extra = Step.ExtraInputs;
 				Extra.Append(Step.ExtraBuilderInputs);
-				const FPCGDataCollection Output = RunElement(Step.Settings, { In }, SelectorFor(Step, StepIndex, OutOutputs, TEXT("Builder"), Notes), Extra);
+				const FPCGDataCollection Output = RunElement(Step.Settings, { In }, SelectorFor(Step, StepIndex, OutOutputs, TEXT("Builder"), Notes), Extra, ExecutionSource);
 				const TArray<FPCGTaggedData> Main = Output.GetInputsByPin(MainOutputPin(Step.Settings));
 				Chain = Main.IsEmpty() ? nullptr : Cast<UPCGUtilsDynMeshBuilderFactoryData>(Main[0].Data);
 				OutOutputs.Add(Output);
@@ -585,11 +607,28 @@ namespace PCGUtilsDynMeshBuilderParity
 		}
 	}
 
+	const UPCGDynamicMeshData* RealizeWithoutSeeds(const UPCGUtilsDynMeshBuilderFactoryData* Builder,
+		EPCGUtilsDynMeshBuilderSpace Space, UPCGComponent* ExecutionSource)
+	{
+		FOptions Options;
+		Options.bNoSeeds = true;
+		Options.Space = Space;
+		Options.ExecutionSource = ExecutionSource;
+		const TArray<const UPCGDynamicMeshData*> Meshes = Realize(Builder, { FTransform::Identity }, FBox(), false, nullptr, &Options);
+		return Meshes.IsEmpty() ? nullptr : Meshes[0];
+	}
+
+	FPCGDataCollection RunNode(UPCGSettings* Settings, const TArray<FPCGTaggedData>& MainInputs,
+		const TArray<FPCGTaggedData>& ExtraInputs, UPCGComponent* ExecutionSource)
+	{
+		return RunElement(Settings, MainInputs, nullptr, ExtraInputs, ExecutionSource);
+	}
+
 	const UPCGUtilsDynMeshBuilderFactoryData* BuildChain(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
-		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors)
+		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors, UPCGComponent* ExecutionSource)
 	{
 		TArray<FPCGDataCollection> Outputs;
-		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, Outputs, nullptr);
+		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, Outputs, nullptr, ExecutionSource);
 		if (OutResultSelectors)
 		{
 			OutResultSelectors->Reset();
@@ -605,20 +644,22 @@ namespace PCGUtilsDynMeshBuilderParity
 		for (const FStep& Step : Steps) { StepNames.Add(DescribeStep(Step)); }
 		Report.Chain = TEXT("Leaf -> ") + FString::Join(StepNames, TEXT(" -> "));
 
-		const TArray<FTransform> Transforms = Options.SeedTransforms.IsEmpty() ? DefaultSeeds() : Options.SeedTransforms;
+		const TArray<FTransform> Transforms = Options.bNoSeeds ? TArray<FTransform>{ FTransform::Identity }
+			: Options.SeedTransforms.IsEmpty() ? DefaultSeeds() : Options.SeedTransforms;
+		const FOptions* NoSeeds = Options.bNoSeeds ? &Options : nullptr;
 		Report.Seeds.SetNum(Transforms.Num());
 		if (!Leaf) { Report.Notes.Add(TEXT("no leaf Builder")); return Report; }
 
 		// As a Builder: one deferred chain, realised at the end.
 		TArray<FPCGDataCollection> BuilderOutputs;
-		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, BuilderOutputs, &Report.Notes);
+		const UPCGUtilsDynMeshBuilderFactoryData* Chain = BuildChainInternal(Leaf, Steps, BuilderOutputs, &Report.Notes, Options.ExecutionSource);
 		const TArray<const UPCGDynamicMeshData*> BuilderMeshes = Chain
-			? Realize(Chain, Transforms, Options.SeedBounds, /*bOneDataset=*/false) : TArray<const UPCGDynamicMeshData*>();
+			? Realize(Chain, Transforms, Options.SeedBounds, /*bOneDataset=*/false, nullptr, NoSeeds) : TArray<const UPCGDynamicMeshData*>();
 
 		// Realised first: the same nodes on the realised meshes, every seed an input of one node run.
 		TArray<FPCGDataCollection> ImmediateOutputs;
 		TArray<FPCGTaggedData> Current;
-		Realize(Leaf, Transforms, Options.SeedBounds, /*bOneDataset=*/false, &Current);
+		Realize(Leaf, Transforms, Options.SeedBounds, /*bOneDataset=*/false, &Current, NoSeeds);
 		for (int32 StepIndex = 0; StepIndex < Steps.Num() && !Current.IsEmpty(); ++StepIndex)
 		{
 			const FStep& Step = Steps[StepIndex];
@@ -626,14 +667,14 @@ namespace PCGUtilsDynMeshBuilderParity
 			for (const FPCGTaggedData& BuilderInput : Step.ExtraBuilderInputs)
 			{
 				const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(BuilderInput.Data);
-				for (const UPCGDynamicMeshData* Mesh : Builder ? Realize(Builder, Transforms, Options.SeedBounds, /*bOneDataset=*/false) : TArray<const UPCGDynamicMeshData*>())
+				for (const UPCGDynamicMeshData* Mesh : Builder ? Realize(Builder, Transforms, Options.SeedBounds, /*bOneDataset=*/false, nullptr, NoSeeds) : TArray<const UPCGDynamicMeshData*>())
 				{
 					if (!Mesh) { continue; }
 					FPCGTaggedData& Tagged = Extra.Emplace_GetRef(BuilderInput);
 					Tagged.Data = Mesh;
 				}
 			}
-			const FPCGDataCollection Output = RunElement(Step.Settings, Current, SelectorFor(Step, StepIndex, ImmediateOutputs, TEXT("Realised first"), &Report.Notes), Extra);
+			const FPCGDataCollection Output = RunElement(Step.Settings, Current, SelectorFor(Step, StepIndex, ImmediateOutputs, TEXT("Realised first"), &Report.Notes), Extra, Options.ExecutionSource);
 			Current = Output.GetInputsByPin(MainOutputPin(Step.Settings));
 			ImmediateOutputs.Add(Output);
 		}
@@ -739,7 +780,7 @@ namespace PCGUtilsDynMeshBuilderParity
 			}
 		}
 
-		if (Options.bCheckSharedSeedRealize && Chain)
+		if (Options.bCheckSharedSeedRealize && Chain && !Options.bNoSeeds)
 		{
 			const TArray<const UPCGDynamicMeshData*> Shared = Realize(Chain, Transforms, Options.SeedBounds, /*bOneDataset=*/true);
 			for (int32 Index = 0; Index < Transforms.Num(); ++Index)

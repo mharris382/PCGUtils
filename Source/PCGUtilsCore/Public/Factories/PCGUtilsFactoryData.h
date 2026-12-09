@@ -40,9 +40,21 @@ class PCGUTILSCORE_API UPCGUtilsFactoryData : public UPCGParamData
 	GENERATED_BODY()
 
 public:
-	/** Execution order when several factories share one pin. Lower runs first; ties keep connection order. */
+	/**
+	 * Order when several factories share one pin. GetInputFactories hands them over lowest first (ties keep
+	 * connection order), and most consumers run them in that order. DynMesh Selectors are the exception: Realize
+	 * Selection and the DynMesh AND / OR re-sort them highest first (PCGUtilsDynMeshSelectionFactories::SortByPriority),
+	 * so a cheap or likely-to-fail selector given a higher Priority is tested first. For selectors the order never
+	 * changes what is selected, only how soon AND / OR can stop.
+	 */
 	UPROPERTY()
 	int32 Priority = 0;
+
+	/**
+	 * Whether Priority can change what this factory produces, and so belongs in its Crc. True by default; a
+	 * compound selector (AND / OR / NOT), whose answer does not depend on its own Priority, returns false.
+	 */
+	virtual bool PriorityAffectsResult() const { return true; }
 
 	/** One-time setup while the authoring node is still executing. Return false (already logged) to abort. */
 	virtual bool Prepare(FPCGContext* InContext) { return true; }

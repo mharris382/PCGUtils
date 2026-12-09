@@ -94,6 +94,12 @@ struct PCGUTILSFRACTURE_API FPCGUtilsGeometryCollectionPublishOptions
 	 * what makes those usable at all.
 	 */
 	bool bRegenerateLevel = true;
+
+	/**
+	 * PublishNewLineage only: the name of the Bones-domain order guard the new lineage carries (every revision keeps
+	 * it). None keeps the default, GC_BoneId. Lineage-starting nodes pass their Bone Guard Attribute Name setting.
+	 */
+	FName BoneGuardAttributeName = NAME_None;
 };
 
 /**

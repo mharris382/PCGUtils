@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256">
+  <defs>
+    <style>
+      .cls-1{fill:#cccccc}
+    </style>
+    <filter id="filter-1" filterUnits="userSpaceOnUse" x="17" y="49" width="222" height="158" data-vc-blend="multiply" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="0"/><feOffset dx="2" dy="2" result="shadow"/><feFlood flood-color="#000000" flood-opacity="0.15"/><feComposite in2="shadow" operator="in" result="paint"/><feMerge><feMergeNode in="paint"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <title>Selection_Contract</title>
+  <g id="Layer_1" data-name="Layer 1">
+  </g>
+  <g id="Layer_3" data-name="Layer 3">
+    <g filter="url(#filter-1)">
+      <g>
+        <g>
+          <g>
+            <path d="M32 122.5 L38.667 122.5 L38.667 133.5 L32 133.5 Z M52 122.5 L65.333 122.5 L65.333 133.5 L52 133.5 Z M78.667 122.5 L92 122.5 L92 133.5 L78.667 133.5 Z M105.333 122.5 L112 122.5 L112 133.5 L105.333 133.5 Z" class="cls-1"/>
+            <path d="M21 128 L65 84 L72.778 91.778 L36.556 128 L72.778 164.222 L65 172 Z" class="cls-1"/>
+          </g>
+        </g>
+        <g>
+          <g>
+            <path d="M224 133.5 L217.333 133.5 L217.333 122.5 L224 122.5 Z M204 133.5 L190.667 133.5 L190.667 122.5 L204 122.5 Z M177.333 133.5 L164 133.5 L164 122.5 L177.333 122.5 Z M150.667 133.5 L144 133.5 L144 122.5 L150.667 122.5 Z" class="cls-1"/>
+            <path d="M235 128 L191 172 L183.222 164.222 L219.444 128 L183.222 91.778 L191 84 Z" class="cls-1"/>
+          </g>
+        </g>
+        <g>
+          <g>
+            <path d="M133.5 64 L133.5 70 L122.5 70 L122.5 64 Z M133.5 82 L133.5 94 L122.5 94 L122.5 82 Z M133.5 106 L133.5 112 L122.5 112 L122.5 106 Z" class="cls-1"/>
+            <path d="M128 53 L172 97 L164.222 104.778 L128 68.556 L91.778 104.778 L84 97 Z" class="cls-1"/>
+          </g>
+        </g>
+        <g>
+          <g>
+            <path d="M122.5 192 L122.5 186 L133.5 186 L133.5 192 Z M122.5 174 L122.5 162 L133.5 162 L133.5 174 Z M122.5 150 L122.5 144 L133.5 144 L133.5 150 Z" class="cls-1"/>
+            <path d="M128 203 L84 159 L91.778 151.222 L128 187.444 L164.222 151.222 L172 159 Z" class="cls-1"/>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+  <g id="contract">
+  </g>
+</svg>

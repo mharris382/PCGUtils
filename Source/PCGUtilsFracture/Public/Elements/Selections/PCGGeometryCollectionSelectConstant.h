@@ -32,7 +32,7 @@ protected:
  * A fixed GC Selector that always resolves to every bone or to no bones.
  *
  * Useful as a neutral placeholder while building a selection graph, or as an explicit "everything"/"nothing"
- * leaf for Selection Logic. Only the two named aliases appear in the context menu; there is no third,
+ * leaf for GC | Select | AND / OR / NOT. Only the two named aliases appear in the context menu; there is no third,
  * unconfigured default.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections|Constants",

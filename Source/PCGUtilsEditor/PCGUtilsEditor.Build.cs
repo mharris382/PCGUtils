@@ -22,6 +22,9 @@ public class PCGUtilsEditor : ModuleRules
 				"PCGUtilsTextures",
 				"PCGUtilsFracture",
 				"PCGUtilsVoxel",
+				// The Selector pin type (FPCGUtilsSelectorDataTypeInfo) gets the selector pin icons here. Nothing
+				// depends on PCGUtilsSelectors, so the editor module may.
+				"PCGUtilsSelectors",
                 "PCG",
                 "SlateCore",
                 "Slate",
@@ -88,6 +91,12 @@ public class PCGUtilsEditor : ModuleRules
                 "ComponentVisualizers"
             }
         );
+
+        // FGeometryCollection (Chaos) for the GC data visualisation (DataVisualizations/PCGUtilsGeometryCollectionDisplay),
+        // set up the same way PCGUtilsFracture pulls it in.
+        SetupModulePhysicsSupport(Target);
+        // FDataflowTransformSelection, which GC Selectors evaluate into (the GC visualisation tests resolve one).
+        PrivateDependencyModuleNames.Add("DataflowCore");
 
         // Authoring modules. Only Private/ComponentsEditor may include their headers (PCGUtils.Modules.AuthoringBoundary).
         // To remove them, delete these two names, that folder, and its Register/Unregister calls in PCGUtilsEditor.cpp.

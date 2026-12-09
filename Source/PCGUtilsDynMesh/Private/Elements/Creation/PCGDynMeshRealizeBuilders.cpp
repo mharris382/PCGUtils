@@ -297,10 +297,191 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 	return true;
 }
 
+FBox PCGUtilsDynMeshBuilderRealization::GetAuthoredFallbackBounds()
+{
+	return FBox(FVector(-50.0), FVector(50.0));
+}
+
+FPCGUtilsDynMeshBuildContext PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext(
+	FPCGContext* Context, EPCGUtilsDynMeshBuilderSpace Space, const FText& NodeNameForMessages)
+{
+	FPCGUtilsDynMeshBuildContext BuildContext;
+	BuildContext.Context = Context;
+	BuildContext.bAuthored = true;
+	BuildContext.AuthoredSpace = Space;
+	BuildContext.SeedLocalBounds = GetAuthoredFallbackBounds();
+	BuildContext.SeedIndex = 0;
+	if (Space == EPCGUtilsDynMeshBuilderSpace::World)
+	{
+		// A seed at the world origin, converted exactly as Seed Points mode converts every seed.
+		if (const AActor* TargetActor = Context ? Context->GetTargetActor(nullptr) : nullptr)
+		{
+			BuildContext.SeedTransform = FTransform::Identity.GetRelativeTransform(TargetActor->GetActorTransform());
+		}
+		else
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AuthoredWorldNoActor",
+				"{0}: Space is World but no target actor could be resolved, so the Builder origin is the identity (as Actor Local)."),
+				NodeNameForMessages), Context);
+		}
+	}
+	return BuildContext;
+}
+
+bool PCGUtilsDynMeshBuilderRealization::BuildAuthored(
+	FPCGContext* Context, const UPCGUtilsDynMeshBuilderFactoryData& Builder, EPCGUtilsDynMeshBuilderSpace Space,
+	const FText& NodeNameForMessages, FPCGUtilsDynMeshBuildResult& OutResult)
+{
+	const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Builder.CreateOperation(Context);
+	if (!Operation)
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("AuthoredOperationFailed",
+			"{0} could not create an operation from one of its Builder inputs."), NodeNameForMessages), Context);
+		return false;
+	}
+	return Operation->Build(MakeAuthoredBuildContext(Context, Space, NodeNameForMessages), OutResult) && OutResult.IsValid();
+}
+
+bool PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
+	FPCGContext* Context,
+	EPCGUtilsDynMeshBuilderSpace Space,
+	EPCGUtilsDynMeshBuilderOutputMode OutputMode,
+	const FText& NodeNameForMessages)
+{
+	TArray<TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData>> Factories;
+	if (!PCGUtilsDynMeshFactories::GetInputFactories(
+		Context, PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin, Factories,
+		PCGUtilsDynMeshFactories::GetBuilderFactoryTypes(), /*bRequired=*/true))
+	{
+		return true;
+	}
+
+	if (!Context->InputData.GetInputsByPin(PCGDynMeshRealizeBuildersConstants::SeedsPin).IsEmpty())
+	{
+		// Only reachable when Mode is overridden to No Seeds: the pin is not there otherwise.
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("SeedsIgnored",
+			"{0}: Mode is No Seeds, so the data on the Seeds pin was ignored."), NodeNameForMessages), Context);
+	}
+
+	// Each Builder's tags, from the first connection that carried it (GetInputFactories keeps one entry per object).
+	TMap<const UPCGData*, TSet<FString>> BuilderTags;
+	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin))
+	{
+		if (Input.Data && !BuilderTags.Contains(Input.Data))
+		{
+			BuilderTags.Add(Input.Data, Input.Tags);
+		}
+	}
+
+	TArray<TSharedPtr<FPCGUtilsDynMeshBuilderOperation>> Operations;
+	Operations.Reserve(Factories.Num());
+	for (const UPCGUtilsDynMeshBuilderFactoryData* Factory : Factories)
+	{
+		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Factory->CreateOperation(Context);
+		if (!Operation)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BuilderOperationFailedNoSeeds",
+				"{0} could not create an operation from one of its Builder inputs."), NodeNameForMessages), Context);
+			return true;
+		}
+		Operations.Add(MoveTemp(Operation));
+	}
+
+	const FPCGUtilsDynMeshBuildContext BuildContext = MakeAuthoredBuildContext(Context, Space, NodeNameForMessages);
+
+	struct FAuthoredBuild
+	{
+		UDynamicMesh* Mesh = nullptr;
+		TArray<UMaterialInterface*> Materials;
+		TSet<FString> Tags;
+	};
+	TArray<FAuthoredBuild> Builds;
+	TSet<FString> AllTags;
+	for (int32 Index = 0; Index < Operations.Num(); ++Index)
+	{
+		const TSet<FString>* Tags = BuilderTags.Find(Factories[Index].Get());
+		if (Tags)
+		{
+			AllTags.Append(*Tags);
+		}
+
+		FPCGUtilsDynMeshBuildResult BuildResult;
+		if (!Operations[Index]->Build(BuildContext, BuildResult) || !BuildResult.IsValid())
+		{
+			// The Builder logged why. As in Seed Points mode, a failed Builder contributes nothing.
+			continue;
+		}
+		FAuthoredBuild& Build = Builds.AddDefaulted_GetRef();
+		Build.Mesh = BuildResult.MeshData->GetMutableDynamicMesh();
+		for (UMaterialInterface* Material : BuildResult.MeshData->GetMaterials())
+		{
+			Build.Materials.Add(Material);
+		}
+		if (Tags)
+		{
+			Build.Tags = *Tags;
+		}
+	}
+
+	auto EmitAuthoredMesh = [Context](UDynamicMesh* Mesh, const TArray<UMaterialInterface*>& Materials, const TSet<FString>& Tags)
+	{
+		UPCGDynamicMeshData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshData>(Context);
+		OutputData->Initialize(Mesh, /*bCanTakeOwnership=*/true, Materials);
+		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
+		Output.Data = OutputData;
+		Output.Pin = PCGPinConstants::DefaultOutputLabel;
+		Output.Tags = Tags;
+	};
+
+	const bool bSplitByBuilder =
+		OutputMode == EPCGUtilsDynMeshBuilderOutputMode::PerBuilder ||
+		OutputMode == EPCGUtilsDynMeshBuilderOutputMode::PerBuilderPerSeed;
+	if (bSplitByBuilder)
+	{
+		// The realised mesh is emitted as built, so its vertex and triangle IDs are the ones the chain made.
+		for (const FAuthoredBuild& Build : Builds)
+		{
+			EmitAuthoredMesh(Build.Mesh, Build.Materials, Build.Tags);
+		}
+		return true;
+	}
+
+	if (Builds.Num() == 1)
+	{
+		// One Builder: the same mesh as Per Builder, element IDs included (appending would compact them).
+		EmitAuthoredMesh(Builds[0].Mesh, Builds[0].Materials, AllTags);
+		return true;
+	}
+
+	// Several Builders in one mesh, composed exactly as Seed Points mode composes them for one seed. With none built
+	// this is an empty mesh, as Per Seed emits for a seed whose Builders all failed.
+	UDynamicMesh* Target = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Context);
+	TArray<UMaterialInterface*> ComposedMaterials;
+	for (const FAuthoredBuild& Build : Builds)
+	{
+		ShiftMaterialIDs(Build.Mesh, ComposedMaterials.Num());
+		ComposedMaterials.Append(Build.Materials);
+		UGeometryScriptLibrary_MeshBasicEditFunctions::AppendMeshTransformed(
+			Target, Build.Mesh, TArray<FTransform>{FTransform::Identity}, FTransform::Identity);
+	}
+	EmitAuthoredMesh(Target, ComposedMaterials, AllTags);
+	return true;
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshRealizeBuildersSettings::GetDefaultNodeTitle() const
 {
 	return LOCTEXT("NodeTitle", "DynMesh | Realize Builders");
+}
+
+EPCGChangeType UPCGDynMeshRealizeBuildersSettings::GetChangeTypeForProperty(const FName& InPropertyName) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
+	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRealizeBuildersSettings, Mode))
+	{
+		ChangeType |= EPCGChangeType::Structural;
+	}
+	return ChangeType;
 }
 
 FText UPCGDynMeshRealizeBuildersSettings::GetNodeTooltipText() const
@@ -309,15 +490,28 @@ FText UPCGDynMeshRealizeBuildersSettings::GetNodeTooltipText() const
 		"Evaluates every connected Builder once per seed point and outputs the resulting geometry as DynMesh "
 		"data. This is where a Builder chain stops being a description of a shape and becomes triangles. "
 		"Several Builders on the pin compose one shape per seed; Output Mode decides how the results are "
-		"split across output data.");
+		"split across output data. Mode No Seeds needs no points: each Builder becomes a DynMesh as authored, "
+		"its origin at the actor (Actor Local) or the world origin (World).");
 }
 #endif
+
+FString UPCGDynMeshRealizeBuildersSettings::GetAdditionalTitleInformation() const
+{
+	if (Mode != EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
+	{
+		return FString();
+	}
+	return Space == EPCGUtilsDynMeshBuilderSpace::World ? TEXT("No Seeds, World") : TEXT("No Seeds");
+}
 
 TArray<FPCGPinProperties> UPCGDynMeshRealizeBuildersSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins;
-	Pins.Emplace_GetRef(PCGDynMeshRealizeBuildersConstants::SeedsPin,
-		EPCGDataType::Point, true, true).SetRequiredPin();
+	if (Mode != EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
+	{
+		Pins.Emplace_GetRef(PCGDynMeshRealizeBuildersConstants::SeedsPin,
+			EPCGDataType::Point, true, true).SetRequiredPin();
+	}
 	// Multiple connections: every Builder on this pin is evaluated for every seed and appended, which is
 	// how a compound shape (column, frame, window) is expressed.
 	Pins.Emplace_GetRef(
@@ -345,6 +539,11 @@ bool FPCGDynMeshRealizeBuildersElement::ExecuteInternal(FPCGContext* Context) co
 		Context->GetInputSettings<UPCGDynMeshRealizeBuildersSettings>();
 	check(Settings);
 
+	if (Settings->Mode == EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
+	{
+		return PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
+			Context, Settings->Space, Settings->OutputMode, LOCTEXT("NodeNameNoSeeds", "Realize Builders"));
+	}
 	return PCGUtilsDynMeshBuilderRealization::Realize(
 		Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
 		LOCTEXT("NodeName", "Realize Builders"));

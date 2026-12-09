@@ -62,7 +62,7 @@ protected:
  *
  * Everything here mirrors a Fracture Mode selection button, and every one of them is a *base* selector - it
  * takes no Selection input. Feed the result to the hierarchy decorators to walk the tree from there, or to
- * Selection Logic to combine it with a geometric selector.
+ * GC | Select | AND / OR / NOT to combine it with a geometric selector.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections",
 	meta=(Keywords="Geometry Collection GC Select Bones All None Root Leaf Pieces Clusters Level"))

@@ -307,7 +307,8 @@ namespace
 	{
 	public:
 		explicit FRegionLayerSelectionOperation(const UPCGDynMeshRegionLayerSelectionFactoryData& Data)
-			: LayerName(Data.GroupLayerName), Category(Data.Category), bIncludeAdjacentVertices(Data.bIncludeAdjacentVertices)
+			: LayerName(Data.GroupLayerName), Category(Data.Category), bIncludeAdjacentVertices(Data.bIncludeAdjacentVertices),
+			  bUseRule(Data.bUseRule), Rule(Data.Rule)
 		{
 		}
 
@@ -315,8 +316,9 @@ namespace
 		{
 			if (!FPCGUtilsDynMeshSelectionOperation::Initialize(InContext)) { return false; }
 			// A mesh without the layer is an empty match, as for the topology Result Selector.
-			Selected = PCGUtilsDynMeshRegionLayers::EvaluateCategory(InContext.Mesh, LayerName, Category,
-				InContext.Domain.ElementType, bIncludeAdjacentVertices);
+			Selected = bUseRule
+				? Rule.Evaluate(InContext.Mesh, PCGUtilsDynMeshRegionLayers::FindLayer(InContext.Mesh, LayerName), InContext.Domain.ElementType)
+				: PCGUtilsDynMeshRegionLayers::EvaluateCategory(InContext.Mesh, LayerName, Category, InContext.Domain.ElementType, bIncludeAdjacentVertices);
 			return true;
 		}
 
@@ -326,6 +328,8 @@ namespace
 		FName LayerName;
 		EPCGUtilsDynMeshRegionLayerCategory Category;
 		bool bIncludeAdjacentVertices = false;
+		bool bUseRule = false;
+		FPCGUtilsDynMeshLayerRule Rule;
 		TSet<int32> Selected;
 	};
 }
@@ -467,6 +471,8 @@ void PCGUtilsDynMeshRegionLayers::EmitSelectors(FPCGContext* Context, FName Sele
 		Selector->bAllowMissingNamedLayer = true;
 		Selector->Category = Category.Category;
 		Selector->bIncludeAdjacentVertices = Category.bIncludeAdjacentVertices;
+		Selector->bUseRule = Category.bUseRule;
+		Selector->Rule = Category.Rule;
 		// Display only (inspection): never selects and is not part of the cache identity.
 		for (const UPCGData* Target : Targets) { Selector->BoundTargets.Add(Target); }
 		FPCGTaggedData& Emitted = Context->OutputData.TaggedData.Emplace_GetRef();
@@ -504,7 +510,18 @@ void UPCGDynMeshRegionLayerSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, boo
 		uint8 CategoryValue = static_cast<uint8>(Category);
 		uint8 Adjacent = bIncludeAdjacentVertices ? 1 : 0;
 		Ar << CategoryValue << Adjacent;
+		if (bUseRule)
+		{
+			Rule.AddToCrc(Ar);
+		}
 	}
+}
+
+UE::Geometry::EGeometryElementType UPCGDynMeshRegionLayerSelectionFactoryData::GetNaturalElementType() const
+{
+	if (bUseRule) { return Rule.GetNaturalElementType(); }
+	return Category == EPCGUtilsDynMeshRegionLayerCategory::PlanarCutOutline || Category == EPCGUtilsDynMeshRegionLayerCategory::BooleanRim
+		? UE::Geometry::EGeometryElementType::Edge : UE::Geometry::EGeometryElementType::Face;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -12,6 +12,8 @@ class UPCGDynamicMeshSelectionData;
 struct FPCGContext;
 class UPCGData;
 struct FPCGUtilsDynMeshProcessOutcome;
+struct FPCGUtilsDynMeshBuildContext;
+class FPCGUtilsDynMeshBuilderOperation;
 
 /** Domain in which an optional Selector is evaluated when the process does not require one itself. */
 UENUM(BlueprintType)
@@ -141,6 +143,15 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessInvocation
 	const UPCGDynamicMeshData* ReferenceMeshData = nullptr;
 	bool bHasReferenceBuilderFrame = false;
 	FTransform ReferenceBuilderFrame = FTransform::Identity;
+
+	/**
+	 * Deferred mode only: the seed context the chain is being realised for, and the decorated subtree's operation, so an
+	 * operation can realise its own input again for another context and compare (DynMesh | Apply Points By Vertex ID
+	 * compares the subtree at this seed with the subtree as authored). Null in immediate mode. The subtree is rebuilt into
+	 * new private meshes; nothing here may be mutated.
+	 */
+	const FPCGUtilsDynMeshBuildContext* BuildContext = nullptr;
+	const FPCGUtilsDynMeshBuilderOperation* ChildBuilderOperation = nullptr;
 };
 
 /**

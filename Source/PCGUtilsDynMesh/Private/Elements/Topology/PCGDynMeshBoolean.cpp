@@ -400,6 +400,10 @@ namespace
 		int32 OperandPolygroup = 0;
 		FName ContributionPinB;
 		bool bOutputSelectors = false;
+		/** Any named Selection Output is enabled: the layer is written whatever the legacy combined pin does. */
+		bool bNamedOutputs = false;
+		/** Write value 5 (split faces): Include Split Faces or the Split Faces output. */
+		bool bStampSplitFaces = false;
 		/** Snapshot (legacy) Selectors on concrete inputs; Builders always write the layer. */
 		bool bLegacySnapshot = false;
 		FName LayerName;
@@ -453,14 +457,15 @@ namespace
 
 			// A Builder decorator ignores companion data, so in a Builder chain the regions always go on the mesh.
 			const bool bSnapshot = bOutputSelectors && bLegacySnapshot && !Invocation.bDeferred;
-			const bool bStamp = bOutputSelectors && !bSnapshot;
+			const bool bStamp = (bOutputSelectors && !bSnapshot) || bNamedOutputs;
+			const bool bTrack = bOutputSelectors || bNamedOutputs;
 
 			const bool bSingleMesh = FMeshBoolean::OperatesOnSingleMesh(ToBooleanOp(BooleanOperation));
 
 			// Normal mode, or a single-mesh operation whose result is entirely InA-derived: run the vanilla
 			// Geometry Script boolean straight into the working mesh. In separated mode the executor routes that
 			// working mesh onto "Out A" and nothing is emitted on "Out B".
-			if ((!bSeparateContributions || bSingleMesh) && !bOutputSelectors)
+			if ((!bSeparateContributions || bSingleMesh) && !bTrack)
 			{
 				UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Target, FTransform::Identity,
 					Operand, FTransform::Identity, BooleanOperation, BooleanOptions);
@@ -479,7 +484,7 @@ namespace
 			TSet<int32> OpenCutEdges;
 			if (!ComputeTrackedBoolean(*MeshAPtr, *MeshBPtr, ToBooleanOp(BooleanOperation),
 				BooleanOptions, ResultMesh, TriangleSource, /*OutNewEdges=*/nullptr,
-				bOutputSelectors ? &FillTriangles : nullptr, bOutputSelectors ? &OpenCutEdges : nullptr))
+				bTrack ? &FillTriangles : nullptr, bTrack ? &OpenCutEdges : nullptr))
 			{
 				// Engine parity: an empty result with Allow Empty Result disabled leaves the primary untouched.
 				PCGLog::LogWarningOnGraph(LOCTEXT("EmptyResult",
@@ -549,7 +554,7 @@ namespace
 				const bool bNewGroups = BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupInside ||
 					BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupOutside;
 				BooleanStampLayer(ResultMesh, *MeshAPtr, TriangleSource, FillTriangles, OpenCutEdges, bSingleMesh, bNewGroups,
-					bIncludeSplitFaces, Invocation.bContinuesFold, LayerName);
+					bStampSplitFaces, Invocation.bContinuesFold, LayerName);
 			}
 
 			if (!bSeparateContributions || bSingleMesh)
@@ -618,6 +623,8 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshBooleanSettings::C
 	Operation->bIncludeAdjacentVertices = bIncludeAdjacentVertices;
 	Operation->bEffected = bEffectedSelector && IsEffectedSelectorRelevant();
 	Operation->bIncludeSplitFaces = bIncludeSplitFaces;
+	Operation->bNamedOutputs = HasEnabledSelectorOutputs();
+	Operation->bStampSplitFaces = bIncludeSplitFaces || (SplitFacesOutput.bEnabled && Operation->bNamedOutputs);
 	Operation->OverlapTag = OverlappingSelectorTag;
 	Operation->EffectedTag = EffectedSelectorTag;
 	Operation->BooleanOperation = BooleanOperation;
@@ -644,12 +651,13 @@ TArray<FPCGPinProperties> UPCGDynMeshBooleanSettings::OutputPinProperties() cons
 	else { Pins = Super::OutputPinProperties(); }
 	if (bOutputSelectors)
 	{
-		// Layer-backed Selectors come with the meshes they describe: the bound (gold) Selector type, as a Result pin.
+		// Legacy combined pin: layer-backed Selectors are the bound (gold) type; snapshot ones keep the plain type.
 		Pins.Emplace(PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
 			bLegacySnapshotSelectors ? FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId() : FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(),
 			true, true,
-			LOCTEXT("SelectorPin", "One tagged selector per region category for all Boolean results. Filter by category tag before connecting to a Selector input."));
+			LOCTEXT("SelectorPin", "Legacy: one tagged selector per region category for all Boolean results. Filter by category tag before connecting to a Selector input. Untick Combined Selector Pin (Legacy) to use the named outputs instead."));
 	}
+	AppendSelectorOutputPins(Pins);
 	return Pins;
 }
 
@@ -682,7 +690,7 @@ void UPCGDynMeshBooleanSettings::PostLoad()
 void UPCGDynMeshBooleanSettings::AddProcessOperationToCrc(FArchiveCrc32& Ar) const
 {
 	Super::AddProcessOperationToCrc(Ar);
-	if (bOutputSelectors)
+	if (bOutputSelectors && !HasEnabledSelectorOutputs())
 	{
 		// The automatic name comes from the node's path, which Serialize does not see: two nodes write different layers.
 		FName LayerName = GetSelectionLayerName();
@@ -702,8 +710,8 @@ void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) con
 		// Boolean did not run on has no layer, so the Selector selects nothing there).
 		PCGUtilsDynMeshRegionLayers::EmitSelectors(Context, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
 			GetSelectionLayerName(), /*bOnlyBuilderTargets=*/false, {
-				{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices },
-				{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false } });
+				{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices, true, MakeOverlappingRule() },
+				{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false, true, MakeEffectedRule() } });
 		return;
 	}
 	if (Context->InputData.GetInputsByPin(PCGUtilsDynMeshOperandProcessConstants::OperandPin).IsEmpty())
@@ -726,8 +734,8 @@ void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) con
 	// A legacy node given Builders: they have no snapshot to keep, so they get the layer-backed Selectors.
 	PCGUtilsDynMeshRegionLayers::EmitSelectors(Context, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
 		GetSelectionLayerName(), /*bOnlyBuilderTargets=*/true, {
-			{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices },
-			{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false } });
+			{ bOverlappingSelector, EPCGUtilsDynMeshRegionLayerCategory::BooleanRim, OverlappingSelectorTag, bIncludeAdjacentVertices, true, MakeOverlappingRule() },
+			{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false, true, MakeEffectedRule() } });
 }
 
 void UPCGDynMeshBooleanSelectionFactoryData::BundleByCategory(FPCGContext* Context)
@@ -758,6 +766,102 @@ void UPCGDynMeshBooleanSelectionFactoryData::BundleByCategory(FPCGContext* Conte
 		for (int32 I = Indices.Num() - 1; I > 0; --I) { Context->OutputData.TaggedData.RemoveAt(Indices[I], 1, EAllowShrinking::No); }
 	}
 }
+
+bool UPCGDynMeshBooleanSettings::IsSingleMeshOperation() const
+{
+	return FMeshBoolean::OperatesOnSingleMesh(ToBooleanOp(BooleanOperation));
+}
+
+bool UPCGDynMeshBooleanSettings::IsNewGroupOperation() const
+{
+	return BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupInside ||
+		BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupOutside;
+}
+
+FPCGUtilsDynMeshLayerRule UPCGDynMeshBooleanSettings::MakeOverlappingRule() const
+{
+	using namespace PCGUtilsDynMeshBooleanLayerValues;
+	// Faces of different origin meet (InA = untouched, open-cut or split; InB; hole fill; new group), plus the edges the
+	// Boolean left open. The same edges as the BooleanRim category.
+	FPCGUtilsDynMeshLayerRule Rule;
+	Rule.AddInterface({ 0, OpenCutFace, SplitFace }, { Operand, HoleFill, NewGroup })
+		.AddInterface({ Operand }, { HoleFill, NewGroup })
+		.AddInterface({ HoleFill }, { NewGroup })
+		.AddOpenEdges({ OpenCutFace });
+	Rule.bAdjacentCornersInVertexDomain = bIncludeAdjacentVertices;
+	return Rule;
+}
+
+FPCGUtilsDynMeshLayerRule UPCGDynMeshBooleanSettings::MakeEffectedRule() const
+{
+	using namespace PCGUtilsDynMeshBooleanLayerValues;
+	// The added faces, plus the rim's edges and vertices but not the faces beyond it (the BooleanEffected category).
+	// Split faces only with Include Split Faces: the Split Faces output also writes them to the layer.
+	FPCGUtilsDynMeshLayerRule Rule;
+	TArray<int32> Faces = { Operand, HoleFill, NewGroup };
+	if (bIncludeSplitFaces) { Faces.Add(SplitFace); }
+	Rule.AddFaces(MoveTemp(Faces));
+	FPCGUtilsDynMeshLayerRule Rim = MakeOverlappingRule();
+	Rule.Append(Rim, /*bFacesInFaceDomain=*/false);
+	return Rule;
+}
+
+void UPCGDynMeshBooleanSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	using namespace PCGUtilsDynMeshBooleanLayerValues;
+	auto Add = [&OutOutputs](const TCHAR* Id, const TCHAR* Label, FText Tooltip, const FPCGUtilsDynMeshSelectorOutputSettings& Settings,
+		FPCGUtilsDynMeshLayerRule Rule, bool bAvailable = true)
+	{
+		FPCGUtilsDynMeshSelectorOutputDeclaration& Output = OutOutputs.AddDefaulted_GetRef();
+		Output.Id = Id;
+		Output.PinLabel = Label;
+		Output.Tooltip = MoveTemp(Tooltip);
+		Output.Settings = &Settings;
+		Output.Rule = MoveTemp(Rule);
+		Output.bAvailable = bAvailable;
+	};
+	const bool bTwoMeshes = !IsSingleMeshOperation();
+	Add(TEXT("Overlapping"), TEXT("Overlapping"), LOCTEXT("OverlappingOut", "Bound Selector: the intersection rim (edges where faces of different origin meet, plus edges left open). Edges natively; vertices are the rim's ends; faces those either side."),
+		OverlappingOutput, MakeOverlappingRule());
+	Add(TEXT("Effected"), TEXT("Effected"), LOCTEXT("EffectedOut", "Bound Selector: the faces the Boolean added (InB faces, hole fills, new groups; split faces with Include Split Faces) plus the rim's edges and vertices."),
+		EffectedOutput, MakeEffectedRule(), IsEffectedSelectorRelevant());
+	Add(TEXT("InAFaces"), TEXT("InA Faces"), LOCTEXT("InAOut", "Bound Selector: every face that came from InA."),
+		InAFacesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 0, OpenCutFace, SplitFace }));
+	Add(TEXT("InBFaces"), TEXT("InB Faces"), LOCTEXT("InBOut", "Bound Selector: every face that came from InB (Subtract: the cavity walls)."),
+		InBFacesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ Operand }), bTwoMeshes);
+	Add(TEXT("HoleFill"), TEXT("Hole Fill"), LOCTEXT("HoleFillOut", "Bound Selector: the faces filling holes the Boolean opened."),
+		HoleFillOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ HoleFill }));
+	Add(TEXT("NewGroups"), TEXT("New Groups"), LOCTEXT("NewGroupsOut", "Bound Selector: the faces of the groups a New PolyGroup operation made."),
+		NewGroupsOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ NewGroup }), IsNewGroupOperation());
+	Add(TEXT("SplitFaces"), TEXT("Split Faces"), LOCTEXT("SplitOut", "Bound Selector: InA's faces the Boolean cut and re-triangulated."),
+		SplitFacesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ SplitFace }));
+	Add(TEXT("OpenCutEdges"), TEXT("Open Cut Edges"), LOCTEXT("OpenOut", "Bound Selector: the edges the Boolean left open as a cut boundary. Edges natively."),
+		OpenCutEdgesOutput, FPCGUtilsDynMeshLayerRule().AddOpenEdges({ OpenCutFace }));
+	Add(TEXT("Seam"), TEXT("Seam"), LOCTEXT("SeamOut", "Bound Selector: the edges between InA's faces and InB's faces. Edges natively."),
+		SeamOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 0, OpenCutFace, SplitFace }, { Operand }), bTwoMeshes);
+}
+
+#if WITH_EDITOR
+void UPCGDynMeshBooleanSettings::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshBooleanSettings, bOutputSelectors) && !bOutputSelectors)
+	{
+		// Leaving the legacy combined pin: the regions it carried become named outputs with the same tags.
+		if (bOverlappingSelector)
+		{
+			OverlappingOutput.bEnabled = true;
+			OverlappingOutput.Tag = OverlappingSelectorTag;
+		}
+		if (bEffectedSelector && IsEffectedSelectorRelevant())
+		{
+			EffectedOutput.bEnabled = true;
+			EffectedOutput.Tag = EffectedSelectorTag;
+		}
+		bLegacySnapshotSelectors = false;
+	}
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+#endif
 
 bool UPCGDynMeshBooleanSettings::IsEffectedSelectorRelevant() const
 {

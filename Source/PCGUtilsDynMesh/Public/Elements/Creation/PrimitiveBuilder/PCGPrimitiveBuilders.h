@@ -236,8 +236,32 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
+	/**
+	 * PolyGroup Mode: Per Face (default) gives each cap one group and each wall column (one outline segment, full
+	 * height) one group, so Select | PolyGroup Edges finds the tip and notch verticals and the cap rims. Per Quad gives
+	 * every wall quad its own group; Single Group puts everything in group 0.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Options", meta = (PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptPrimitiveOptions PrimitiveOptions;
+
+	/**
+	 * Only on Stars saved before 2026-12-07. Per Face then puts every wall in one PolyGroup, the old layout, so group
+	 * borders do not separate the walls and Select | PolyGroup Edges finds only the cap rims. Untick it for one group
+	 * per wall column. Wall group 0 and cap groups 1 and 2 keep their IDs either way. New nodes never have it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated",
+		meta = (DisplayName = "Shared Wall PolyGroup (Legacy)", PCG_Overridable,
+			EditCondition = "bLegacySharedWallGroup", EditConditionHides, HideEditConditionToggle))
+	bool bLegacySharedWallGroup = false;
+
+	/** What PostLoad applies to a Star saved before FPCGUtilsCustomVersion::StarWallColumnGroups. */
+	void ApplyStarWallGroupLegacyLoadDefaults() { bLegacySharedWallGroup = true; }
+
+	//~Begin UObject interface
+	/** Records FPCGUtilsCustomVersion so PostLoad can tell Stars saved before the wall-column groups. */
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
+	//~End UObject interface
 
 protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;

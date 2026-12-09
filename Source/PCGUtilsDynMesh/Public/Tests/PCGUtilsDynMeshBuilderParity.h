@@ -5,6 +5,9 @@
 //   As a Builder:   Leaf -> node 1 -> node 2 -> ... -> Realize Builders   (one deferred chain, realised at the end)
 //   Realised first: Leaf -> Realize Builders -> node 1 -> node 2 -> ...   (the same nodes run on the mesh)
 //
+// With FOptions::bNoSeeds both Realize Builders run in No Seeds mode (FOptions::Space, FOptions::ExecutionSource for the
+// actor) and there is one implicit seed: the seedless chain must equal the chain run on the seedless-realised leaf.
+//
 // Both must give the same mesh for every seed: same triangles at the same positions, the same open edges, the same
 // PolyGroup partition, and the same faces in every Result selection a step emits. Each step's Selector is wired
 // the same way in both runs: a fixed Selector, or the Result pin of an earlier step of that same run.
@@ -16,6 +19,7 @@
 
 #include "CoreMinimal.h"
 #include "PCGData.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
@@ -23,6 +27,7 @@ class UPCGUtilsDynMeshBuilderFactoryData;
 class UPCGSettings;
 class UPCGUtilsDynMeshProcessBaseSettings;
 class UPCGUtilsDynMeshSelectionFactoryData;
+class UPCGComponent;
 namespace UE::Geometry { class FDynamicMesh3; }
 
 namespace PCGUtilsDynMeshBuilderParity
@@ -81,6 +86,19 @@ namespace PCGUtilsDynMeshBuilderParity
 		 */
 		TArray<FString> CompareSelectorOutputTags;
 		FName SelectorOutputPin = TEXT("Selector");
+
+		/**
+		 * Realise both runs with Realize Builders in No Seeds mode instead of on seed points: one implicit seed (the report
+		 * has one seed entry), SeedTransforms, SeedBounds and bCheckSharedSeedRealize are ignored.
+		 */
+		bool bNoSeeds = false;
+		/** No Seeds: where the Builder origin lands. */
+		EPCGUtilsDynMeshBuilderSpace Space = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
+		/**
+		 * The PCG component every node and both realisations run for (its owner is the target actor), or null for none.
+		 * Space World and any step that converts to or from the actor's frame need one.
+		 */
+		UPCGComponent* ExecutionSource = nullptr;
 	};
 
 	/** Identity; moved and turned; moved, turned on every axis and non-uniformly scaled. */
@@ -124,7 +142,18 @@ namespace PCGUtilsDynMeshBuilderParity
 	 * Builder (null if a step emitted none). OutResultSelectors, if given, receives each step's Result pin (or null).
 	 */
 	PCGUTILSDYNMESH_API const UPCGUtilsDynMeshBuilderFactoryData* BuildChain(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps,
-		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors = nullptr);
+		TArray<const UPCGUtilsDynMeshSelectionFactoryData*>* OutResultSelectors = nullptr, UPCGComponent* ExecutionSource = nullptr);
+
+	/**
+	 * Realize Builders in No Seeds mode on one Builder, as the node runs it (Per Seed, ExecutionSource's actor as the
+	 * target actor). Returns the one mesh it emits, or null.
+	 */
+	PCGUTILSDYNMESH_API const class UPCGDynamicMeshData* RealizeWithoutSeeds(const UPCGUtilsDynMeshBuilderFactoryData* Builder,
+		EPCGUtilsDynMeshBuilderSpace Space, UPCGComponent* ExecutionSource = nullptr);
+
+	/** Runs one node once, every MainInputs entry on its DynMesh input pin, ExtraInputs as given. Returns its output. */
+	PCGUTILSDYNMESH_API FPCGDataCollection RunNode(UPCGSettings* Settings, const TArray<FPCGTaggedData>& MainInputs,
+		const TArray<FPCGTaggedData>& ExtraInputs = {}, UPCGComponent* ExecutionSource = nullptr);
 
 	/** Runs the chain both ways for every seed and compares. Logs nothing itself. */
 	PCGUTILSDYNMESH_API FReport Run(const UPCGUtilsDynMeshBuilderFactoryData* Leaf, const TArray<FStep>& Steps, const FOptions& Options = FOptions());

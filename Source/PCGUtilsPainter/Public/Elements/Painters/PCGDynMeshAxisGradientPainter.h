@@ -45,6 +45,15 @@ namespace PCGUtilsAxisGradientBounds
 	 */
 	PCGUTILSPAINTER_API double Measure(const FBox& Box, const FVector& Origin, const FVector& Axis, ESpanCase* OutCase = nullptr,
 		FVector* OutLineOrigin = nullptr);
+
+	/**
+	 * The length one unit of a bounds-relative Start/End stands for, under Range Fit: Fill = AxisSpan (Measure's answer),
+	 * Min / Max / Avg = the box's smallest / largest / average side, None = 1. OutOffset receives where along the axis
+	 * a one-unit range starts, for Min / Max / Avg: 0, half of (AxisSpan - unit) or all of it, for Justify Min / Center /
+	 * Max (any other value counts as Min). Fill and None always give 0.
+	 */
+	PCGUTILSPAINTER_API double FitUnit(const FBox& Box, double AxisSpan, EPCGUtilsScaleToFit Fit, EPCGUtilsJustifyTo Justify,
+		double& OutOffset);
 }
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters")
@@ -68,6 +77,14 @@ public:
 
 	UPROPERTY()
 	bool bDistancesRelativeToBounds = false;
+
+	/** With bDistancesRelativeToBounds: which length of the box one unit of Start/End is. Fill = the axis span (default). */
+	UPROPERTY()
+	EPCGUtilsScaleToFit RangeFit = EPCGUtilsScaleToFit::Fill;
+
+	/** With a RangeFit other than Fill and None: where a one-unit range sits inside the axis span (Min, Center, Max). */
+	UPROPERTY()
+	EPCGUtilsJustifyTo RangeJustify = EPCGUtilsJustifyTo::Min;
 
 	UPROPERTY()
 	float StartDistance = 0.0f;
@@ -147,6 +164,27 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	bool bDistancesRelativeToBounds = false;
+
+	/**
+	 * Which length of the mesh's bounding box (in Coordinate Space, the whole mesh's box) one unit of Start/End is.
+	 * Fill (default, the behaviour before 2026-12-08): the span along Axis described above, so 0..1 runs from the origin
+	 * to where the axis leaves the box. Min / Max / Average: the box's smallest / largest / average side length, whatever
+	 * the axis, so meshes of different proportions get the same gradient rate; Range Justify places that range inside the
+	 * axis span. None: one unit is one distance unit from the origin, the same as Distances Relative To Bounds off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, EditCondition="bDistancesRelativeToBounds", EditConditionHides))
+	EPCGUtilsScaleToFit RangeFit = EPCGUtilsScaleToFit::Fill;
+
+	/**
+	 * With Range Fit Min, Max or Average, where the 0..1 range sits inside the axis span (from the origin to where the axis
+	 * leaves the box): Min starts it at the origin, Center centres it in the span, Max ends it where the axis leaves the box.
+	 * A range longer than the span overhangs in the same way (Center overhangs both ends equally).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, ValidEnumValues="Min, Center, Max",
+			EditCondition="bDistancesRelativeToBounds && RangeFit != EPCGUtilsScaleToFit::Fill && RangeFit != EPCGUtilsScaleToFit::None", EditConditionHides))
+	EPCGUtilsJustifyTo RangeJustify = EPCGUtilsJustifyTo::Min;
 
 	/** Distance along Axis where the gradient is 0 (a multiple of the span when Distances Relative To Bounds is on). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))

@@ -33,6 +33,21 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushProcessing
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="StaticMeshBrushProcessing", meta=(EditCondition="bSimplify"))
 	FPCGDynMeshSimplifyParameters Simplify;
+
+	/**
+	 * Simplify only meshes with more triangles than this, after reading; 0 simplifies every mesh. Set by Get Static
+	 * Mesh Data's Source Quality and not shown on brush components. Reflected (not edited) so it is part of the cache key.
+	 */
+	UPROPERTY()
+	int32 SimplifyAboveTriangleCount = 0;
+
+	/**
+	 * Weld coincident open edges right after reading, before scaling and simplifying. Render data is split at UV seams
+	 * and hard normals, so a render LOD reads as many open patches; welding closes them for unions and analysis. Set by
+	 * Get Static Mesh Data and not shown on brush components. Reflected (not edited) so it is part of the cache key.
+	 */
+	UPROPERTY()
+	bool bWeldEdges = false;
 };
 
 /** How a Static Mesh Brush Combiner merges its actor's brushes into one solid. Applied once and cached. */

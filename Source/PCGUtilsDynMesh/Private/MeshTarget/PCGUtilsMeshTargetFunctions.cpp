@@ -20,6 +20,34 @@ namespace
 {
 	using namespace UE::Geometry;
 
+	/**
+	 * FDynamicSubmesh3 renumbers the region's default PolyGroups from 0, and FDynamicMeshEditor::ReinsertSubmesh writes
+	 * the submesh's IDs back unchanged, so a region operation used to merge the region's faces into unrelated groups
+	 * outside it (an extruded cap with a wall, say), differently depending on triangle order. Give the submesh the base
+	 * IDs instead, and start its group counter at the base mesh's, so a group the operation allocates (an Array copy, a
+	 * cut cap) is new in the base mesh too, while a value it writes (Clear PolyGroups' 0) means what it says.
+	 */
+	void PreserveRegionGroupIDs(const FDynamicMesh3& Base, FMeshRegionOperator& RegionOperator)
+	{
+		FDynamicMesh3& Region = RegionOperator.Region.GetSubmesh();
+		if (!Base.HasTriangleGroups() || !Region.HasTriangleGroups() || Region.TriangleCount() == 0)
+		{
+			return;
+		}
+		TArray<TPair<int32, int32>> Groups;
+		for (const int32 RegionTriangleID : Region.TriangleIndicesItr())
+		{
+			const int32 BaseTriangleID = RegionOperator.Region.MapTriangleToBaseMesh(RegionTriangleID);
+			if (Base.IsTriangle(BaseTriangleID)) { Groups.Emplace(RegionTriangleID, Base.GetTriangleGroup(BaseTriangleID)); }
+		}
+		for (const TPair<int32, int32>& Group : Groups) { Region.SetTriangleGroup(Group.Key, Group.Value); }
+		// SetTriangleGroup only ever raises the counter: raise it to the base mesh's, then restore the value.
+		const int32 First = *Region.TriangleIndicesItr().begin();
+		const int32 FirstGroup = Region.GetTriangleGroup(First);
+		if (Base.MaxGroupID() > 0) { Region.SetTriangleGroup(First, Base.MaxGroupID() - 1); }
+		Region.SetTriangleGroup(First, FirstGroup);
+	}
+
 	void PreserveRegionWeightLayers(const FDynamicMesh3& Source, FMeshRegionOperator& RegionOperator)
 	{
 		if (!Source.HasAttributes() || Source.Attributes()->NumWeightLayers() == 0)
@@ -504,6 +532,7 @@ FPCGUtilsMeshTargetHandle FPCGUtilsMeshTargetFunctions::CreateSelectionTarget(
 		// between the selected and unselected mesh - the engine's purpose-built mechanism for this workflow.
 		Handle.RegionOperator = MakeUnique<FMeshRegionOperator>(WorkingMesh->GetMeshPtr(), SelectedTriangles);
 		PreserveRegionWeightLayers(*SourceMesh, *Handle.RegionOperator);
+		PreserveRegionGroupIDs(*WorkingMesh->GetMeshPtr(), *Handle.RegionOperator);
 
 		UDynamicMesh* SubmeshWrapper = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Context);
 		SubmeshWrapper->SetMesh(MoveTemp(Handle.RegionOperator->Region.GetSubmesh()));

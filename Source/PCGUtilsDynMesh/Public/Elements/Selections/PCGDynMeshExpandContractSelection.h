@@ -12,6 +12,14 @@ namespace PCGDynMeshExpandContractSelectionConstants
 {
 	inline const FName SelectionPin = TEXT("Selection");
 	inline const FName SeedSelectorPin = TEXT("Seed Selector");
+
+	/**
+	 * Compact-node icon brushes. The PCG editor looks compact icons up in its own style set (SPCGEditorGraphNodeCompact
+	 * reads FPCGEditorStyle), so PCGUtilsEditor registers these two names there (FPCGUtilsEditorStyle). A runtime
+	 * module cannot see the editor style, hence the names live here and the editor test checks they resolve.
+	 */
+	inline const FName ExpandCompactIcon = TEXT("PCGUtils.Node.Compact.SelectionExpand");
+	inline const FName ContractCompactIcon = TEXT("PCGUtils.Node.Compact.SelectionContract");
 }
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections")
@@ -51,6 +59,17 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Drawn compact with the Expand or Contract icon, chosen by Contract; pin labels are hidden on a compact node. */
+	virtual bool ShouldDrawNodeCompact() const override { return true; }
+	virtual bool GetCompactNodeIcon(FName& OutCompactNodeIcon) const override
+	{
+		OutCompactNodeIcon = bContract
+			? PCGDynMeshExpandContractSelectionConstants::ContractCompactIcon
+			: PCGDynMeshExpandContractSelectionConstants::ExpandCompactIcon;
+		return true;
+	}
+	/** Toggling Contract swaps the icon, which needs the node widget rebuilt. */
+	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 #endif

@@ -67,7 +67,7 @@ FText UPCGGeometryCollectionSelectConstantSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"A fixed GC Selector that always resolves to every bone in the collection, or to none. Takes no input "
 		"selection. Useful as a neutral placeholder while building a graph, or as an explicit true/false leaf "
-		"for Selection Logic.");
+		"for GC | Select | AND / OR / NOT.");
 }
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectConstantSettings::GetPreconfiguredInfo() const

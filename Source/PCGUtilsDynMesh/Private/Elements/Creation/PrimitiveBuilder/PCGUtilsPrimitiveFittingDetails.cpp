@@ -305,6 +305,19 @@ void FPCGUtilsFittingDetails::ComputeLocalTransform(
 	}
 }
 
+void FPCGUtilsFittingDetails::ComputeAuthoredTransform(const FTransform& Origin, FTransform& OutTransform) const
+{
+	// Run the one placement routine with every seed-relative step switched off, so the authored placement can never
+	// drift from what fitting does with the same Local Transform.
+	FPCGUtilsFittingDetails Authored = *this;
+	Authored.Orientation = FPCGUtilsFittingOrientation();
+	Authored.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;
+	Authored.Justification.bDoJustifyX = Authored.Justification.bDoJustifyY = Authored.Justification.bDoJustifyZ = false;
+	Authored.PaddingMin = Authored.PaddingMax = FVector::ZeroVector;
+	const FBox NoBounds(FVector::ZeroVector, FVector::ZeroVector);
+	Authored.ComputeLocalTransform(Origin, NoBounds, NoBounds, OutTransform);
+}
+
 FTransform FPCGUtilsBoundsRelativeTransformDetails::ComputeTransform(const FBox& TargetBounds) const
 {
 	if (!TargetBounds.IsValid)

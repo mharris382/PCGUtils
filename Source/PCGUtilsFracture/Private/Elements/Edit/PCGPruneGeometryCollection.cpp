@@ -3,6 +3,7 @@
 #include "Elements/Edit/PCGPruneGeometryCollection.h"
 
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "FractureEngineEdit.h"
@@ -65,14 +66,20 @@ bool FPCGPruneGeometryCollectionElement::ExecuteInternal(FPCGContext* Context) c
 	const UPCGPruneGeometryCollectionSettings* Settings = Context->GetInputSettings<UPCGPruneGeometryCollectionSettings>();
 	check(Settings);
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGPruneGeometryCollectionConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* InputData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!InputData || !InputData->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "Prune GC skipped an input with no valid Geometry Collection."), Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *InputData, DataIndex))
+		{
 			continue;
 		}
 

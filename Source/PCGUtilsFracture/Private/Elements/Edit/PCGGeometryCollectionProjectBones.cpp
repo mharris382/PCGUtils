@@ -4,6 +4,7 @@
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
@@ -301,15 +302,21 @@ bool FPCGGeometryCollectionProjectBonesElement::ExecuteInternal(FPCGContext* Con
 	// Collection space -> output space, so the delta the solver returns in output space can be conjugated back.
 	const FTransform OutputToCollection = CollectionToOutput.Inverse();
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGGeometryCollectionProjectBonesConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* InputData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!InputData || !InputData->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "GC Project Bones skipped an input with no valid Geometry Collection."),
 				Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *InputData, DataIndex))
+		{
 			continue;
 		}
 

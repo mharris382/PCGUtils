@@ -1,6 +1,7 @@
 // Copyright Max Harris
 #include "Elements/PCGGeometryCollectionDataflow.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "PCGContext.h"
 #include "PCGNode.h"
 #include "PCGModule.h"
@@ -19,6 +20,7 @@
 #include "Metadata/PCGMetadataAttributeTpl.h"
 #include "PCGParamData.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Utils/PCGLogErrors.h"
 #endif
 
 #define LOCTEXT_NAMESPACE "PCGGeometryCollectionDataflow"
@@ -341,6 +343,14 @@ bool FPCGGeometryCollectionDataflowElement::ExecuteInternal(FPCGContext* Context
 		PCGE_LOG_C(Error, GraphAndLog, Context, FText::FromString(Message));
 		return true;
 	};
+	FText GuardNameError;
+	if (!PCGUtilsGeometryCollectionBones::ValidateGuardAttributeName(Settings->BoneGuardAttributeName,
+		PCGUtilsGeometryCollectionBones::NodeLabel(Context), GuardNameError))
+	{
+		return Fail(GuardNameError.ToString());
+	}
+	FPCGUtilsGeometryCollectionPublishOptions GuardPublishOptions;
+	GuardPublishOptions.BoneGuardAttributeName = Settings->BoneGuardAttributeName;
 	TStrongObjectPtr<UDataflow> Asset(Cast<UDataflow>(Settings->DataflowAsset.LoadSynchronous()));
 	if (!Asset || !Asset->GetDataflow()) return Fail(TEXT("Assign a Dataflow asset and Refresh Interface."));
 	if (Settings->Outputs.IsEmpty()) return Fail(TEXT("At least one named GC output is required."));
@@ -391,6 +401,14 @@ bool FPCGGeometryCollectionDataflowElement::ExecuteInternal(FPCGContext* Context
 			{
 				const auto* Collection = Cast<UPCGGeometryCollectionData>(Item.Data);
 				if (!Collection || !Collection->HasCollection()) return Fail(FString::Printf(TEXT("Input '%s' requires GC data."), *Input.Name.ToString()));
+				// Outputs are new lineages with regenerated bone ids, so nothing can match a bone back to its input.
+				const TArray<FName> BoneAttributes = PCGUtilsGeometryCollectionBones::GetUserAttributeNames(*Collection);
+				if (!BoneAttributes.IsEmpty())
+				{
+					PCGLog::LogWarningOnGraph(FText::FromString(FString::Printf(
+						TEXT("GC | Dataflow Processor: input '%s' carries Bones attributes (%s) that the outputs will not have; Dataflow outputs are new collections with new bone ids."),
+						*Input.Name.ToString(), *FString::JoinBy(BoneAttributes, TEXT(", "), [](FName N) { return N.ToString(); }))), Context);
+				}
 			}
 			else if (!Cast<UPCGBasePointData>(Item.Data)) return Fail(FString::Printf(TEXT("Input '%s' requires point data."), *Input.Name.ToString()));
 		}
@@ -470,7 +488,7 @@ bool FPCGGeometryCollectionDataflowElement::ExecuteInternal(FPCGContext* Context
 			if (!CopyCollectionResult(Collection, Copy.Get(), ValidationError)) return Fail(ValidationError);
 			// Arbitrary graph processing may duplicate ids; all outputs have independent identity.
 			Copy->RemoveAttribute(PCGUtilsGeometryCollectionIdentity::BoneIdAttribute, FGeometryCollection::TransformGroup);
-			auto* Output = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(Context, Copy, MoveTemp(Materials));
+			auto* Output = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(Context, Copy, MoveTemp(Materials), GuardPublishOptions);
 			if (!Output) return Fail(TEXT("Unable to publish Dataflow output."));
 			auto& Result = Results.Emplace_GetRef();
 			Result.Pin = Name; Result.Data = Output; Result.Tags = Tags;

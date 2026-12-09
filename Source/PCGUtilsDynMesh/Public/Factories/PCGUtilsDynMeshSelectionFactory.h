@@ -97,6 +97,16 @@ public:
 	/** Creates and context-binds a runtime operation. Common initialization cannot be bypassed by subclasses. */
 	TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperation(FPCGContext* InContext) const;
 
+	/**
+	 * For descriptions of a Selector tree (the inspect panel, test reports): a short name for a Selector that
+	 * combines others ("AND", "OR", "NOT"), or empty to be named after its class. The compound selectors live in
+	 * PCGUtilsSelectors, which this module cannot see, so they say their own name.
+	 */
+	virtual FString GetCompositionLabel() const { return FString(); }
+
+	/** The Selectors this one combines, in order (AND / OR / NOT operands). Empty for a leaf. */
+	virtual void GetChildSelectors(TArray<const UPCGUtilsDynMeshSelectionFactoryData*>& OutChildren) const {}
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationInternal() const;
 
@@ -157,7 +167,11 @@ namespace PCGUtilsDynMeshFactories
 
 namespace PCGUtilsDynMeshSelectionFactories
 {
-	/** Orders selectors by short-circuit precedence. Equal priorities retain their connection order. */
+	/**
+	 * Orders selectors highest Priority first (the reverse of GetInputFactories, which hands them over lowest
+	 * first), so AND / OR and Realize Selection test them in that order. Equal priorities retain their connection
+	 * order. The order never changes what is selected, only how soon AND / OR stop.
+	 */
 	PCGUTILSDYNMESH_API void SortByPriority(
 		TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& Factories);
 

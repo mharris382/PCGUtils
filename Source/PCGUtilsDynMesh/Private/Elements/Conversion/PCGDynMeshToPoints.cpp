@@ -15,6 +15,8 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 
 #define LOCTEXT_NAMESPACE "PCGDynMeshToPointsElement"
 
@@ -23,7 +25,10 @@ using namespace UE::Geometry;
 TArray<FPCGPinProperties> UPCGDynMeshToPointsSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Props;
-	Props.Emplace_GetRef(PCGDynMeshToPointsConstants::InDynamicMeshLabel, EPCGDataType::DynamicMesh, true, false).SetRequiredPin();
+	// DynMesh or Builder: a Builder is realised as authored (Builder Space) and converted exactly as that mesh would be.
+	FPCGDataTypeIdentifier InputTypes(EPCGDataType::DynamicMesh);
+	InputTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
+	Props.Emplace_GetRef(PCGDynMeshToPointsConstants::InDynamicMeshLabel, InputTypes, true, false).SetRequiredPin();
 	return Props;
 }
 
@@ -111,9 +116,21 @@ bool FPCGDynMeshToPointsElement::ExecuteInternal(FPCGContext* InContext) const
 	for (const FPCGTaggedData& Input : MeshInputs)
 	{
 		const UPCGDynamicMeshData* InMeshData = Cast<const UPCGDynamicMeshData>(Input.Data);
+		// A Builder is realised here exactly as Realize Builders (No Seeds) realises it alone: the same build context, and
+		// the realised mesh used as built, so the vertex IDs, order and attributes below are the ones that node emits.
+		FPCGUtilsDynMeshBuildResult BuilderResult;
+		if (const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<const UPCGUtilsDynMeshBuilderFactoryData>(Input.Data))
+		{
+			if (!PCGUtilsDynMeshBuilderRealization::BuildAuthored(InContext, *Builder, Settings->BuilderSpace,
+				LOCTEXT("NodeName", "DynMesh | To Points"), BuilderResult))
+			{
+				continue;
+			}
+			InMeshData = BuilderResult.MeshData;
+		}
 		if (!InMeshData)
 		{
-			PCGLog::LogWarningOnGraph(LOCTEXT("BadInput", "DynMeshToPoints: input is not Dynamic Mesh data, skipping."), InContext);
+			PCGLog::LogWarningOnGraph(LOCTEXT("BadInput", "DynMesh | To Points: input is neither DynMesh data nor a Builder, skipping."), InContext);
 			continue;
 		}
 

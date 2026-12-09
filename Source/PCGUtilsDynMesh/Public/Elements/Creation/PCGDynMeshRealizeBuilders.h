@@ -6,12 +6,10 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 #include "Templates/Function.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshRealizeBuilders.generated.h"
-
-class UPCGUtilsDynMeshBuilderFactoryData;
-struct FPCGUtilsDynMeshBuildContext;
 
 namespace PCGDynMeshRealizeBuildersConstants
 {
@@ -41,6 +39,20 @@ enum class EPCGUtilsDynMeshBuilderOutputMode : uint8
 	PerBuilderPerSeed
 };
 
+/** Whether Realize Builders places its Builders on seed points or realises each Builder as authored. */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
+{
+	/** Every Builder is fitted to and placed at every point on the Seeds pin (the original behaviour). */
+	SeedPoints UMETA(DisplayName="Seed Points"),
+
+	/**
+	 * No Seeds pin. Each Builder becomes a DynMesh as authored, like Blender's Realize Instances: its leaves keep their
+	 * authored size (Scale To Fit, Justification, Padding and Orientation do not apply), its origin sits where Space says.
+	 */
+	NoSeeds UMETA(DisplayName="No Seeds")
+};
+
 /**
  * The materialization point of the Builder pipeline: evaluates every connected Builder expression once per
  * seed point and emits the resulting geometry as DynMesh data.
@@ -68,14 +80,39 @@ public:
 	{
 		return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::DynMeshCreation);
 	}
+	/** Mode adds or removes the Seeds pin. */
+	using Super::GetChangeTypeForProperty;
+	virtual EPCGChangeType GetChangeTypeForProperty(const FName& InPropertyName) const override;
 #endif
+	/** Empty in the default Seed Points mode; "No Seeds" (and the Space when it is World) otherwise. */
+	virtual FString GetAdditionalTitleInformation() const override;
+
+	/**
+	 * Seed Points (the default, and what every graph saved before this setting existed loads as) fits and places each
+	 * Builder on every seed point. No Seeds removes the Seeds pin and turns each Builder into a DynMesh as authored.
+	 * Overridable; an override cannot add or remove the pin, so with No Seeds overridden on, a connected Seeds input
+	 * is ignored with a warning.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshRealizeBuildersMode Mode = EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints;
+
+	/**
+	 * No Seeds mode: where the Builder's own origin lands. Actor Local puts it at the PCG actor's origin, so the mesh
+	 * moves, turns and scales with the actor (its vertices are the Builder's own coordinates). World puts it at the
+	 * world origin, axis-aligned and unscaled, as a seed point there would be (with a turned, non-uniformly scaled
+	 * actor this inherits the seed placement's single-transform approximation).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds", EditConditionHides))
+	EPCGUtilsDynMeshBuilderSpace Space = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	/**
 	 * Converts each seed's transform into the PCG target actor's local space before realizing the Builders,
 	 * matching the coordinate space the generated DynMesh is expected to be in. Disable if the incoming seed
 	 * points are already expressed in that local space. The Builder's Fitting settings assume seed-local space.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints", EditConditionHides))
 	bool bConvertSeedsToLocalSpace = true;
 
 	/**
@@ -84,6 +121,10 @@ public:
 	 * Per Seed (the default) gives one shape per seed, which is what lets downstream nodes treat each result
 	 * as its own object - and what makes a DynMesh-local transform mean something per seed. Single merges
 	 * everything and is cheaper downstream when the seeds are only ever consumed as one piece of geometry.
+	 *
+	 * With No Seeds there is one implicit seed, so Per Seed and Single both give one DynMesh holding every Builder
+	 * (tagged with the union of the Builders' tags), and Per Builder and Per Builder Per Seed both give one DynMesh per
+	 * Builder (tagged with that Builder's tags).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode = EPCGUtilsDynMeshBuilderOutputMode::PerSeed;
@@ -133,4 +174,42 @@ namespace PCGUtilsDynMeshBuilderRealization
 		EPCGUtilsDynMeshBuilderOutputMode OutputMode,
 		const FText& NodeNameForMessages,
 		const FSeedBuilderFilter& SeedBuilderFilter = nullptr);
+
+	/**
+	 * No Seeds mode: reads the Builders pin off Context and writes each Builder, realised as authored in Space, to the
+	 * default output pin. Per Builder / Per Builder Per Seed: one DynMesh per Builder, carrying that Builder's tags; Per
+	 * Seed / Single: one DynMesh holding every Builder, carrying the union of their tags. A Builder that is the only
+	 * content of its output keeps its realised mesh as built (vertex and triangle IDs included), so DynMesh | To Points
+	 * on that Builder reads exactly the same IDs.
+	 */
+	PCGUTILSDYNMESH_API bool RealizeWithoutSeeds(
+		FPCGContext* Context,
+		EPCGUtilsDynMeshBuilderSpace Space,
+		EPCGUtilsDynMeshBuilderOutputMode OutputMode,
+		const FText& NodeNameForMessages);
+
+	/**
+	 * The one seedless build context every consumer uses (No Seeds realisation, To Points and Apply Points By Vertex ID
+	 * on a Builder, the editor's Builder preview), so they cannot disagree on where a Builder lands. Actor Local: the
+	 * Builder origin is the identity of the target-actor-local frame. World: the world origin expressed in that frame,
+	 * resolved from Context's target actor exactly as a seed at the world origin would be; with no target actor this
+	 * logs a warning naming NodeNameForMessages and uses identity.
+	 */
+	PCGUTILSDYNMESH_API FPCGUtilsDynMeshBuildContext MakeAuthoredBuildContext(
+		FPCGContext* Context, EPCGUtilsDynMeshBuilderSpace Space, const FText& NodeNameForMessages);
+
+	/**
+	 * The seed bounds a seedless build carries for the one thing that still reads them: a Refit or Retarget with no
+	 * Target, which fits to the seed. -50 to 50 on each axis about the Builder origin (a 1 m cube), the box the Builder
+	 * preview used to fit everything into.
+	 */
+	PCGUTILSDYNMESH_API FBox GetAuthoredFallbackBounds();
+
+	/**
+	 * Realises one Builder as authored in Space (its active selection included). Returns false, after the Builder logged
+	 * why, when it produced nothing.
+	 */
+	PCGUTILSDYNMESH_API bool BuildAuthored(
+		FPCGContext* Context, const UPCGUtilsDynMeshBuilderFactoryData& Builder, EPCGUtilsDynMeshBuilderSpace Space,
+		const FText& NodeNameForMessages, FPCGUtilsDynMeshBuildResult& OutResult);
 }

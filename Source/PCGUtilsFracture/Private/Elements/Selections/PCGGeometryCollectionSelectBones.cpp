@@ -151,7 +151,7 @@ FText UPCGGeometryCollectionSelectBonesSettings::GetNodeTooltipText() const
 		"Selects Geometry Collection bones by their role: all of them, the roots, the fracture pieces (rigid "
 		"bones that own geometry), the structural clusters, or everything at one depth. Takes no input "
 		"selection - this is where a selection graph starts. Walk the hierarchy from here with the Select "
-		"Parent / Children / Siblings decorators, or combine it with a geometric selector using Selection Logic.");
+		"Parent / Children / Siblings decorators, or combine it with a geometric selector using GC | Select | AND / OR / NOT.");
 }
 
 FString UPCGGeometryCollectionSelectBonesSettings::GetAdditionalTitleInformation() const

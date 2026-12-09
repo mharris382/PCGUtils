@@ -63,18 +63,31 @@ protected:
 /**
  * Set algebra over bone selections.
  *
+ * DEPRECATED 2026-12-09: replaced by GC | Select | AND / OR / NOT (UPCGGeometryCollectionCompoundSelectorSettings in
+ * PCGUtilsSelectors), which follow the rules every selector family shares (any number of inputs on one pin, NOT
+ * exactly one). Hidden from the palette; saved nodes still load and run exactly as before, A/B pins, XOR and
+ * Subtract included. Subtract is A AND (NOT B); XOR is (A OR B) AND NOT (A AND B).
+ *
  * Connecting several selectors to one Selection pin anywhere else already means their union, so this node
  * exists for everything else: intersection, difference, and exclusive or. Difference is the one that comes up
  * most - "the exposed pieces, except the ones I already damaged".
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections",
-	meta=(Keywords="Geometry Collection GC Selection Logic Boolean And Or Xor Subtract Difference Intersect Union Combine"))
+	meta=(Keywords="Geometry Collection GC Selection Logic Boolean And Or Xor Subtract Difference Intersect Union Combine",
+		DeprecatedNode, DeprecationMessage="Use GC | Select | AND, OR or NOT. Subtract is A AND (NOT B)."))
 class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectionLogicSettings
 	: public UPCGUtilsGeometryCollectionSelectionFactoryProviderSettings
 {
 	GENERATED_BODY()
 
 public:
+	UPCGGeometryCollectionSelectionLogicSettings()
+	{
+#if WITH_EDITORONLY_DATA
+		bExposeToLibrary = false;
+#endif
+	}
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectionLogic"); }
 	virtual FText GetDefaultNodeTitle() const override;

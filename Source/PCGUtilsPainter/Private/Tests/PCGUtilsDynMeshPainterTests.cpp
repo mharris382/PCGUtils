@@ -419,6 +419,33 @@ namespace PCGUtilsPainterBuilderTests
 	{
 		return {
 			{ TEXT("Axis Gradient"), [] { return PainterTestGradient(); } },
+			{ TEXT("Axis Gradient (bounds range, Min fit, centred)"), []
+				{
+					UPCGDynMeshAxisGradientPainterFactoryData* Gradient = NewObject<UPCGDynMeshAxisGradientPainterFactoryData>();
+					Gradient->OriginMode = EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+					Gradient->OriginAlignment = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>()->OriginAlignment;
+					Gradient->Axis = FVector::UpVector;
+					Gradient->bDistancesRelativeToBounds = true;
+					Gradient->RangeFit = EPCGUtilsScaleToFit::Min;
+					Gradient->RangeJustify = EPCGUtilsJustifyTo::Center;
+					Gradient->StartDistance = 0.0f;
+					Gradient->EndDistance = 1.0f;
+					Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::World;
+					return Gradient;
+				} },
+			{ TEXT("Axis Gradient (bounds range, Average fit, Max)"), []
+				{
+					UPCGDynMeshAxisGradientPainterFactoryData* Gradient = NewObject<UPCGDynMeshAxisGradientPainterFactoryData>();
+					Gradient->OriginMode = EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+					Gradient->OriginAlignment = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>()->OriginAlignment;
+					Gradient->Axis = FVector(1.0, 0.0, 0.5).GetSafeNormal();
+					Gradient->bDistancesRelativeToBounds = true;
+					Gradient->RangeFit = EPCGUtilsScaleToFit::Avg;
+					Gradient->RangeJustify = EPCGUtilsJustifyTo::Max;
+					Gradient->StartDistance = -0.2f;
+					Gradient->EndDistance = 0.8f;
+					return Gradient;
+				} },
 			{ TEXT("Bounds Brush"), [] { return PainterTestBrush(); } },
 			{ TEXT("Distance"), []
 				{

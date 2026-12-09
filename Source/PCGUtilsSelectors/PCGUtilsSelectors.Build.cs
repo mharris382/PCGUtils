@@ -31,6 +31,10 @@ public class PCGUtilsSelectors : ModuleRules
 			}
 		);
 
+		// Tests only: Select | AND inside a Painter switch (moved from PCGUtilsPainter's tests with the compound,
+		// 2026-12-09). Painter does not depend on this module.
+		PrivateDependencyModuleNames.Add("PCGUtilsPainter");
+
 		// FGeometryCollection lives in Chaos.
 		SetupModulePhysicsSupport(Target);
 	}

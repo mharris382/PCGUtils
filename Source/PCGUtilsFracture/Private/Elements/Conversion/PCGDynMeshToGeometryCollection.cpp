@@ -18,6 +18,7 @@
 #include "PCGUtilsFracture.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "VertexConnectedComponents.h"
 
 #define LOCTEXT_NAMESPACE "PCGDynMeshToGC"
@@ -166,6 +167,16 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 	const UPCGDynMeshToGeometryCollectionSettings* Settings = Context->GetInputSettings<UPCGDynMeshToGeometryCollectionSettings>();
 	check(Settings);
 
+	FText GuardNameError;
+	if (!PCGUtilsGeometryCollectionBones::ValidateGuardAttributeName(Settings->BoneGuardAttributeName,
+		PCGUtilsGeometryCollectionBones::NodeLabel(Context), GuardNameError))
+	{
+		PCGLog::LogErrorOnGraph(GuardNameError, Context);
+		return true;
+	}
+	FPCGUtilsGeometryCollectionPublishOptions PublishOptions;
+	PublishOptions.BoneGuardAttributeName = Settings->BoneGuardAttributeName;
+
 	const TArray<FPCGTaggedData> Inputs =
 		Context->InputData.GetInputsByPin(PCGDynMeshToGeometryCollectionConstants::MeshInputPin);
 
@@ -264,7 +275,7 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 		// Publishing rather than initialising directly is what gives the collection its Level attribute, its
 		// per-bone ids and its material sections - the guarantees every downstream selector relies on.
 		UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(
-			Context, Collection, MoveTemp(Batch.Materials));
+			Context, Collection, MoveTemp(Batch.Materials), PublishOptions);
 		if (!OutputData)
 		{
 			continue;

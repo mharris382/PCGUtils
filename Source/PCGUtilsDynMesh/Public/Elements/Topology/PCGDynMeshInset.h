@@ -73,6 +73,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
+	/** The inner faces: the selected faces after their border moved in (region value 1). What Iterations feeds back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner"))
+	FPCGUtilsDynMeshSelectorOutputSettings InnerOutput;
+
+	/** The ring: the new faces between the old border and the inset one (region value 2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Ring"))
+	FPCGUtilsDynMeshSelectorOutputSettings RingOutput;
+
+	/** The inset border: the edges between the inner faces and the ring. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner Loop"))
+	FPCGUtilsDynMeshSelectorOutputSettings InnerLoopOutput;
+
+	/** The original border: the edges between the ring and the faces round it, plus the ring's open edges. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Outer Loop"))
+	FPCGUtilsDynMeshSelectorOutputSettings OuterLoopOutput;
+
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
+	virtual FName GetIterationFeedbackOutput() const override { return TEXT("Inner"); }
+	virtual bool SupportsInlineTransform() const override { return true; }
+
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
 	{
 		OutElementType = UE::Geometry::EGeometryElementType::Face;

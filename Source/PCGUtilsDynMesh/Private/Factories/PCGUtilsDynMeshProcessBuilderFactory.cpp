@@ -85,6 +85,8 @@ namespace
 			Invocation.bHasBuilderFrame = ChildResult.bHasBuilderFrame;
 			Invocation.BuilderFrame = ChildResult.BuilderFrame;
 			Invocation.bDeferred = true;
+			Invocation.BuildContext = &BuildContext;
+			Invocation.ChildBuilderOperation = ChildOperation.Get();
 
 			// The reference is realised for the same seed, after the child, and only read.
 			FPCGUtilsDynMeshBuildResult ReferenceResult;

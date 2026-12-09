@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DataVisualizations/PCGUtilsDataDisplay.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Selections/GeometrySelection.h"
 #include "UObject/StrongObjectPtr.h"
@@ -24,9 +25,6 @@ class UPCGUtilsDynMeshSelectionFactoryData;
  */
 namespace PCGUtilsDynMeshDisplay
 {
-	/** The seed a Builder is built on for display: at the DynMesh-local origin, unrotated, local bounds +/-50 (a 1 m cube). */
-	FBox GetPreviewSeedBounds();
-
 	/** The result of building a Builder once for display. */
 	struct FBuilderPreview
 	{
@@ -39,8 +37,10 @@ namespace PCGUtilsDynMeshDisplay
 	};
 
 	/**
-	 * Builds Builder once on the preview seed (GetPreviewSeedBounds), as Realize Builders would for that one seed with
-	 * Convert Seeds To Local Space off, and keeps the active selection Realize Builders drops. Never crashes on a broken
+	 * Builds Builder once as authored, exactly as Realize Builders in No Seeds mode with Space Actor Local does
+	 * (PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext), and keeps the active selection Realize Builders
+	 * drops. Leaves keep their authored size; only a Refit or Retarget with no Target fits, to the fallback box
+	 * (GetAuthoredFallbackBounds). Never crashes on a broken
 	 * Builder: a failure comes back as bBuilt false with the reason in Messages.
 	 */
 	FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
@@ -54,29 +54,17 @@ namespace PCGUtilsDynMeshDisplay
 		FVector Normal = FVector::ZeroVector;
 	};
 
-	/** Everything shown for one data. */
-	struct FDisplay
+	/** Everything shown for one data: the shared kind/status/Summary/mesh, plus selected-element rows. */
+	struct FDisplay : PCGUtilsDataDisplay::FDisplayBase
 	{
-		/** What the data is, in the words of the graph: "DynMesh Selection", "DynMesh Selector (Bound)", ... */
-		FString Kind;
-		/** One line for the viewport toolbar: what is shown, or why nothing is. */
-		FString StatusLine;
-		/** The Summary table: one row, these columns, in this order. */
-		TArray<TPair<FString, FString>> Summary;
 		/** The Elements table: one row per selected element (edges once, not once per side). */
 		TArray<FElementRow> Elements;
-
-		/** The mesh to draw, with selected triangles tinted and selected edges and vertices drawn as small markers. */
-		bool bHasMesh = false;
-		UE::Geometry::FDynamicMesh3 DisplayMesh;
 
 		/** How many source triangles were drawn, and how many of them, edges and vertices were highlighted. */
 		int32 ShownTriangles = 0;
 		int32 HighlightedTriangles = 0;
 		int32 HighlightedEdges = 0;
 		int32 HighlightedVertices = 0;
-
-		void AddSummary(const FString& Column, const FString& Value) { Summary.Emplace(Column, Value); }
 	};
 
 	/** Dispatches on the data's class. Unknown data gives a display with no mesh and a status line saying so. */

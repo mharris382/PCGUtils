@@ -30,7 +30,7 @@
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshSelectionBoundaryFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
+#include "Compound/PCGDynMeshCompoundSelector.h"
 #include "Elements/Selections/PCGEdgeDirection.h"
 #include "Elements/Selections/PCGSelectDynamicMeshTriangles.h"
 #include "Elements/Selections/PCGSelectInteriorFaces.h"
@@ -194,10 +194,10 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 		return Factory;
 	}
 
-	UPCGDynMeshSelectionFactoryGroupData* Group(EPCGUtilsDynMeshSelectionFactoryGroupMode Mode,
+	UPCGDynMeshCompoundSelectorData* Group(EPCGUtilsCompoundSelectorMode Mode,
 		TArray<const UPCGUtilsDynMeshSelectionFactoryData*> Children, bool bInvert = false, int32 Priority = 0)
 	{
-		UPCGDynMeshSelectionFactoryGroupData* Factory = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
+		UPCGDynMeshCompoundSelectorData* Factory = NewObject<UPCGDynMeshCompoundSelectorData>();
 		Factory->Mode = Mode;
 		for (const UPCGUtilsDynMeshSelectionFactoryData* Child : Children)
 		{
@@ -409,15 +409,16 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 	}
 }
 
-using namespace PCGUtilsDynMeshSelectorSemanticsTests;
+// No file-scope using: in a unity build it would reach the other test files of this module (2026-12-09).
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Report 1 and 4 (Invert has no effect; NOT never works): the PCG graph cache keys on the non-full data Crc.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorCacheIdentityTest, "PCGUtils.DynMesh.SelectorSemantics.CacheIdentity", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorCacheIdentityTest, "PCGUtils.DynMesh.SelectorSemantics.CacheIdentity", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorCacheIdentityTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	// PCG caches a node's output by the Crc of its inputs, and computes the Crcs of the data a node emits with
 	// bFullDataCrc = false (IPCGElement::ShouldComputeFullOutputDataCrc defaults to false). Two different
 	// selectors must therefore differ in that Crc, or the node they feed returns its old, cached result.
@@ -430,7 +431,7 @@ bool FPCGDynMeshSelectorCacheIdentityTest::RunTest(const FString&)
 
 	const UPCGDynMeshNormalSelectionFactoryData* Child = Normal(FVector::UpVector, 0.9);
 	TestNotEqual(TEXT("NOT of a selector has another cache Crc than AND of the same selector"),
-		Crc(Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Not, { Child })), Crc(Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And, { Child })));
+		Crc(Group(EPCGUtilsCompoundSelectorMode::Not, { Child })), Crc(Group(EPCGUtilsCompoundSelectorMode::And, { Child })));
 
 	// The same happens to every factory family, Builders included: a changed step height reached nothing downstream.
 	UPCGLinearStairsBuilderSettings* StairsA = MakeDesignerStairsSettings();
@@ -459,9 +460,10 @@ bool FPCGDynMeshSelectorCacheIdentityTest::RunTest(const FString&)
 // Invert: the complement is taken in the consumer's domain, for every selector family.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorInvertTest, "PCGUtils.DynMesh.SelectorSemantics.InvertIsComplementInConsumerDomain", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorInvertTest, "PCGUtils.DynMesh.SelectorSemantics.InvertIsComplementInConsumerDomain", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorInvertTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	const UPCGDynamicMeshData* Box = MakeSemanticsBox();
 	const FDynamicMesh3& Mesh = MeshOf(Box);
 
@@ -470,8 +472,8 @@ bool FPCGDynMeshSelectorInvertTest::RunTest(const FString&)
 		{ TEXT("By Normal (face native)"), [](bool b) { return Normal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, b); } },
 		{ TEXT("In Bounds (any domain)"), [](bool b) { return InBox(FBox(FVector(0, -60, -60), FVector(60, 60, 60)), b); } },
 		{ TEXT("By Face Angle (edge native)"), [](bool b) { return Creases(b); } },
-		{ TEXT("AND group"), [](bool b) { return Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And, { Normal(FVector::UpVector, 0.9), InBox(FBox(FVector(0, -60, -60), FVector(60, 60, 60))) }, b); } },
-		{ TEXT("NOT group"), [](bool b) { return Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Not, { Normal(FVector::UpVector, 0.9) }, b); } },
+		{ TEXT("AND group"), [](bool b) { return Group(EPCGUtilsCompoundSelectorMode::And, { Normal(FVector::UpVector, 0.9), InBox(FBox(FVector(0, -60, -60), FVector(60, 60, 60))) }, b); } },
+		{ TEXT("NOT group"), [](bool b) { return Group(EPCGUtilsCompoundSelectorMode::Not, { Normal(FVector::UpVector, 0.9) }, b); } },
 	};
 	for (const FCase& Case : Cases)
 	{
@@ -496,10 +498,11 @@ bool FPCGDynMeshSelectorInvertTest::RunTest(const FString&)
 // AND / OR / NOT truth tables, De Morgan, priorities, operands of different native domains, both representations.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorLogicTest, "PCGUtils.DynMesh.SelectorSemantics.LogicTruthTables", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorLogicTest, "PCGUtils.DynMesh.SelectorSemantics.LogicTruthTables", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorLogicTest::RunTest(const FString&)
 {
-	using EMode = EPCGUtilsDynMeshSelectionFactoryGroupMode;
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
+	using EMode = EPCGUtilsCompoundSelectorMode;
 	for (const UPCGDynamicMeshData* Data : { MakeSemanticsBox(), MakeSemanticsCylinder() })
 	{
 		const FDynamicMesh3& Mesh = MeshOf(Data);
@@ -547,7 +550,7 @@ bool FPCGDynMeshSelectorLogicTest::RunTest(const FString&)
 		// Materialized representation of the same nodes agrees with the deferred one.
 		for (EGeometryElementType Type : SemanticsDomains)
 		{
-			UPCGDynMeshSelectionFactoryGroupProviderSettings* AndNode = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
+			UPCGDynMeshCompoundSelectorSettings* AndNode = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 			AndNode->Mode = EMode::And;
 			AndNode->Representation = EPCGUtilsDynMeshSelectionRepresentation::Selection;
 			AndNode->SelectionElementType = Type == EGeometryElementType::Vertex ? EPCGUtilsDynMeshSelectionElementType::Vertex
@@ -561,7 +564,7 @@ bool FPCGDynMeshSelectorLogicTest::RunTest(const FString&)
 				TestTrue(FString::Printf(TEXT("%s, %s: materialized AND(A,!B) %s equals deferred %s"), *MeshName, DomainName(Type), *Show(Got), *Show(Expected)), SameSet(Got, Expected));
 			}
 
-			UPCGDynMeshSelectionFactoryGroupProviderSettings* NotNode = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
+			UPCGDynMeshCompoundSelectorSettings* NotNode = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 			NotNode->Mode = EMode::Not;
 			const UPCGUtilsDynMeshSelectionFactoryData* NotSelector = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(NotNode, { { TEXT("Selectors"), A() } }));
 			if (TestNotNull(TEXT("NOT node emits a Selector"), NotSelector))
@@ -579,10 +582,11 @@ bool FPCGDynMeshSelectorLogicTest::RunTest(const FString&)
 // The designer's graph: Builder | Linear Stairs -> DynMesh | Bevel Edges with AND(By Normal, By Normal).
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorDesignerStairsTest, "PCGUtils.DynMesh.SelectorSemantics.DesignerStairs", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorDesignerStairsTest, "PCGUtils.DynMesh.SelectorSemantics.DesignerStairs", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorDesignerStairsTest::RunTest(const FString&)
 {
-	using EMode = EPCGUtilsDynMeshSelectionFactoryGroupMode;
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
+	using EMode = EPCGUtilsCompoundSelectorMode;
 	const UPCGUtilsDynMeshBuilderFactoryData* Builder = FirstOutput<UPCGUtilsDynMeshBuilderFactoryData>(RunNode(MakeDesignerStairsSettings(), {}));
 	if (!TestNotNull(TEXT("Linear Stairs Builder"), Builder)) { return false; }
 	const UPCGPointArrayData* Seeds = DesignerSeed();
@@ -593,7 +597,7 @@ bool FPCGDynMeshSelectorDesignerStairsTest::RunTest(const FString&)
 	const UPCGUtilsDynMeshSelectionFactoryData* B = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, false));
 	const UPCGUtilsDynMeshSelectionFactoryData* BInverted = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, true));
 	if (!TestNotNull(TEXT("Selector A"), A) || !TestNotNull(TEXT("Selector B"), B) || !TestNotNull(TEXT("Selector !B"), BInverted)) { return false; }
-	UPCGDynMeshSelectionFactoryGroupProviderSettings* AndNode = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
+	UPCGDynMeshCompoundSelectorSettings* AndNode = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 	AndNode->Mode = EMode::And;
 	const UPCGUtilsDynMeshSelectionFactoryData* AAndB = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(AndNode, { { TEXT("Selectors"), A }, { TEXT("Selectors"), B } }));
 	const UPCGUtilsDynMeshSelectionFactoryData* AAndNotB = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(AndNode, { { TEXT("Selectors"), A }, { TEXT("Selectors"), BInverted } }));
@@ -638,9 +642,10 @@ bool FPCGDynMeshSelectorDesignerStairsTest::RunTest(const FString&)
 // with a moved and turned target actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderSweepTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderVersusRealized", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderSweepTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderVersusRealized", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorBuilderSweepTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	FTestWorldWrapper World;
 	if (!World.CreateTestWorld(EWorldType::Editor)) { return false; }
 	ON_SCOPE_EXIT { World.DestroyTestWorld(true); };
@@ -720,15 +725,15 @@ bool FPCGDynMeshSelectorBuilderSweepTest::RunTest(const FString&)
 		Boundary->RegionFactory = Normal(FVector::UpVector, 0.9);
 		Cases.Add({ TEXT("Selection Boundary (region By Normal up)"), Boundary });
 	}
-	Cases.Add({ TEXT("AND(By Normal up, In Bounds)"), Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And, { Cases[0].Selector, Cases[2].Selector }) });
-	Cases.Add({ TEXT("NOT(By Normal up)"), Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Not, { Cases[0].Selector }) });
+	Cases.Add({ TEXT("AND(By Normal up, In Bounds)"), Group(EPCGUtilsCompoundSelectorMode::And, { Cases[0].Selector, Cases[2].Selector }) });
+	Cases.Add({ TEXT("NOT(By Normal up)"), Group(EPCGUtilsCompoundSelectorMode::Not, { Cases[0].Selector }) });
 	{
 		UPCGDynMeshNormalSelectionFactoryData* EdgeNormal = Normal(FVector(-1, 0, 1).GetSafeNormal(), 0.9);
 		EdgeNormal->SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Edges;
 		UPCGDynMeshFaceAngleSelectionFactoryData* Ridges = Creases();
 		Ridges->Fold = EPCGUtilsDynMeshEdgeFold::Convex;
 		Cases.Add({ TEXT("Stairs nosing recipe (By Normal, Selection Domain Edges, AND By Face Angle Convex)"),
-			Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And, { EdgeNormal, Ridges }) });
+			Group(EPCGUtilsCompoundSelectorMode::And, { EdgeNormal, Ridges }) });
 		UPCGDynMeshNormalSelectionFactoryData* VertexNormal = Normal(FVector::UpVector, 0.5);
 		VertexNormal->SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Vertices;
 		Cases.Add({ TEXT("By Normal, Selection Domain Vertices"), VertexNormal });
@@ -771,9 +776,10 @@ bool FPCGDynMeshSelectorBuilderSweepTest::RunTest(const FString&)
 // on a realised mesh. Fixed 2026-12-05 (designer's "Builder selection still broken"): the chain used to hand on the
 // result faces whatever Output Selection Data said, so the next Selector intersected them. That old behaviour survives
 // only on nodes saved before then (Pass Selection On In Builders).
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderHandoffTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderChainHandsOnWhatARealisedNodeEmits", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorBuilderHandoffTest, "PCGUtils.DynMesh.SelectorSemantics.BuilderChainHandsOnWhatARealisedNodeEmits", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorBuilderHandoffTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	UPCGCreatePrimitiveBoxSettings* BoxPrimitive = NewObject<UPCGCreatePrimitiveBoxSettings>();
 	BoxPrimitive->DimensionX = BoxPrimitive->DimensionY = BoxPrimitive->DimensionZ = 100.0f;
 	UPCGPrimitiveBuilderFactoryData* Leaf = NewObject<UPCGPrimitiveBuilderFactoryData>();
@@ -822,9 +828,10 @@ bool FPCGDynMeshSelectorBuilderHandoffTest::RunTest(const FString&)
 // Matrix: every selector family x consumer domain x Invert is defined (evaluates), deterministic, and complements.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorMatrixTest, "PCGUtils.DynMesh.SelectorSemantics.Matrix", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorMatrixTest, "PCGUtils.DynMesh.SelectorSemantics.Matrix", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorMatrixTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	UPCGDynamicMeshData* Box = MakeSemanticsBox();
 	const FDynamicMesh3& Mesh = MeshOf(Box);
 	UPCGDynamicMeshData* Volume = NewObject<UPCGDynamicMeshData>();
@@ -857,9 +864,9 @@ bool FPCGDynMeshSelectorMatrixTest::RunTest(const FString&)
 	Cases.Add({ TEXT("Expand To Connected"), [] { auto* F = NewObject<UPCGDynMeshExpandToConnectedSelectionFactoryData>(); F->SeedFactory = Normal(FVector::UpVector, 0.9); return F; } });
 	Cases.Add({ TEXT("Selection Boundary"), [] { auto* F = NewObject<UPCGDynMeshSelectionBoundaryFactoryData>(); F->RegionFactory = Normal(FVector::UpVector, 0.9); return F; } });
 	Cases.Add({ TEXT("Literal Selection"), [Top] { auto* F = NewObject<UPCGUtilsDynMeshLiteralSelectionFactoryData>(); F->SelectionData = Top; return F; } });
-	Cases.Add({ TEXT("AND"), [] { return Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And, { Normal(FVector::UpVector, 0.5), Creases() }); } });
-	Cases.Add({ TEXT("OR"), [] { return Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Or, { Normal(FVector::UpVector, 0.5), Creases() }); } });
-	Cases.Add({ TEXT("NOT"), [] { return Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Not, { Creases() }); } });
+	Cases.Add({ TEXT("AND"), [] { return Group(EPCGUtilsCompoundSelectorMode::And, { Normal(FVector::UpVector, 0.5), Creases() }); } });
+	Cases.Add({ TEXT("OR"), [] { return Group(EPCGUtilsCompoundSelectorMode::Or, { Normal(FVector::UpVector, 0.5), Creases() }); } });
+	Cases.Add({ TEXT("NOT"), [] { return Group(EPCGUtilsCompoundSelectorMode::Not, { Creases() }); } });
 
 	FPCGContext Context;
 	for (const FCase& Case : Cases)
@@ -941,11 +948,12 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 	}
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainBoxTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainBox", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainBoxTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainBox", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectionDomainBoxTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	using EDomain = EPCGUtilsDynMeshSelectorDomain;
-	using EMode = EPCGUtilsDynMeshSelectionFactoryGroupMode;
+	using EMode = EPCGUtilsCompoundSelectorMode;
 	const UPCGDynamicMeshData* Box = MakeSemanticsBox();
 	const FDynamicMesh3& Mesh = MeshOf(Box);
 	TestEqual(TEXT("Box vertices are shared between faces"), Mesh.VertexCount(), 8);
@@ -1019,15 +1027,16 @@ bool FPCGDynMeshSelectionDomainBoxTest::RunTest(const FString&)
 	const UPCGUtilsDynMeshSelectionFactoryData* UpFaces = Normal(Up, 0.5);
 	const UPCGUtilsDynMeshSelectionFactoryData* PlusXFaces = Normal(FVector(1, 0, 0), 0.5);
 	ExpectKeys(*this, TEXT("AND(up, +X), Auto"), Group(EMode::And, { UpFaces, PlusXFaces }), Box, Edge, Where(Mesh, Edge, [&](const FVector3d& P) { return Top(P) && OnPlusX(P); }));
-	UPCGDynMeshSelectionFactoryGroupData* InTriangles = Group(EMode::And, { UpFaces, PlusXFaces });
+	UPCGDynMeshCompoundSelectorData* InTriangles = Group(EMode::And, { UpFaces, PlusXFaces });
 	InTriangles->SelectionDomain = EDomain::Triangles;
 	ExpectKeys(*this, TEXT("AND(up, +X), Selection Domain Triangles"), InTriangles, Box, Edge, {});
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainCylinderTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainCylinder", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainCylinderTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainCylinder", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectionDomainCylinderTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	using EDomain = EPCGUtilsDynMeshSelectorDomain;
 	const UPCGDynamicMeshData* Cylinder = MakeSemanticsCylinder();
 	const FDynamicMesh3& Mesh = MeshOf(Cylinder);
@@ -1054,10 +1063,11 @@ bool FPCGDynMeshSelectionDomainCylinderTest::RunTest(const FString&)
 // The stairs nosing, end to end through the real nodes: exactly one edge per step, Builder chain and realized alike.
 // ---------------------------------------------------------------------------------------------------------------------
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorStairsNosingTest, "PCGUtils.DynMesh.SelectorSemantics.StairsNosing", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorStairsNosingTest, "PCGUtils.DynMesh.SelectorSemantics.StairsNosing", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorStairsNosingTest::RunTest(const FString&)
 {
-	using EMode = EPCGUtilsDynMeshSelectionFactoryGroupMode;
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
+	using EMode = EPCGUtilsCompoundSelectorMode;
 	UPCGLinearStairsBuilderSettings* StairsNode = MakeDesignerStairsSettings();
 	const int32 NumSteps = StairsNode->NumSteps;
 	const UPCGUtilsDynMeshBuilderFactoryData* Builder = FirstOutput<UPCGUtilsDynMeshBuilderFactoryData>(RunNode(StairsNode, {}));
@@ -1078,7 +1088,7 @@ bool FPCGDynMeshSelectorStairsNosingTest::RunTest(const FString&)
 	const UPCGUtilsDynMeshSelectionFactoryData* EdgeNormal = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(EdgeNormalNode, {}));
 	const UPCGUtilsDynMeshSelectionFactoryData* Ridges = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(RidgeNode, {}));
 	const UPCGUtilsDynMeshSelectionFactoryData* Valleys = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(ValleyNode, {}));
-	UPCGDynMeshSelectionFactoryGroupProviderSettings* AndNode = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
+	UPCGDynMeshCompoundSelectorSettings* AndNode = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 	AndNode->Mode = EMode::And;
 	const UPCGUtilsDynMeshSelectionFactoryData* Nosing = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(AndNode,
 		{ { TEXT("Selectors"), EdgeNormal }, { TEXT("Selectors"), Ridges } }));
@@ -1128,9 +1138,10 @@ bool FPCGDynMeshSelectorStairsNosingTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorFoldBoxTest, "PCGUtils.DynMesh.SelectorSemantics.FaceAngleFold", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectorFoldBoxTest, "PCGUtils.DynMesh.SelectorSemantics.FaceAngleFold", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectorFoldBoxTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	const UPCGDynamicMeshData* Box = MakeSemanticsBox();
 	for (const TPair<EPCGUtilsDynMeshEdgeFold, int32> Expected : { TPair<EPCGUtilsDynMeshEdgeFold, int32>(EPCGUtilsDynMeshEdgeFold::Any, 12),
 		TPair<EPCGUtilsDynMeshEdgeFold, int32>(EPCGUtilsDynMeshEdgeFold::Convex, 12), TPair<EPCGUtilsDynMeshEdgeFold, int32>(EPCGUtilsDynMeshEdgeFold::Concave, 0) })
@@ -1143,9 +1154,10 @@ bool FPCGDynMeshSelectorFoldBoxTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainValidationTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainValidation", SemanticsFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshSelectionDomainValidationTest, "PCGUtils.DynMesh.SelectorSemantics.SelectionDomainValidation", PCGUtilsDynMeshSelectorSemanticsTests::SemanticsFlags)
 bool FPCGDynMeshSelectionDomainValidationTest::RunTest(const FString&)
 {
+	using namespace PCGUtilsDynMeshSelectorSemanticsTests;
 	// By Face Angle only exists on edges: it hides Selection Domain, and an override to Triangles is refused with
 	// the exact property, value and supported domains.
 	UPCGDynMeshFaceAngleSelectionSettings* FaceAngle = NewObject<UPCGDynMeshFaceAngleSelectionSettings>();
@@ -1160,7 +1172,7 @@ bool FPCGDynMeshSelectionDomainValidationTest::RunTest(const FString&)
 	// Which nodes show it.
 	TestTrue(TEXT("By Normal shows Selection Domain"), NewObject<UPCGDynMeshNormalSelectionFactoryProviderSettings>()->bShowSelectionDomain);
 	TestTrue(TEXT("In Bounds shows Selection Domain"), NewObject<UPCGDynMeshBoundsSelectionFactoryProviderSettings>()->bShowSelectionDomain);
-	TestTrue(TEXT("AND/OR/NOT shows Selection Domain"), NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>()->bShowSelectionDomain);
+	TestTrue(TEXT("AND/OR/NOT shows Selection Domain"), NewObject<UPCGDynMeshCompoundSelectorSettings>()->bShowSelectionDomain);
 	TestFalse(TEXT("Constant hides Selection Domain"), NewObject<UPCGDynMeshConstantSelectionFactoryProviderSettings>()->bShowSelectionDomain);
 	return true;
 }

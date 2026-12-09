@@ -9,6 +9,7 @@
 #include "PCGUtilsPointShorthands.generated.h"
 
 class UPCGBasePointData;
+class UPCGData;
 
 /** Where a point shorthand setting takes its value from. */
 UENUM(BlueprintType)
@@ -89,6 +90,10 @@ namespace PCGUtilsPointShorthands
 		InitAttribute(InDefaultAttribute); \
 	} \
 	bool TryRead(const UPCGBasePointData* Points, TPCGUtilsPointValues<_TYPE>& OutValues, FText& OutError, \
+		const FText& SettingLabel = FText::GetEmpty(), int32 InputIndex = INDEX_NONE) const; \
+	/** TryRead for any data whose default metadata domain holds one entry per element (GC bones, entry = index). */ \
+	bool TryReadElements(const UPCGData* Data, int32 NumElements, TPCGUtilsPointValues<_TYPE>& OutValues, FText& OutError, \
+		const FText& ElementNoun, const FText& ElementNounPlural, \
 		const FText& SettingLabel = FText::GetEmpty(), int32 InputIndex = INDEX_NONE) const; \
 	bool SerializeFromMismatchedTag(const FPropertyTag& Tag, FStructuredArchive::FSlot Slot);
 

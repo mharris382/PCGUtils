@@ -180,6 +180,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	int32 NiagaraCount = 0;
 	int32 SelectorEntryCount = 0;
 	TSet<FString> SelectorLabels;
+	TSet<FString> CompoundLabels;
 
 	for (const FEntry& Entry : Entries)
 	{
@@ -261,8 +262,22 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestFalse(*FString::Printf(TEXT("%s name omits Niagara"), *Where), Name.Contains(TEXT("niagara")));
 			continue;
 		}
+		// The compound selectors (AND / OR / NOT, 2026-12-09) live in PCGUtilsSelectors but are one typed node per
+		// family, so each is checked as a member of its family: Select | (DynMesh), GC | Select | , Voxel | Select | ,
+		// Selector | . Nothing else may live in that package under another prefix.
+		const bool bInSelectorsModule = Entry.Package == TEXT("/Script/PCGUtilsSelectors");
+		if (bInSelectorsModule)
+		{
+			TestTrue(*FString::Printf(TEXT("%s carries one selector family's prefix"), *Where),
+				Entry.Label.StartsWith(TEXT("Selector | ")) || IsDynMeshSelect(Entry) || IsGCSelect(Entry) ||
+				Entry.Label.StartsWith(TEXT("Voxel | Select | ")));
+			if (!Entry.Label.StartsWith(TEXT("Selector | ")))
+			{
+				CompoundLabels.Add(Entry.Label);
+			}
+		}
 		// The Voxel family has its own category and prefix and is not part of the DynMesh family.
-		if (Entry.Package == TEXT("/Script/PCGUtilsVoxel"))
+		if (Entry.Package == TEXT("/Script/PCGUtilsVoxel") || (bInSelectorsModule && Entry.Label.StartsWith(TEXT("Voxel | "))))
 		{
 			++VoxelCount;
 			TestEqual(*FString::Printf(TEXT("%s has the Voxel category"), *Where), Entry.Category, FString(TEXT("PCGUtils|Voxel")));
@@ -278,7 +293,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 		// search menu, three entries per node). The domain is chosen by the Selector | To Voxel / To DynMesh / To GC
 		// node the editor inserts. They are not DynMesh selections (Select | ) or GC selections (GC | Select | ) and
 		// are checked here only.
-		if (Entry.Package == TEXT("/Script/PCGUtilsSelectors"))
+		if (bInSelectorsModule && Entry.Label.StartsWith(TEXT("Selector | ")))
 		{
 			++SelectorEntryCount;
 			TestEqual(*FString::Printf(TEXT("%s has the Selectors category"), *Where), Entry.Category, FString(TEXT("PCGUtils|Selectors")));
@@ -295,9 +310,11 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			SelectorLabels.Add(Entry.Label);
 			continue;
 		}
-		const bool bIsFracture = Entry.Package == TEXT("/Script/PCGUtilsFracture");
+		// GC | Select | AND / OR / NOT are GC elements living in PCGUtilsSelectors.
+		const bool bIsFracture = Entry.Package == TEXT("/Script/PCGUtilsFracture") || (bInSelectorsModule && IsGCSelect(Entry));
 
-		if (Entry.Package == TEXT("/Script/PCGUtilsDynMesh") && !IsDynMeshFamilyExempt(Entry.ClassName))
+		if ((Entry.Package == TEXT("/Script/PCGUtilsDynMesh") || (bInSelectorsModule && IsDynMeshSelect(Entry))) &&
+			!IsDynMeshFamilyExempt(Entry.ClassName))
 		{
 			TestTrue(*FString::Printf(TEXT("%s has a PCGUtils DynMesh menu category"), *Where),
 				Entry.Category.StartsWith(TEXT("PCGUtils|DynMesh")));
@@ -427,14 +444,28 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(*FString::Printf(TEXT("Save parameters entries are Get Actor Bake Save Parameters and Write Save Parameters, nothing else (found: %s)"), *FString::Join(SaveParameterLabels, TEXT(", "))),
 		SaveParameterLabels == TArray<FString>{TEXT("Param | Get Actor Bake Save Parameters"), TEXT("Param | Write Save Parameters")});
 	TestTrue(TEXT("Point | Paint is registered"), bFoundPaintPoints);
-	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler)"), VoxelCount, 29);
+	TestEqual(TEXT("Every Voxel entry is present (To DynMesh, Compress, Compress Random, Expand, Pack Points, Cell Properties, Shift Seams, Transform Grid, Rasterize, Boolean, Offset Surface, Match Rules, Extrude, Fill Gaps, Build Nav Grid, Separate Islands, Slice, Apply Patterns, Pattern, Pattern Top Edge, Pattern Upright Corner, Pattern Inside Corner Fill, Pattern Upright Corner 2 x 2, Pattern Top Outside Corner, Pattern Top Inside Corner, Pattern Skirt Edge, Pattern Skirt Outside Corner, Pattern Skirt Inside Corner, Volume Sampler, Select | AND, Select | OR, Select | NOT)"), VoxelCount, 32);
 	TestEqual(TEXT("Every Niagara entry is present (Write User Parameters)"), NiagaraCount, 1);
-	TestEqual(TEXT("Every Selector entry is present, once (In Bounds, All, None, To Voxel, To DynMesh, To GC)"), SelectorEntryCount, 6);
+	TestEqual(TEXT("Every Selector entry is present, once (In Bounds, All, None, To Voxel, To DynMesh, To GC, AND, OR, NOT)"), SelectorEntryCount, 9);
 	for (const TCHAR* Title : { TEXT("Selector | In Bounds"), TEXT("Selector | All"), TEXT("Selector | None"),
-		TEXT("Selector | To Voxel"), TEXT("Selector | To DynMesh"), TEXT("Selector | To GC") })
+		TEXT("Selector | To Voxel"), TEXT("Selector | To DynMesh"), TEXT("Selector | To GC"),
+		TEXT("Selector | AND"), TEXT("Selector | OR"), TEXT("Selector | NOT") })
 	{
 		TestTrue(*FString::Printf(TEXT("%s is exposed"), Title), SelectorLabels.Contains(Title));
 	}
+
+	// One compound node per family, three entries each, in its family's prefix (2026-12-09).
+	TestEqual(TEXT("The DynMesh, GC and Voxel compound selectors are the only other PCGUtilsSelectors entries"), CompoundLabels.Num(), 9);
+	for (const TCHAR* Title : { TEXT("Select | AND"), TEXT("Select | OR"), TEXT("Select | NOT"),
+		TEXT("GC | Select | AND"), TEXT("GC | Select | OR"), TEXT("GC | Select | NOT"),
+		TEXT("Voxel | Select | AND"), TEXT("Voxel | Select | OR"), TEXT("Voxel | Select | NOT") })
+	{
+		TestTrue(*FString::Printf(TEXT("%s is exposed"), Title), CompoundLabels.Contains(Title));
+	}
+
+	// The old GC | Select | Logic is deprecated: hidden, so XOR / Subtract and its own AND / OR are not offered.
+	TestFalse(TEXT("GC | Select | Logic (deprecated) is not in the palette"),
+		Entries.ContainsByPredicate([](const FEntry& Entry) { return Entry.ClassName == TEXT("PCGGeometryCollectionSelectionLogicSettings"); }));
 	return true;
 }
 

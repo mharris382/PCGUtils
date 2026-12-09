@@ -150,6 +150,8 @@ namespace
 		FPCGUtilsBoundsRelativeTransformDetails BoundsPlacement;
 		FGeometryScriptMeshPlaneCutOptions Options;
 		bool bOutputSelectors = false;
+		/** Any named Selection Output is enabled: the layer is written whatever the legacy combined pin does. */
+		bool bNamedOutputs = false;
 		/** Snapshot (legacy) Selectors on concrete inputs; Builders always write the layer. */
 		bool bLegacySnapshot = false;
 		FName LayerName;
@@ -163,7 +165,7 @@ namespace
 		{
 			// A Builder decorator ignores companion data, so in a Builder chain the regions always go on the mesh.
 			const bool bSnapshot = bOutputSelectors && bLegacySnapshot && !Invocation.bDeferred;
-			const bool bStamp = bOutputSelectors && !bSnapshot;
+			const bool bStamp = (bOutputSelectors && !bSnapshot) || bNamedOutputs;
 			FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
 				Invocation, EPCGUtilsMeshTargetPreparation::Region);
 			if (!Handle.IsValid())
@@ -202,7 +204,7 @@ namespace
 			FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle);
 			OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
 
-			if (bOutputSelectors && Invocation.MeshData && Invocation.MeshData->GetDynamicMesh())
+			if ((bOutputSelectors || bNamedOutputs) && Invocation.MeshData && Invocation.MeshData->GetDynamicMesh())
 			{
 				// Read from the finished mesh, after a cut region has been put back: the IDs are the output's.
 				FPlanarCutRegions Regions;
@@ -211,7 +213,7 @@ namespace
 				{
 					PlanarCutEmitSelectors(Invocation.MeshData, Regions, bCut, bFill, CutTag, FillTag, Invocation.Context, OutOutcome);
 				}
-				else
+				if (bStamp)
 				{
 					PlanarCutStampLayer(Invocation.MeshData, Regions, LayerName);
 				}
@@ -248,6 +250,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshPlanarCutSettings:
 	Operation->Options = Options;
 	Operation->bOutputSelectors = bOutputSelectors;
 	Operation->bLegacySnapshot = bLegacySnapshotSelectors;
+	Operation->bNamedOutputs = HasEnabledSelectorOutputs();
 	Operation->LayerName = GetSelectionLayerName();
 	Operation->bCut = bCutSelector;
 	// Without Fill Holes the cut has no cap to select.
@@ -267,12 +270,13 @@ TArray<FPCGPinProperties> UPCGDynMeshPlanarCutSettings::OutputPinProperties() co
 	TArray<FPCGPinProperties> Pins = Super::OutputPinProperties();
 	if (bOutputSelectors)
 	{
-		// Layer-backed Selectors come with the meshes they describe: the bound (gold) Selector type, as a Result pin.
+		// Legacy combined pin: layer-backed Selectors are the bound (gold) type; snapshot ones keep the plain type.
 		Pins.Emplace(PCGUtilsDynMeshSelectionFactoryConstants::OutputPin,
 			bLegacySnapshotSelectors ? FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId() : FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(),
 			true, true,
-			LOCTEXT("SelectorPin", "One tagged selector per category (Cut, Fill) for all results. Filter by category tag before connecting to a Selector input."));
+			LOCTEXT("SelectorPin", "Legacy: one tagged selector per category (Cut, Fill) for all results. Filter by category tag before connecting to a Selector input. Untick Combined Selector Pin (Legacy) to use the named outputs instead."));
 	}
+	AppendSelectorOutputPins(Pins);
 	return Pins;
 }
 
@@ -303,6 +307,63 @@ void UPCGDynMeshPlanarCutSettings::PostLoad()
 		bLegacySnapshotSelectors = true;
 	}
 }
+
+FPCGUtilsDynMeshLayerRule UPCGDynMeshPlanarCutSettings::MakeCutRule()
+{
+	// Exactly one side is cap (a cap face's corners all lie on the plane), or an open edge of a face marked open-cut:
+	// the same edges as the PlanarCutOutline category.
+	return FPCGUtilsDynMeshLayerRule()
+		.AddInterface({ PCGUtilsDynMeshPlanarCutLayerValues::Cap }, {})
+		.AddOpenEdges({ PCGUtilsDynMeshPlanarCutLayerValues::OpenCutFace });
+}
+
+FPCGUtilsDynMeshLayerRule UPCGDynMeshPlanarCutSettings::MakeFillRule()
+{
+	return FPCGUtilsDynMeshLayerRule().AddFaces({ PCGUtilsDynMeshPlanarCutLayerValues::Cap });
+}
+
+void UPCGDynMeshPlanarCutSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	auto Add = [&OutOutputs](const TCHAR* Id, const TCHAR* Label, FText Tooltip, const FPCGUtilsDynMeshSelectorOutputSettings& Settings,
+		FPCGUtilsDynMeshLayerRule Rule, bool bAvailable)
+	{
+		FPCGUtilsDynMeshSelectorOutputDeclaration& Output = OutOutputs.AddDefaulted_GetRef();
+		Output.Id = Id;
+		Output.PinLabel = Label;
+		Output.Tooltip = MoveTemp(Tooltip);
+		Output.Settings = &Settings;
+		Output.Rule = MoveTemp(Rule);
+		Output.bAvailable = bAvailable;
+	};
+	Add(TEXT("Cut"), TEXT("Cut"), LOCTEXT("CutOut", "Bound Selector: the cross-section outline the plane left. Edges natively; vertices are their ends; faces those either side."),
+		CutOutput, MakeCutRule(), true);
+	Add(TEXT("Fill"), TEXT("Fill"), LOCTEXT("FillOut", "Bound Selector: the cap faces filling the cut (Fill Holes)."),
+		FillOutput, MakeFillRule(), Options.bFillHoles);
+	Add(TEXT("KeptFaces"), TEXT("Kept Faces"), LOCTEXT("KeptOut", "Bound Selector: every face that is not cap: the side the cut kept."),
+		KeptFacesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 0, PCGUtilsDynMeshPlanarCutLayerValues::OpenCutFace }), true);
+}
+
+#if WITH_EDITOR
+void UPCGDynMeshPlanarCutSettings::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshPlanarCutSettings, bOutputSelectors) && !bOutputSelectors)
+	{
+		// Leaving the legacy combined pin: the categories it carried become named outputs with the same tags.
+		if (bCutSelector)
+		{
+			CutOutput.bEnabled = true;
+			CutOutput.Tag = CutSelectorTag;
+		}
+		if (bFillSelector && Options.bFillHoles)
+		{
+			FillOutput.bEnabled = true;
+			FillOutput.Tag = FillSelectorTag;
+		}
+		bLegacySnapshotSelectors = false;
+	}
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+#endif
 
 void UPCGDynMeshPlanarCutSettings::EmitAdditionalOutputs(FPCGContext* Context) const
 {
@@ -340,7 +401,7 @@ void UPCGDynMeshPlanarCutSettings::AddProcessOperationToCrc(FArchiveCrc32& Ar) c
 	FGeometryScriptMeshPlaneCutOptions LocalOptions = Options;
 	Ar << LocalOptions.bFillHoles << LocalOptions.HoleFillMaterialID << LocalOptions.bFillSpans
 		<< LocalOptions.bFlipCutSide << LocalOptions.UVWorldDimension;
-	if (bOutputSelectors)
+	if (bOutputSelectors && !HasEnabledSelectorOutputs())
 	{
 		// The automatic name comes from the node's path, which Serialize does not see: two nodes write different layers.
 		FName LayerName = GetSelectionLayerName();

@@ -46,6 +46,26 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		RegionLayerSelectionOutputs,
 
+		/**
+		 * The Star's Per Face PolyGroup mode gives each wall column its own group (all walls shared group 0 before), so
+		 * PolyGroup edges separate the walls. Older Stars keep the shared wall group (Shared Wall PolyGroup (Legacy)).
+		 */
+		StarWallColumnGroups,
+
+		/**
+		 * Assign Result PolyGroup / Output Result Selector write only the named result layer and leave the default
+		 * PolyGroups alone. Older topology nodes with either on keep putting the result faces into one fresh default
+		 * group (Result Faces Share One PolyGroup).
+		 */
+		ResultKeepsDefaultGroups,
+
+		/**
+		 * Get Static Mesh Data's Output Mode (Points or DynMesh on one "Out" pin) became two independent switches with
+		 * their own pins (Points, DynMesh). Older nodes get the switch matching their mode and their "Out" wires move to
+		 * the matching pin.
+		 */
+		GetStaticMeshDataOutputSwitches,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

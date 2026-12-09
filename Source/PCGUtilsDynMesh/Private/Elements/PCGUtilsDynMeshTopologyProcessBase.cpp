@@ -9,42 +9,265 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
+#include "Algo/Unique.h"
+#include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "PCGContext.h"
 #include "PCGNode.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshTopologyProcessBase"
 
+namespace PCGUtilsDynMeshTopologyIterationInternal
+{
+	using namespace UE::Geometry;
+
+	UE::Geometry::FDynamicMeshPolygroupAttribute* TopologyFindLayer(FDynamicMesh3& Mesh, FName Name)
+	{
+		if (Name.IsNone() || !Mesh.HasAttributes()) { return nullptr; }
+		for (int32 Index = 0; Index < Mesh.Attributes()->NumPolygroupLayers(); ++Index)
+		{
+			if (Mesh.Attributes()->GetPolygroupLayer(Index)->GetName() == Name) { return Mesh.Attributes()->GetPolygroupLayer(Index); }
+		}
+		return nullptr;
+	}
+
+	/** The layer called Name, added at the end (every face 0) if missing. bOutAdded says whether it was added. */
+	UE::Geometry::FDynamicMeshPolygroupAttribute* TopologyFindOrAddLayer(FDynamicMesh3& Mesh, FName Name, bool& bOutAdded)
+	{
+		bOutAdded = false;
+		if (FDynamicMeshPolygroupAttribute* Found = TopologyFindLayer(Mesh, Name)) { return Found; }
+		if (!Mesh.HasAttributes()) { Mesh.EnableAttributes(); }
+		const int32 Index = Mesh.Attributes()->NumPolygroupLayers();
+		Mesh.Attributes()->SetNumPolygroupLayers(Index + 1);
+		FDynamicMeshPolygroupAttribute* Layer = Mesh.Attributes()->GetPolygroupLayer(Index);
+		Layer->SetName(Name);
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Layer->SetValue(TriangleID, 0); }
+		bOutAdded = true;
+		return Layer;
+	}
+
+	void TopologySetValues(FDynamicMesh3& Mesh, FName Name, TConstArrayView<int32> Triangles, int32 Value)
+	{
+		if (FDynamicMeshPolygroupAttribute* Layer = TopologyFindLayer(Mesh, Name))
+		{
+			for (const int32 TriangleID : Triangles) { if (Mesh.IsTriangle(TriangleID)) { Layer->SetValue(TriangleID, Value); } }
+		}
+	}
+
+	FGeometrySelection TopologyFaceSelection(const FDynamicMesh3& Mesh, TConstArrayView<int32> Triangles)
+	{
+		FGeometrySelection Selection;
+		Selection.InitializeTypes(EGeometryElementType::Face, EGeometryTopologyType::Triangle);
+		for (const int32 TriangleID : Triangles)
+		{
+			if (Mesh.IsTriangle(TriangleID)) { Selection.Selection.Add(FGeoSelectionID::MeshTriangle(TriangleID).Encoded()); }
+		}
+		return Selection;
+	}
+
+	FPCGUtilsDynMeshTransformFrames TopologyTransformFrames(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshInlineTransform& A, const FPCGUtilsDynMeshInlineTransform& B)
+	{
+		FPCGUtilsDynMeshTransformFrames Frames;
+		Frames.bHasBuilderFrame = Invocation.bHasBuilderFrame;
+		Frames.BuilderFrame = Invocation.BuilderFrame;
+		auto UsesWorld = [](const FPCGUtilsDynMeshInlineTransform& T)
+		{
+			return !T.IsIdentity() && (T.Pivot == EPCGUtilsDynMeshTransformPivot::WorldOrigin || T.Orientation == EPCGUtilsDynMeshTransformOrientation::World);
+		};
+		// Only resolved when used: it warns when the mesh has no target actor.
+		if (UsesWorld(A) || UsesWorld(B))
+		{
+			Frames.ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Invocation.Context, Invocation.MeshData, true);
+		}
+		return Frames;
+	}
+}
+
 bool FPCGUtilsDynMeshTopologyOperation::Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 	FPCGUtilsDynMeshProcessOutcome& OutOutcome) const
 {
 	using namespace UE::Geometry;
+	using namespace PCGUtilsDynMeshTopologyIterationInternal;
 	UDynamicMesh* Target = Invocation.MeshData ? Invocation.MeshData->GetMutableDynamicMesh() : nullptr;
 	if (!Target) { return false; }
+	const FPCGUtilsDynMeshTopologyIterationOptions& Iter = IterationOptions;
+	if (!Iter.ConfigError.IsEmpty())
+	{
+		PCGLog::LogErrorOnGraph(Iter.ConfigError, Invocation.Context);
+		return false;
+	}
 	const FGeometrySelection* Selection = Invocation.SelectionData ? &Invocation.SelectionData->GetSelection() : nullptr;
 	FGeometrySelection Result;
 	Result.InitializeTypes(EGeometryElementType::Face, EGeometryTopologyType::Triangle);
 	bool bSuccess = true;
+	TArray<FText> Warnings;
+	const FPCGUtilsDynMeshTransformFrames Frames = TopologyTransformFrames(Invocation, Iter.PassTransform, Iter.InlineTransform);
 	Target->EditMesh([&](FDynamicMesh3& Mesh)
 	{
 		TArray<int32> ResultTriangles;
+		// Layers are added before the operation so new faces inherit 0 and the layers' order is the same in every mode.
+		bool bPassLayerAdded = false, bRegionLayerAdded = false;
+		if (Iter.bWritePassLayer)
+		{
+			FDynamicMeshPolygroupAttribute* Layer = TopologyFindOrAddLayer(Mesh, Iter.PassLayerName, bPassLayerAdded);
+			// A reused name replaces the record, even when this execution produced nothing.
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Layer->SetValue(TriangleID, 0); }
+		}
+		if (Iter.bStampRegions)
+		{
+			FDynamicMeshPolygroupAttribute* Layer = TopologyFindOrAddLayer(Mesh, Iter.RegionLayerName, bRegionLayerAdded);
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Layer->SetValue(TriangleID, 0); }
+		}
+
 		// Geometry Script commonly interprets an empty selection as "all". Here it always means no work.
 		if (!Selection || !Selection->Selection.IsEmpty())
 		{
-			bSuccess = Apply(Mesh, Selection, ResultTriangles);
-			if (!bSuccess) { return; }
+			const int32 NumPasses = Iter.NumPasses();
+			const bool bFeedPrimary = Iter.FeedbackValues.Contains(1);
+			const bool bFeedSecondary = Iter.FeedbackValues.Contains(2);
+			TArray<int32> FedBack;
+			FGeometrySelection PassSelection;
+			for (int32 PassIndex = 0; PassIndex < NumPasses; ++PassIndex)
+			{
+				FPCGUtilsDynMeshTopologyPass Pass;
+				Pass.Index = PassIndex;
+				Pass.Count = NumPasses;
+				Pass.AmountScale = Iter.PassAmountScales.IsValidIndex(PassIndex) ? Iter.PassAmountScales[PassIndex] : 1.0;
+				const FGeometrySelection* PassInput = Selection;
+				if (PassIndex > 0)
+				{
+					if (FedBack.IsEmpty())
+					{
+						Warnings.Add(FText::Format(LOCTEXT("PassNothingToDo", "{0}: pass {1} of {2} has no faces to work on (pass {3} left none); kept the mesh from pass {3}."),
+							FText::FromString(Iter.NodeLabel), PassIndex + 1, NumPasses, PassIndex));
+						break;
+					}
+					FString Reason;
+					if (!CanRunPass(Mesh, FedBack, Pass, Reason))
+					{
+						Warnings.Add(FText::Format(LOCTEXT("PassStopped", "{0}: stopped before pass {1} of {2}: {3}. Kept the mesh from pass {4}."),
+							FText::FromString(Iter.NodeLabel), PassIndex + 1, NumPasses, FText::FromString(Reason), PassIndex));
+						break;
+					}
+					PassSelection = TopologyFaceSelection(Mesh, FedBack);
+					PassInput = &PassSelection;
+					if (Iter.bStampRegions)
+					{
+						// Each pass's own regions; earlier passes' secondary faces stay only when outputs cover all passes.
+						if (FDynamicMeshPolygroupAttribute* Layer = TopologyFindLayer(Mesh, Iter.RegionLayerName))
+						{
+							for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+							{
+								const int32 Value = Layer->GetValue(TriangleID);
+								if (Value == 1 || (Value == 2 && !Iter.bRegionsCoverAllPasses)) { Layer->SetValue(TriangleID, 0); }
+							}
+						}
+					}
+				}
+				FPCGUtilsDynMeshTopologyPassResult PassResult;
+				if (!ApplyPass(Mesh, PassInput, Pass, PassResult))
+				{
+					if (PassIndex == 0) { bSuccess = false; return; }
+					// The operation may have changed part of the mesh before failing; what it left is kept.
+					Warnings.Add(FText::Format(LOCTEXT("PassFailed", "{0}: pass {1} of {2} failed; iterating stopped and the mesh is what that pass left."),
+						FText::FromString(Iter.NodeLabel), PassIndex + 1, NumPasses));
+					break;
+				}
+				ResultTriangles = MoveTemp(PassResult.ResultTriangles);
+				if (Iter.bStampRegions)
+				{
+					TopologySetValues(Mesh, Iter.RegionLayerName, PassResult.SecondaryTriangles, 2);
+					TopologySetValues(Mesh, Iter.RegionLayerName, PassResult.PrimaryTriangles, 1);
+				}
+				if (Iter.bWritePassLayer)
+				{
+					TopologySetValues(Mesh, Iter.PassLayerName, ResultTriangles, PassIndex + 1);
+					TopologySetValues(Mesh, Iter.PassLayerName, PassResult.PrimaryTriangles, PassIndex + 1);
+					TopologySetValues(Mesh, Iter.PassLayerName, PassResult.SecondaryTriangles, PassIndex + 1);
+				}
+				FedBack.Reset();
+				if (bFeedPrimary) { FedBack.Append(PassResult.PrimaryTriangles); }
+				if (bFeedSecondary) { FedBack.Append(PassResult.SecondaryTriangles); }
+				FedBack.RemoveAll([&Mesh](int32 TriangleID) { return !Mesh.IsTriangle(TriangleID); });
+				FedBack.Sort();
+				FedBack.SetNum(Algo::Unique(FedBack));
+				if (!Iter.PassTransform.IsIdentity() && !FedBack.IsEmpty())
+				{
+					FPCGUtilsDynMeshTransformTarget TransformTarget;
+					TransformTarget.Triangles = FedBack;
+					TSet<int32> Seen;
+					for (const int32 TriangleID : FedBack)
+					{
+						const FIndex3i T = Mesh.GetTriangle(TriangleID);
+						for (int32 Corner = 0; Corner < 3; ++Corner)
+						{
+							bool bAlready = false;
+							Seen.Add(T[Corner], &bAlready);
+							if (!bAlready) { TransformTarget.Vertices.Add(T[Corner]); }
+						}
+					}
+					TransformTarget.Vertices.Sort();
+					const double Strength = Iter.PassTransformStrengths.IsValidIndex(PassIndex) ? Iter.PassTransformStrengths[PassIndex] : 1.0;
+					FString Note;
+					PCGUtilsDynMeshInlineTransforms::Apply(Mesh, TransformTarget, Iter.PassTransform, Frames, Strength, &Note);
+					if (!Note.IsEmpty() && Warnings.IsEmpty())
+					{
+						Warnings.Add(FText::Format(LOCTEXT("PassTransformNote", "{0}: Pass Transform: {1}."), FText::FromString(Iter.NodeLabel), FText::FromString(Note)));
+					}
+				}
+			}
 		}
 		for (int32 TriangleID : ResultTriangles)
 		{
 			if (Mesh.IsTriangle(TriangleID)) { Result.Selection.Add(FGeoSelectionID::MeshTriangle(TriangleID).Encoded()); }
 		}
+
+		if (!Iter.InlineTransform.IsIdentity())
+		{
+			FPCGUtilsDynMeshTransformTarget TransformTarget;
+			if (Iter.InlineTarget.Terms.IsEmpty())
+			{
+				TransformTarget = PCGUtilsDynMeshInlineTransforms::TargetFromSelection(Mesh, Result);
+			}
+			else
+			{
+				const EGeometryElementType Domain = Iter.InlineTarget.GetNaturalElementType();
+				FGeometrySelection Targeted;
+				Targeted.InitializeTypes(Domain, EGeometryTopologyType::Triangle);
+				for (const int32 ElementID : Iter.InlineTarget.Evaluate(Mesh, TopologyFindLayer(Mesh, Iter.RegionLayerName), Domain))
+				{
+					if (Domain == EGeometryElementType::Face) { Targeted.Selection.Add(FGeoSelectionID::MeshTriangle(ElementID).Encoded()); }
+					else if (Domain == EGeometryElementType::Edge) { Targeted.Selection.Add(FGeoSelectionID::MeshEdge(Mesh.GetTriEdgeIDFromEdgeID(ElementID)).Encoded()); }
+					else { Targeted.Selection.Add(FGeoSelectionID::MeshVertex(ElementID).Encoded()); }
+				}
+				TransformTarget = PCGUtilsDynMeshInlineTransforms::TargetFromSelection(Mesh, Targeted);
+			}
+			FString Note;
+			PCGUtilsDynMeshInlineTransforms::Apply(Mesh, TransformTarget, Iter.InlineTransform, Frames, 1.0, &Note);
+			if (!Note.IsEmpty())
+			{
+				Warnings.Add(FText::Format(LOCTEXT("InlineTransformNote", "{0}: Inline Transform: {1}."), FText::FromString(Iter.NodeLabel), FText::FromString(Note)));
+			}
+		}
+		if (Iter.bStampRegions && !Iter.bKeepRegionLayer && bRegionLayerAdded)
+		{
+			// Written only for Inline Transform Target: not left on the result. It was added last, so it is the last layer.
+			const int32 Num = Mesh.Attributes()->NumPolygroupLayers();
+			if (Num > 0 && Mesh.Attributes()->GetPolygroupLayer(Num - 1)->GetName() == Iter.RegionLayerName)
+			{
+				Mesh.Attributes()->SetNumPolygroupLayers(Num - 1);
+			}
+		}
+
 		if (ResultOptions.bAssignPolygroup)
 		{
-			if (!Mesh.HasTriangleGroups()) { Mesh.EnableTriangleGroups(0); }
-			const int32 GroupID = Result.Selection.IsEmpty() ? INDEX_NONE : Mesh.AllocateTriangleGroup();
+			const bool bMerge = ResultOptions.bMergeIntoOneDefaultGroup;
+			if (bMerge && !Mesh.HasTriangleGroups()) { Mesh.EnableTriangleGroups(0); }
+			const int32 GroupID = (!bMerge || Result.Selection.IsEmpty()) ? INDEX_NONE : Mesh.AllocateTriangleGroup();
 			if (!Mesh.HasAttributes()) { Mesh.EnableAttributes(); }
 			FDynamicMeshPolygroupAttribute* Layer = nullptr;
 			for (int32 Index = 0; Index < Mesh.Attributes()->NumPolygroupLayers(); ++Index)
@@ -64,11 +287,12 @@ bool FPCGUtilsDynMeshTopologyOperation::Execute(const FPCGUtilsDynMeshProcessInv
 			for (uint64 EncodedID : Result.Selection)
 			{
 				const int32 TriangleID = FGeoSelectionID(EncodedID).GeometryID;
-				Mesh.SetTriangleGroup(TriangleID, GroupID);
+				if (bMerge) { Mesh.SetTriangleGroup(TriangleID, GroupID); }
 				Layer->SetValue(TriangleID, 1);
 			}
 		}
 	}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
+	for (const FText& Warning : Warnings) { PCGLog::LogWarningOnGraph(Warning, Invocation.Context); }
 	if (!bSuccess)
 	{
 		PCGLog::LogWarningOnGraph(LOCTEXT("TopologyFailed", "DynMesh topology operation failed; this input was skipped."), Invocation.Context);
@@ -100,9 +324,177 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshTopologyProce
 	if (Operation)
 	{
 		Operation->ResultOptions.bAssignPolygroup = bAssignResultPolygroup || bOutputResultSelector;
+		Operation->ResultOptions.bMergeIntoOneDefaultGroup = Operation->ResultOptions.bAssignPolygroup && bMergeResultIntoOneDefaultGroup;
 		Operation->ResultOptions.PolygroupName = GetResultPolygroupName();
+
+		FPCGUtilsDynMeshTopologyIterationOptions& Iter = Operation->IterationOptions;
+#if WITH_EDITOR
+		Iter.NodeLabel = GetDefaultNodeTitle().ToString();
+#else
+		Iter.NodeLabel = GetClass()->GetName();
+#endif
+		TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+		GetSelectorOutputs(Declared);
+		if (CanIterate())
+		{
+			const TArray<double> Weights = ComputePassWeights();
+			double Sum = 0.0;
+			for (const double Weight : Weights) { Sum += Weight; }
+			Iter.PassTransformStrengths = Weights;
+			Iter.PassAmountScales = Weights;
+			if (IterationAmount == EPCGUtilsDynMeshIterationAmount::Total)
+			{
+				if (!FMath::IsFinite(Sum) || FMath::Abs(Sum) < UE_DOUBLE_KINDA_SMALL_NUMBER)
+				{
+					Iter.ConfigError = FText::Format(LOCTEXT("TotalWeightsSumToZero",
+						"Amount Is Total: the weights of the {0} passes sum to {1}, so the amount cannot be shared between them. Expected a non-zero sum: change Variation, Multiplier or Curve, or use Amount Is Per Iteration."),
+						Weights.Num(), FText::AsNumber(Sum));
+				}
+				else
+				{
+					for (double& Scale : Iter.PassAmountScales) { Scale /= Sum; }
+				}
+			}
+			Iter.PassTransform = PassTransform;
+			Iter.bRegionsCoverAllPasses = bSelectionOutputsCoverAllPasses;
+			Iter.bWritePassLayer = bWritePassLayer;
+			Iter.PassLayerName = GetPassLayerName();
+			const FName FeedbackId = GetIterationFeedbackOutput();
+			for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Declared)
+			{
+				if (Output.Id != FeedbackId) { continue; }
+				for (const FPCGUtilsDynMeshLayerRuleTerm& Term : Output.Rule.Terms)
+				{
+					if (Term.Kind == EPCGUtilsDynMeshLayerRuleTermKind::Faces) { Iter.FeedbackValues.Append(Term.Values); }
+				}
+			}
+		}
+		Iter.bKeepRegionLayer = HasEnabledSelectorOutputs();
+		Iter.RegionLayerName = GetRegionLayerName();
+		if (SupportsInlineTransform() && !InlineTransform.IsIdentity())
+		{
+			Iter.InlineTransform = InlineTransform;
+			if (!InlineTransformTarget.IsNone() && InlineTransformTarget != PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin)
+			{
+				const FPCGUtilsDynMeshSelectorOutputDeclaration* Found = Declared.FindByPredicate([this](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output)
+				{
+					return Output.bAvailable && (Output.PinLabel == InlineTransformTarget || Output.Id == InlineTransformTarget);
+				});
+				if (Found)
+				{
+					Iter.InlineTarget = Found->Rule;
+				}
+				else
+				{
+					Iter.ConfigError = FText::Format(LOCTEXT("InlineTargetUnknown",
+						"Inline Transform Target is '{0}', which is not an output of this node in its current settings. Expected one of: {1}."),
+						FText::FromName(InlineTransformTarget), FText::FromString(FString::Join(GetInlineTransformTargetOptions(), TEXT(", "))));
+				}
+			}
+		}
+		Iter.bStampRegions = Iter.bKeepRegionLayer || !Iter.InlineTarget.Terms.IsEmpty();
 	}
 	return Operation;
+}
+
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddSelectorOutput(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs, const TCHAR* Id,
+	const TCHAR* Label, FText Tooltip, const FPCGUtilsDynMeshSelectorOutputSettings& Settings, FPCGUtilsDynMeshLayerRule Rule, bool bAvailable)
+{
+	FPCGUtilsDynMeshSelectorOutputDeclaration& Output = OutOutputs.AddDefaulted_GetRef();
+	Output.Id = Id;
+	Output.PinLabel = Label;
+	Output.Tooltip = MoveTemp(Tooltip);
+	Output.Settings = &Settings;
+	Output.Rule = MoveTemp(Rule);
+	Output.bAvailable = bAvailable;
+}
+
+TArray<double> UPCGUtilsDynMeshTopologyProcessBaseSettings::ComputePassWeights() const
+{
+	const int32 Count = GetEffectiveIterations();
+	TArray<double> Weights;
+	Weights.SetNum(Count);
+	double Running = 1.0;
+	for (int32 PassIndex = 0; PassIndex < Count; ++PassIndex)
+	{
+		switch (IterationVariation)
+		{
+		case EPCGUtilsDynMeshIterationVariation::Multiplier:
+			Weights[PassIndex] = Running;
+			Running *= IterationMultiplier;
+			break;
+		case EPCGUtilsDynMeshIterationVariation::Curve:
+		{
+			const double Time = Count > 1 ? double(PassIndex) / double(Count - 1) : 0.0;
+			const FRichCurve* Curve = IterationCurve.GetRichCurveConst();
+			// An empty curve is the flat line at 1 the tooltip promises.
+			Weights[PassIndex] = Curve ? Curve->Eval(static_cast<float>(Time), 1.0f) : 1.0;
+			break;
+		}
+		case EPCGUtilsDynMeshIterationVariation::Constant:
+		default:
+			Weights[PassIndex] = 1.0;
+			break;
+		}
+	}
+	return Weights;
+}
+
+FName UPCGUtilsDynMeshTopologyProcessBaseSettings::GetRegionLayerName() const
+{
+	if (!RegionLayerName.IsNone()) { return RegionLayerName; }
+	const UPCGSettings* Source = OriginalSettings ? OriginalSettings : this;
+	return FName(*(TEXT("PCGUtils.Regions.") + Source->GetPathName()));
+}
+
+FName UPCGUtilsDynMeshTopologyProcessBaseSettings::GetPassLayerName() const
+{
+	if (!PassLayerName.IsNone()) { return PassLayerName; }
+	const UPCGSettings* Source = OriginalSettings ? OriginalSettings : this;
+	return FName(*(TEXT("PCGUtils.Pass.") + Source->GetPathName()));
+}
+
+bool UPCGUtilsDynMeshTopologyProcessBaseSettings::NeedsRegionLayer() const
+{
+	const bool bInlineTargetsOutput = SupportsInlineTransform() && !InlineTransform.IsIdentity() && !InlineTransformTarget.IsNone() &&
+		InlineTransformTarget != PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin;
+	return HasEnabledSelectorOutputs() || bInlineTargetsOutput;
+}
+
+bool UPCGUtilsDynMeshTopologyProcessBaseSettings::ShowRegionLayerName() const
+{
+	return HasEnabledSelectorOutputs();
+}
+
+TArray<FString> UPCGUtilsDynMeshTopologyProcessBaseSettings::GetInlineTransformTargetOptions() const
+{
+	TArray<FString> Options = { PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin.ToString() };
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Declared)
+	{
+		if (Output.bAvailable) { Options.Add(Output.PinLabel.ToString()); }
+	}
+	return Options;
+}
+
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::ApplyResultGroupLegacyLoadDefaults()
+{
+	// Only a node that wrote result groups changes behaviour; on the rest the flag would do nothing.
+	if (bAssignResultPolygroup || bOutputResultSelector)
+	{
+		bMergeResultIntoOneDefaultGroup = true;
+	}
+}
+
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject) &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::ResultKeepsDefaultGroups)
+	{
+		ApplyResultGroupLegacyLoadDefaults();
+	}
 }
 
 void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddProcessOperationToCrc(FArchiveCrc32& Ar) const
@@ -111,6 +503,24 @@ void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddProcessOperationToCrc(FArch
 	if (bAssignResultPolygroup || bOutputResultSelector)
 	{
 		FName Name = GetResultPolygroupName();
+		Ar << Name;
+	}
+	// Iterations and inline transforms (2026-12-08). The reflected settings are already serialized; added here only what
+	// reflection misses, and only when it is in use, so existing nodes keep their cache keys.
+	if (CanIterate() && (GetEffectiveIterations() > 1 || IterationVariation == EPCGUtilsDynMeshIterationVariation::Curve))
+	{
+		// The weights the curve gives, not the curve object: an external curve asset is hashed by its keys' values.
+		TArray<double> Weights = ComputePassWeights();
+		Ar << Weights;
+	}
+	if (CanIterate() && bWritePassLayer)
+	{
+		FName Name = GetPassLayerName();
+		Ar << Name;
+	}
+	if (NeedsRegionLayer())
+	{
+		FName Name = GetRegionLayerName();
 		Ar << Name;
 	}
 }

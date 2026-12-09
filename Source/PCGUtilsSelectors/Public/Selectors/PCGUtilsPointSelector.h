@@ -100,6 +100,15 @@ public:
 	 */
 	virtual TOptional<bool> GetConstantAnswer() const { return {}; }
 
+	/**
+	 * One bit per element of Points: what every wrapper asks after its domain's conversion. The default runs the
+	 * operation once over the points and reduces the answer with Points' match rule. A selector whose answer is
+	 * defined per element rather than per point overrides it: Selector | AND / OR / NOT combine their inputs' element
+	 * answers (each input reduced and inverted on its own first), as the domain compounds do. False (already logged)
+	 * when the selector could not be evaluated. Invert is not applied here.
+	 */
+	virtual bool SelectElements(const FPCGUtilsElementPoints& Points, FPCGContext* Context, TBitArray<>& OutElementMask) const;
+
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };

@@ -6,6 +6,7 @@
 #include "PCGSettings.h"
 #include "Data/PCGUtilsDynMeshIdentity.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
@@ -44,7 +45,7 @@ enum class EPCGDynMeshToPointsMode : uint8
 	Triangles
 };
 
-UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to points vertices triangles faces centroid convert"))
+UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to points vertices triangles faces centroid convert Builder"))
 class PCGUTILSDYNMESH_API UPCGDynMeshToPointsSettings : public UPCGDynamicMeshBaseSettings
 {
 	GENERATED_BODY()
@@ -72,7 +73,8 @@ public:
 		return NSLOCTEXT("PCGUtils", "DynMeshToPoints_Tooltip",
 			"Converts a Dynamic Mesh to PCG points. Vertices mode makes one point per vertex in vertex ID order, with the vertex's position and color. "
 			"Triangles mode makes one point per triangle in triangle ID order, at the centroid, facing the triangle's normal, with the average color of its corners; "
-			"its Triangle ID attribute is what Select | From Triangle IDs reads. Point Z follows the normal; point X follows the tangent when available, otherwise rotation is derived from the normal alone.");
+			"its Triangle ID attribute is what Select | From Triangle IDs reads. Point Z follows the normal; point X follows the tangent when available, otherwise rotation is derived from the normal alone. "
+			"A Builder input is realised as authored in Builder Space first, so its points are exactly those of Realize Builders (No Seeds, same Space) followed by this node.");
 	}
 #endif
 
@@ -86,6 +88,15 @@ public:
 	/** Transform local mesh positions, normals, and tangents into the PCG target actor's world space. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bOutputToWorldSpace = true;
+
+	/**
+	 * Builder inputs only: where the Builder's origin sits when it is realised for these points, as Realize Builders' No
+	 * Seeds Space. Actor Local puts it at the PCG actor; World at the world origin. Output To World Space then applies
+	 * exactly as on a realised mesh. The points equal Realize Builders (No Seeds, this Space) followed by this node, except
+	 * the mesh ID attribute, which names the intermediate mesh each time it is realised.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Builders", meta = (PCG_Overridable))
+	EPCGUtilsDynMeshBuilderSpace BuilderSpace = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	/** Vertices mode. Add the source dynamic-mesh vertex ID to every generated point. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable,

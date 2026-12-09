@@ -67,6 +67,15 @@ public:
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
 
+	/**
+	 * Name of the Bones-domain order guard attribute (Integer64, each bone's id) this node's GC data carries and every
+	 * later revision keeps. GC nodes check it before reading Bones attributes, so a reordered Bones domain (for example
+	 * after Sort Attributes) is an error instead of bones silently swapping values. Required: None is an error. Change
+	 * it only if a Bones attribute of yours already uses the default name.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
+	FName BoneGuardAttributeName = TEXT("GC_BoneId");
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

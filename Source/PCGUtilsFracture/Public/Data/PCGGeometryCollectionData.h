@@ -38,6 +38,13 @@ struct FPCGGeometryCollectionDataTypeInfo : public FPCGDataTypeInfo
  * is what gets converted, using the same target-actor convention PCGUtilsDynMesh already uses.
  *
  * IDENTITY: see the three id fields below. Bone indices are only meaningful against one exact state.
+ *
+ * METADATA: two domains. `@Data` holds one value per collection; `Bones` (the engine's Elements domain under
+ * its own name, as splines name theirs ControlPoints) holds one entry per bone, entry key = bone index, root
+ * and clusters included. A bare attribute name means Bones. Stock attribute nodes on Any pins (Create Attribute,
+ * Attribute Math, Copy, Delete, Noise...) read and write it and still output GC data, because they edit
+ * DuplicateData. The revision publisher carries the entries across every mutation by bone id (see
+ * PCGUtilsGeometryCollectionBones), and every GC node checks the entry count and order before using them.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture")
 class PCGUTILSFRACTURE_API UPCGGeometryCollectionData : public UPCGData
@@ -47,14 +54,26 @@ class PCGUTILSFRACTURE_API UPCGGeometryCollectionData : public UPCGData
 public:
 	PCG_ASSIGN_TYPE_INFO(FPCGGeometryCollectionDataTypeInfo)
 
-	/** Starts a new lineage: fresh CollectionId, Revision 0, fresh StateId. Use when authoring a collection. */
+	UPCGGeometryCollectionData(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	/**
+	 * Starts a new lineage: fresh CollectionId, Revision 0, fresh StateId. Use when authoring a collection. The
+	 * Bones domain gets one entry per bone and no user attributes, plus the order guard named InBoneGuardAttributeName
+	 * (None keeps the default, GC_BoneId).
+	 */
 	void Initialize(
 		const TSharedRef<const FGeometryCollection>& InCollection,
-		TArray<TObjectPtr<UMaterialInterface>> InMaterials);
+		TArray<TObjectPtr<UMaterialInterface>> InMaterials,
+		FName InBoneGuardAttributeName = NAME_None);
 
 	/**
 	 * Continues an existing lineage after a topology-changing operation: same CollectionId, Revision + 1, and a
 	 * brand-new StateId. Materials carry over from the source unless overridden.
+	 *
+	 * Metadata carries over too: `@Data` is copied, and each bone takes the Bones values of the source bone with
+	 * the same bone id, or of its nearest ancestor that existed in the source (new fracture pieces inherit from the
+	 * piece they were cut from). Removed bones drop theirs. InCollection must already carry bone ids (the
+	 * publisher's Normalize assigns them). The bone guard attribute name carries over from InSource.
 	 */
 	void InitializeAsRevisionOf(
 		const UPCGGeometryCollectionData* InSource,
@@ -83,6 +102,12 @@ public:
 	 */
 	const FGuid& GetStateId() const { return StateId; }
 
+	/**
+	 * Name of the Bones-domain order guard attribute (Integer64) this data carries: chosen by the node that started
+	 * the lineage, carried to every revision and duplicate. Every reader uses this, not a fixed name.
+	 */
+	FName GetBoneGuardAttributeName() const { return BoneGuardAttributeName; }
+
 	int32 NumTransforms() const;
 	int32 NumGeometry() const;
 
@@ -98,8 +123,18 @@ public:
 	FPCGUtilsGeometryCollectionPieceMeshCache& GetPieceMeshCache() const { return *PieceMeshCache; }
 
 	//~ Begin UPCGData interface
+	/** Same collection state (shared), metadata copied when asked: what a stock attribute node edits. */
 	virtual UPCGData* DuplicateData(FPCGContext* Context, bool bInitializeMetadata = true) const override;
 	virtual bool CanBeSerialized() const override { return false; }
+	virtual FPCGMetadataDomainID GetDefaultMetadataDomainID() const override { return PCGMetadataDomainID::Elements; }
+	virtual TArray<FPCGMetadataDomainID> GetAllSupportedMetadataDomainIDs() const override
+	{
+		return {PCGMetadataDomainID::Data, PCGMetadataDomainID::Elements};
+	}
+	virtual FPCGMetadataDomainID GetMetadataDomainIDFromSelector(const FPCGAttributePropertySelector& InSelector) const override;
+	virtual bool SetDomainFromDomainID(const FPCGMetadataDomainID& InDomainID, FPCGAttributePropertySelector& InOutSelector) const override;
+	/** Never parented, as on attribute sets: every duplicate owns a full copy, so no entry can alias another data's. */
+	virtual bool MetadataDomainSupportsParenting(const FPCGMetadataDomainID& InDomainID) const override { return false; }
 	//~ End UPCGData interface
 
 protected:
@@ -127,6 +162,10 @@ private:
 
 	UPROPERTY()
 	FGuid StateId;
+
+	/** See GetBoneGuardAttributeName. Default matches PCGUtilsGeometryCollectionBones::DefaultGuardAttribute. */
+	UPROPERTY()
+	FName BoneGuardAttributeName = TEXT("GC_BoneId");
 };
 
 namespace PCGUtilsGeometryCollectionIdentity

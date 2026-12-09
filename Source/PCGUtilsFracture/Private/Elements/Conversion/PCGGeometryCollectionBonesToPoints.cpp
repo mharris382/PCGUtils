@@ -4,6 +4,7 @@
 
 #include "Data/PCGUtilsClusterInterop.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGPointArrayData.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionBonePoints.h"
@@ -274,15 +275,21 @@ bool FPCGGeometryCollectionBonesToPointsElement::ExecuteInternal(FPCGContext* Co
 
 	const FPCGUtilsGeometryCollectionBonePointAttributes Attributes = Settings->GetBonePointAttributes();
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGGeometryCollectionBonesToPointsConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* CollectionData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!CollectionData || !CollectionData->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "GC Bones To Points skipped an input with no valid Geometry Collection."),
 				Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *CollectionData, DataIndex))
+		{
 			continue;
 		}
 
@@ -305,6 +312,18 @@ bool FPCGGeometryCollectionBonesToPointsElement::ExecuteInternal(FPCGContext* Co
 		if (!OutputData)
 		{
 			continue;
+		}
+
+		if (Settings->bCopyBoneAttributes)
+		{
+			TArray<FName> Skipped;
+			PCGUtilsGeometryCollectionBones::CopyToPoints(*CollectionData, Bones, *OutputData, Skipped);
+			for (const FName Name : Skipped)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("BoneAttributeCollision",
+					"GC Bones To Points (GC input {0}): Bones attribute '{1}' was not copied because the points already have an attribute with that name (written by this node). Rename one of them."),
+					FText::AsNumber(DataIndex), FText::FromName(Name)), Context);
+			}
 		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);

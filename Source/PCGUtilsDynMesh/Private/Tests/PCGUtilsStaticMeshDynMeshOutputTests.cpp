@@ -270,12 +270,13 @@ bool FPCGUtilsStaticMeshDynMeshEmitTest::RunTest(const FString&)
 	};
 
 	UPCGGetStaticMeshDataSettings* Settings = NewObject<UPCGGetStaticMeshDataSettings>();
-	Settings->OutputMode = EPCGUtilsStaticMeshOutput::DynMesh;
+	Settings->bOutputPoints = false;
+	Settings->bOutputDynMesh = true;
 	Settings->MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::ByOverlapping;
 	Settings->bSelfUnion = true;
 	// There is no PCG target actor in this test.
 	Settings->bConvertToLocalSpace = false;
-	TestTrue(TEXT("DynMesh mode makes the output pin a DynMesh pin"), Settings->GetDataFilter() == EPCGDataType::DynamicMesh);
+	TestTrue(TEXT("DynMesh only makes the data filter DynMesh"), Settings->GetDataFilter() == EPCGDataType::DynamicMesh);
 
 	auto ReadPath = [](const UPCGData* Data, FName Name)
 	{
@@ -290,6 +291,7 @@ bool FPCGUtilsStaticMeshDynMeshEmitTest::RunTest(const FString&)
 	{
 		return false;
 	}
+	TestTrue(TEXT("DynMeshes go to the DynMesh pin"), Context.OutputData.TaggedData[0].Pin == UPCGGetStaticMeshDataSettings::DynMeshPinLabel);
 
 	const FPCGTaggedData& Island = Context.OutputData.TaggedData[0];
 	const UPCGDynamicMeshData* IslandData = Cast<UPCGDynamicMeshData>(Island.Data);

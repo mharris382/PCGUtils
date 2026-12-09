@@ -288,6 +288,14 @@ struct PCGUTILSDYNMESH_API FPCGUtilsFittingDetails
 	 * CandidateBounds, being placed at a seed with the given local-space transform and bounds.
 	 */
 	void ComputeLocalTransform(const FTransform& SeedTransform, const FBox& SeedLocalBounds, const FBox& CandidateBounds, FTransform& OutTransform) const;
+
+	/**
+	 * The placement with no seed to fit to (a Builder realised as authored): Origin composed with Local Transform only.
+	 * Scale To Fit, Justification, Padding and Orientation all describe a relation to seed bounds, so none applies;
+	 * the primitive keeps its authored size and its own pivot sits at Origin. Equals ComputeLocalTransform with Scale
+	 * To Fit None, every Justify axis off, no padding and the default orientation.
+	 */
+	void ComputeAuthoredTransform(const FTransform& Origin, FTransform& OutTransform) const;
 };
 
 /**

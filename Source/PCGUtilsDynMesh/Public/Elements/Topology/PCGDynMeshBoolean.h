@@ -109,88 +109,154 @@ public:
 	FGeometryScriptMeshSelfUnionOptions OperandSelfUnionOptions;
 
 	/**
-	 * Adds one Selector output carrying one Selector per enabled region (Overlapping, Effected), tagged with the category,
-	 * for every result mesh at once. Filter by category tag before connecting to a process Selector input. Works on
-	 * DynMeshes and in Builder chains alike: the Boolean writes the regions to a named PolyGroup layer on the result
-	 * (Selection Layer Name) and the Selectors read it, so they still pick the rim after a later Transform. Remesh and
-	 * other nodes that regenerate PolyGroup layers lose it; a weld keeps one face's value where faces merge.
+	 * Named Selection Outputs (2026-12-08). Each enabled output adds its own pin carrying one bound Selector for every
+	 * result (DynMesh or Builder). The Boolean writes a region layer on its result (Selection Layer Name) and each
+	 * Selector is a rule over that layer, so it still selects the same elements after a Transform. Remesh and other nodes
+	 * that regenerate PolyGroup layers lose it; a weld keeps one face's value where faces merge. A sequential fold adds
+	 * to the layer, so every operand's regions are kept.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
-	bool bOutputSelectors = false;
+	/** The intersection rim: edges where faces of different origin meet (InA, InB, hole fill, new group) plus the edges the Boolean left open. Edges only inserted to re-triangulate cut faces are not part of it. Natively edges; vertices are the rim's ends (see Include Adjacent Vertices); faces are those either side. Exact: the old Overlapping selector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Overlapping"))
+	FPCGUtilsDynMeshSelectorOutputSettings OverlappingOutput;
+
+	/** The geometry the operation added: faces from InB (Subtract: the cavity walls), hole fills, a New PolyGroup operation's new faces, plus the rim's edges and vertices (not the faces beyond it). Include Split Faces adds InA's re-triangulated faces. Natively faces. Exact: the old Effected selector. Not offered when the operation adds nothing (a Trim without Fill Holes). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Effected", EditCondition="IsEffectedSelectorRelevant()"))
+	FPCGUtilsDynMeshSelectorOutputSettings EffectedOutput;
+
+	/** Every face that came from InA: untouched, cut and re-triangulated, or left with an open cut edge. Natively faces. Exact. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="InA Faces"))
+	FPCGUtilsDynMeshSelectorOutputSettings InAFacesOutput;
+
+	/** Every face that came from InB (Subtract: the cavity walls). Natively faces. Exact. Not offered for single-mesh operations (Trim, New PolyGroup), which keep no InB faces. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="InB Faces", EditCondition="!IsSingleMeshOperation()"))
+	FPCGUtilsDynMeshSelectorOutputSettings InBFacesOutput;
+
+	/** The faces that fill holes the Boolean opened (Fill Holes in the options). Natively faces. Exact; empty when nothing was filled. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Hole Fill"))
+	FPCGUtilsDynMeshSelectorOutputSettings HoleFillOutput;
+
+	/** The faces of the groups a New PolyGroup Inside / Outside operation made. Natively faces. Exact. Only offered for those operations. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="New Groups", EditCondition="IsNewGroupOperation()"))
+	FPCGUtilsDynMeshSelectorOutputSettings NewGroupsOutput;
+
+	/** InA's faces the Boolean cut and re-triangulated (their surface is unchanged, only their triangles). Natively faces. Exact. Enabling it records them in the layer whether or not Include Split Faces is on; Effected still takes them only with Include Split Faces. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Split Faces"))
+	FPCGUtilsDynMeshSelectorOutputSettings SplitFacesOutput;
+
+	/** The edges the Boolean left open as a cut boundary (no Fill Holes, or a Trim). Natively edges. Exact. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Open Cut Edges"))
+	FPCGUtilsDynMeshSelectorOutputSettings OpenCutEdgesOutput;
+
+	/** The seam between InA's faces and InB's faces only (the part of the rim not touching hole fills or new groups). Natively edges. Exact. Not offered for single-mesh operations. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Seam", EditCondition="!IsSingleMeshOperation()"))
+	FPCGUtilsDynMeshSelectorOutputSettings SeamOutput;
 
 	/**
-	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs are read from, written on every result
-	 * while Output Selectors is on: 1 = a face from InB (cavity walls for Subtract), 2 = a face from InA with an edge the
-	 * Boolean left open, 3 = a hole-fill face, 4 = a face of a new PolyGroup (New PolyGroup operations), 5 = a cut face of
-	 * InA (Include Split Faces), 0 = every other face. Overlapping is read as the edges between faces of different origin
-	 * (InA, InB, fill, new group) plus the open edges of faces marked 2; Effected as faces 1, 3, 4 and 5. A sequential fold
-	 * adds to the layer, so the regions of every operand are kept. None generates a name from this node's path
-	 * (PCGUtils.Boolean.<path>). Select | By PolyGroup with this name and Group IDs 1 selects InB's faces. Reusing a name
-	 * replaces that region.
+	 * Overlapping (and the legacy combined pin's Overlapping): in the Vertex domain also the off-rim corners of the
+	 * faces touching the rim. Off selects only vertices on the rim. Edge selections keep the exact rim either way.
+	 * Realize Selection must use the Vertex domain to preserve this choice when converting to points.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
+		EditCondition="ShowIncludeAdjacentVertices()", EditConditionHides))
+	bool bIncludeAdjacentVertices = false;
+
+	/**
+	 * Effected (and the legacy combined pin's Effected): also take in InA's faces that were cut and re-triangulated.
+	 * Their surface is unchanged; only their triangles are. Off by default, because the extra vertices and edges get in
+	 * the way of processing what the Boolean actually made.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowIncludeSplitFaces()", EditConditionHides))
+	bool bIncludeSplitFaces = false;
+
+	/**
+	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs read, written on every result while an
+	 * output is enabled (or the legacy combined pin is on): 1 = a face from InB (cavity walls for Subtract), 2 = a face from
+	 * InA with an edge the Boolean left open, 3 = a hole-fill face, 4 = a face of a new PolyGroup (New PolyGroup
+	 * operations), 5 = a cut face of InA (written with Include Split Faces or the Split Faces output), 0 = every other face.
+	 * None generates a name from this node's path (PCGUtils.Boolean.<path>). Select | By PolyGroup with this name and
+	 * Group IDs 1 selects InB's faces. Reusing a name replaces that region.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowSelectionLayerName()", EditConditionHides))
 	FName SelectionLayerName = NAME_None;
 
 	/**
-	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the Selectors keep the element IDs
-	 * of each result (they select nothing after a move, and route only to that result), and no layer is written. Builder
-	 * inputs always use the layer. Untick for the layer-backed Selectors.
+	 * Only on nodes made before 2026-12-08 with Output Selectors on: one Selector pin carrying one tagged Selector per
+	 * enabled region (Overlapping, Effected) for every result. Untick to move to the named outputs: the Overlapping and
+	 * Effected outputs this pin had enabled are turned on with the same tags, each on its own gold pin. Reconnect the
+	 * wires that used the Selector pin (filtered by tag) to the matching named pin.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Combined Selector Pin (Legacy)", EditCondition="bOutputSelectors", EditConditionHides, HideEditConditionToggle))
+	bool bOutputSelectors = false;
+
+	/**
+	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the combined pin's Selectors keep
+	 * the element IDs of each result (they select nothing after a move, and route only to that result), the pin is the
+	 * plain Selector type, not the bound (gold) one. Builder inputs always use the layer. Untick for the layer-backed
+	 * Selectors on a gold pin, or untick Combined Selector Pin (Legacy) for the named outputs.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
 		meta=(DisplayName="Snapshot Selection Outputs (Legacy)", EditCondition="bLegacySnapshotSelectors", EditConditionHides, HideEditConditionToggle))
 	bool bLegacySnapshotSelectors = false;
 
+	/** Legacy combined pin: include the Overlapping Selector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Overlapping (Legacy)", EditCondition="bOutputSelectors", EditConditionHides))
+	bool bOverlappingSelector = true;
+
+	/** Legacy combined pin: tag of the Overlapping Selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Overlapping Tag (Legacy)", EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
+	FName OverlappingSelectorTag = TEXT("Overlapping");
+
+	/** Legacy combined pin: include the Effected Selector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Effected (Legacy)", EditCondition="ShowEffectedSelector()", EditConditionHides))
+	bool bEffectedSelector = true;
+
+	/** Legacy combined pin: tag of the Effected Selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Effected Tag (Legacy)", EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
+	FName EffectedSelectorTag = TEXT("Effected");
+
 	/** The layer name in effect: Selection Layer Name, or the automatic name. */
 	FName GetSelectionLayerName() const;
 
-	/**
-	 * Select the intersection rim: the edges where the two operands meet, their vertices, and incident faces.
-	 * Edges the Boolean only inserted to re-triangulate the cut faces are not part of it.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
-	bool bOverlappingSelector = true;
-
-	/** In vertex selections, also include off-rim corners of triangles touching the intersection rim.
-	 * Off selects only vertices on the rim. Edge selections keep the exact rim in either case.
-	 * Realize Selection must use the Vertex domain to preserve this choice when converting to points.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
-		EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
-	bool bIncludeAdjacentVertices = false;
-
-	/** Tag added to each overlapping selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors && bOverlappingSelector", EditConditionHides))
-	FName OverlappingSelectorTag = TEXT("Overlapping");
-
-	/**
-	 * Select the geometry the operation added: faces that came from InB (for Subtract, the cavity walls), hole-fill
-	 * faces, the faces of a New PolyGroup operation's new groups, and the rim. Deleted geometry cannot be selected.
-	 * Hidden, and not output, when the operation adds nothing: a Trim that does not fill holes, where it would only
-	 * repeat the Overlapping selector.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelector()", EditConditionHides))
-	bool bEffectedSelector = true;
-
-	/**
-	 * Also put InA's faces that were cut and re-triangulated in the Effected selector. Their surface is unchanged;
-	 * only their triangles are. Off by default, because the extra vertices and edges get in the way of processing
-	 * what the Boolean actually made.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
-	bool bIncludeSplitFaces = false;
-
-	/** Tag added to each effected selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowEffectedSelectorOptions()", EditConditionHides))
-	FName EffectedSelectorTag = TEXT("Effected");
-
 	/** False when the current operation and options add no geometry for the Effected selector to hold. */
+	UFUNCTION()
 	bool IsEffectedSelectorRelevant() const;
+
+	/** Trim and New PolyGroup operations work on InA alone: no InB faces survive. */
+	UFUNCTION()
+	bool IsSingleMeshOperation() const;
+
+	UFUNCTION()
+	bool IsNewGroupOperation() const;
 
 	UFUNCTION()
 	bool ShowEffectedSelector() const { return bOutputSelectors && IsEffectedSelectorRelevant(); }
 
 	UFUNCTION()
 	bool ShowEffectedSelectorOptions() const { return ShowEffectedSelector() && bEffectedSelector; }
+
+	UFUNCTION()
+	bool ShowIncludeAdjacentVertices() const { return (bOutputSelectors && bOverlappingSelector) || OverlappingOutput.bEnabled; }
+
+	UFUNCTION()
+	bool ShowIncludeSplitFaces() const { return ShowEffectedSelectorOptions() || (EffectedOutput.bEnabled && IsEffectedSelectorRelevant()); }
+
+	UFUNCTION()
+	bool ShowSelectionLayerName() const { return bOutputSelectors || HasEnabledSelectorOutputs(); }
+
+	/** The rules the named outputs and the legacy layer-backed combined pin use (public for tests). */
+	FPCGUtilsDynMeshLayerRule MakeOverlappingRule() const;
+	FPCGUtilsDynMeshLayerRule MakeEffectedRule() const;
+
+	//~Begin UPCGUtilsDynMeshProcessBaseSettings interface
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
+	virtual FName GetSelectorOutputLayerName() const override { return GetSelectionLayerName(); }
+	//~End UPCGUtilsDynMeshProcessBaseSettings interface
+
+#if WITH_EDITOR
+	/** Unticking Combined Selector Pin (Legacy) moves its enabled regions to the named outputs. */
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 
 protected:
 	virtual FName GetMainOutputPinLabel() const override

@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "DataVisualizations/PCGUtilsDynMeshDisplay.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "Data/PCGDynamicMeshData.h"
@@ -10,7 +11,6 @@
 #include "DynamicMesh/InfoTypes.h"
 #include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Selections/PCGDynamicMeshSelectionBase.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
 #include "Engine/Engine.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
@@ -36,8 +36,6 @@ namespace PCGUtilsDynMeshDisplay
 	{
 		/** How many bound targets are drawn at most; the summary says when there were more. */
 		constexpr int32 MaxBoundTargets = 16;
-		/** Long property values are cut to this many characters in the summary. */
-		constexpr int32 MaxSummaryValueLength = 200;
 
 		/**
 		 * Collects the warnings and errors logged on this thread while it exists, so a Builder that fails to build can
@@ -73,11 +71,7 @@ namespace PCGUtilsDynMeshDisplay
 			TArray<FString> Lines;
 		};
 
-		FString Truncate(FString Value)
-		{
-			if (Value.Len() > MaxSummaryValueLength) { Value = Value.Left(MaxSummaryValueLength - 3) + TEXT("..."); }
-			return Value;
-		}
+		using PCGUtilsDataDisplay::Truncate;
 
 		FString ElementTypeName(EGeometryElementType Type)
 		{
@@ -297,36 +291,8 @@ namespace PCGUtilsDynMeshDisplay
 		void AddRuleProperties(FDisplay& Display, const UPCGUtilsDynMeshSelectionFactoryData* Factory)
 		{
 			static const FName Skipped[] = { TEXT("DataDependencies"), GET_MEMBER_NAME_CHECKED(UPCGDynMeshResultSelectionFactoryData, BoundTargets) };
-			for (TFieldIterator<FProperty> It(Factory->GetClass()); It; ++It)
-			{
-				const FProperty* Property = *It;
-				const UClass* Owner = Property->GetOwnerClass();
-				if (!Owner || !Owner->IsChildOf(UPCGUtilsDynMeshSelectionFactoryData::StaticClass())) { continue; }
-				if (Property->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated)) { continue; }
-				bool bSkip = false;
-				for (const FName& Name : Skipped) { bSkip |= Property->GetFName() == Name; }
-				if (bSkip) { continue; }
-
-				FString Value;
-				const void* ValuePtr = Property->ContainerPtrToValuePtr<void>(Factory);
-				if (const FObjectPropertyBase* ObjectProperty = CastField<FObjectPropertyBase>(Property))
-				{
-					Value = DescribeObject(ObjectProperty->GetObjectPropertyValue(ValuePtr));
-				}
-				else if (const FArrayProperty* ArrayProperty = CastField<FArrayProperty>(Property); ArrayProperty && ArrayProperty->Inner->IsA<FObjectPropertyBase>())
-				{
-					const FObjectPropertyBase* Inner = CastFieldChecked<FObjectPropertyBase>(ArrayProperty->Inner);
-					FScriptArrayHelper Helper(ArrayProperty, ValuePtr);
-					TArray<FString> Parts;
-					for (int32 Index = 0; Index < Helper.Num(); ++Index) { Parts.Add(DescribeObject(Inner->GetObjectPropertyValue(Helper.GetRawPtr(Index)))); }
-					Value = Parts.IsEmpty() ? TEXT("(none)") : FString::Join(Parts, TEXT(", "));
-				}
-				else
-				{
-					Property->ExportTextItem_Direct(Value, ValuePtr, nullptr, nullptr, PPF_None);
-				}
-				Display.AddSummary(Property->GetDisplayNameText().ToString(), Truncate(Value));
-			}
+			PCGUtilsDataDisplay::AddReflectedProperties(Display, Factory, UPCGUtilsDynMeshSelectionFactoryData::StaticClass(), Skipped,
+				[](const UObject* Object) { return DescribeObject(Object); });
 		}
 
 		/**
@@ -341,12 +307,9 @@ namespace PCGUtilsDynMeshDisplay
 			{
 				return DescribeComposition(Bound->Inner, Depth + 1) + TEXT(" [bound]");
 			}
-			FString Name;
-			if (const UPCGDynMeshSelectionFactoryGroupData* Group = Cast<UPCGDynMeshSelectionFactoryGroupData>(Selector))
-			{
-				Name = StaticEnum<EPCGUtilsDynMeshSelectionFactoryGroupMode>()->GetDisplayNameTextByValue(static_cast<int64>(Group->Mode)).ToString();
-			}
-			else
+			// AND / OR / NOT (PCGUtilsSelectors) name themselves.
+			FString Name = Selector->GetCompositionLabel();
+			if (Name.IsEmpty())
 			{
 				Name = DescribeClass(Selector->GetClass());
 			}
@@ -449,13 +412,13 @@ namespace PCGUtilsDynMeshDisplay
 			if (Selection)
 			{
 				Display.AddSummary(TEXT("Active Selection"), FString::Printf(TEXT("%d %s"), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower()));
-				Display.StatusLine = FString::Printf(TEXT("Builder preview (one seed at the origin): %d triangles, active selection %d %s (orange)."),
+				Display.StatusLine = FString::Printf(TEXT("Builder preview (as authored, at the origin): %d triangles, active selection %d %s (orange)."),
 					Mesh.TriangleCount(), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower());
 			}
 			else
 			{
 				Display.AddSummary(TEXT("Active Selection"), TEXT("None"));
-				Display.StatusLine = FString::Printf(TEXT("Builder preview (one seed at the origin): %d triangles. Downstream data is unchanged."), Mesh.TriangleCount());
+				Display.StatusLine = FString::Printf(TEXT("Builder preview (as authored, at the origin): %d triangles. Downstream data is unchanged."), Mesh.TriangleCount());
 			}
 		}
 
@@ -475,17 +438,28 @@ namespace PCGUtilsDynMeshDisplay
 			return bOk;
 		}
 
+		int32 CountPassing(const UPCGUtilsDynMeshSelectionFactoryData* Factory, const UPCGDynamicMeshData* MeshData, EGeometryElementType Type, TArray<FString>& OutMessages);
+
 		void BuildBoundSelectorDisplay(FDisplay& Display, const UPCGDynMeshResultSelectionFactoryData* Bound)
 		{
 			Display.Kind = TEXT("DynMesh Selector (Bound)");
+			const UPCGDynMeshRegionLayerSelectionFactoryData* Region = Cast<UPCGDynMeshRegionLayerSelectionFactoryData>(Bound);
+			// A named Selection Output (or a legacy outline / rim) is drawn in its own element type: edges for an outline.
+			const EGeometryElementType ShownType = Region ? Region->GetNaturalElementType() : EGeometryElementType::Face;
 			Display.AddSummary(TEXT("Kind"), Display.Kind);
+			if (Region && !Region->SourceNode.IsEmpty()) { Display.AddSummary(TEXT("Node"), Region->SourceNode); }
+			if (Region && !Region->OutputLabel.IsNone()) { Display.AddSummary(TEXT("Output"), Region->OutputLabel.ToString()); }
+			if (Region) { Display.AddSummary(TEXT("Layer"), Truncate(Region->GroupLayerName.ToString())); }
+			if (Region && Region->bUseRule) { Display.AddSummary(TEXT("Layer Rule"), Truncate(Region->Rule.Describe())); }
 			Display.AddSummary(TEXT("Rule"), DescribeClass(Bound->GetClass()));
 			AddRuleProperties(Display, Bound);
+			Display.AddSummary(TEXT("Shown As"), ElementTypeName(ShownType));
 			Display.AddSummary(TEXT("Bound Meshes"), FString::FromInt(Bound->BoundTargets.Num()));
 
 			TArray<FString> Messages;
 			int32 Drawn = 0;
 			bool bBuiltOneBuilder = false;
+			TStrongObjectPtr<const UPCGDynamicMeshData> FirstMesh;
 			for (int32 TargetIndex = 0; TargetIndex < Bound->BoundTargets.Num() && Drawn < MaxBoundTargets; ++TargetIndex)
 			{
 				const UPCGData* Target = Bound->BoundTargets[TargetIndex];
@@ -506,12 +480,24 @@ namespace PCGUtilsDynMeshDisplay
 				}
 				if (!MeshData) { continue; }
 				FGeometrySelection Selection;
-				Selection.InitializeTypes(EGeometryElementType::Face, EGeometryTopologyType::Triangle);
-				if (!EvaluateOn(Bound, MeshData.Get(), Selection, Messages)) { continue; }
+				Selection.InitializeTypes(ShownType, EGeometryTopologyType::Triangle);
+				if (!EvaluateOn(Bound, MeshData.Get(), Selection, Messages, ShownType)) { continue; }
 				AddMesh(Display, MeshData->GetDynamicMesh()->GetMeshRef(), &Selection, TargetIndex);
+				if (!FirstMesh) { FirstMesh = MeshData; }
 				++Drawn;
 			}
-			Display.AddSummary(TEXT("Selected"), FString::FromInt(Display.HighlightedTriangles));
+			if (FirstMesh && Region)
+			{
+				for (const EGeometryElementType Type : { EGeometryElementType::Vertex, EGeometryElementType::Edge, EGeometryElementType::Face })
+				{
+					const int32 Count = CountPassing(Bound, FirstMesh.Get(), Type, Messages);
+					const FDynamicMesh3& Mesh = FirstMesh->GetDynamicMesh()->GetMeshRef();
+					Display.AddSummary(FString::Printf(TEXT("Selected %s"), *ElementTypeName(Type)), Count < 0 ? FString(TEXT("not supported"))
+						: FString::Printf(TEXT("%d of %d"), Count, CountDomainElements(Mesh, Type)));
+				}
+			}
+			const int32 Selected = CountSelected(Display, ShownType);
+			Display.AddSummary(TEXT("Selected"), FString::FromInt(Selected));
 			Display.AddSummary(TEXT("Shown Triangles"), FString::FromInt(Display.ShownTriangles));
 			if (!Messages.IsEmpty()) { Display.AddSummary(TEXT("Message"), Truncate(FString::Join(Messages, TEXT(" | ")))); }
 			if (Drawn == 0)
@@ -522,9 +508,10 @@ namespace PCGUtilsDynMeshDisplay
 				return;
 			}
 			const bool bFromBuilder = bBuiltOneBuilder && !Bound->BoundTargets.ContainsByPredicate([](const UPCGData* Data) { return Data && Data->IsA<UPCGDynamicMeshData>(); });
-			Display.StatusLine = FString::Printf(TEXT("Bound Selector: %d triangles selected (orange) on %d mesh%s%s%s."),
-				Display.HighlightedTriangles, Drawn, Drawn == 1 ? TEXT("") : TEXT("es"),
-				bFromBuilder ? TEXT(" (Builder preview, one seed at the origin)") : TEXT(""),
+			const FString What = Region && !Region->OutputLabel.IsNone() ? FString::Printf(TEXT("Bound Selector '%s'"), *Region->OutputLabel.ToString()) : FString(TEXT("Bound Selector"));
+			Display.StatusLine = FString::Printf(TEXT("%s: %d %s selected (orange) on %d mesh%s%s%s."), *What,
+				Selected, *ElementTypeName(ShownType).ToLower(), Drawn, Drawn == 1 ? TEXT("") : TEXT("es"),
+				bFromBuilder ? TEXT(" (Builder preview, as authored at the origin)") : TEXT(""),
 				Bound->BoundTargets.Num() > Drawn ? *FString::Printf(TEXT("; %d more not drawn"), Bound->BoundTargets.Num() - Drawn) : TEXT(""));
 		}
 
@@ -631,7 +618,7 @@ namespace PCGUtilsDynMeshDisplay
 				CountSelected(Display, ShownType), *ElementTypeName(ShownType).ToLower(),
 				ShownType == EGeometryElementType::Face ? TEXT("orange") : TEXT("yellow"),
 				Drawn, Drawn == 1 ? TEXT("") : TEXT("es"),
-				bBuiltOneBuilder && !bDrewRealised ? TEXT(" (Builder preview, one seed at the origin)") : TEXT(""),
+				bBuiltOneBuilder && !bDrewRealised ? TEXT(" (Builder preview, as authored at the origin)") : TEXT(""),
 				Targets.Num() > Drawn ? *FString::Printf(TEXT("; %d more not drawn"), Targets.Num() - Drawn) : TEXT(""));
 		}
 
@@ -646,11 +633,6 @@ namespace PCGUtilsDynMeshDisplay
 		}
 	}
 
-	FBox GetPreviewSeedBounds()
-	{
-		return FBox(FVector(-50.0), FVector(50.0));
-	}
-
 	FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder)
 	{
 		FBuilderPreview Preview;
@@ -662,29 +644,14 @@ namespace PCGUtilsDynMeshDisplay
 
 		FCaptureLog Capture;
 		FPCGContext Context;
-		// The seed Realize Builders would see for one point at the origin: some Builders read the seed's attributes.
-		UPCGPointArrayData* Seeds = NewObject<UPCGPointArrayData>(GetTransientPackage(), NAME_None, RF_Transient);
-		TStrongObjectPtr<UPCGPointArrayData> SeedsGuard(Seeds);
-		Seeds->SetNumPoints(1, /*bInitializeValues=*/false);
-		Seeds->AllocateProperties(EPCGPointNativeProperties::All);
-		{
-			FPCGPointValueRanges Ranges(Seeds, /*bAllocate=*/false);
-			FPCGPoint Point{};
-			Point.Transform = FTransform::Identity;
-			Point.SetLocalBounds(GetPreviewSeedBounds());
-			Ranges.SetFromPoint(0, Point);
-		}
-
+		// Exactly what Realize Builders (No Seeds, Actor Local) builds: the Builder as authored, its origin at the
+		// origin, leaves at their authored size. Only a Refit or Retarget with no Target still fits, to the fallback box.
 		bool bBuilt = false;
 		FPCGUtilsDynMeshBuildResult Result;
 		if (const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Builder->CreateOperation(&Context))
 		{
-			FPCGUtilsDynMeshBuildContext BuildContext;
-			BuildContext.Context = &Context;
-			BuildContext.SeedTransform = FTransform::Identity;
-			BuildContext.SeedLocalBounds = GetPreviewSeedBounds();
-			BuildContext.SeedData = Seeds;
-			BuildContext.SeedIndex = 0;
+			const FPCGUtilsDynMeshBuildContext BuildContext = PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext(
+				&Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal, FText::FromString(TEXT("Builder preview")));
 			bBuilt = Operation->Build(BuildContext, Result) && Result.IsValid();
 		}
 		else
@@ -698,7 +665,7 @@ namespace PCGUtilsDynMeshDisplay
 		{
 			if (Preview.Messages.IsEmpty())
 			{
-				Preview.Messages.Add(Dynamic ? TEXT("The Builder built an empty mesh for the preview seed.") : TEXT("The Builder produced no mesh for the preview seed."));
+				Preview.Messages.Add(Dynamic ? TEXT("The Builder built an empty mesh as authored.") : TEXT("The Builder produced no mesh as authored."));
 			}
 			Preview.Messages.Append(Logged);
 			return Preview;
@@ -747,22 +714,7 @@ namespace PCGUtilsDynMeshDisplay
 
 	UPCGParamData* MakeTable(const FDisplay& Display)
 	{
-		UPCGParamData* Table = NewObject<UPCGParamData>(GetTransientPackage(), NAME_None, RF_Transient);
-
-		if (FPCGMetadataDomain* DataDomain = PCGUtilsDataDomain::GetMutableDataDomain(Table))
-		{
-			for (const TPair<FString, FString>& Row : Display.Summary)
-			{
-				// Attribute names allow letters, digits, space, _, - and / (PCGMetadataAttribute.cpp, AllowedSpecialCharacters).
-				FString Name = Row.Key;
-				for (TCHAR& Character : Name)
-				{
-					if (!FChar::IsAlnum(Character) && Character != TEXT(' ') && Character != TEXT('_') && Character != TEXT('-') && Character != TEXT('/')) { Character = TEXT('_'); }
-				}
-				PCGUtilsDataDomain::WriteValue(*DataDomain, FName(*Name), Row.Value);
-			}
-		}
-
+		UPCGParamData* Table = PCGUtilsDataDisplay::MakeSummaryTable(Display);
 		if (UPCGMetadata* Metadata = Table->MutableMetadata())
 		{
 			FPCGMetadataAttribute<int32>* MeshIndex = Metadata->CreateAttribute<int32>(TEXT("Mesh"), 0, false, true);
@@ -781,28 +733,9 @@ namespace PCGUtilsDynMeshDisplay
 		return Table;
 	}
 
-	UMaterialInterface* GetDisplayMaterial()
-	{
-		static TWeakObjectPtr<UMaterialInterface> Cached;
-		if (!Cached.IsValid())
-		{
-			// The modelling tools' vertex-colour material (ModelingComponentsModule.cpp loads the same path).
-			UMaterialInterface* Material = LoadObject<UMaterial>(nullptr, TEXT("/MeshModelingToolset/Materials/M_DynamicMeshComponentVtxColor"));
-			if (!Material && GEngine) { Material = GEngine->VertexColorViewModeMaterial_ColorOnly; }
-			Cached = Material;
-		}
-		return Cached.Get();
-	}
+	UMaterialInterface* GetDisplayMaterial() { return PCGUtilsDataDisplay::GetDisplayMaterial(); }
 
-	UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display)
-	{
-		UPCGDynamicMeshData* Data = NewObject<UPCGDynamicMeshData>(GetTransientPackage(), NAME_None, RF_Transient);
-		FDynamicMesh3 Copy = Display.DisplayMesh;
-		TArray<UMaterialInterface*> Materials;
-		if (UMaterialInterface* Material = GetDisplayMaterial()) { Materials.Add(Material); }
-		Data->Initialize(MoveTemp(Copy), Materials);
-		return Data;
-	}
+	UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display) { return PCGUtilsDataDisplay::MakeDisplayData(Display.DisplayMesh); }
 
 	FString DescribeClass(const UClass* Class)
 	{

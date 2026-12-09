@@ -7,6 +7,7 @@
 #include "Data/PCGUtilsGeometryCollectionPieceMesh.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "Geometry/PCGUtilsDynMeshShells.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionMeshPresentation.h"
@@ -167,6 +168,131 @@ namespace
 		}
 	}
 
+	/**
+	 * By Internal Flag on InOutMesh: removes the triangles the internal-face layer marks (value 2, the engine's
+	 * 1 + flag encoding), then merges the coincident open edges they leave. Returns an empty text when the result is
+	 * as closed as the input was, otherwise the exact reason it is not.
+	 */
+	FText RemoveGeometryCollectionFlaggedFaces(FDynamicMesh3& InOutMesh, int32 InNumPieces, double InTolerance, int32& OutNumRemoved)
+	{
+		OutNumRemoved = 0;
+		// What the pieces themselves leave open once their own seams are welded: anything the removal adds beyond
+		// this is a hole where a partner face is missing.
+		int32 OpenBefore = 0;
+		{
+			FDynamicMesh3 Pieces = InOutMesh;
+			OpenBefore = PCGUtilsDynMeshShells::WeldOpenSeams(Pieces, InTolerance);
+		}
+		const FName LayerName = PCGUtilsGeometryCollectionPieceMesh::InternalFacePolygroupLayerName();
+		const FDynamicMeshPolygroupAttribute* Layer = nullptr;
+		if (InOutMesh.HasAttributes())
+		{
+			for (int32 Index = 0; Index < InOutMesh.Attributes()->NumPolygroupLayers(); ++Index)
+			{
+				if (InOutMesh.Attributes()->GetPolygroupLayer(Index)->GetName() == LayerName)
+				{
+					Layer = InOutMesh.Attributes()->GetPolygroupLayer(Index);
+				}
+			}
+		}
+		if (!Layer)
+		{
+			return FText::Format(LOCTEXT("FlagNoLayer", "the mesh has no '{0}' PolyGroup layer, so no face is known to be internal"),
+				FText::FromName(LayerName));
+		}
+
+		TArray<int32> Internal;
+		for (const int32 TriangleID : InOutMesh.TriangleIndicesItr())
+		{
+			if (Layer->GetValue(TriangleID) == 2)
+			{
+				Internal.Add(TriangleID);
+			}
+		}
+		if (Internal.IsEmpty())
+		{
+			return InNumPieces > 1
+				? FText::Format(LOCTEXT("FlagNone",
+					"none of the faces of the {0} pieces is flagged internal (the collection was not cut by a fracture node, or its flags were lost on the way through DynMesh), so the faces where pieces touch cannot be told apart"),
+					FText::AsNumber(InNumPieces))
+				: FText::GetEmpty();
+		}
+		for (const int32 TriangleID : Internal)
+		{
+			InOutMesh.RemoveTriangle(TriangleID, /*bRemoveIsolatedVertices=*/true, /*bPreserveManifold=*/false);
+		}
+		OutNumRemoved = Internal.Num();
+
+		const int32 OpenAfter = PCGUtilsDynMeshShells::WeldOpenSeams(InOutMesh, InTolerance);
+		if (OpenAfter > OpenBefore)
+		{
+			return FText::Format(LOCTEXT("FlagOpen",
+				"{0} open edges remain after removing {1} internal faces (the pieces had {2}): a piece has been moved, exploded or removed since it was cut, so its neighbours' internal faces no longer have a partner, or neighbouring cuts were triangulated differently"),
+				FText::AsNumber(OpenAfter), FText::AsNumber(OutNumRemoved), FText::AsNumber(OpenBefore));
+		}
+		return FText::GetEmpty();
+	}
+
+	/** Interior-face removal and bubble removal on the combined mesh, per the settings. */
+	void ProcessGeometryCollectionInterior(FDynamicMesh3& InOutMesh, const UPCGGeometryCollectionToDynMeshSettings* InSettings,
+		int32 InNumPieces, int32 InDataIndex, FPCGContext* InContext)
+	{
+		const EPCGGeometryCollectionInteriorFaces Mode = InSettings->InteriorFaces;
+		auto Union = [&]()
+		{
+			// The union keeps whatever seams the pieces arrive with; weld the ones that are geometrically closed.
+			PCGUtilsDynMeshShells::WeldOpenSeams(InOutMesh, InSettings->SeamWeldTolerance);
+			const bool bUnited = PCGUtilsDynMeshShells::SelfUnion(InOutMesh);
+			PCGUtilsDynMeshShells::WeldOpenSeams(InOutMesh, InSettings->SeamWeldTolerance);
+			if (!bUnited)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("UnionFailed",
+					"GC | To DynMesh (GC input {0}): Interior Faces By Union produced an empty mesh."), FText::AsNumber(InDataIndex)), InContext);
+			}
+		};
+
+		if (Mode == EPCGGeometryCollectionInteriorFaces::ByInternalFlag)
+		{
+			int32 NumRemoved = 0;
+			const FText Problem = RemoveGeometryCollectionFlaggedFaces(InOutMesh, InNumPieces, InSettings->SeamWeldTolerance, NumRemoved);
+			if (!Problem.IsEmpty())
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("FlagUnsafe",
+					"GC | To DynMesh (GC input {0}): Interior Faces By Internal Flag is not reliable here: {1}. Use By Union (or Auto)."),
+					FText::AsNumber(InDataIndex), Problem), InContext);
+			}
+		}
+		else if (Mode == EPCGGeometryCollectionInteriorFaces::ByUnion)
+		{
+			Union();
+		}
+		else if (Mode == EPCGGeometryCollectionInteriorFaces::Auto)
+		{
+			FDynamicMesh3 Trial = InOutMesh;
+			int32 NumRemoved = 0;
+			const FText Problem = RemoveGeometryCollectionFlaggedFaces(Trial, InNumPieces, InSettings->SeamWeldTolerance, NumRemoved);
+			if (Problem.IsEmpty())
+			{
+				InOutMesh = MoveTemp(Trial);
+				UE_LOG(LogPCGUtilsFracture, Log, TEXT("GC | To DynMesh (GC input %d): Interior Faces Auto chose By Internal Flag (%d internal faces removed, result closed)."),
+					InDataIndex, NumRemoved);
+			}
+			else
+			{
+				UE_LOG(LogPCGUtilsFracture, Log, TEXT("GC | To DynMesh (GC input %d): Interior Faces Auto chose By Union because %s."),
+					InDataIndex, *Problem.ToString());
+				Union();
+			}
+		}
+
+		if (InSettings->bRemoveBubbles)
+		{
+			const PCGUtilsDynMeshShells::FEnclosedShellsResult Bubbles = PCGUtilsDynMeshShells::RemoveEnclosedShells(InOutMesh);
+			UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("GC | To DynMesh (GC input %d): Remove Bubbles removed %d of %d closed shell(s) (%d triangles)."),
+				InDataIndex, Bubbles.NumRemoved, Bubbles.NumClosedShells, Bubbles.NumTrianglesRemoved);
+		}
+	}
+
 	TArray<UMaterialInterface*> ResolveMaterials(const UPCGGeometryCollectionData* InCollectionData)
 	{
 		// Face MaterialIDs index the collection's array absolutely, so every output carries the whole array
@@ -234,9 +360,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 	const UPCGGeometryCollectionToDynMeshSettings* Settings = Context->GetInputSettings<UPCGGeometryCollectionToDynMeshSettings>();
 	check(Settings);
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGGeometryCollectionToDynMeshConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* CollectionData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!CollectionData || !CollectionData->HasCollection())
 		{
@@ -258,11 +386,6 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 			continue;
 		}
 
-		// Bone transforms are parent-relative, so collection space needs the global matrices. They are
-		// identity throughout this module's own round trip, which is why presenting is usually free.
-		TArray<FTransform> GlobalTransforms;
-		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Collection, GlobalTransforms);
-
 		Presentation::FPresentationOptions PresentationOptions;
 		PresentationOptions.bSkipHiddenFaces = !Settings->bIncludeHiddenFaces;
 		PresentationOptions.bWeldVertices = Settings->bWeldVertices;
@@ -272,38 +395,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 		const bool bPieceLocal =
 			bPerPiece && Settings->Space == EPCGGeometryCollectionToDynMeshSpace::PieceLocal;
 
+		// Shared with the editor's GC preview, so what Inspect shows is what this node emits.
 		TArray<FDynamicMesh3> PresentedMeshes;
 		TArray<Presentation::FCombinedPieceRange> Identities;
-		PresentedMeshes.SetNum(Pieces.Num());
-		Identities.Reserve(Pieces.Num());
-
-		int32 NumConverted = 0;
-		for (int32 Index = 0; Index < Pieces.Num(); ++Index)
-		{
-			const int32 BoneIndex = Pieces[Index];
-			const int32 GeometryIndex = Collection.TransformToGeometryIndex[BoneIndex];
-
-			// The shared, lazily-built canonical view: every consumer of this collection state - this node,
-			// a selector, a later per-piece export - converts each piece at most once between them.
-			const TSharedPtr<const FPCGUtilsGeometryCollectionPieceMeshView> View =
-				CollectionData->GetPieceMeshCache().GetOrBuild(Collection, GeometryIndex);
-			if (!View.IsValid())
-			{
-				continue;
-			}
-
-			const FTransform BoneToTarget = bPieceLocal
-				? FTransform::Identity
-				: (GlobalTransforms.IsValidIndex(BoneIndex) ? GlobalTransforms[BoneIndex] : FTransform::Identity);
-
-			Presentation::PresentPiece(*View, BoneToTarget, PresentationOptions, PresentedMeshes[Index]);
-
-			Presentation::FCombinedPieceRange Identity;
-			Identity.TransformIndex = BoneIndex;
-			Identity.GeometryIndex = GeometryIndex;
-			Identities.Add(Identity);
-			++NumConverted;
-		}
+		const int32 NumConverted = Presentation::PresentCollectionPieces(
+			*CollectionData, Pieces, PresentationOptions, bPieceLocal, PresentedMeshes, Identities);
 
 		if (NumConverted == 0)
 		{
@@ -316,6 +412,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 
 		if (bPerPiece)
 		{
+			if (Settings->InteriorFaces != EPCGGeometryCollectionInteriorFaces::Keep || Settings->bRemoveBubbles)
+			{
+				PCGLog::LogWarningOnGraph(LOCTEXT("InteriorPerPiece",
+					"GC | To DynMesh: Interior Faces and Remove Bubbles apply to Combined output only; with Output Mode Per Piece they were ignored."), Context);
+			}
 			int32 NumEmitted = 0;
 			for (int32 Index = 0; Index < Identities.Num(); ++Index)
 			{
@@ -373,6 +474,10 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 			PCGLog::LogWarningOnGraph(FText::Format(
 				LOCTEXT("BoneLayerFailed", "GC To DynMesh could not create the PolyGroup layer '{0}'."),
 				FText::FromName(Settings->BonePolygroupLayerName)), Context);
+		}
+		if (Settings->InteriorFaces != EPCGGeometryCollectionInteriorFaces::Keep || Settings->bRemoveBubbles)
+		{
+			ProcessGeometryCollectionInterior(CombinedMesh, Settings, NumConverted, DataIndex, Context);
 		}
 		ApplyLayerSettings(CombinedMesh, Settings);
 

@@ -16,6 +16,7 @@
 #include "PCGPin.h"
 #include "PCGUtilsFracture.h"
 #include "Utils/PCGLogErrors.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 
 #define LOCTEXT_NAMESPACE "PCGGetGeometryCollectionData"
 
@@ -83,6 +84,14 @@ void FPCGGetGeometryCollectionDataElement::ProcessActor(
 
 	if (!IsValid(FoundActor))
 	{
+		return;
+	}
+
+	FText GuardNameError;
+	if (!PCGUtilsGeometryCollectionBones::ValidateGuardAttributeName(Settings->BoneGuardAttributeName,
+		PCGUtilsGeometryCollectionBones::NodeLabel(InContext), GuardNameError))
+	{
+		PCGLog::LogErrorOnGraph(GuardNameError, InContext);
 		return;
 	}
 
@@ -185,6 +194,7 @@ void FPCGGetGeometryCollectionDataElement::ProcessActor(
 		// authored against one must not resolve against the other.
 		FPCGUtilsGeometryCollectionPublishOptions PublishOptions;
 		PublishOptions.bCompactHiddenGeometry = !Settings->bKeepHiddenGeometry;
+		PublishOptions.BoneGuardAttributeName = Settings->BoneGuardAttributeName;
 
 		UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(
 			InContext, Collection, MoveTemp(Materials), PublishOptions);

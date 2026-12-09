@@ -115,7 +115,9 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshOperandProcessBaseSettings::InputPinPr
 
 TArray<FPCGPinProperties> UPCGUtilsDynMeshOperandProcessBaseSettings::OutputPinProperties() const
 {
-	return { FPCGPinProperties(GetMainOutputPinLabel(), GetOperandProcessDataTypes(), true, true) };
+	TArray<FPCGPinProperties> Pins = { FPCGPinProperties(GetMainOutputPinLabel(), GetOperandProcessDataTypes(), true, true) };
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 FPCGElementPtr UPCGUtilsDynMeshOperandProcessBaseSettings::CreateElement() const
@@ -183,6 +185,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 			Output.Pin = Settings->GetMainOutputPinLabel();
 		}
 		Settings->EmitAdditionalOutputs(Context);
+		Settings->EmitSelectorOutputs(Context);
 		return true;
 	}
 
@@ -286,6 +289,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 		}
 	}
 	Settings->EmitAdditionalOutputs(Context);
+	Settings->EmitSelectorOutputs(Context);
 	return true;
 }
 

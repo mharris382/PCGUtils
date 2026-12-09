@@ -68,6 +68,16 @@ FPCGElementPtr UPCGBevelEdgesSettings::CreateElement() const
 	return MakeShared<FPCGBevelEdgesElement>();
 }
 
+void UPCGBevelEdgesSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	AddSelectorOutput(OutOutputs, TEXT("BevelFaces"), TEXT("Bevel Faces"), LOCTEXT("BevelFacesOut", "Bound Selector: the new faces the bevel made (its chamfer or round strips and corner patches). Faces natively."),
+		BevelFacesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 1 }));
+	// The two rails of a bevel strip cannot be told apart from a face layer (both border the same value-0 faces), so they
+	// are one output.
+	AddSelectorOutput(OutOutputs, TEXT("BevelBorder"), TEXT("Bevel Border"), LOCTEXT("BevelBorderOut", "Bound Selector: the border of the bevel, the edges between the new faces and the rest of the mesh, plus their open edges. Both rails of each strip together. Edges natively."),
+		BevelBorderOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 1 }, {}).AddOpenEdges({ 1 }));
+}
+
 TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGBevelEdgesSettings::CreateTopologyOperation(
 	FPCGContext* InContext) const
 {

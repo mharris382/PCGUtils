@@ -48,12 +48,23 @@ namespace
 		virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
 			TArray<int32>& OutTriangles) const override
 		{
+			FPCGUtilsDynMeshTopologyPassResult PassResult;
+			const bool bOk = ApplyPass(Mesh, Selection, FPCGUtilsDynMeshTopologyPass(), PassResult);
+			OutTriangles = MoveTemp(PassResult.ResultTriangles);
+			return bOk;
+		}
+
+		virtual bool ApplyPass(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+			const FPCGUtilsDynMeshTopologyPass& Pass, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override
+		{
+			// The pass amount is computed in double and narrowed once, so one pass at scale 1 is the old float exactly.
+			const float PassDistance = Pass.AmountScale == 1.0 ? Options.Distance : static_cast<float>(double(Options.Distance) * Pass.AmountScale);
 			for (TArray<int32>& Area : PCGUtilsDynMeshFaceRegion::SplitAreas(Mesh, Selection, Options.AreaMode))
 			{
 				UE::Geometry::FInsetMeshRegion Inset(&Mesh);
 				Inset.Triangles = MoveTemp(Area);
-				Inset.InsetDistance = Options.Distance;
-				Inset.bReproject = Options.Distance >= 0 && Options.bReproject;
+				Inset.InsetDistance = PassDistance;
+				Inset.bReproject = PassDistance >= 0 && Options.bReproject;
 				Inset.Softness = Options.Softness;
 				Inset.bSolveRegionInteriors = !Options.bBoundaryOnly;
 				Inset.AreaCorrection = Options.AreaScale;
@@ -62,7 +73,29 @@ namespace
 				for (const auto& Region : Inset.InsetRegions)
 				{
 					PCGUtilsDynMeshFaceRegion::ApplyCapGroups(Mesh, Region.InitialTriangles, Options.GroupOptions);
-					PCGUtilsDynMeshFaceRegion::AppendResult(Region.InitialTriangles, Region.StitchTriangles, ResultRegion, OutTriangles);
+					PCGUtilsDynMeshFaceRegion::AppendResult(Region.InitialTriangles, Region.StitchTriangles, ResultRegion, OutResult.ResultTriangles);
+					OutResult.PrimaryTriangles.Append(Region.InitialTriangles);
+					PCGUtilsDynMeshFaceRegion::AppendLoops(Region.StitchTriangles, OutResult.SecondaryTriangles);
+				}
+			}
+			return true;
+		}
+
+		virtual bool CanRunPass(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>& Triangles,
+			const FPCGUtilsDynMeshTopologyPass& Pass, FString& OutReason) const override
+		{
+			const double PassDistance = double(Options.Distance) * Pass.AmountScale;
+			if (PassDistance <= 0.0) { return true; } // An outset grows the region; it cannot collapse it.
+			UE::Geometry::FGeometrySelection Selection;
+			Selection.InitializeTypes(UE::Geometry::EGeometryElementType::Face, UE::Geometry::EGeometryTopologyType::Triangle);
+			for (const int32 TriangleID : Triangles) { Selection.Selection.Add(UE::Geometry::FGeoSelectionID::MeshTriangle(TriangleID).Encoded()); }
+			for (const TArray<int32>& Area : PCGUtilsDynMeshFaceRegion::SplitAreas(Mesh, &Selection, Options.AreaMode))
+			{
+				const double Room = PCGUtilsDynMeshFaceRegion::InsetCollapseDistance(Mesh, Area);
+				if (PassDistance >= Room)
+				{
+					OutReason = FString::Printf(TEXT("its inset distance %g would collapse the inner faces, whose border is only %g from their centre"), PassDistance, Room);
+					return false;
 				}
 			}
 			return true;
@@ -117,6 +150,18 @@ void UPCGDynMeshInsetSettings::PostLoad()
 		UE_LOG(LogPCGUtilsDynMesh, Log, TEXT("Inset Faces '%s': migrated Options to flattened settings (Distance %g as Constant)."),
 			*GetPathName(), Distance.Constant);
 	}
+}
+
+void UPCGDynMeshInsetSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	AddSelectorOutput(OutOutputs, TEXT("Inner"), TEXT("Inner"), LOCTEXT("InnerOut", "Bound Selector: the inner faces, the selected faces after their border moved in. Faces natively. With Iterations, the last pass's."),
+		InnerOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 1 }));
+	AddSelectorOutput(OutOutputs, TEXT("Ring"), TEXT("Ring"), LOCTEXT("RingOut", "Bound Selector: the ring of new faces between the old border and the inset one. Faces natively. With Iterations, the last pass's ring (every pass's with Outputs Cover All Passes)."),
+		RingOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("InnerLoop"), TEXT("Inner Loop"), LOCTEXT("InnerLoopOut", "Bound Selector: the inset border, the edges between the inner faces and the ring. Edges natively; vertices are their ends; faces those either side."),
+		InnerLoopOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 1 }, { 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("OuterLoop"), TEXT("Outer Loop"), LOCTEXT("OuterLoopOut", "Bound Selector: the original border, the edges between the ring and the faces round it, plus the ring's open edges. Edges natively."),
+		OuterLoopOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 2 }, { 0 }).AddOpenEdges({ 2 }));
 }
 
 TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshInsetSettings::CreateTopologyOperation(FPCGContext*) const

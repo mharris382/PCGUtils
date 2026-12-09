@@ -19,7 +19,11 @@ namespace PCGUtilsStarPrimitive
 	 *
 	 * Vertices: (HeightSteps + 2) rings of 2 * Points, plus 2 centres (flat: 2 * Points + 1).
 	 * Triangles: 4 * Points * (HeightSteps + 1) on the walls plus 2 * Points per cap (flat: 2 * Points).
-	 * Polygroups as the engine cylinder: one per cap and one for the walls, or one per wall quad with bPolygroupPerQuad.
+	 * Polygroups as the engine cylinder: one per cap and one per wall column (the whole height of one outline segment), so
+	 * the group borders are the tip and notch verticals and the cap rims. Groups are numbered from 1 in the order the
+	 * faces are made: wall columns, then top cap, then bottom cap (Realize Builders renumbers in that order, so Builder
+	 * chains and realised meshes agree). bPolygroupPerQuad gives one group per wall quad instead, numbered the same way;
+	 * bSharedWallGroup is the layout before 2026-12-07: every wall in group 0, caps 1 and 2.
 	 */
 	class PCGUTILSDYNMESH_API FStarGenerator : public UE::Geometry::FMeshShapeGenerator
 	{
@@ -31,6 +35,7 @@ namespace PCGUtilsStarPrimitive
 		int32 HeightSteps = 0;
 		double RotationDegrees = 0.0;
 		bool bPolygroupPerQuad = false;
+		bool bSharedWallGroup = false;
 
 		/** Outline vertex Index (0 .. 2 * Points - 1) in local XY: even indices are tips, odd are notches. */
 		FVector2d OutlinePoint(int32 Index) const;
@@ -72,5 +77,19 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Star")
 	EGeometryScriptPrimitiveOriginMode Origin = EGeometryScriptPrimitiveOriginMode::Base;
 
+	/**
+	 * Only on Stars saved before 2026-12-07: Per Face puts every wall in one PolyGroup (the old layout) instead of one
+	 * group per wall column. Untick for the new layout.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated",
+		meta = (DisplayName = "Shared Wall PolyGroup (Legacy)", EditCondition = "bLegacySharedWallGroup", EditConditionHides, HideEditConditionToggle))
+	bool bLegacySharedWallGroup = false;
+
 	virtual void AppendPrimitive(UDynamicMesh* TargetMesh, const FTransform& Transform) const override;
+
+	//~Begin UObject interface
+	/** Records FPCGUtilsCustomVersion; an inline Star in a withdrawn Create Primitive node is migrated in PostLoad. */
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
+	//~End UObject interface
 };

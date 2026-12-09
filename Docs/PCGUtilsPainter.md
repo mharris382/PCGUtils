@@ -134,6 +134,16 @@ The Painter providers:
     nearest parallel line that touches the box. The span is then measured along that line, still from the origin's
     position along Axis. If the box is wholly behind the origin, the box's thickness along the axis is used. A mesh
     with no extent along the axis turns the gradient into a step at the origin.
+  - **Range Fit** (2026-12-08; shown with Distances Relative To Bounds) picks what one unit of Start/End is, with
+    the Builder fitting vocabulary (`EPCGUtilsScaleToFit`). **Fill** (default) is the span above, the behaviour before
+    this option, so existing graphs are unchanged. **Min**, **Max** and **Average** make one unit the box's shortest,
+    longest or average side, so a gradient keeps its proportions on a long thin mesh instead of stretching to the
+    span. **None** makes one unit one distance unit from the origin, as with Distances Relative To Bounds off. When
+    the unit is not the span, **Range Justify** (Min / Center / Max) places the unit range inside the span: Min
+    starts it at the origin, Center centres it on the span, Max ends it at the far side. Fill and None ignore it.
+    Both are overridable, work in Builder chains (parity tested) and are in the cache identity only when not at
+    their defaults, so existing cache keys stay valid. `PCGUtilsAxisGradientBounds::FitUnit` is the calculation.
+    Tests: `PCGUtils.DynMesh.Painter.AxisGradient.RangeFit`, plus two Range Fit cases in `PCGUtils.DynMesh.Painter.BuilderParity`.
 
   The bounding box is the whole mesh's (not the selection's), in the gradient's Coordinate Space. In World space it
   is the exact world-aligned box of the transformed vertices, not a transformed local box. Both options are

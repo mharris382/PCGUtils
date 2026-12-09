@@ -92,6 +92,15 @@ graph error: Points below 3, a radius of 0 or less, Inner Radius not less than O
 Steps, a non-finite Rotation. Source: `Elements/Creation/PrimitiveBuilder/PCGStarPrimitive.*`. Coverage:
 `PCGUtils.DynMesh.Builder.Star.*` (5 tests).
 
+**PolyGroups (2026-12-07).** Per Face gives each wall column (one outline segment, full height) its own group, like
+the engine cylinder, and each cap one: `Select | PolyGroup Edges` then gives the tip and notch verticals and both cap
+rims (30 edges for 5 points), never a wall diagonal or cap spoke. Groups are numbered from 1 in the order the faces
+are made (columns, top cap, bottom cap), the order Realize Builders renumbers in. Per Quad (one group per wall quad,
+so the height rings are borders too) is unchanged. Stars saved before 2026-12-07 load with **Shared Wall PolyGroup
+(Legacy)** set, the old layout with every wall in group 0 (`FPCGUtilsCustomVersion::StarWallColumnGroups`); it shows
+under Deprecated only while set. Coverage: `PCGUtils.DynMesh.PolyGroupEdges.StarWallColumns` and
+`LegacyStarKeepsSharedWallGroup`.
+
 ### `Builder | Static Mesh` (2026-12-03)
 
 A leaf Builder whose shape is a Static Mesh asset. Settings: `Static Mesh` (soft reference, overridable, required),
@@ -350,3 +359,23 @@ Exact-value matching (no epsilon/quantization) is the intended default: it is tr
 real-world case (grid generators, copied template points) tends to produce bit-identical bounds already.
 Epsilon-tolerant bucketing was considered but deferred as a possible future enhancement, not required to
 deliver the win described above.
+
+
+## Realised without seeds (2026-12-08)
+
+`DynMesh | Realize Builders` in `No Seeds` mode, `DynMesh | To Points` and `DynMesh | Apply Points By Vertex ID` on a
+Builder, and the editor Builder preview all build a Builder as authored, with no seed point. In that case a leaf
+(every primitive, Star, Static Mesh) does the following:
+
+- It is placed at `Origin * Local Transform`. Origin is the identity for Actor Local, or the world origin in
+  actor-local coordinates for World.
+- It keeps its authored dimensions and its own pivot (the primitive's Origin setting).
+- `Scale To Fit`, `Justification`, `Padding` and `Orientation` do not apply, because they relate the primitive to
+  seed bounds. Orientation is not validated.
+- The Builder frame it records is that placement.
+
+The code is `FPCGUtilsFittingDetails::ComputeAuthoredTransform`. It runs `ComputeLocalTransform` with those steps
+switched off, so the two cannot drift apart. The build context says it is seedless with
+`FPCGUtilsDynMeshBuildContext::IsAuthored()`. `SeedLocalBounds` then holds the fallback box (-50 to 50), which only
+a Refit or Retarget with no Target reads. Inside a Retarget, `IsAuthored()` is false, and the leaves fit to the
+Retarget's target as usual. Seeded fitting is unchanged.

@@ -9,7 +9,6 @@
 #include "Elements/Painters/PCGDynMeshAxisGradientPainter.h"
 #include "Elements/Painters/PCGDynMeshSelectionPainterSwitch.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
 #include "Elements/Selections/PCGSelectDynamicMeshTriangles.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 
@@ -180,26 +179,8 @@ bool FPCGUtilsPainterSelectionSwitchTest::RunTest(const FString&)
 		for (const int32 VID : Wall) { TestEqual(TEXT("Wall verts (+X normal) not selected"), EvalScalar(Op, VID), 0.0f); }
 	}
 
-	// --- A composite Selector (AND of two Face-native triangle predicates) works ------------------------
-	{
-		UPCGSelectDynamicMeshTrianglesFactoryData* FaceSelector2 =
-			NewObject<UPCGSelectDynamicMeshTrianglesFactoryData>();
-		FaceSelector2->Mode = EPCGDynamicMeshTriangleSelectionMode::FaceNormal;
-		FaceSelector2->ReferenceNormal = FVector::UpVector;
-		FaceSelector2->MinimumDotProduct = 0.0; // permissive: both selectors must agree for AND to select
-
-		UPCGDynMeshSelectionFactoryGroupData* AndGroup = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
-		AndGroup->Mode = EPCGUtilsDynMeshSelectionFactoryGroupMode::And;
-		AndGroup->ChildFactories = {FaceSelector, FaceSelector2};
-
-		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = PrepSwitch(MakeSwitch(
-			AndGroup,
-			EPCGUtilsPainterBranchSource::Constant, 1.0f, nullptr,
-			EPCGUtilsPainterBranchSource::Constant, 0.0f, nullptr));
-		TestNotNull(TEXT("Composite (AND) Selector switch prepared"), Op.Get());
-		for (const int32 VID : Flat) { TestEqual(TEXT("Flat verts pass both predicates"), EvalScalar(Op, VID), 1.0f); }
-		for (const int32 VID : Wall) { TestEqual(TEXT("Wall verts fail the AND"), EvalScalar(Op, VID), 0.0f); }
-	}
+	// The composite Selector case (AND of two Face-native predicates) moved with Select | AND to PCGUtilsSelectors
+	// (2026-12-09): PCGUtils.Selectors.Compound.DynMeshInPainterSwitch.
 
 	// --- Missing required Painter input fails safely ---------------------------------------------------
 	{

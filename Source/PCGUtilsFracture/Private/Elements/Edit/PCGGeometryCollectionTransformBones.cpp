@@ -4,6 +4,7 @@
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
@@ -440,15 +441,21 @@ bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* C
 	const FTransform LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
 		Context, /*MeshData=*/nullptr, Settings->bPointsAreWorldSpace);
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGGeometryCollectionTransformBonesConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* InputData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!InputData || !InputData->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "GC Transform Bones skipped an input with no valid Geometry Collection."),
 				Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *InputData, DataIndex))
+		{
 			continue;
 		}
 

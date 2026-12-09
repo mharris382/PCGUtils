@@ -72,9 +72,29 @@ contract; it does not implement a second mesh/Builder executor. Derived operatio
 1. Replaces the active selection with those faces, bound to the processed mesh. That is what the node emits with
    `Output Selection Data` on, on a realised mesh and to the next node of a Builder chain alike; with it off neither
    mode hands a selection on (see "A Builder chain is wired exactly like the realised one" below).
-2. Optionally assigns the result faces to one fresh default PolyGroup with **Assign Result Polygroup**.
+2. Optionally records the result faces in a named PolyGroup layer with **Assign Result Polygroup** (below).
 3. Optionally emits a reusable Selector on the **Result** pin, using the existing PolyGroup Selector and its
-   domain adapter. **Output Result Selector** automatically enables group assignment. Both options default off.
+   domain adapter. **Output Result Selector** automatically enables the layer. Both options default off.
+
+**Result faces keep their default PolyGroups (2026-12-07).** Recording the result writes only the named layer. The
+default PolyGroups stay as the operation made them, so `Select | PolyGroup Edges` still finds every modelling edge
+afterwards (an extrude's four side strips keep a group each, so their verticals stay borders). Before 2026-12-07
+both options also merged every result face into one fresh default group. **Result Faces Share One PolyGroup**
+(default off) brings that back; nodes saved before then with either option on load with it set, so they behave as
+they did (`FPCGUtilsCustomVersion::ResultKeepsDefaultGroups`).
+
+Measured on a 100 cm box (`PCGUtils.DynMesh.PolyGroupEdges.GroupLayoutSurvey` logs these):
+
+| Node (on the box) | Groups of the new faces | PolyGroup Edges afterwards | Every crease a border? |
+|---|---|---|---|
+| Extrude Faces, top | cap a new group; each side strip its own | 20: 12 box + 4 new rim + 4 strip verticals (the 4 old rim edges stay, coplanar edge loop) | yes |
+| Extrude, Border result, Result Faces Share One PolyGroup | strips merged into one | 16: the 4 strip verticals are lost | no (4 missed) |
+| Inset Faces, top | inner face and each strip their own | 20: adds the inner outline and the 4 strip corners | yes |
+| Bevel Edges [PolyGroup Edges] | each strip and corner its own | 48: every strip outline, no diagonal | yes |
+| Planar Cut (defaults) | engine's groups; cut cap its own | 16 of 30 | yes |
+| Boolean Subtract / Union (offset box) | each operand's groups, renumbered | 21 / 30 | yes |
+| Mirror (defaults) | source's groups on both halves | 24 of 42 | yes |
+| Array (Count 2) | each copy new groups | 24 (12 per copy) | yes |
 
 The reusable Selector cannot capture a default numeric group ID: a deferred Builder has not allocated one yet,
 and separate input meshes can allocate different IDs. The base therefore also records a named extended PolyGroup
@@ -239,6 +259,98 @@ Normal]` deleted only the matching bevel faces instead of every matching face. N
 with **Pass Selection On In Builders (Legacy)** ticked (a Deprecated row that shows only while ticked). Untick it to
 get the realised-mesh result.
 
+### Iterations (2026-12-08)
+
+**Inset** and **Extrude** can run their operation several times in one node (Settings > Iterations). Pass 1 works on
+the Selector's faces (or the input selection); every later pass works on the faces the previous pass made, named by the
+node's **fed-back output**: Inset feeds back **Inner**, Extrude feeds back **Cap**. So Inset with **Iterations** 4 is the
+same mesh as four Inset nodes chained Result to Selector (same faces and PolyGroups), without four nodes. The passes run
+in place on one mesh inside the shared topology executor, so the realised node and a Builder chain run the same code.
+**Iterations** 1 (the default) is the node as it always was. Bevel does not iterate and hides these settings.
+
+| Setting | Meaning |
+|---|---|
+| Iterations | Passes to run (at least 1). |
+| Amount Is | **Per Iteration** (default): each pass uses the node's amount (Inset Distance, Extrude Distance) times that pass's weight. **Total**: pass i uses `Amount * w_i / (w_1 + ... + w_N)`, so the passes together move exactly the amount. Weights summing to 0 with Total fail the node with an error naming the sum. |
+| Variation | The weight `w_i` of each pass. **Constant** 1; **Multiplier** 1, M, M², ...; **Curve** the curve read at `i / (N - 1)` (first pass at 0, last at 1, one pass at 0; an empty curve is the flat line at 1). With Per Iteration the curve value is the pass's multiplier of the amount; with Total only its shape matters. |
+| Multiplier / Curve | The Variation's value (Curve is the engine's inline curve, or an external Curve Float). |
+| Pass Transform | An inline transform (below) applied after every pass to the faces fed into the next one, at strength `w_i` (not divided by the sum, even with Total). |
+| Write Pass Layer, Pass Layer Name | Optional output: an extended PolyGroup layer, int32 per face, None = `PCGUtils.Pass.<node path>`. 1 for faces the first pass made or moved, 2 for the second, ...; 0 for faces no pass touched. `Select \| By PolyGroup` on it picks one pass; `Select \| PolyGroup Edges` (Between Two Groups) the border between two passes. |
+| Outputs Cover All Passes | See the named outputs table under Selection Outputs. |
+
+The amount input shorthand still works: an `@Data` Distance is read per input first, then scaled per pass. The Result
+pin, the result layer and every named output give the **last** pass. New faces get fresh default PolyGroups on every
+pass, so each pass's sides stay distinct (`Select | PolyGroup Edges` finds every step).
+
+**Stopping early.** Before each later pass the node checks there is something to work on. If the previous pass left no
+fed-back faces, or an inset would collapse the inner faces (its distance reaches the shortest distance from the inner
+faces' border centroid to their border, exact for squares, regular polygons and discs, an estimate for other shapes), it
+stops, keeps the mesh of the last good pass and warns: `DynMesh | Inset Faces: stopped before pass 3 of 5: ... Kept the
+mesh from pass 2.` The node does not fail.
+
+**Extrude Vertex Scale with Iterations.** Each pass uses the same per-vertex values: a new cap vertex keeps the value of
+the vertex it was split from, so a later pass gives the moved cap the same profile.
+
+Which other topology nodes could iterate later (not enabled): **Extrude To Paths** (feed back the path caps), **Bevel**
+(feed back Bevel Faces for nested bevels; the designer left it out). Fill Holes has nothing to feed back. Boolean, Planar
+Cut and Array are not on the topology base (Array is already a repeat).
+
+### Inline Transform (2026-12-08)
+
+`FPCGUtilsDynMeshInlineTransform` (`Types/PCGUtilsDynMeshInlineTransform.h`) is a reusable offset / rotation / scale, not
+an FTransform: **Offset**, **Rotation** and **Scale** each have **axis flags** (X, Y, Z of the Orientation frame; all three,
+the default, is no constraint; a value on an axis that is off is ignored), plus a **Pivot**, a **Pivot Anchor** and an
+**Orientation** (with a **Tangent Reference** for normal frames). It is off by default and costs nothing when off or when
+its masked values change nothing. One shared function, `PCGUtilsDynMeshInlineTransforms::Apply`, moves the target
+vertices (a face target moves the faces' corners, an edge target its edges' ends) one transform at a time, exactly, with
+no FTransform composition, then recomputes the normals of every touched triangle as `DynMesh | Transform` does for a
+partial transform.
+
+| Pivot | Point rotation and scale act about | Blender |
+|---|---|---|
+| Median Point (default) | average of the selected vertices | Median Point |
+| Selection Bounds | the anchor point in the selection's box, measured along the Orientation axes (0.5 = centre) | Bounding Box Center |
+| Individual Origins | each connected island about the anchor in its own box | Individual Origins |
+| DynMesh Bounds | the anchor in the whole mesh's box (with Actor Local, 0.5 is `DynMesh \| Transform`'s DynMesh Local pivot) | |
+| Actor Local Origin | the mesh's own origin (the target actor's origin) | 3D Cursor at origin |
+| World Origin | the world origin, through the target actor's transform | |
+| Builder Local Origin | the Builder frame's origin; on realised data the mesh's bounds centre (DynMesh Local) | |
+
+| Orientation | X, Y, Z | Blender |
+|---|---|---|
+| Actor Local (default) | the mesh's own axes | Global (mesh at the origin) |
+| World | world axes, through the target actor's transform | Global |
+| Builder Local | the Builder frame; on realised data Actor Local axes | |
+| Normal | Z = area-weighted average normal of the whole selection; X = Tangent Reference flattened onto the face plane | Normal |
+| Individual Normals | as Normal, per connected island | Local / Individual |
+
+**Tangent Reference**: **Up** (mesh +Z; falls back to Forward on a face that faces up or down), **Forward** (mesh +X; falls
+back to +Y), **Radial** (from the mesh's bounds centre to the selection's or island's centre). The brain dump's
+`From Attribute` / `FromInput` pivots and `Active Selection` are not built. The Space terms are the plugin's
+(`EPCGUtilsDynMeshTransformSpace`), and Builder Local means what it means for Mirror and Array; it is the one place the
+two modes may differ (the documented Builder exception).
+
+**Where it appears.**
+- **Inline Transform** on Extrude, Inset and Bevel (Settings > Inline Transform): applied once after the operation (after
+  the last pass). **Target** picks what it moves: **Result** (default, the Result pin's faces) or one of the node's
+  Selection Outputs by pin name (Cap, Sides, Cap Rim, ... ). The output does not need to be enabled: the node writes the
+  region layer for the transform and removes it again unless an output is enabled. One transform with a target dropdown
+  keeps the panel small; use a second node for a second target. An unknown target fails the node with an error listing
+  the choices. Boolean and Planar Cut are not on the topology base, so they do not have it yet.
+- **Pass Transform** on iterating nodes (above).
+
+`DynMesh | Transform` keeps its own FTransform and Space: adopting the struct would change saved graphs (see the
+migration note in the Overhaul note).
+
+#### Recipe: stepped dome with one Inset
+
+1. Select the top face (`Select | By Normal`, Up) into **DynMesh | Inset Faces**, Distance 10.
+2. **Iterations** 4, **Variation** Multiplier 0.75 (each ring narrower), or Curve for a hand-drawn profile.
+3. **Pass Transform**: Enabled, Offset Z 10, Orientation **Normal**, Pivot Median Point, Scale 0.95 for a curved shoulder.
+4. Optional: **Write Pass Layer** to pick each step later (`Select | By PolyGroup` on `PCGUtils.Pass.<node>`, ID 2).
+
+The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flattens towards the top.
+
 ### Mirror and Array modifiers
 
 - **DynMesh | Mirror** mirrors across a plane expressed in Actor Local, World, DynMesh Local, or Builder Local
@@ -360,29 +472,127 @@ Both meshes must already be in the same coordinate space (normally target-actor-
   `FPCGUtilsDynMeshProcessOutcome::AuxiliaryMeshOutputs` channel, so it is a reusable secondary-output mechanism
   rather than a Boolean-specific one.
 
-**Output Selectors** (Settings > Selection Outputs; off by default) adds one `Selector` output. It works on
-DynMeshes and in Builder chains (since 2026-12-07; before that the node skipped Builder inputs while it was on). The
-Boolean still operates on whole solids. This output does not add a Selector input or enable partial Boolean
-operations.
+#### Selection Outputs: named Selector pins (2026-12-08)
 
-The Selectors are **layer-backed**: the Boolean writes its regions to one extended PolyGroup layer on the result, and
-each Selector reads that layer on whatever mesh it is evaluated on. That is what lets them work in a Builder chain
-(the Builder is only realised later) and keeps them valid after a Transform or any edit that keeps PolyGroup layers.
-The pin is the gold bound-Selector type, like a topology node's Result pin.
+A node that can say which elements it made offers **named Selection Outputs** (Settings > Selection Outputs). Each
+possible output is one row: a toggle and an optional **Tag**. Every enabled output adds **its own gold pin** (the bound
+Selector type, `DynMesh Selector (Bound)`) carrying **one bound Selector** for all of the node's results, DynMesh or
+Builder. Nothing is enabled by default, so a node that can output nine Selectors shows none until you ask, the way a
+Houdini Bevel offers its output groups. The pin label is fixed by the node (saved graphs connect by it); the Tag is
+for advanced routing (merging several outputs on one wire, Filter Data By Tag). A named output's Selector carries
+only its own tag, never the mesh's tags.
 
-- **Selection Layer Name** (default None: `PCGUtils.Boolean.<node path>`, one layer per node) names the layer, an
-  int32 per face: 0 untouched InA face, **1 face from InB** (the primary value, so `Select | By PolyGroup` with this
-  name and Group ID 1 selects InB's faces), 2 InA face with an edge the Boolean left open, 3 hole-fill face, 4 face
-  of a `New PolyGroup*` operation's new group, 5 InA face that was cut (Include Split Faces). Overlapping is read as
-  the edges between faces of different origin (InA, InB, fill, new group) plus the open edges of faces marked 2;
-  Effected as faces 1, 3, 4, 5. A sequential fold adds each operand's regions to the layer.
-- Limits: **Remesh** and other nodes that regenerate PolyGroup layers drop the region (the Selectors then select
-  nothing); a **weld** that merges faces keeps one face's value. An open cut edge on an InB face or a split face is not
-  told apart from an ordinary open edge, so it is missed from Overlapping.
-- **Snapshot Selection Outputs (Legacy)** (Deprecated category) appears only on nodes saved with Output Selectors on
-  before 2026-12-07. On DynMesh inputs such a node keeps the old snapshot Selectors (element IDs of one result,
-  routed by mesh identity, plain Selector pin) and writes no layer; Builder inputs, which it used to skip, get the
-  layer-backed Selectors. Untick it to switch to the layer.
+Every output reads **one region layer** the node writes on its result while any output is enabled: an extended
+PolyGroup layer, an int32 per face, named by **Selection Layer Name** (None: an automatic per-node name). What an
+output selects is a rule over those face values (`FPCGUtilsDynMeshLayerRule`): faces with some values, the edges where
+faces of two value sets meet (an interface), or the open edges of faces with some values. UE 5.8 has no edge or vertex
+layers, so edge outputs are always rules over face values. Each output is read directly in every domain, never
+converted from faces: a face output gives its faces, their edges or their corners; an edge output gives its edges,
+their ends, or the faces either side. Because the layer travels with the mesh, the Selectors work in Builder chains
+(realised later) and after a Transform. Limits: **Remesh** and other nodes that regenerate PolyGroup layers drop the
+layer (the Selectors then select nothing); a **weld** that merges faces keeps one face's value; a mesh the node did not
+run on (a passthrough) has no layer and selects nothing.
+
+Inspect a named output with **A**: it is drawn on the node's result in its own element type (edges for an outline or
+seam), and the Summary names the **Node**, **Output**, **Layer**, the **Layer Rule**, and the count per domain.
+
+**DynMesh | Boolean** outputs (all exact; the layer values are listed below):
+
+| Pin | Selects | Native | Notes |
+|---|---|---|---|
+| Overlapping | the intersection rim: edges between faces of different origin (InA, InB, hole fill, new group) plus edges left open | edges | The old Overlapping selector. **Include Adjacent Vertices** adds the off-rim corners of faces touching the rim (Vertex domain only). |
+| Effected | faces from InB, hole fills, new-group faces, plus the rim's edges and vertices (not the faces beyond it) | faces | The old Effected selector. **Include Split Faces** adds InA's re-triangulated faces. Not offered for a Trim without Fill Holes. |
+| InA Faces | every face from InA (untouched, split, or with an open cut edge) | faces | |
+| InB Faces | every face from InB (Subtract: cavity walls) | faces | Not offered for Trim / New PolyGroup. |
+| Hole Fill | faces filling holes the Boolean opened | faces | Empty when nothing was filled. |
+| New Groups | faces of the groups a New PolyGroup operation made | faces | Only for New PolyGroup Inside / Outside. |
+| Split Faces | InA faces the Boolean cut and re-triangulated | faces | Enabling it writes value 5 whatever Include Split Faces says; Effected still takes them only with Include Split Faces. |
+| Open Cut Edges | edges the Boolean left open as a cut boundary | edges | |
+| Seam | edges between InA faces and InB faces only | edges | The rim minus edges touching fills or new groups. Not offered for Trim / New PolyGroup. Same border reading as `Select \| PolyGroup Edges` (Between Groups). |
+
+Boolean layer values (`PCGUtils.Boolean.<node path>` by default): 0 untouched InA face, **1 face from InB** (so
+`Select | By PolyGroup` with this name and Group ID 1 selects InB's faces), 2 InA face with an edge the Boolean left
+open, 3 hole-fill face, 4 new-group face, 5 InA face that was cut (Include Split Faces or the Split Faces output). A
+sequential fold adds each operand's regions to the layer. An open cut edge on an InB face or a split face is not told
+apart from an ordinary open edge, so it is missed from Overlapping and Open Cut Edges. Not possible from the layer:
+deleted geometry (it is gone), and per-operand rims in a sequential fold (all operands share one layer).
+
+**DynMesh | Planar Cut** outputs (all exact): **Cut** (edges: the cross-section outline, both ends on the plane, a cap
+face on exactly one side or open; ready for Selection To Paths), **Fill** (faces: the cap; only offered with Fill
+Holes on) and **Kept Faces** (faces: every face that is not cap, the side the cut kept, including faces a Selector kept
+out of the cut). The removed side cannot be selected: it no longer exists. Layer values
+(`PCGUtils.PlanarCut.<node path>`): 1 cap face, 2 kept face with an edge the cut left open, 0 otherwise. Geometry
+Script's plane cut reports nothing about what it made, so the regions are read back from the result: a mesh face that
+already lay in the cut plane before the cut is counted as cap, and with the cut left open an edge that was already open
+on a face touching the cut is selected too. When the cut is applied to a selected region, the outputs describe the
+finished mesh after the region is put back.
+
+**The Result pin** of Extrude, Inset, Bevel and the other topology nodes is unchanged: Output Result Selector still
+adds one gold `Result` pin (value 1 of the Result layer = the result faces). It is not folded into the named outputs,
+because its saved wires rely on its PolyGroup-rule behaviour in the edge and vertex domains.
+
+**Legacy combined pin.** Nodes made before 2026-12-08 with **Output Selectors** on keep it, now shown as **Combined
+Selector Pin (Legacy)** in the Deprecated header (the row only shows while it is on): one `Selector` pin carrying one
+tagged Selector per enabled region (Boolean: Overlapping, Effected; Planar Cut: Cut, Fill), which inherit the meshes'
+tags, as before. Its options moved to the Deprecated header too (**Combined Pin: ... (Legacy)**). Nodes saved before
+2026-12-07 also have **Snapshot Selection Outputs (Legacy)**: their combined pin is the plain (not gold) Selector type
+and holds snapshot Selectors (element IDs of one result, routed by mesh identity) on DynMesh inputs, layer-backed ones
+on Builders. That is why such a node shows no gold Selector. To move a legacy node to the named outputs, **untick
+Combined Selector Pin (Legacy)**: the regions it had enabled are turned on as named outputs with the same tags, and the
+snapshot flag is cleared. Then reconnect the wires that used `Selector` (filtered by tag) to the matching named pin;
+the old pin is removed, so those wires drop. Unticking only Snapshot Selection Outputs keeps the combined pin but makes
+it gold and layer-backed. Nothing changes on load: existing assets behave exactly as before until you untick.
+
+##### Adding selector outputs to a node
+
+1. The node derives from `UPCGUtilsDynMeshProcessBaseSettings` (or the operand or topology base). Add one
+   `FPCGUtilsDynMeshSelectorOutputSettings` UPROPERTY per possible output in `Settings|Selection Outputs`, with a
+   `DisplayName` equal to the pin label and a tooltip saying exactly what it selects, its native element type, and
+   whether it is exact. Not `PCG_Overridable`: toggles change pins. Use an `EditCondition` UFUNCTION for outputs only
+   some configurations can make.
+2. Override `GetSelectorOutputs` and add one `FPCGUtilsDynMeshSelectorOutputDeclaration` per output: a stable `Id`,
+   the fixed `PinLabel`, the pin `Tooltip`, `Settings` pointing at the struct member, `bAvailable` for the current
+   configuration, and the `Rule` (`FPCGUtilsDynMeshLayerRule().AddFaces({...})`, `AddInterface({...}, {...})`,
+   `AddOpenEdges({...})`).
+3. Override `GetSelectorOutputLayerName` (an exposed `FName` Selection Layer Name, None = an automatic per-node name
+   from `OriginalSettings ? OriginalSettings : this`).
+4. In the operation, when `HasEnabledSelectorOutputs()` (captured into the operation at `CreateProcessOperation`),
+   write the layer on the result, in the realised and the deferred path alike (`PCGUtilsDynMeshLayerRules::StampLayer`
+   or `PCGUtilsDynMeshRegionLayers::FindOrAddLayer`). Use new values for new regions and document them in the layer
+   name's tooltip.
+5. Any `OutputPinProperties` override that does not return `Super`'s pins calls `AppendSelectorOutputPins(Pins)` last.
+   The base does everything else: pins (refreshed on every settings change, since the base reports dynamic pins
+   whenever outputs are declared), their gold type in `GetCurrentPinTypesID`, emission after `EmitAdditionalOutputs` in
+   both the process and operand executors (bound to every main result), and the cache identity (toggles and tags by
+   reflection; layer name, IDs, tags and rules in `AddSelectorOutputsToCrc`, added by the default
+   `AddProcessOperationToCrc` only when an output is enabled, so other nodes keep their keys).
+6. Test: pins only for enabled outputs, what each output selects on a realised mesh, Builder parity per output
+   including after a Transform (`FOptions::SelectorOutputPin` names the pin), and the cache identity per toggle, tag and
+   layer name. See `PCGUtils.DynMesh.SelectorOutputs.*` and `PCGUtils.DynMesh.BuilderParity.SelectionOutputs.Named*`.
+
+**Extrude, Inset and Bevel** (2026-12-08) declare named outputs through the topology base, which writes one region
+layer (**Region Layer Name**, None: `PCGUtils.Regions.<node path>`) while an output is enabled: **1** the primary
+faces, **2** the secondary faces, **0** every other face. All exact.
+
+| Node | Pin | Selects | Native | Rule |
+|---|---|---|---|---|
+| Extrude | Cap | the selected faces moved to their new place | faces | faces 1 |
+| Extrude | Sides | the new faces joining the cap to where it was | faces | faces 2 |
+| Extrude | Cap Rim | edges between the cap and the sides | edges | 1 / 2 |
+| Extrude | Base Rim | edges where the sides meet the rest of the mesh, plus the sides' open edges | edges | 2 / 0, open edges of 2 |
+| Inset | Inner | the selected faces after their border moved in | faces | faces 1 |
+| Inset | Ring | the new faces between the old border and the inset one | faces | faces 2 |
+| Inset | Inner Loop | the inset border: edges between the inner faces and the ring | edges | 1 / 2 |
+| Inset | Outer Loop | the original border: edges between the ring and the faces round it, plus the ring's open edges | edges | 2 / 0, open edges of 2 |
+| Bevel | Bevel Faces | the new faces the bevel made (strips and corner patches) | faces | faces 1 |
+| Bevel | Bevel Border | the edges between the new faces and the rest, plus their open edges | edges | 1 / any other, open edges of 1 |
+
+Bevel's two rails cannot be told apart from a face layer (both border the same value-0 faces), so Bevel Border is both
+rails together. With **Iterations**, every output gives the last pass, unless **Outputs Cover All Passes** keeps earlier
+passes' secondary faces (Sides, Ring of every pass; Base Rim and Outer Loop are then the outermost loop). The Result pin
+is unchanged. Mirror has no output worth adding. Fill Holes and Extrude To Paths declare none yet.
+
+##### Legacy combined pin: details kept from the 2026-11-24 to 2026-12-07 documentation
 
 - **Overlapping Selector** (on by default when output is enabled) selects the intersection rim: the edges where
   the two operands meet, the vertices on those edges, or incident faces, according to the consuming node's domain.
@@ -433,20 +643,6 @@ changing topology or positions, regenerate the selectors from a Boolean result. 
 write PCG attributes, recolor the mesh, or replace existing PolyGroups. With output disabled, the ordinary
 Geometry Script execution and deferred Builder support are unchanged.
 
-**DynMesh | Planar Cut** has the same **Output Selectors** option (Settings > Selection Outputs), with the same pin,
-tagging, layer-backed Selectors and legacy row, and it works in Builder chains. **Selection Layer Name** (default
-`PCGUtils.PlanarCut.<node path>`) holds 1 for a cap face (Fill; Group ID 1 selects the cap), 2 for a kept face with an
-edge the cut left open, 0 otherwise; Cut is read as the edges between a cap face and any other face plus the open edges
-of faces marked 2. With the cut left open, an edge that was already open on a face touching the cut is selected too.
-Its categories are **Cut** (tag `Cut`): the edges the plane left on the mesh, which is
-the outline of the cross section, with their vertices and the faces touching them; and **Fill** (tag `Fill`): the
-faces capping the cut, offered and output only while Fill Holes is on. For a cross-section path, filter `Selector`
-by `Cut`, realize it in the Edge domain and feed **Selection To Paths**. Geometry Script's plane cut reports
-nothing about what it made, so the regions are read back from the result: a cap face has all three corners on the
-plane, and a cut edge has both ends on the plane and is either open or has a cap face on exactly one side. A mesh
-face that already lay in the cut plane before the cut is therefore counted as cap. When the cut is applied to a
-selected region, the selectors describe the finished mesh after the region is put back.
-
 **Builder inputs with a selection.** Boolean and Planar Boolean refuse DynMesh Selection data on either input. Since
 2026-12-07 a Builder that would realise with an active selection (after Realize Selection, or a node with Output
 Selection Data) is refused at realisation with the same error, instead of the selection being silently ignored. With
@@ -454,8 +650,8 @@ nothing on the operand pin a Builder still passes through untouched (same object
 ignored, as before.
 
 
-For a hole-rim bevel: connect the Boolean's mesh output to **DynMesh | Bevel Edges**, filter `Selector` by
-`Overlapping`, and connect the filtered selector to the bevel's `Selector` input.
+For a hole-rim bevel: enable the Boolean's **Overlapping** output and connect its pin to **DynMesh | Bevel Edges**'
+`Selector` input (on a legacy node: filter `Selector` by `Overlapping` first).
 
 Material handling follows the vanilla element: primary material slots are retained, and this node does not merge
 or remap separate operand material-slot tables. Operand material IDs should already use the primary's slot layout.
@@ -539,6 +735,13 @@ the outer outline.
 `FPCGUtilsMeshTargetHandle` separates selection resolution from working-mesh preparation and restoration.
 Handle-based elements still derive from the process settings base and pass their settings to
 `FPCGUtilsMeshTargetFunctions::CreateTarget(..., Settings)`, ensuring that Selector inputs are honored.
+
+A Region target keeps the base mesh's PolyGroup IDs (2026-12-07). The engine's submesh renumbers the region's groups
+from 0 and its reinsert writes those numbers back unchanged, so before then a region operation (Array, Decimate,
+Mirror, Planar Cut, Simplify, Remesh, Clear PolyGroups on a selection) could merge the region's faces into an
+unrelated group outside it, differently on a Builder chain and on the realised mesh. The submesh now carries the base
+IDs and starts allocating after the base mesh's highest group, so new groups are new in the base mesh as well.
+Geometry is unchanged; only group IDs and the partition can differ from earlier results.
 
 ## PolyGroup attribute processes
 
@@ -713,6 +916,25 @@ thick profile keeps its width round a turn; nodes saved before 2026-12-03 load a
 Besides the eleven Geometry Script primitives, `Builder | Star` (a star prism with fanned caps) and `Builder | Static
 Mesh` (any Static Mesh asset at one LOD, fitted by its own bounds, materials kept, warns when open) are leaf Builders
 with the same Fitting block. Both are described in `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md`.
+
+**PolyGroup layouts, PolyGroup Mode Per Face, default settings** (measured 2026-12-07; what `Select | PolyGroup
+Edges` can find):
+
+| Builder | Groups | PolyGroup edges | Verdict |
+|---|---|---|---|
+| Box | 6 | 12 of 18 | right |
+| Linear / Curved Stairs | 20 | 82 of 312 | right: every tread and riser edge |
+| Sphere (Box topology) | 6 | 60 of 450 | right: the six cube patches |
+| Torus | 128 | 256 of 384 | one group per quad: every edge but the diagonals |
+| Star | 12 (was 3) | 30 (was 20) | fixed 2026-12-07: one group per wall column |
+| Cone | 7 | 72 of 216 | side split into 6 groups; borders run through flat faceting |
+| Cylinder | 3 | 24 of 72 | side is one group: 6 facet creases are not borders (engine layout) |
+| Capsule | 1 | 0 | one group for the whole capsule (engine layout) |
+| Sphere (LatLong) | 1 | 0 | one group; smooth, so acceptable |
+| Rectangle, Rounded Rectangle, Disc | 1 | only the open boundary | flat; use Per Quad for inner edges |
+
+Cylinder, Cone and Capsule are Geometry Script's own layouts and were left as they are; Per Quad, or By Face Angle,
+covers them.
 
 ## Filling paths
 
@@ -1104,7 +1326,9 @@ Append) pass through whatever `@Data` their output inherits without raising the 
 
 DynMesh Selection data, DynMesh Selectors and DynMesh Builders have their own entry in the engine's data
 visualization registry (`PCGUtilsEditor`, `DataVisualizations/PCGUtilsDynMeshDataVisualizations`), so the usual PCG
-keys show them:
+keys show them. Geometry Collection data has the same treatment (`Docs/PCGUtilsFracture.md`, "Inspecting Geometry
+Collections"); both draw through `TPCGUtilsDisplayDataVisualization` (`PCGUtilsDisplayDataVisualization.h`), with the
+shared Summary/mesh layer in `PCGUtilsDataDisplay`. The usual keys:
 
 - **A (Toggle Inspection)**, then click the output pin: the data viewport draws the mesh in grey with selected
   triangles orange and selected edges and vertices as small yellow boxes (wireframe on). The viewport toolbar has
@@ -1148,7 +1372,7 @@ Cache identity: full CRC = the rule's full CRC + each target's cheap (object-ID)
 rule setting or a rebuilt upstream mesh gives a new identity; a mesh's full CRC is never taken (it would serialize
 the mesh).
 
-**Compositors and decorators.** AND, OR, NOT (`Selector | Group`), and Expand, Contract, Select Connected and Select
+**Compositors and decorators.** AND, OR, NOT (`Select | AND / OR / NOT`), and Expand, Contract, Select Connected and Select
 Boundary in Selector representation, emit a bound Selector when at least one input is bound and a rule otherwise.
 Rule inputs mixed with bound ones are evaluated on the bound mesh like everything else. Bound inputs must share
 their targets exactly; otherwise the node logs `<node>: bound Selectors on pin '<pin>' are bound to different meshes.
@@ -1186,17 +1410,71 @@ process base and the Selector/Builder/Painter provider base return the color; ot
 
 ## Get Static Mesh Data as DynMesh
 
-**Get Static Mesh Data** has an `Output Mode`: `Points` (default, unchanged) or `DynMesh`. DynMesh
-mode gives the found meshes themselves, placed where they are in the level, which is what wiring the points into
-**DynMesh | From Points** gave, in one node. A "mesh" here is one static mesh component, or one instance of an
-instanced component.
+**Get Static Mesh Data** has two independent outputs, each with its own switch and pin:
+
+- **Enable Points Output** (on by default) adds the `Points` pin: one point data per mesh component, one point per
+  component or per instance of an instanced component. This is the node's original output. It reads no mesh
+  geometry, so it costs nothing extra when the DynMesh output is off.
+- **Enable DynMesh Output** (off by default) adds the `DynMesh` pin: the found meshes themselves, placed where they
+  are in the level, which is what wiring the points into **DynMesh | From Points** gave, in one node.
+
+Either, both or neither can be on. With both on the components are found once and feed both pins. With neither on
+the node has no output pin, does no work and warns on the graph. A "mesh" here is one static mesh component, or
+one instance of an instanced component.
+
+**Upgrading older nodes.** Before 2026-12-09 the node had one `Output Mode` (Points or DynMesh) and one `Out` pin.
+A node saved before then (custom version `GetStaticMeshDataOutputSwitches`) loads with the switch matching its
+mode on and the other off, and its `Out` pin is renamed to `Points` or `DynMesh` so its wires stay connected
+(`ApplyDeprecationBeforeUpdatePins`). `Output Mode` is still stored, hidden, only so old nodes can be read.
+
+All the DynMesh settings sit in one **DynMesh** group under Settings, with Enable DynMesh Output first and the rest
+hidden while it is off. The material extraction settings sit in the **Points** group, because only points carry them.
 
 | Setting | Effect |
 | --- | --- |
+| `Source Quality` | Which geometry of each Static Mesh is converted. See below. |
+| `LOD Index` | Render LOD only. Clamped to the asset's last LOD, with a warning naming the asset and its LOD count. |
+| `Simplify` | Simplified only. The DynMesh \| Simplify settings (Triangle Count, Vertex Count, Tolerance, Edge Length, Planar, PolyGroup Topology, Cluster Edge Length). |
+| `Simplify Above Triangle Count` | Simplified only. Only meshes with more triangles than this are simplified; 0 simplifies all. Low-poly meshes pass through untouched. |
+| `Weld Render Data Seams` | Nanite Fallback and Render LOD only (on by default). Render data is split at UV seams and hard normals; this welds the coincident edges back so a union sees a closed surface. |
 | `Merge Behavior` | `None`: one DynMesh per mesh. `All`: one DynMesh holding every mesh. `By Overlapping`: one DynMesh per island of meshes that overlap, directly or through a chain of others. |
 | `Overlap Padding` | By Overlapping only. Grows every box by this many cm per side before the test (negative asks for a deeper overlap). |
 | `Self Union` | Unions each output DynMesh with itself (`Self Union Options` are Geometry Script's). |
 | `Convert To Local Space` | On (default) puts the DynMeshes in the PCG target actor's local space, the DynMesh convention. |
+
+### Source Quality
+
+| Option | Reads in the editor | Reads in a cooked build | Keeps |
+| --- | --- | --- | --- |
+| `Full Detail` (default, the behaviour before this setting) | The Hi-Res source model if the asset has one, otherwise source model LOD 0. For a Nanite mesh that is the full imported mesh, not the fallback. | Render LOD 0 (for a Nanite mesh, its fallback). Needs Allow CPU Access. | Everything the source has: every UV channel, vertex colours, normals, material slots, PolyGroups from the source polygon groups. |
+| `Nanite Fallback` | Render LOD 0. For a Nanite mesh that is its fallback mesh, built from the asset's Nanite fallback settings; for any other mesh, LOD 0 as rendered. | The same. Needs Allow CPU Access. | UVs, vertex colours, normals, material slots. One PolyGroup per render section. Split at seams unless welded. |
+| `Render LOD` | Render LOD `LOD Index` (clamped). Auto-generated LODs count; Nanite meshes usually have only LOD 0. | The same. Needs Allow CPU Access. | As Nanite Fallback. |
+| `Simplified` | Full Detail, then simplified once per asset. | Render LOD 0, then simplified. | Material slots survive. UVs, normals and vertex colours are carried by the simplifier but degraded where triangles collapse; Planar and PolyGroup Topology modes keep PolyGroup boundaries, the others may merge them. |
+
+Which option when:
+
+| You have | And want | Use |
+| --- | --- | --- |
+| Low-poly meshes | anything | Full Detail (nothing to gain) |
+| Nanite meshes, analysis or unions for PCG | speed, decent shape | Nanite Fallback. No simplification cost at all; the fallback is already built. |
+| Meshes with authored or auto LODs | a known coarser level | Render LOD |
+| Heavy meshes without a good fallback, or a precise triangle budget | a controlled reduction | Simplified, with Simplify Above Triangle Count so small meshes pass through |
+| Geometry you will modify and keep | full fidelity | Full Detail |
+
+Full Detail of a million-triangle Nanite mesh converts every one of those triangles. Simplified reads that full mesh
+once and reduces it once, so its first run pays the read and the reduction; every later run only copies. Measured
+on this machine (2026-12-09, headless DebugGame editor, 999,696-triangle sphere) by
+`PCGUtils.DynMesh.GetStaticMeshData.SourceQuality.SimplifyMillionTriangleTiming`:
+
+| Simplify | Time | Triangles left |
+| --- | --- | --- |
+| Triangle Count 10,000 | 10.3 s | 10,000 |
+| Triangle Count 1,000 | 10.4 s | 1,000 |
+| Tolerance 0.1 cm | 17.6 s | 6,214 |
+
+That cost is paid once per asset and setting per editor session. A Nanite mesh's fallback is free by comparison
+(built with the asset), which is why Nanite Fallback is the first thing to try. The simplifier is engine code, which a
+DebugGame build still runs optimised, so a Development build should give similar numbers.
 
 Overlap is tested on **oriented bounding boxes** (the asset's box carried by the placement's transform), not on
 triangles, so two meshes whose boxes intersect but whose surfaces do not still share an island. With Self Union on
@@ -1208,13 +1486,17 @@ reference, relative transform) when it holds a single component. Material attrib
 are the asset's, as with From Points; a component's override materials are not read.
 
 **Caching.** The work is done through the brush cache described below, without any brush components: each Static
-Mesh is read once per scale, and each self-unioned group is stored as a combined entry keyed by its meshes, their
+Mesh is read (and for Simplified, simplified) once per Source Quality, at its own size, and every scale it is placed
+at is a scaled copy of that entry, so N components or instances sharing one asset cost one read and one
+simplification. Moving components afterwards redoes only placement and the self union. Each self-unioned group is stored as a combined entry keyed by its meshes, their
 scales, their placement relative to each other (in the frame of one of its own meshes) and the union options. A run
 where none of that changed copies the stored mesh; moving the whole group, or the PCG actor, keeps the entry;
 moving, scaling, adding or removing one mesh rebuilds only the group it is in. A reimport or edit of a Static Mesh
 drops the entries built from it (`OnMeshChanged`), so only the groups that use that asset are rebuilt. Groups that
 are not self-unioned are not stored: appending is cheap and is redone from the per-asset entries. Set
-`LogPCGUtilsDynMesh` to Verbose to see how many unions a run reused.
+`LogPCGUtilsDynMesh` to Verbose to see, per run, the time, the Source Quality, how many unions were reused and the
+asset cache's hits, misses, reads, simplifications and scaled copies (`FStaticMeshBrushCache::GetStats()` exposes the
+same counts to tests).
 
 PCG's own graph cache cannot do this job. Every DynMesh element is declared non-cacheable by the engine
 (`IPCGDynamicMeshBaseElement::IsCacheable` returns false, "to benefit from stealing data"), and an actor-data node
@@ -1225,7 +1507,15 @@ The node moved from PCGUtils to PCGUtilsDynMesh on 2026-11-24 (`Elements/Convers
 it calls the mesh code (`Geometry/PCGUtilsStaticMeshDynMeshOutput.h`) directly. Class and enum redirects in
 `Config/DefaultPCGUtils.ini` keep saved graphs loading. It keeps its plain title and is exempt from the DynMesh
 palette naming contract, because it is an actor-data node whose default output is points.
+The node draws in the DynMesh family colour (it failed `PCGUtils.DynMesh.NodeColor` before 2026-12-09).
 Tests: `PCGUtils.DynMesh.GetStaticMeshData.*`.
+
+**Not shared with From Static Mesh or Builder | Static Mesh.** `DynMesh | From Static Mesh` (points to meshes) keeps
+its own per-execution read: section materials, per-component vertex colours, render-data fallback, no session
+cache. Giving it Source Quality means moving it onto `FStaticMeshBrushCache` (slot vs section material IDs differ,
+and component vertex colours are not part of the asset key), which is a slice of its own. `Builder | Static Mesh`
+already shares the cache and has its own `LOD Index` (render data); Simplified there would need the Builder's
+factory to carry the simplify settings into its CRC.
 
 ## Static Mesh Brushes and the brush cache
 
@@ -1258,7 +1548,26 @@ settings for a combined mesh. That matters because Blueprint construction script
 every move; a re-created component with the same inputs finds the same entry. Entries are dropped when their
 Static Mesh broadcasts `OnMeshChanged` (reimport, mesh editor edits, Geometry Script writes), evicted
 least-recently-used past `pcgutils.StaticMeshBrushCache.MaxEntries` (256 of each kind), and never saved to disk:
-the first read in an editor session builds them. `pcgutils.StaticMeshBrushCache.Clear` drops everything. The
+the first read in an editor session builds them. `pcgutils.StaticMeshBrushCache.Clear` drops everything.
+
+Since 2026-12-09 the cache also:
+
+- drops an asset's entries when its *build fingerprint* changes (render data identity and derived data key, LOD
+  count, per-LOD vertex and triangle counts, bounds, source model state), which catches a rebuild that does not
+  broadcast `OnMeshChanged` (a script calling `Build()`);
+- bounds memory as well as entries: `pcgutils.StaticMeshBrushCache.MaxMegabytes` (default 2048) caps the bytes of
+  every stored mesh together (`FDynamicMesh3::GetByteCount`), least recently used first, always keeping the newest;
+- builds a scale other than one as a scaled copy of the unit-scale entry when that gives the same mesh (no
+  simplification) or when the caller asks for scale after processing (Get Static Mesh Data's Simplified), so one
+  asset is read once whatever its scales;
+- counts hits, misses, reads, simplifications, scaled copies and fingerprint invalidations (`GetStats`, `ResetStats`).
+
+Lookups (`FindBrushMesh`, `FindCombined`, the counters) are safe from any thread; building reads the asset, whose
+mesh descriptions load lazily and are not thread-safe, so it stays game thread only. Get Static Mesh Data runs on
+the game thread (the engine's actor-data element is main-thread only), as does Builder | Static Mesh's read.
+**On disk:** not built. The plugin's `PCGUtilsDataCache` stores PCG data collections as assets; a disk tier for
+these meshes would key a saved `FDynamicMesh3` by asset path, render data derived data key and processing text,
+and is worth it only if a measured first-run cost (see the timing above) hurts across sessions. The
 brush's `Rebuild Processed Mesh` and the combiner's `Recombine Now` buttons force a rebuild.
 
 **The node.** `Source` picks the meshes per actor:
@@ -1323,7 +1632,7 @@ element type (Bevel Edges: edges; Extrude and Inset: triangles), otherwise its S
 | Conversion between types | GeometryScript `ConvertMeshSelection`. With **Allow Partial Inclusion** on (default) a target element is selected when *any* incident source element is: a face test read as edges gives every edge of every passing face. Off: only target elements wholly made of selected source elements. |
 | Where Invert applies | Last, per element, in the consumer domain, after any conversion. Inverting a face test read as edges gives every edge *not* touching a passing face, not the edges of the failing faces. |
 | AND / OR / NOT | Each operand is converted and inverted on its own first, then the operands are combined per element in the consumer domain (or in the group's own Selection Domain, then converted). AND of "up faces" and "down faces" read as edges is the edges touching both kinds, which is usually none. NOT takes exactly one operand. |
-| Priority | Only changes the order operands are tested in (higher first) so AND and OR can stop early. Operands have no side effects, so it never changes the result. |
+| Priority | Only changes the order operands are tested in (higher first) so AND and OR can stop early. Operands have no side effects, so it never changes the result, and since 2026-12-09 it is not part of an AND / OR / NOT node's cache identity. |
 | Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Realize Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. Until 2026-12-05 a topology process inside a chain passed its result faces on and the next process's Selector was intersected with them; that is fixed (only nodes saved before then keep it, see "A Builder chain is wired exactly like the realised one" under Extrude, Inset and Bevel). |
 | Caching | Fixed 2026-12-05: every Selector (and every Builder, Painter and other factory) now has its own cache identity. Before, two selectors of one class with different settings looked identical to the graph cache, so changing Invert, a threshold, AND to NOT, or a Builder's dimensions could leave the old result on screen until something upstream changed. |
 
@@ -1347,7 +1656,7 @@ Inclusion where it has one), and Invert is applied after that, in the consumer's
 | Select \| By Normal | Shown: Vertices, Edges, Triangles |
 | Select \| In Bounds, By Distance, Inside Mesh, By Vertex Color | Shown: Vertices, Edges, Triangles |
 | AND / OR / NOT | Shown: combines in that type, then converts |
-| By Face Angle, Edge Direction, Sharp Edge, Selection Boundary | Hidden: edges only |
+| By Face Angle, Edge Direction, Sharp Edge, Selection Boundary, PolyGroup Edges | Hidden: edges only |
 | By Polygroup, Mesh Issues, Interior Faces, Triangles | Hidden: triangles only |
 | From Spline | Hidden: vertices only |
 | Self / Mesh Occlusion, From Points | Hidden: they have their own element setting |
@@ -1374,6 +1683,42 @@ them apart:
 That selects exactly Num Steps edges, the same on the Builder chain as on the realized mesh
 (`PCGUtils.DynMesh.SelectorSemantics.StairsNosing`). Without Selection Domain, By Normal on Bevel Edges selects the
 edges of the passing *faces* (every edge of every tread), which is what the designer saw on 2026-12-05.
+
+### Recipe: bevel the quad edges only (stairs, coins)
+
+A triangle mesh splits every quad with a diagonal. `Select | By Face Angle` already skips flat diagonals, but on a
+curved or faceted surface (a coin's rim, a cylinder) the real modelling edges and the faceting folds have similar
+angles. Select the PolyGroup borders instead: both triangles of a quad share a group.
+
+1. Build the shape with a PolyGroup layout that borders the edges you want: `PolyGroup Mode` Per Face on a Builder
+   (a box: the 12 edges; stairs: every tread/riser edge; a Star: tips, notches and cap rims), Per Quad to also get
+   every height step.
+2. `Select | PolyGroup Edges` (defaults) into `DynMesh | Bevel Edges` Selector.
+
+To bevel only one face's outline, set **Filter** to Touching One Group with that group; for the edge between two
+faces (a coin's top rim: top cap and side), Between Two Groups. After an Extrude or Bevel, read the result's named
+layer (**PolyGroup Layer Name** = the node's Result PolyGroup Name, Between Two Groups 0 and 1) to bevel just the
+new cap's rim. The same chain works on a Builder and on the realised mesh
+(`PCGUtils.DynMesh.BuilderParity.PolyGroupEdges`).
+
+### PolyGroup Edges
+
+**Select | PolyGroup Edges** selects the edges whose two triangles are in different PolyGroups: the edges Modeling
+Mode's PolyGroup selection shows, never a quad's diagonal. Edge native (Selection Domain hidden); vertex and face
+consumers get any-adjacent elements, and Invert applies last. Materialized output defaults to edges.
+
+| Setting | Meaning |
+|---|---|
+| PolyGroup Layer Name | Name (FName) of an extended PolyGroup layer to read; optional. None: the default PolyGroups. A name the mesh lacks is an error listing the mesh's layers |
+| Include Open Boundary | Also select edges with one triangle (a hole's rim). Default on |
+| Filter | All Borders (default); Touching One Group: borders with Group A on either side; Between Two Groups: only borders between Group A and Group B (an open boundary never counts) |
+| Group A, Group B | Group IDs for the filters. Between Two Groups with A = B is an error naming both |
+
+A mesh whose faces are all in one default PolyGroup (a `UDynamicMesh` always has default groups, all 0 when nothing
+set them) gives no borders, and the node warns. **Meshes without useful groups make this node useless**: From
+Static Mesh and welded imports usually arrive as one group, and a Boolean's result has the engine's groups (each
+operand's, plus cut faces), not modelling edges. Until a PolyGroups From Angle / From Quads node exists, use
+`Select | By Face Angle` on those.
 
 ### Direction comparisons
 
@@ -1480,8 +1825,32 @@ switch provides two graph forms from the same element:
 Expand Selection, Contract Selection, Select Connected, and Select Boundary follow this contract. Older
 standalone/provider duplicates remain loadable only for graph compatibility and are deprecated.
 
-Selection Logic groups evaluate their child Selectors from highest to lowest **Priority**, preserving connection
-order between equal priorities. AND stops testing an element after the first child excludes it; OR stops after the
+**Expand and Contract draw compact** (2026-12-08), like the AND / OR / NOT nodes, with the designer's icons
+(`Resources/Icons/PCGUtils_Icons_Selection_Expand.svg` and `..._Contract.svg`). They are one settings class
+(`UPCGDynMeshExpandContractSelectionSettings`); the icon follows **Contract**, and toggling it rebuilds the node so
+the icon swaps. Nothing else changed: same class, same pins, same properties, so saved graphs load as they were, and
+**Iterations** and **Only Expand To Face Neighbours** are still in the details panel. What compact drawing hides:
+the pin labels (`Selection`, or `Seed Selector` in Selector representation; the pin colour and icon still tell them
+apart), the title text (the palette entry is still `Select | Expand` / `Select | Contract`), and any subtitle. The
+icon reflects the authored Contract value; an override pin driving `bContract` changes behaviour but not the icon.
+Select Connected, Select Boundary and the deprecated Expand To Connected are separate classes and still draw as
+normal nodes.
+
+The PCG editor looks compact icons up only in its own style set (`SPCGEditorGraphNodeCompact` reads
+`FPCGEditorStyle`, which is not exported), so `FPCGUtilsEditorStyle` registers each compact icon in its own set and
+also adds it to the registered `PCGEditorStyle` set (once; a name that already resolves is left alone). Brush names
+are `PCGUtils.Node.Compact.<Name>`, 22 x 22 like the engine's compact Convert icon; add new ones to
+`PCGUtilsEditorCompactIcons::GetAll()` in `PCGUtilsEditorStyle.cpp`. Test: `PCGUtils.DynMesh.ExpandContract.CompactIcons`.
+
+**`Select | AND / OR / NOT` moved** (2026-12-09) from PCGUtilsDynMesh to PCGUtilsSelectors, as the DynMesh member
+of the compound selector family shared with GC, Voxel and Selector (`PCGUtilsSelectors.md`, "Compound selectors").
+Saved nodes load through Core Redirects in `Config/DefaultPCGUtils.ini` and behave as before: same titles, presets,
+Selection Domain, Invert, Selection representation, bound compositors. NOT with more than one input is an exact
+error. PCGUtilsDynMesh cannot see the node; code that describes a composition uses
+`UPCGUtilsDynMeshSelectionFactoryData::GetCompositionLabel()` and `GetChildSelectors()`.
+
+`Select | AND / OR / NOT` evaluate their child Selectors from highest to lowest **Priority**, preserving connection
+order between equal priorities (they arrive from the pin lowest first; the node re-sorts them). AND stops testing an element after the first child excludes it; OR stops after the
 first child includes it. Put cheap or highly selective predicates at a higher priority to avoid lower-priority work.
 NOT has exactly one child, so priority only matters when that NOT group is nested inside another group.
 
@@ -1614,3 +1983,133 @@ The current base can be improved further:
 ## Mesh repair
 
 See [Mesh Repair](Mesh%20Repair.md) for Select | Mesh Issues and DynMesh | Repair Mesh: intersection, collapsed-face and sliver detection, local patch repair, and optional planar cleanup.
+
+## Realize without points, Builder points round trip (2026-12-08)
+
+Builders now work as instanced geometry, the way Blender's Realize Instances works, as well as a recipe fitted to
+seed points.
+
+### Realize Builders: Mode and Space
+
+**Mode** (new, overridable) is `Seed Points` (the default) or `No Seeds`.
+
+- `Seed Points` works as before. A graph saved before this setting existed loads in this mode and behaves exactly as
+  it did.
+- `No Seeds` removes the Seeds pin. The node's pins are rebuilt when Mode changes, and an existing Seeds wire is
+  dropped. Each Builder becomes a DynMesh as authored. Pins can't change at run time, so if an override sets No
+  Seeds while seeds are connected, the node warns that the Seeds data was ignored.
+- The subtitle is empty in Seed Points mode. In No Seeds mode it reads `No Seeds`, or `No Seeds, World`.
+
+**Space** shows only in No Seeds mode. It has two values, the plugin's usual World and Actor Local pair:
+
+| Space | Where the Builder's origin lands | Actor rotation and scale |
+|---|---|---|
+| `Actor Local` (default) | At the PCG actor's origin. The DynMesh's vertices are the Builder's own coordinates. | The spawned mesh moves, turns and scales with the actor. |
+| `World` | At the world origin, axis-aligned and unscaled. It is placed exactly as a seed point at the world origin would be (`Identity.GetRelativeTransform(Actor)`). | Moving, turning or scaling the actor does not move the mesh in the world. A turned actor with non-uniform scale inherits the seed placement's single-transform approximation ([Coordinate spaces](CoordinateSpaces.md), D52). If there is no target actor, the node warns and places the origin as Actor Local does. |
+
+`Convert Seeds To Local Space` is hidden in No Seeds mode.
+
+**How each leaf is sized with no seed.** A leaf (every Geometry Script primitive, Star and Static Mesh) builds at its
+authored size with its own pivot at the Builder origin, followed by its `Local Transform`. `Scale To Fit`,
+`Justification`, `Padding` and `Orientation` all describe a relation to seed bounds, so none of them applies. Orientation is not
+validated either. The code is `FPCGUtilsFittingDetails::ComputeAuthoredTransform`: the one placement routine with
+those steps switched off.
+
+**Fallback for nodes that only fit to bounds.** `DynMesh | Refit` or `Retarget` with no Target fits to the seed, so
+with no seed it fits to a fallback box: -50 to 50 on each axis about the Builder origin (a 1 m cube). This is the box
+the editor preview used to fit everything into, from `PCGUtilsDynMeshBuilderRealization::GetAuthoredFallbackBounds`.
+A Refit with a Target, and a Retarget, still fit to the Target, which is measured as authored. The leaves inside a
+Retarget fit to it, because that is what the Retarget asks for.
+
+**Output modes with no seeds.** There is one implicit seed, so:
+
+- Per Seed and Single both give one DynMesh holding every Builder. It is tagged with the union of the Builders' tags.
+  With several Builders, they are composed exactly as Seed Points mode composes them for one seed (materials rebased).
+- Per Builder and Per Builder Per Seed both give one DynMesh per Builder, tagged with that Builder's tags.
+- A Builder that is the whole content of its output is emitted as built, vertex and triangle IDs included. The same
+  goes for one Builder in Per Seed. That is what makes DynMesh | To Points on a Builder read the same IDs.
+- No `@Data` is inherited, because there is no seed dataset. The mesh identity stamp is unchanged: like a seeded output,
+  the realised mesh is identified by its data UID until a process node stamps it.
+
+**Code.** `PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds`, with two helpers:
+
+- `MakeAuthoredBuildContext(Context, Space, Name)` gives the one seedless build context that every consumer uses: No
+  Seeds realisation, To Points, Apply Points By Vertex ID and the editor preview.
+- `BuildAuthored` builds one Builder.
+
+A seedless build sets `FPCGUtilsDynMeshBuildContext::bAuthored`, `AuthoredSpace` and `IsAuthored()`. `IsAuthored()`
+is false inside a Refit/Retarget fitting scope. `Realize()` (and so `DynMeshEx | Realize Builders`) is unchanged.
+
+**Editor preview.** The Builder preview (A / D, see [Debugging selections and Builders](#debugging-selections-and-builders))
+now builds exactly what Realize Builders in No Seeds mode, Actor Local, builds. Its status line says "as authored, at
+the origin". This replaces the fixed-seed row in that table: leaves are no longer fitted into a 1 m cube.
+
+### DynMesh | To Points takes a Builder
+
+The input pin (label unchanged) now accepts DynMesh or Builder. A Builder is realised as authored in **Builder Space**
+(new setting, Settings > Builders, default Actor Local, the same two values as Realize Builders). The realised mesh is
+then converted by the same code as any mesh, so the points are identical to Realize Builders (No Seeds, same Space)
+followed by To Points:
+
+- the same positions, normals, tangents and colours;
+- the same vertex or triangle IDs;
+- every attribute in the same order;
+- the input's tags and the closed/open tags.
+
+The one exception is the `DynMeshID` value, which names the mesh realised for the points: a new object each time.
+The node's title stays **DynMesh | To Points**. `Selection To Points` is unchanged: it is a legacy node that takes
+materialised Selection data only.
+
+### DynMesh | Apply Points By Vertex ID takes a Builder
+
+A Builder on the In pin gives a Builder: the generic process decorator. Its points are applied when it is realised,
+so Apply sits in a Builder chain like any process.
+
+- **Pins:** In, then Points (required), then Selector. Points used to come last. Pins are matched by label, so saved
+  wires survive.
+- **Pairing:** each Builder is paired 1:1 with its point input, exactly as meshes are. Each pair gets its own decorator
+  holding its own point set. The point set is a data dependency of the decorator, which keeps it alive and puts its
+  CRC (the cheap UID CRC) in the Builder's cache identity. The node's settings, Builder Space included, are in the
+  identity too.
+- **What the points mean:** the points describe the Builder as authored in **Builder Space** (new, Settings > Builders):
+  what To Points on that Builder, or on its No Seeds realisation, reads. `Convert To Local Space` applies exactly as on a
+  mesh.
+- **No Seeds, same Space:** the points are applied as on a mesh. Realize after Apply on the Builder equals Realize →
+  To Points → edit → Apply on the realised mesh, vertex for vertex.
+- **No Seeds in the other Space, or Seed Points:** the subtree before Apply is built a second time as authored. The
+  points are carried by the exact affine map from that build to this one: the seed's transform, scale included,
+  or, if that does not fit, the Builder frames (so a Justification offset or a Retarget still works). Every vertex is
+  checked. If no map carries the authored mesh onto this seed's mesh, fitting reshaped it (Scale To Fit, Padding,
+  Orientation, Justification, a Refit). The seed is then skipped with an error that names the vertex, both positions,
+  the distance and the tolerance, and suggests Scale To Fit None or No Seeds. So seeded realisation works for
+  Builders that are not fitted to the seed (Scale To Fit None), and is refused per seed where it cannot be sound.
+- **Selection hand-off:** none, because on a mesh this node's output is always the bare mesh. Legacy hand-off never
+  applies: `PostLoad` clears it, since the node could not sit in a Builder chain before.
+- **Errors on a Builder** are the mesh errors, with "(Builder, seed N)":
+  - a missing Vertex ID attribute is reported once, when the node runs, naming the point input and the setting;
+  - an ID that cannot be read and an ID that names no vertex are separate warnings, each with the first offending
+    point;
+  - a count mismatch between mesh and point inputs is an error.
+- **Refusals:** none. Every setting (colours, UVs, normals, Selector) works deferred.
+
+`FPCGUtilsDynMeshProcessBaseElement::CreateDeferredBuilder` is the decorator construction that `EmitDeferredBuilders`
+uses, now callable by executors that pair each Builder with its own operation. `FPCGUtilsDynMeshProcessInvocation`
+now carries `BuildContext` and `ChildBuilderOperation` in deferred mode, so an operation can rebuild its input for
+another context.
+
+### Tests
+
+- `PCGUtils.DynMesh.RealizeBuilders.NoSeeds`: the pins, the subtitle, structural Mode, placement in both Spaces with
+  a moved, turned and scaled actor, authored size and output modes.
+- `PCGUtils.DynMesh.BuilderParity.NoSeeds`: the harness's new `FOptions::bNoSeeds` mode. A chain realised without
+  seeds must equal the chain run on the seedless-realised leaf, in both Spaces.
+- `PCGUtils.DynMesh.ToPoints.Builder`: To Points on a Builder equals To Points on the realised mesh, for every
+  attribute. Both Spaces, both Modes, Output To World Space on and off.
+- `PCGUtils.DynMesh.ApplyPointsOnBuilder`:
+  - the round trip in both Spaces, including normals;
+  - points read in one Space and realised in the other;
+  - seeded realisation following unfitted, scaled seeds;
+  - a fitted Builder refused;
+  - the cache identity;
+  - the error messages.
+- The Builder preview test now compares against No Seeds realisation and checks authored size.

@@ -1,6 +1,7 @@
 #include "PCGUtilsEditorStyle.h"
 
 #include "Brushes/SlateImageBrush.h"
+#include "Elements/Selections/PCGDynMeshExpandContractSelection.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
 #include "Styling/AppStyle.h"
@@ -33,6 +34,7 @@ void FPCGUtilsEditorStyle::Initialize()
 
 	StyleInstance = Create();
 	FSlateStyleRegistry::RegisterSlateStyle(*StyleInstance);
+	AddCompactNodeIconsToPCGEditorStyle();
 }
 
 void FPCGUtilsEditorStyle::Shutdown()
@@ -131,8 +133,63 @@ TSharedRef<FSlateStyleSet> FPCGUtilsEditorStyle::Create()
 			FVector2D(22.0f, 22.0f)));
 
 	RegisterActionIcons(Style);
+	RegisterCompactNodeIcons(Style);
 
 	return Style;
+}
+
+namespace PCGUtilsEditorCompactIcons
+{
+	/** Brush name -> SVG under Resources/Icons. 22 x 22, the size PCG gives its own compact Convert icon. */
+	struct FCompactIcon
+	{
+		FName BrushName;
+		const TCHAR* File;
+	};
+
+	TArray<FCompactIcon> GetAll()
+	{
+		return {
+			{ PCGDynMeshExpandContractSelectionConstants::ExpandCompactIcon, TEXT("Icons/PCGUtils_Icons_Selection_Expand") },
+			{ PCGDynMeshExpandContractSelectionConstants::ContractCompactIcon, TEXT("Icons/PCGUtils_Icons_Selection_Contract") },
+		};
+	}
+
+	const FVector2D CompactIconSize(22.0f, 22.0f);
+}
+
+TArray<FName> FPCGUtilsEditorStyle::GetCompactNodeIconNames()
+{
+	TArray<FName> Names;
+	for (const PCGUtilsEditorCompactIcons::FCompactIcon& Icon : PCGUtilsEditorCompactIcons::GetAll()) { Names.Add(Icon.BrushName); }
+	return Names;
+}
+
+void FPCGUtilsEditorStyle::RegisterCompactNodeIcons(const TSharedRef<FSlateStyleSet>& Style)
+{
+	for (const PCGUtilsEditorCompactIcons::FCompactIcon& Icon : PCGUtilsEditorCompactIcons::GetAll())
+	{
+		Style->Set(Icon.BrushName, new FSlateVectorImageBrush(Style->RootToContentDir(Icon.File, TEXT(".svg")), PCGUtilsEditorCompactIcons::CompactIconSize));
+	}
+}
+
+void FPCGUtilsEditorStyle::AddCompactNodeIconsToPCGEditorStyle()
+{
+	// SPCGEditorGraphNodeCompact::CreateTitleWidget reads the icon from FPCGEditorStyle only, and that class is not
+	// exported, so the brushes are added to the registered "PCGEditorStyle" set (an FSlateStyleSet). Added once:
+	// a name that already resolves is left alone, so a module reload neither replaces nor leaks a brush. The style
+	// set owns and frees them; nothing is removed on shutdown because FSlateStyleSet has no removal API.
+	const ISlateStyle* PCGStyle = FSlateStyleRegistry::FindSlateStyle(TEXT("PCGEditorStyle"));
+	if (!PCGStyle || !StyleInstance.IsValid())
+	{
+		return;
+	}
+	FSlateStyleSet* MutablePCGStyle = const_cast<FSlateStyleSet*>(static_cast<const FSlateStyleSet*>(PCGStyle));
+	for (const PCGUtilsEditorCompactIcons::FCompactIcon& Icon : PCGUtilsEditorCompactIcons::GetAll())
+	{
+		if (PCGStyle->GetOptionalBrush(Icon.BrushName, nullptr, nullptr)) { continue; }
+		MutablePCGStyle->Set(Icon.BrushName, new FSlateVectorImageBrush(StyleInstance->RootToContentDir(Icon.File, TEXT(".svg")), PCGUtilsEditorCompactIcons::CompactIconSize));
+	}
 }
 
 void FPCGUtilsEditorStyle::RegisterActionIcons(const TSharedRef<FSlateStyleSet>& Style)

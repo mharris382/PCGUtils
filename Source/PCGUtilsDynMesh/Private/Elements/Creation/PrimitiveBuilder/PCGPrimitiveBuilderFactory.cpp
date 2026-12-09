@@ -67,18 +67,27 @@ namespace
 				return false;
 			}
 
-			const UE::Geometry::FAxisAlignedBox3d NativeBounds = GetNativeBounds(EvaluationContext);
-			const FBox CandidateBounds(FVector(NativeBounds.Min), FVector(NativeBounds.Max));
-
-			FString OrientationError;
-			if (!Factory->Fitting.Orientation.Validate(OrientationError))
-			{
-				PCGLog::LogErrorOnGraph(FText::FromString(FString::Printf(TEXT("Seed %d: %s"), BuildContext.SeedIndex, *OrientationError)), EvaluationContext);
-				return false;
-			}
 			FTransform PlacementTransform;
-			Factory->Fitting.ComputeLocalTransform(
-				BuildContext.GetFittingTransform(), BuildContext.GetFittingBounds(), CandidateBounds, PlacementTransform);
+			if (BuildContext.IsAuthored())
+			{
+				// No seed: the primitive as authored, its pivot at the Builder origin. Nothing to fit to, so the native
+				// bounds are not even measured.
+				Factory->Fitting.ComputeAuthoredTransform(BuildContext.SeedTransform, PlacementTransform);
+			}
+			else
+			{
+				const UE::Geometry::FAxisAlignedBox3d NativeBounds = GetNativeBounds(EvaluationContext);
+				const FBox CandidateBounds(FVector(NativeBounds.Min), FVector(NativeBounds.Max));
+
+				FString OrientationError;
+				if (!Factory->Fitting.Orientation.Validate(OrientationError))
+				{
+					PCGLog::LogErrorOnGraph(FText::FromString(FString::Printf(TEXT("Seed %d: %s"), BuildContext.SeedIndex, *OrientationError)), EvaluationContext);
+					return false;
+				}
+				Factory->Fitting.ComputeLocalTransform(
+					BuildContext.GetFittingTransform(), BuildContext.GetFittingBounds(), CandidateBounds, PlacementTransform);
+			}
 
 			Factory->Primitive->AppendPrimitive(LeafMesh, PlacementTransform);
 

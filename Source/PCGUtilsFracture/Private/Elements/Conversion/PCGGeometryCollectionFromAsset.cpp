@@ -10,6 +10,7 @@
 #include "PCGPin.h"
 #include "PCGUtilsFracture.h"
 #include "Utils/PCGLogErrors.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 
 #if WITH_EDITOR
 #include "Helpers/PCGDynamicTrackingHelpers.h"
@@ -117,6 +118,14 @@ bool FPCGGeometryCollectionFromAssetElement::ExecuteInternal(FPCGContext* Contex
 		Context->GetInputSettings<UPCGGeometryCollectionFromAssetSettings>();
 	check(Settings);
 
+	FText GuardNameError;
+	if (!PCGUtilsGeometryCollectionBones::ValidateGuardAttributeName(Settings->BoneGuardAttributeName,
+		PCGUtilsGeometryCollectionBones::NodeLabel(Context), GuardNameError))
+	{
+		PCGLog::LogErrorOnGraph(GuardNameError, Context);
+		return true;
+	}
+
 	if (Settings->Asset.IsNull())
 	{
 		PCGLog::LogErrorOnGraph(
@@ -186,6 +195,7 @@ bool FPCGGeometryCollectionFromAssetElement::ExecuteInternal(FPCGContext* Contex
 	// selector relies on and which an arbitrary asset may well not already satisfy.
 	FPCGUtilsGeometryCollectionPublishOptions PublishOptions;
 	PublishOptions.bCompactHiddenGeometry = !Settings->bKeepHiddenGeometry;
+	PublishOptions.BoneGuardAttributeName = Settings->BoneGuardAttributeName;
 
 	UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(
 		Context, Collection, MoveTemp(Materials), PublishOptions);

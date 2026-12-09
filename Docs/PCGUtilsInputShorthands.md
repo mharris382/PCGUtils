@@ -49,6 +49,14 @@ points nor `@Data`, or a bad value fails the input. Point values are checked one
 `Amount: 'OffsetAmount' on point 1 is nan; this setting must be a finite number`. Numbers must be finite; the ranged
 types (`DoubleAbs`, `Double01`, `Integer32Abs`) reject values out of range.
 
+**Element data other than points** (2026-12-08). `TryReadElements(Data, NumElements, Values, Error, Noun,
+NounPlural, Label, InputIndex)` reads the same shorthand from any data whose default metadata domain holds one entry
+per element, entry key = element index: GC data's Bones domain is the first user (GC | Explode's Amount reads
+`ExplodeAmount` per bone, or `@Data.ExplodeAmount` per collection). Errors use the element noun (`attribute
+'NoSuchAmount' was not found on the bones`, `'Amount' on bone 3 is nan ...`), and an attribute whose entry count
+differs from NumElements fails (`has 11 values but there are 10 bones`). `TryRead` on points is now
+`TryReadElements(Points, NumPoints, ..., "point", "points")`, with the same messages as before.
+
 Same override labels (`<Member>`, `<Member>Attribute`), same details row (the toggle reads Constant / Attribute), and
 a saved bare number loads into `Constant`. Available types: `Integer32`, `Integer32Abs`, `Double`, `DoubleAbs`,
 `Double01`, `Vector` (no range check; the owning node validates components); add more to the two macro lists when a
@@ -118,6 +126,7 @@ no pin rename. A label that would collide falls back to the full property path.
 | Path \| Decompose Closed | AreaWeight, LengthWeight, MaxConcavity, MaxQuadWarp, MaxPolygonWarp, MaxInputPoints | Double / Integer32 | CourseGen experimental scalar settings | Class redirect; same-name scalar shorthand deserialization; override labels retained | Native tests; spline input wires must be replaced with point paths |
 | Voxel \| Rasterize (new setting) | ExtraCellsBelow | `Integer32Abs` point shorthand (default attribute `ExtraCellsBelow`) | none (new) | none. `@Data` = one value per path; per-point reads warn and use 0 until per-segment interpolation is built | n/a |
 | Path \| Offset (new node, 2026-12-03) | Distance (`Double`, must be finite; 0 passes the path on) | default `@Data.OffsetDistance`, read from each path's `@Data`; a missing attribute fails that path | none (new) | none | n/a |
+| GC \| Explode (new node, 2026-12-08) | Amount | point `Double` read per bone through `TryReadElements` (default attribute `ExplodeAmount` in the Bones domain; `@Data.ExplodeAmount` = one per collection) | none (new) | none | n/a |
 
 ## Candidates
 

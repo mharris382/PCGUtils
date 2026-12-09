@@ -22,7 +22,7 @@
 #include "Elements/Selections/PCGDynMeshFaceAngleSelection.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshSelectionBoundaryFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
+#include "Compound/PCGDynMeshCompoundSelector.h"
 #include "Elements/Selections/PCGSelectionBoundaryEdges.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
@@ -197,19 +197,19 @@ namespace PCGUtilsDynMeshBindSelectionTests
 
 	TArray<FBindCompositor> BindCompositors()
 	{
-		auto Group = [](EPCGUtilsDynMeshSelectionFactoryGroupMode Mode)
+		auto Group = [](EPCGUtilsCompoundSelectorMode Mode)
 		{
 			return [Mode]()
 			{
-				UPCGDynMeshSelectionFactoryGroupProviderSettings* Settings = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
+				UPCGDynMeshCompoundSelectorSettings* Settings = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 				Settings->Mode = Mode;
 				return static_cast<UPCGSettings*>(Settings);
 			};
 		};
 		return {
-			{ TEXT("AND"), Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::And), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, false },
-			{ TEXT("OR"), Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Or), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, false },
-			{ TEXT("NOT"), Group(EPCGUtilsDynMeshSelectionFactoryGroupMode::Not), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, true },
+			{ TEXT("AND"), Group(EPCGUtilsCompoundSelectorMode::And), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, false },
+			{ TEXT("OR"), Group(EPCGUtilsCompoundSelectorMode::Or), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, false },
+			{ TEXT("NOT"), Group(EPCGUtilsCompoundSelectorMode::Not), PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, true },
 			{ TEXT("Expand"), []()
 				{
 					UPCGDynMeshExpandContractSelectionSettings* Settings = NewObject<UPCGDynMeshExpandContractSelectionSettings>();
@@ -442,7 +442,7 @@ bool FPCGUtilsBindSelectionPinTypesTest::RunTest(const FString&)
 		InputLabels[1] == PCGDynMeshBindSelectionConstants::SelectorInputPin);
 
 	UPCGNode* Rule = MakeNode(NewObject<UPCGDynMeshNormalSelectionFactoryProviderSettings>());
-	UPCGNode* And = MakeNode(NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>());
+	UPCGNode* And = MakeNode(NewObject<UPCGDynMeshCompoundSelectorSettings>());
 	UPCGPin* AndOut = And->GetOutputPin(PCGUtilsDynMeshSelectionFactoryConstants::OutputPin);
 	UPCGPin* AndIn = And->GetInputPin(PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin);
 	TestTrue(TEXT("AND with nothing wired is a rule"), AndOut->GetCurrentTypesID() == RuleType);
@@ -463,8 +463,8 @@ bool FPCGUtilsBindSelectionPinTypesTest::RunTest(const FString&)
 		Expand->GetInputPin(PCGDynMeshExpandContractSelectionConstants::SeedSelectorPin)->BreakAllEdges();
 		Expand->GetInputPin(PCGDynMeshExpandContractSelectionConstants::SeedSelectorPin)->AddEdgeTo(Bind->GetOutputPin(PCGDynMeshBindSelectionConstants::SelectorOutputPin));
 		TestTrue(TEXT("Expand of a bound Selector is bound"), ExpandOut->GetCurrentTypesID() == BoundType);
-		UPCGDynMeshSelectionFactoryGroupProviderSettings* NotSettings = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
-		NotSettings->Mode = EPCGUtilsDynMeshSelectionFactoryGroupMode::Not;
+		UPCGDynMeshCompoundSelectorSettings* NotSettings = NewObject<UPCGDynMeshCompoundSelectorSettings>();
+		NotSettings->Mode = EPCGUtilsCompoundSelectorMode::Not;
 		UPCGNode* Not = MakeNode(NotSettings);
 		Not->GetInputPin(PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin)->AddEdgeTo(ExpandOut);
 		TestTrue(TEXT("NOT of Expand of a bound Selector is bound"), Not->GetOutputPin(PCGUtilsDynMeshSelectionFactoryConstants::OutputPin)->GetCurrentTypesID() == BoundType);

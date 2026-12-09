@@ -248,7 +248,7 @@ namespace PCGUtilsGeometryCollectionRevisionPublisher
 			return nullptr;
 		}
 
-		OutputData->Initialize(InCollection, MoveTemp(InMaterials));
+		OutputData->Initialize(InCollection, MoveTemp(InMaterials), InOptions.BoneGuardAttributeName);
 		return OutputData;
 	}
 }

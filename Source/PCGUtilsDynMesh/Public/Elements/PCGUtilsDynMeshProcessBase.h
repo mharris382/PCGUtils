@@ -4,6 +4,7 @@
 #include "Data/PCGUtilsDynMeshIdentity.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
 #include "Elements/PCGUtilsDynMeshProcessOperation.h"
+#include "Factories/PCGUtilsDynMeshSelectorOutputs.h"
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGUtilsSettingsCategories.h"
 #include "Selections/GeometrySelection.h"
@@ -13,6 +14,8 @@
 class UPCGDynamicMeshData;
 class UPCGDynamicMeshSelectionData;
 class UPCGUtilsDynMeshSelectionFactoryData;
+class UPCGUtilsDynMeshBuilderFactoryData;
+class UPCGUtilsDynMeshProcessBuilderFactoryData;
 class UPCGData;
 struct FPCGUtilsDynMeshFreeProperties;
 struct FPCGUtilsDynMeshComputedProperties;
@@ -229,7 +232,46 @@ public:
 	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
 	//~End UPCGSettings interface
 
+	/**
+	 * Named Selection Outputs (2026-12-08). A node lists every bound Selector it is able to output, each with a stable
+	 * ID, a fixed pin label, a tooltip, the FPCGUtilsDynMeshSelectorOutputSettings row that enables it and gives it a tag,
+	 * and the rule over the node's region layer that computes it. The base adds one gold (bound Selector) output pin per
+	 * enabled output, after the node's other pins, emits one bound Selector per enabled output (bound to this node's main
+	 * outputs, realised or Builder), and folds the outputs into the cache identity. Default: none.
+	 */
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const {}
+
+	/**
+	 * The region layer the named Selection Outputs read, which the node's operation writes when any output is enabled.
+	 * Nodes with named outputs override this (normally their Selection Layer Name, or an automatic per-node name).
+	 */
+	virtual FName GetSelectorOutputLayerName() const { return NAME_None; }
+
+	/** The declared outputs that are enabled and available now: the ones with a pin. */
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> GetEnabledSelectorOutputs() const;
+
+	/** True when any named Selection Output is enabled: the operation must write the region layer. */
+	bool HasEnabledSelectorOutputs() const { return !GetEnabledSelectorOutputs().IsEmpty(); }
+
+	/**
+	 * Emits the bound Selector of every enabled named output on its pin. Called by the process executors after
+	 * EmitAdditionalOutputs, once every main output (realised mesh or Builder) is in the context's output.
+	 */
+	void EmitSelectorOutputs(FPCGContext* Context) const;
+
+	/** True when Label is one of this node's declared named Selector output pins (enabled or not). */
+	bool IsSelectorOutputPin(FName Label) const;
+
 protected:
+	/**
+	 * Appends one bound Selector pin per enabled named output (moving any already in Pins to the end). Every override of
+	 * OutputPinProperties that does not return Super's pins must call it last.
+	 */
+	void AppendSelectorOutputPins(TArray<FPCGPinProperties>& Pins) const;
+
+	/** Adds the enabled named outputs (layer name, IDs, tags, rules) to a cache identity. Part of AddProcessOperationToCrc's default. */
+	void AddSelectorOutputsToCrc(FArchiveCrc32& Ar) const;
+
 	/** Emit mesh-independent companion data after immediate results and deferred Builders have been produced. */
 	virtual void EmitAdditionalOutputs(FPCGContext* Context) const {}
 
@@ -345,6 +387,22 @@ protected:
 	{
 		return false;
 	}
+
+	/**
+	 * Wraps one Builder in the generic deferred process decorator, exactly as this base does for every Builder on the
+	 * main input: captured policy, selection hand-off, configuration CRC (AddProcessOperationToCrc), Selector, reference
+	 * Builder and extra dependencies (kept alive and folded into its cache identity). For executors that pair each
+	 * Builder with its own operation (Apply Points By Vertex ID pairs each with its own point set). Returns null, after
+	 * logging, when preparation fails.
+	 */
+	static class UPCGUtilsDynMeshProcessBuilderFactoryData* CreateDeferredBuilder(
+		FPCGContext* Context,
+		const UPCGUtilsDynMeshProcessBaseSettings* Settings,
+		const UPCGUtilsDynMeshBuilderFactoryData* ChildBuilder,
+		const UPCGUtilsDynMeshSelectionFactoryData* Selector,
+		const TSharedPtr<const FPCGUtilsDynMeshProcessOperation>& Operation,
+		const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder,
+		TConstArrayView<const UPCGData*> Dependencies);
 
 private:
 	/**

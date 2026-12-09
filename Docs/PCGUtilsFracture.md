@@ -56,6 +56,8 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **Fracture \| Mesh** | `DynMesh`, `Points` (Static Mesh attribute) - either or both | `Fracture` |
 | **GC \| Bones To Points** | `GC` | `Points`, `Edges` (cluster mode) |
 | **GC \| Transform Bones** | `GC`, `Points`, `Selection` (optional) | `GC` |
+| **GC \| Apply Points By Bone** | `GC`, `Points`, `Selection` (optional) | `GC` (attributes only) |
+| **GC \| Explode** | `GC`, `Selection` (optional) | `GC` |
 | **GC \| Project Bones** | `GC`, `Target` (DynMesh, optional), `Selection` (optional) | `GC` |
 | **GC \| Select \| Bones From Points** | `Points` | `Selection` |
 | **GC \| Separate Selection** | `GC`, `Selection` | `Selected`, `Unselected` |
@@ -70,13 +72,113 @@ Plus the selector family, which builds a `Selection` without ever touching the c
 | **GC \| Select \| Parent / Children / Siblings / Ancestors / Descendants** | `Selection` | `Selection` |
 | **GC \| Select \| To Pieces / To Clusters / To Level / Same Level / Invert** | `Selection` | `Selection` |
 | **GC \| Select \| Contact** | `Selection` | `Selection` |
-| **GC \| Select \| AND / OR / XOR / Subtract** | `A`, `B` | `Selection` |
+| **GC \| Select \| AND / OR / NOT** (PCGUtilsSelectors) | `Selection` (multi; NOT exactly one) | `Selection` |
 | **GC \| Select \| By Mesh Predicate (Any / All)** | `Selector` (DynMesh) | `Selection` |
 | **GC \| Select \| With Exterior / With Interior** | *(none)* | `Selection` |
 | **GC \| Select \| Random** | *(none)* | `Selection` |
 
 `GC`, `Fracture` and `Selection` pins all use the fracture-domain colour `#2F7FA3`; the icon distinguishes the
 type. A blue selection icon is a Geometry Collection bone selection, a purple one a DynMesh element selection.
+
+---
+
+## Bone attributes (the Bones domain)
+
+Added 2026-12-08. GC data carries PCG metadata in two domains:
+
+- **`@Data`**: one value per collection.
+- **`Bones`**: one entry per bone, entry key = bone index, root and clusters included. A bare attribute name
+  (`Hardness`) means Bones; `@Bones.Hardness` says so explicitly.
+
+Stock attribute nodes on Any pins read and write it and still output GC data, because they edit
+`DuplicateData` (same collection state, copied metadata). Tested: Create Attribute, Attribute Math, Delete
+Attributes, Sort Attributes. Copy Attributes and Attribute Noise go through the same path but are not tested
+yet. A collection nobody annotated has an empty Bones schema, so existing graphs
+behave exactly as before. The metadata is part of the data's CRC, so an edited duplicate is never served from
+its input's cache.
+
+**Carry across mutations.** Every mutating node publishes through the revision publisher, which rebuilds the
+Bones domain for the new state:
+
+| Bone in the output | Values |
+|---|---|
+| same bone id as a source bone | that bone's values |
+| new (fracture piece, new cluster) | the values of its nearest ancestor that existed in the source |
+| removed | dropped |
+
+`@Data` is copied unchanged. Matching is by `PCGUtils_BoneId`, so reindexing by prune or fracture cannot shift
+values. New lineages (From DynMesh, From Asset, Get GC Data) start with empty bone attributes. **GC | Dataflow
+Processor** outputs are new lineages with new bone ids, so their bone attributes are dropped; the node warns
+and names the attributes.
+
+**Order guard.** Sort Attributes (and any other node that rebuilds entries in a new order) would silently give
+each bone another bone's values, and a reorder leaves no trace in the metadata. So every published GC carries
+`GC_BoneId` (Integer64, the folded bone id; the same name and value as Bones To Points' optional point
+attribute) in its Bones domain. Every GC node that uses or carries bone values (Fracture, Prune, Separate,
+Transform Bones, Project Bones, Bones To Points, Explode, Apply Points By Bone) checks it before running:
+
+- entry count must equal bone count: `GC | Prune (GC input 0): the Bones domain has 11 entries but the
+  collection has 10 bones ...`;
+- each entry's guard must be that bone's id: `... Bones entry 0 holds GC_BoneId 123, which belongs to bone 9
+  ... the Bones entries were reordered (for example by Sort Attributes) ...`.
+
+Deleting the guard turns the order check off for that data; the next publish writes it again. GC | To DynMesh
+and GC | Save Asset do not read bone values and do not check.
+
+**Guard name.** The guard's name is chosen where a lineage starts: GC | From DynMesh, GC | From Asset, Get GC Data
+and GC | Dataflow Processor each have **Bone Guard Attribute Name** (Advanced, default `GC_BoneId`, overridable).
+The name is stored on the GC data (`GetBoneGuardAttributeName()`), carried by every revision and duplicate, and
+part of the data's CRC; every node that writes, checks or carries the guard reads it from the data, never from a
+constant. A user attribute that happens to be called `GC_BoneId` is just an attribute when the guard has another
+name. A None or invalid name is an error on the starting node naming the setting. Coverage:
+`PCGUtils.Fracture.BoneAttributes.GuardName`.
+
+**Points round trip.** GC | Bones To Points copies every Bones attribute (except the guard) onto each bone's
+point under the same name and type (**Copy Bone Attributes**, on by default; a name the node already writes is
+skipped with a warning). **GC | Apply Points By Bone** writes point attributes back:
+
+| Setting | Meaning |
+|---|---|
+| Bone Index Attribute Name | required Integer32 point attribute (`GC_BoneIndex`) |
+| Attribute Filter | `Existing Bone Attributes` (default: only names the bones already have), `All`, `Include`, `Exclude` |
+| Attribute Names | the list for Include / Exclude |
+| Validate Source Identity + Source Id / State Id / Revision names | the points must come from this exact state |
+
+It is attributes only: transforms go back through GC | Transform Bones, whose pivot reconstruction is not
+shared code. The output keeps the input's StateId. Errors name the failure: a missing or mistyped index
+attribute, an out-of-range index (value, point and input index), two points naming one bone, stale points, a
+type clash with an existing Bones attribute. Bones with no point keep their values.
+
+**Inspect.** The Bones tab shows one column per Bones attribute (row cap unchanged), and the Summary lists
+`Bone Attributes` and `Data Attributes` with their types.
+
+**Not supported.** `$`-properties on bones (`$Level`, `$Parent`...) are not registered: GC data has no property
+accessors, so `$` selectors fail on it. Registering them would mean an `FPCGAttributeAccessorMethods` table for
+the class through `RegisterMethods` in the module startup, with read-only accessors over the managed arrays.
+Bones attributes are PCG metadata only: GC | Save Asset does not write them into the asset.
+
+## Exploding
+
+**GC | Explode** pushes bones away from a centre like Fracture Mode's Explode slider, but changes the real
+bone rest transforms and publishes a new state (the input is emitted mutated: same lineage, every Bones and
+`@Data` value and every tag kept).
+
+Each moving bone `i` gets `(Center_i - Center) x Amount_i x Axis Scale` added to its collection-space
+translation. `Center_i` is computed as in Fracture Mode
+(`FFractureEngineFracturing::GenerateExplodedViewAttribute`): a piece uses its bounds centre, an embedded bone
+its parent's, a cluster the mean of its children's.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Amount | Constant 0.5 (attribute `ExplodeAmount`) | shorthand: a constant, a Bones attribute (one value per bone, read from the moving bone) or `@Data.ExplodeAmount` |
+| Axis Scale | (1, 1, 1) | per-axis multiplier |
+| Explode Level | Pieces | `Pieces` (leaf pieces move, clusters stay), `All Levels` (every bone by its own offset, Fracture Mode's -1), `Level` (bones at Level move and carry their subtree, shallower bones stay) |
+| Center | Bounds Center | `Bounds Center`, `Moving Bones Average` (Fracture Mode's choice), `Custom` |
+| Selection (pin) | | a bone moves only if it or an ancestor is selected |
+
+Amount 0 everywhere (or nothing selected) passes the input itself through: same object, same StateId.
+Fracture Mode's slider is a display offset ("ExplodedVector", not saved) and clamps 0..1; this node accepts any
+value, and a negative one pulls pieces in.
 
 ---
 
@@ -127,10 +229,15 @@ as the cluster output. It is the expensive one: proximity is recomputed from the
 Raise **Iterations** to spread further rather than chaining several of these, since proximity is then computed
 once for the whole walk.
 
-**OR** has one multi-connection `Selection` pin and unions every selector attached to it. The other **GC
-Selection Logic** modes keep two sides: AND keeps bones in both, XOR bones in exactly one, and Subtract removes
-B from A - "the exposed pieces, except the ones I already damaged". Compact nodes show only `OR`, `AND`, `XOR`,
-or `Subtract`; the longer `GC | Select | ...` labels exist only in the palette.
+**GC | Select | AND / OR / NOT** (2026-12-09) are the GC member of the compound selector family in PCGUtilsSelectors
+(`PCGUtilsSelectors.md`, "Compound selectors"): one multi-connection `Selection` pin; AND keeps bones every input
+selects, OR bones any input selects, NOT (exactly one input) every other bone of the collection, clusters and root
+included. Each input's own Invert applies first. Subtract, "the exposed pieces, except the ones I already damaged",
+is `AND(A, NOT(B))`. Compact nodes show only `AND`, `OR` or `NOT`.
+
+**Deprecated: GC | Select | Logic** (`UPCGGeometryCollectionSelectionLogicSettings`, this module): the older node with
+OR on one pin and AND / XOR / Subtract on `A` and `B`. Hidden from the palette since 2026-12-09; saved nodes still
+load and run exactly as before and are not upgraded automatically. XOR is `AND(OR(A, B), NOT(AND(A, B)))`.
 
 > Selections carry no collection of their own, so the same selector graph can be reused against any collection
 > state. `Select Bones From Points` is the exception: it carries recorded bone indices and checks them against
@@ -379,6 +486,28 @@ meant to see, and leaving this off is right.
 > Both modes read the same cached per-piece conversion, so a graph that converts, selects against the
 > geometry, and converts again does the mesh work once rather than once per node.
 
+**Interior Faces** (Combined only, default `Keep`; added 2026-12-08) turns the touching pieces into one solid:
+
+| Method | What it does | Correct when | Loses |
+|---|---|---|---|
+| `Keep` | nothing (the old behaviour) | always | nothing |
+| `By Internal Flag` | deletes faces whose `GeometryCollectionInternalFaces` value is internal, splits T-junctions and welds the open seams (`Seam Weld Tolerance`, advanced, 0.001) | pieces sit where they were cut | only the internal faces; exterior faces keep PolyGroups, materials, UVs and colours untouched (attributes are welded along the merged seams) |
+| `By Union` | DynMesh \| Self Union with its default options, with seams welded before and after | always, including moved, exploded or overlapping pieces | cut faces and any face with solid on both sides; faces along new seams are re-triangulated and inherit attributes from the face they were split from |
+| `Auto` | tries the flag method and keeps it if the result is as closed as the pieces were, otherwise unions; logs which and why | always | as the method it picked |
+
+The flag method warns precisely when it is not safe: no internal-face layer, no face flagged internal while
+there are several pieces (a collection not cut by a fracture node, or flags lost through From DynMesh, which
+marks every face exterior), or `N open edges remain after removing M internal faces` (a moved, exploded or
+missing piece, or cuts triangulated differently). Per Piece output ignores the setting with a warning.
+
+**Remove Bubbles** (off) then deletes closed shells lying entirely inside another closed shell: shell C goes when
+another closed shell D has a larger enclosed volume, contains C's bounds, and every sampled vertex of C (up to 8)
+has a winding number of magnitude at least 0.5 with respect to D. That removes enclosed voids (inward-facing
+cavity surfaces, including a carved cavity) as well as enclosed solids. Open shells and closed shells outside
+every other shell (separate exterior islands, one sitting in a torus hole) are always kept. Both live in
+PCGUtilsDynMesh as shared functions (`PCGUtilsDynMeshShells::SelfUnion`, `WeldOpenSeams`,
+`RemoveEnclosedShells`); nothing equivalent existed before.
+
 ### Expected result
 
 An irregular cavity in the solid, with valid fracture-generated interior surfaces around it — the thing that
@@ -398,6 +527,57 @@ The two PolyGroup layers from step 10 are the payoff, and both are readable by t
 
 So "assign a different material to the walls of the cavity I just carved" is a `Select by PolyGroup` +
 `Set Material` away, with no fracture-specific node involved.
+
+---
+
+## Inspecting Geometry Collections
+
+GC data, GC Selectors and Fracture operations have their own entry in the engine's data visualization registry
+(`PCGUtilsEditor`, `DataVisualizations/PCGUtilsGeometryCollectionDataVisualizations`), the same way the DynMesh
+selections and Builders do (`PCGUtilsDynMesh.md`, "Debugging selections and Builders"). The usual PCG keys:
+
+- **A (Toggle Inspection)**, then click a `GC` output pin: the data viewport draws the collection's **leaf pieces at
+  rest**, each in its own colour (stable per bone index, so the same piece keeps its colour from run to run), with
+  wireframe on. The viewport toolbar has a one-line status. The attribute list has two tabs:
+  - **Summary**: collection id / revision / state, bones, pieces, clusters, hierarchy depth, bones and pieces per
+    level, vertex and triangle totals, bounds, materials, one row per attribute group with its element count and
+    attribute names, what the preview shows, shown pieces and triangles, the caps, and a status.
+  - **Bones**: one row per bone - index, parent, level, type (Piece, Cluster, Root Cluster, Embedded, Empty),
+    vertex and triangle count, and bone-local bounds size.
+- **D (Toggle Debug)**: the same coloured pieces in the level, through the engine's DynMesh debug display, at the
+  target actor (collection space is the source DynMesh's local space). Only the node's first connected output pin is
+  debug-drawn (an engine rule).
+
+**The geometry is exactly what `GC | To DynMesh` emits with its defaults** (Combined, collection space, hidden faces
+skipped, welded). Both call `PCGUtilsGeometryCollectionMeshPresentation::PresentCollectionPieces`, which reads each
+piece through the data's shared piece-mesh cache, so a piece converted for the preview is not converted again by the
+node, and the two cannot disagree. Clusters are not drawn: their shape is the union of the pieces under them, and the
+hidden pre-fracture geometry a cutter leaves on them is skipped, as everywhere in this module.
+
+**Exploded view**: the console variable `pcgutils.GCPreview.Explode` (default 0) moves each piece away from the
+collection centre by that fraction of its offset, for the preview only (0.5 is a clear exploded view). It is read
+when a GC is first inspected; re-inspect after changing it.
+
+**Cost and caps.** Nothing runs during graph execution. The display is built once per data object when it is first
+inspected or debugged and kept while it stays inspected, never per repaint. The preview draws at most 4096 pieces or
+1,000,000 triangles (checked on the collection's own face counts before anything is converted); the Bones tab lists
+at most 2000 bones. Both caps are stated in the Summary (`Preview Cap`, `Shown Pieces`, `Bone Rows`) and in the
+status line when they bite. A GC with no collection (a failed node) shows Status = No collection; an empty one shows
+Status = Empty; neither draws anything.
+
+**GC Selectors and Fracture operations** are rules with no collection of their own, so nothing is drawn: the Summary
+lists the rule and its settings (like a DynMesh rule Selector). A **Fracture Result** selector also shows its
+lineage and how many bones it holds; the bone ids themselves are counted, not listed.
+
+**There is no collection-bound GC selection.** Unlike DynMesh (Select | Bind, Result pins), the Fracture module has
+no data type that carries a selection together with its collection: every GC Selector, including Fracture Result, is
+resolved inside the node that consumes it. The display layer can already draw one
+(`PCGUtilsGeometryCollectionDisplay::BuildSelectionDisplay`: the pieces under each selected bone orange, the rest
+grey, Summary counts of selected bones, pieces and clusters, one Bones row per selected bone), and the tests use it,
+but nothing in the graph reaches it until such a type exists.
+
+Tests: `PCGUtils.Fracture.Visualization.*` (registration, the sliced-box counts in the display and Summary, preview
+equal to `GC | To DynMesh`, selection highlighting, rule displays, empty and failed collections).
 
 ---
 

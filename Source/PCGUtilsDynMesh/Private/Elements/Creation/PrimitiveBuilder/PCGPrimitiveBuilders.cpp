@@ -3,6 +3,7 @@
 #include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilders.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "Elements/Creation/PrimitiveBuilder/PCGStarPrimitive.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Utils/PCGLogErrors.h"
 
 #include "PCGContext.h"
@@ -183,8 +184,26 @@ UPCGCreatePrimitiveSettingsBase* UPCGStarBuilderSettings::CreatePrimitiveSetting
 		Result->HeightSteps = HeightSteps;
 		Result->Rotation = Rotation;
 		Result->Origin = Origin;
+		Result->bLegacySharedWallGroup = bLegacySharedWallGroup;
 	}
 	return Result;
+}
+
+void UPCGStarBuilderSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	Super::Serialize(Ar);
+}
+
+void UPCGStarBuilderSettings::PostLoad()
+{
+	Super::PostLoad();
+	// Saved before each wall column had its own group: keep the shared wall group until someone unticks it.
+	if (!HasAnyFlags(RF_ClassDefaultObject) &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::StarWallColumnGroups)
+	{
+		ApplyStarWallGroupLegacyLoadDefaults();
+	}
 }
 
 UPCGCreatePrimitiveSettingsBase* UPCGConeBuilderSettings::CreatePrimitiveSettings(FPCGContext* InContext) const

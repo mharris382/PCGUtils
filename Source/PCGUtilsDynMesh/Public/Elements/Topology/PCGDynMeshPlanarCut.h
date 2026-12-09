@@ -46,29 +46,48 @@ public:
 	FGeometryScriptMeshPlaneCutOptions Options;
 
 	/**
-	 * Adds one Selector output carrying one Selector per enabled category (Cut, Fill), tagged with the category, for
-	 * every result mesh at once. Filter by category tag before connecting to a process Selector input. Works on DynMeshes
-	 * and in Builder chains alike: the node writes the regions to a named PolyGroup layer on the mesh (Selection Layer
-	 * Name) and the Selectors read it, so they still pick the cut after a later Transform. Remesh and other nodes that
-	 * regenerate PolyGroup layers lose it. Not overridable: it changes the node's pins.
+	 * Named Selection Outputs (2026-12-08): each enabled output adds its own pin carrying one bound Selector for every
+	 * result (DynMesh or Builder). The node writes a region layer on the result (Selection Layer Name) and each Selector
+	 * is a rule over it, so it still picks the cut after a later Transform. Remesh and other nodes that regenerate
+	 * PolyGroup layers lose it.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
-	bool bOutputSelectors = false;
+	/** The cut itself: the edges the plane left on the mesh (the cross-section outline). Natively edges, ready for Selection To Paths; vertices are their ends, faces those either side. Exact: the old Cut selector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cut"))
+	FPCGUtilsDynMeshSelectorOutputSettings CutOutput;
+
+	/** The cap: the faces that fill the cut. Natively faces. Exact: the old Fill selector. Only offered with Fill Holes on (otherwise there is no cap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Fill", EditCondition="IsFillAvailable()"))
+	FPCGUtilsDynMeshSelectorOutputSettings FillOutput;
+
+	/** The kept side: every face that is not cap (including faces the Selector kept out of the cut). Natively faces. Exact. The removed side cannot be selected: it no longer exists. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Kept Faces"))
+	FPCGUtilsDynMeshSelectorOutputSettings KeptFacesOutput;
 
 	/**
-	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs are read from. Written while Output
-	 * Selectors is on, on every result: 1 = a cap face (Fill), 2 = a kept face with an edge the cut left open, 0 = every
-	 * other face. The Cut outline is read from it as the edges between a cap face and any other face, plus the open edges
-	 * of faces marked 2. None generates a name from this node's path (PCGUtils.PlanarCut.<path>). Select | By PolyGroup
-	 * with this name and Group IDs 1 selects the cap. Reusing a name replaces that region.
+	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs read, written on every result while an
+	 * output is enabled (or the legacy combined pin is on): 1 = a cap face (Fill), 2 = a kept face with an edge the cut
+	 * left open, 0 = every other face. The Cut outline is read from it as the edges between a cap face and any other face,
+	 * plus the open edges of faces marked 2. None generates a name from this node's path (PCGUtils.PlanarCut.<path>).
+	 * Select | By PolyGroup with this name and Group IDs 1 selects the cap. Reusing a name replaces that region.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowSelectionLayerName()", EditConditionHides))
 	FName SelectionLayerName = NAME_None;
 
 	/**
-	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the Selectors keep the element IDs
-	 * of each result (they select nothing after a move, and route only to that result), and no layer is written. Builder
-	 * inputs always use the layer. Untick for the layer-backed Selectors.
+	 * Only on nodes made before 2026-12-08 with Output Selectors on: one Selector pin carrying one tagged Selector per
+	 * enabled category (Cut, Fill) for every result. Untick to move to the named outputs: the Cut and Fill outputs this pin
+	 * had enabled are turned on with the same tags, each on its own gold pin. Reconnect the wires that used the Selector
+	 * pin (filtered by tag) to the matching named pin.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Combined Selector Pin (Legacy)", EditCondition="bOutputSelectors", EditConditionHides, HideEditConditionToggle))
+	bool bOutputSelectors = false;
+
+	/**
+	 * Only on nodes saved with Output Selectors on before 2026-12-07. On DynMesh inputs the combined pin's Selectors keep
+	 * the element IDs of each result (they select nothing after a move, and route only to that result), and the pin is the
+	 * plain Selector type, not the bound (gold) one. Builder inputs always use the layer. Untick for the layer-backed
+	 * Selectors on a gold pin, or untick Combined Selector Pin (Legacy) for the named outputs.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
 		meta=(DisplayName="Snapshot Selection Outputs (Legacy)", EditCondition="bLegacySnapshotSelectors", EditConditionHides, HideEditConditionToggle))
@@ -77,27 +96,20 @@ public:
 	/** The layer name in effect: Selection Layer Name, or the automatic name. */
 	FName GetSelectionLayerName() const;
 
-	/**
-	 * Select the cut itself: the edges the plane left on the mesh (the outline of the cross section), their
-	 * vertices, and the faces touching them. In the Edge domain this is exactly the cross-section outline, ready
-	 * for Selection To Paths.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors", EditConditionHides))
+	/** Legacy combined pin: include the Cut Selector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Cut (Legacy)", EditCondition="bOutputSelectors", EditConditionHides))
 	bool bCutSelector = true;
 
-	/** Tag added to each cut selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="bOutputSelectors && bCutSelector", EditConditionHides))
+	/** Legacy combined pin: tag of the Cut Selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Cut Tag (Legacy)", EditCondition="bOutputSelectors && bCutSelector", EditConditionHides))
 	FName CutSelectorTag = TEXT("Cut");
 
-	/**
-	 * Select the cap: the faces that fill the cut, with their edges and vertices. Hidden, and not output, when
-	 * Fill Holes is off, because the cut then has no cap.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowFillSelector()", EditConditionHides))
+	/** Legacy combined pin: include the Fill Selector (Fill Holes on only). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Fill (Legacy)", EditCondition="ShowFillSelector()", EditConditionHides))
 	bool bFillSelector = true;
 
-	/** Tag added to each fill selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowFillSelectorTag()", EditConditionHides))
+	/** Legacy combined pin: tag of the Fill Selector. None omits the category tag. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Fill Tag (Legacy)", EditCondition="ShowFillSelectorTag()", EditConditionHides))
 	FName FillSelectorTag = TEXT("Fill");
 
 	UFUNCTION()
@@ -105,6 +117,26 @@ public:
 
 	UFUNCTION()
 	bool ShowFillSelectorTag() const { return ShowFillSelector() && bFillSelector; }
+
+	UFUNCTION()
+	bool IsFillAvailable() const { return Options.bFillHoles; }
+
+	UFUNCTION()
+	bool ShowSelectionLayerName() const { return bOutputSelectors || HasEnabledSelectorOutputs(); }
+
+	/** The rules the named outputs and the legacy layer-backed combined pin use (public for tests). */
+	static FPCGUtilsDynMeshLayerRule MakeCutRule();
+	static FPCGUtilsDynMeshLayerRule MakeFillRule();
+
+	//~Begin UPCGUtilsDynMeshProcessBaseSettings interface
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
+	virtual FName GetSelectorOutputLayerName() const override { return GetSelectionLayerName(); }
+	//~End UPCGUtilsDynMeshProcessBaseSettings interface
+
+#if WITH_EDITOR
+	/** Unticking Combined Selector Pin (Legacy) moves its enabled categories to the named outputs. */
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+#endif
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))

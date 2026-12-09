@@ -126,7 +126,7 @@ namespace PCGUtilsGeometryCollectionSelectionFactories
 	 *
 	 * Several selectors reaching one place mean "all of these bones", both on a multi-connection pin and
 	 * inside a decorator holding captured children - so both go through here and cannot drift apart. Use the
-	 * Selection Logic node for any other combination.
+	 * GC | Select | AND / OR / NOT (PCGUtilsSelectors) for any other combination.
 	 *
 	 * @return false if any factory failed (it will have logged) or resolved against a different collection.
 	 */

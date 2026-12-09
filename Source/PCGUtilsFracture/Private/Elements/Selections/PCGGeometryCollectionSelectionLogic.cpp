@@ -143,6 +143,7 @@ FText UPCGGeometryCollectionSelectionLogicSettings::GetDefaultNodeTitle() const
 FText UPCGGeometryCollectionSelectionLogicSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
+		"Deprecated: use GC | Select | AND, OR or NOT (Subtract is A AND (NOT B)). This node still runs as before. "
 		"Combines Geometry Collection bone selections. OR unions every selector connected to its single Selection "
 		"pin. AND keeps bones in A and B, XOR keeps bones in exactly one side, and Subtract removes B from A. "
 		"Several selectors connected to A or B are unioned before the two sides are combined.");

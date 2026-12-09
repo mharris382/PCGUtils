@@ -402,7 +402,7 @@ namespace PCGUtilsInputShorthands
 		/** Finite (numbers) and in range; Point is INDEX_NONE for an @Data value. */
 		template <typename T>
 		bool CheckPointValue(const T& Value, int32 Point, bool bHasMin, double Min, bool bHasMax, double Max,
-			const FText& SelectorText, FText& OutError)
+			const FText& SelectorText, FText& OutError, const FText& Noun = NSLOCTEXT("PCGUtilsInputShorthands", "PointNoun", "point"))
 		{
 			if constexpr (std::is_arithmetic_v<T>)
 			{
@@ -422,8 +422,8 @@ namespace PCGUtilsInputShorthands
 				{
 					OutError = Point == INDEX_NONE
 						? FText::Format(LOCTEXT("DataValueBad", "'{0}' is {1}; this setting must be {2}"), SelectorText, ValueText(AsDouble), Constraint)
-						: FText::Format(LOCTEXT("PointValueBad", "'{0}' on point {1} is {2}; this setting must be {3}"),
-							SelectorText, FText::AsNumber(Point), ValueText(AsDouble), Constraint);
+						: FText::Format(LOCTEXT("PointValueBad", "'{0}' on {4} {1} is {2}; this setting must be {3}"),
+							SelectorText, FText::AsNumber(Point), ValueText(AsDouble), Constraint, Noun);
 					return false;
 				}
 			}
@@ -431,14 +431,20 @@ namespace PCGUtilsInputShorthands
 		}
 
 		template <typename T>
-		bool ReadPointsImpl(const UPCGBasePointData* Points, const FPCGAttributePropertyInputSelector& InSelector,
+		/**
+		 * Reads a per-element shorthand from any data whose default metadata domain is its elements: points, or GC
+		 * bones (entry key = element index). NumElements is how many values the caller needs; Noun/NounPlural name
+		 * the elements in messages ("point"/"points", "bone"/"bones").
+		 */
+		bool ReadElementsImpl(const UPCGData* Points, int32 NumElements, const FText& Noun, const FText& NounPlural,
+			const FPCGAttributePropertyInputSelector& InSelector,
 			bool bHasMin, double Min, bool bHasMax, double Max, TPCGUtilsPointValues<T>& Out, FText& OutError)
 		{
 			const FText SelectorText = FText::FromString(InSelector.ToString());
 			Out.PerPoint.Reset();
 			if (!Points)
 			{
-				OutError = FText::Format(LOCTEXT("NoPoints", "there are no points to read '{0}' from"), SelectorText);
+				OutError = FText::Format(LOCTEXT("NoPoints", "there are no {1} to read '{0}' from"), SelectorText, NounPlural);
 				return false;
 			}
 
@@ -464,8 +470,8 @@ namespace PCGUtilsInputShorthands
 			if (bIsAttribute && Domain != PCGMetadataDomainID::Elements)
 			{
 				OutError = FText::Format(LOCTEXT("PointWrongDomain",
-					"'{0}' selects neither the points nor @Data; use a point attribute ('{1}') or '@Data.{1}'"),
-					SelectorText, FText::FromName(AttributeName));
+					"'{0}' selects neither the {2} nor @Data; use a {3} attribute ('{1}') or '@Data.{1}'"),
+					SelectorText, FText::FromName(AttributeName), NounPlural, Noun);
 				return false;
 			}
 
@@ -477,11 +483,11 @@ namespace PCGUtilsInputShorthands
 				const FPCGMetadataDomain* Elements = Metadata ? Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Elements) : nullptr;
 				if (bIsAttribute && !(Elements && Elements->HasAttribute(AttributeName)))
 				{
-					OutError = FText::Format(LOCTEXT("PointMissing", "attribute '{0}' was not found on the points"), FText::FromName(AttributeName));
+					OutError = FText::Format(LOCTEXT("PointMissing", "attribute '{0}' was not found on the {1}"), FText::FromName(AttributeName), NounPlural);
 				}
 				else
 				{
-					OutError = FText::Format(LOCTEXT("PointUnreadable", "'{0}' cannot be read from the points (check the property name or the extractor)"), SelectorText);
+					OutError = FText::Format(LOCTEXT("PointUnreadable", "'{0}' cannot be read from the {1} (check the property name or the extractor)"), SelectorText, NounPlural);
 				}
 				return false;
 			}
@@ -494,10 +500,16 @@ namespace PCGUtilsInputShorthands
 				return false;
 			}
 
-			const int32 NumPoints = Points->GetNumPoints();
+			const int32 NumPoints = NumElements;
 			if (NumPoints == 0)
 			{
 				return true;
+			}
+			if (Keys->GetNum() != NumPoints)
+			{
+				OutError = FText::Format(LOCTEXT("ElementCountMismatch", "'{0}' has {1} values but there are {2} {3}; it needs one per {4}"),
+					SelectorText, FText::AsNumber(Keys->GetNum()), FText::AsNumber(NumPoints), NounPlural, Noun);
+				return false;
 			}
 			Out.PerPoint.SetNum(NumPoints);
 			if (!Accessor->GetRange<T>(MakeArrayView(Out.PerPoint), 0, *Keys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible))
@@ -508,13 +520,22 @@ namespace PCGUtilsInputShorthands
 			}
 			for (int32 Point = 0; Point < NumPoints; ++Point)
 			{
-				if (!CheckPointValue<T>(Out.PerPoint[Point], Point, bHasMin, Min, bHasMax, Max, SelectorText, OutError))
+				if (!CheckPointValue<T>(Out.PerPoint[Point], Point, bHasMin, Min, bHasMax, Max, SelectorText, OutError, Noun))
 				{
 					Out.PerPoint.Reset();
 					return false;
 				}
 			}
 			return true;
+		}
+
+		template <typename T>
+		bool ReadPointsImpl(const UPCGBasePointData* Points, const FPCGAttributePropertyInputSelector& InSelector,
+			bool bHasMin, double Min, bool bHasMax, double Max, TPCGUtilsPointValues<T>& Out, FText& OutError)
+		{
+			return ReadElementsImpl<T>(Points, Points ? Points->GetNumPoints() : 0,
+				LOCTEXT("PointNounSingular", "point"), LOCTEXT("PointNounPlural", "points"),
+				InSelector, bHasMin, Min, bHasMax, Max, Out, OutError);
 		}
 	}
 }
@@ -600,6 +621,23 @@ namespace PCGUtilsInputShorthands
 		} \
 		FText Reason; \
 		if (!PCGUtilsInputShorthands::ReadPointsImpl<_TYPE>(Points, Attribute, _HASMIN, _MIN, _HASMAX, _MAX, OutValues, Reason)) \
+		{ \
+			OutError = PCGUtilsInputShorthands::FormatError(SettingLabel, InputIndex, Reason); \
+			return false; \
+		} \
+		return true; \
+	} \
+	bool FPCGUtilsPointShorthand##_NAME::TryReadElements(const UPCGData* Data, int32 NumElements, TPCGUtilsPointValues<_TYPE>& OutValues, \
+		FText& OutError, const FText& ElementNoun, const FText& ElementNounPlural, const FText& SettingLabel, int32 InputIndex) const \
+	{ \
+		OutValues.PerPoint.Reset(); \
+		if (IsConstant()) \
+		{ \
+			OutValues.Single = Constant; \
+			return true; \
+		} \
+		FText Reason; \
+		if (!PCGUtilsInputShorthands::ReadElementsImpl<_TYPE>(Data, NumElements, ElementNoun, ElementNounPlural, Attribute, _HASMIN, _MIN, _HASMAX, _MAX, OutValues, Reason)) \
 		{ \
 			OutError = PCGUtilsInputShorthands::FormatError(SettingLabel, InputIndex, Reason); \
 			return false; \

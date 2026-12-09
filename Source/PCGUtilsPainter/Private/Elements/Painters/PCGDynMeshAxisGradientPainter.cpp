@@ -197,6 +197,20 @@ namespace PCGUtilsAxisGradientBounds
 		if (OutCase) { *OutCase = Case; }
 		return Far;
 	}
+
+	double FitUnit(const FBox& Box, double AxisSpan, EPCGUtilsScaleToFit Fit, EPCGUtilsJustifyTo Justify, double& OutOffset)
+	{
+		OutOffset = 0.0;
+		if (Fit == EPCGUtilsScaleToFit::Fill) { return AxisSpan; }
+		if (Fit == EPCGUtilsScaleToFit::None) { return 1.0; }
+		const FVector Size = Box.IsValid ? Box.GetSize() : FVector::ZeroVector;
+		const double Unit = Fit == EPCGUtilsScaleToFit::Min ? Size.GetMin()
+			: Fit == EPCGUtilsScaleToFit::Max ? Size.GetMax()
+			: (Size.X + Size.Y + Size.Z) / 3.0;
+		const double Fraction = Justify == EPCGUtilsJustifyTo::Center ? 0.5 : Justify == EPCGUtilsJustifyTo::Max ? 1.0 : 0.0;
+		OutOffset = Fraction * (AxisSpan - Unit);
+		return Unit;
+	}
 }
 
 namespace
@@ -250,9 +264,12 @@ namespace
 			if (Factory->bDistancesRelativeToBounds)
 			{
 				// A flat mesh along the axis has no span; the floor turns the gradient into a step instead of a NaN.
-				const double Span = FMath::Max(PCGUtilsAxisGradientBounds::Measure(Bounds, Origin, Axis), UE_DOUBLE_KINDA_SMALL_NUMBER);
-				Start = Factory->StartDistance * Span;
-				End = Factory->EndDistance * Span;
+				const double AxisSpan = PCGUtilsAxisGradientBounds::Measure(Bounds, Origin, Axis);
+				double Offset = 0.0;
+				const double Span = FMath::Max(PCGUtilsAxisGradientBounds::FitUnit(Bounds, AxisSpan, Factory->RangeFit,
+					Factory->RangeJustify, Offset), UE_DOUBLE_KINDA_SMALL_NUMBER);
+				Start = Offset + Factory->StartDistance * Span;
+				End = Offset + Factory->EndDistance * Span;
 			}
 			return true;
 		}
@@ -332,6 +349,14 @@ void UPCGDynMeshAxisGradientPainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 	Ar << OriginValue << AxisValue << StartValue << EndValue << GradientStartValue << GradientEndValue;
 	Ar << bInvertValue << bRelativeValue << SpaceValue << OriginModeValue << CurvePath;
 
+	if (bDistancesRelativeToBounds && (RangeFit != EPCGUtilsScaleToFit::Fill || RangeJustify != EPCGUtilsJustifyTo::Min))
+	{
+		// Only a non-default fit enters the identity, so every graph saved before Range Fit keeps its cache key.
+		uint8 FitValue = static_cast<uint8>(RangeFit);
+		uint8 JustifyValue = static_cast<uint8>(RangeJustify);
+		Ar << FitValue << JustifyValue;
+	}
+
 	if (OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative)
 	{
 		// Reuse the shared alignment CRC; padding and local transform stay at their zero defaults here.
@@ -406,6 +431,8 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 	Factory->Origin = Origin;
 	Factory->Axis = Axis.GetSafeNormal();
 	Factory->bDistancesRelativeToBounds = bDistancesRelativeToBounds;
+	Factory->RangeFit = RangeFit;
+	Factory->RangeJustify = RangeJustify;
 	Factory->StartDistance = StartDistance;
 	Factory->EndDistance = EndDistance;
 	Factory->bInvert = bInvert;

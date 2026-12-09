@@ -3,15 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "PCGDataVisualization.h"
-#include "UObject/StrongObjectPtr.h"
+#include "DataVisualizations/PCGUtilsDisplayDataVisualization.h"
 #include "DataVisualizations/PCGUtilsDynMeshDisplay.h"
 
-class UPCGParamData;
-
 /**
- * Inspect (A) and Debug (D) for DynMesh Selection data, DynMesh Selectors and DynMesh Builders, through the engine's
- * data visualization registry (PCGDataVisualizationRegistry.h). What is shown is computed by PCGUtilsDynMeshDisplay:
+ * Inspect (A) and Debug (D) for DynMesh Selection data, DynMesh Selectors and DynMesh Builders. What is shown is
+ * computed by PCGUtilsDynMeshDisplay; how it is drawn is TPCGUtilsDisplayDataVisualization:
  *
  *  - Data viewport (inspect): the mesh with selected triangles tinted orange and selected edges and vertices drawn as
  *    small yellow boxes, plus a one-line summary in the viewport toolbar.
@@ -21,16 +18,9 @@ class UPCGParamData;
  *
  * A Builder is built once on a fixed preview seed for display only; downstream data never sees that mesh.
  */
-class FPCGUtilsDynMeshDataVisualization : public IPCGDataVisualization
+class FPCGUtilsDynMeshDataVisualization : public TPCGUtilsDisplayDataVisualization<PCGUtilsDynMeshDisplay::FDisplay>
 {
 public:
-	virtual void ExecuteDebugDisplay(FPCGContext* Context, const UPCGSettingsInterface* SettingsInterface, const UPCGData* Data, AActor* TargetActor) const override;
-	virtual FPCGTableVisualizerInfo GetTableVisualizerInfoWithDomain(const UPCGData* Data, const FPCGMetadataDomainID& DomainID) const override;
-	virtual FPCGMetadataDomainID GetDefaultDomainForInspection(const UPCGData* Data) const override;
-	virtual TArray<FPCGMetadataDomainID> GetAllSupportedDomainsForInspection(const UPCGData* Data) const override;
-	virtual FString GetDomainDisplayNameForInspection(const UPCGData* Data, const FPCGMetadataDomainID& DomainID) const override;
-	virtual FPCGSetupSceneFunc GetViewportSetupFunc(const UPCGSettingsInterface* SettingsInterface, const UPCGData* Data) const override;
-
 	/** The data classes this visualization is registered for. */
 	static TArray<UClass*> GetVisualizedClasses();
 
@@ -38,15 +28,7 @@ public:
 	static void Register();
 	static void Unregister();
 
-private:
-	/**
-	 * The display and table for Data, built once per data and reused while that data is inspected (switching domains,
-	 * redrawing the viewport). A Builder is therefore built once per inspection, not once per query.
-	 */
-	TSharedPtr<const PCGUtilsDynMeshDisplay::FDisplay> GetOrBuildDisplay(const UPCGData* Data) const;
-	UPCGParamData* GetOrBuildTable(const UPCGData* Data) const;
-
-	mutable TWeakObjectPtr<const UPCGData> CachedData;
-	mutable TSharedPtr<const PCGUtilsDynMeshDisplay::FDisplay> CachedDisplay;
-	mutable TStrongObjectPtr<UPCGParamData> CachedTable;
+protected:
+	virtual PCGUtilsDynMeshDisplay::FDisplay BuildDisplayFor(const UPCGData* Data) const override { return PCGUtilsDynMeshDisplay::BuildDisplay(Data); }
+	virtual UPCGParamData* MakeTableFor(const PCGUtilsDynMeshDisplay::FDisplay& Display) const override { return PCGUtilsDynMeshDisplay::MakeTable(Display); }
 };

@@ -35,8 +35,13 @@ void UPCGUtilsFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
 		AddUIDToCrc(Ar);
 	}
 
-	int32 LocalPriority = Priority;
-	Ar << LocalPriority;
+	// Only where the order changes the result: a compound selector (AND / OR / NOT) answers the same whatever its
+	// Priority, so it leaves Priority out and a Priority edit does not re-run the nodes after it.
+	if (PriorityAffectsResult())
+	{
+		int32 LocalPriority = Priority;
+		Ar << LocalPriority;
+	}
 
 	// A factory is only as stable as the data it captured, so fold the dependencies' own Crcs in. Sorted so
 	// TSet iteration order cannot make an unchanged graph look changed.
@@ -118,8 +123,9 @@ bool PCGUtilsFactories::GetInputFactoriesInternal(
 		return false;
 	}
 
-	// Stable so that, with the default equal Priority, factories keep the pin's connection order: the order a
-	// compound Builder is composed in and the order the user sees.
+	// Lowest Priority first. Stable so that, with the default equal Priority, factories keep the pin's connection
+	// order: the order a compound Builder is composed in and the order the user sees. DynMesh Selector consumers
+	// re-sort highest first (PCGUtilsDynMeshSelectionFactories::SortByPriority).
 	OutFactories.StableSort([](const UPCGUtilsFactoryData& A, const UPCGUtilsFactoryData& B)
 	{
 		return A.Priority < B.Priority;

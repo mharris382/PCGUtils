@@ -12,7 +12,7 @@
 #include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilderFactory.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
+#include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Topology/PCGBevelEdges.h"
 #include "Elements/Topology/PCGDynMeshExtrude.h"
 #include "Elements/Topology/PCGDynMeshInset.h"
@@ -163,10 +163,16 @@ bool FPCGDynMeshExtrudeResultTest::RunTest(const FString&)
 	TestEqual(TEXT("Upstream topology is unchanged"), Mesh(Source.MeshData).TriangleCount(), 12);
 	TestFalse(TEXT("Upstream has no result layer"), Mesh(Source.MeshData).HasAttributes() && Mesh(Source.MeshData).Attributes()->NumPolygroupLayers() != 0);
 	TestTrue(TEXT("Named Selector matches the cap"), IsCapAtHeight(SelectionData->GetSourceMeshData(), Evaluate(Selector(Output), SelectionData->GetSourceMeshData()), 70));
-	auto* Combined = NewObject<UPCGDynMeshSelectionFactoryGroupData>();
-	Combined->ChildFactories = { Selector(Output), Up };
-	TestTrue(TEXT("Result Selector composes with an existing normal Selector"),
-		IsCapAtHeight(SelectionData->GetSourceMeshData(), Evaluate(Combined, SelectionData->GetSourceMeshData()), 70));
+	// Composed the way every DynMesh Selector pin composes (all must pass), as Realize Selection does: Select | AND
+	// lives in PCGUtilsSelectors since 2026-12-09, which this module cannot see.
+	{
+		const UPCGDynamicMeshData* Owned = SelectionData->GetSourceMeshData();
+		const UPCGUtilsDynMeshSelectionFactoryData* Both[] = { Selector(Output), Up };
+		UE::Geometry::FGeometrySelection Combined;
+		const bool bEvaluated = PCGBuildDynMeshSelection::EvaluateSelectors(Both, UE::Geometry::EGeometryElementType::Face, Owned,
+			Mesh(Owned), FPCGDynamicMeshSelectionCandidates(Mesh(Owned), nullptr), nullptr, Combined);
+		TestTrue(TEXT("Result Selector composes with an existing normal Selector"), bEvaluated && IsCapAtHeight(Owned, Combined, 70));
+	}
 	FPCGUtilsDynMeshSelectionDomain VertexDomain;
 	VertexDomain.ElementType = UE::Geometry::EGeometryElementType::Vertex;
 	FPCGUtilsDynMeshSelectionEvaluationContext VertexContext(SelectionData->GetSourceMeshData(), Mesh(SelectionData->GetSourceMeshData()), VertexDomain);
@@ -175,16 +181,49 @@ bool FPCGDynMeshExtrudeResultTest::RunTest(const FString&)
 		PCGUtilsDynMeshSelectionFactories::EvaluateFactory(Selector(Output), VertexContext, nullptr, Vertices));
 	TestEqual(TEXT("Cap Selector resolves the four cap vertices"), Vertices.Selection.Num(), 4);
 	TestTrue(TEXT("Tags retained on primary output"), Output.GetInputsByPin(TEXT("Out"))[0].Tags.Contains(TEXT("Source")));
-	TSet<int32> ResultGroups;
-	for (uint64 ID : SelectionData->GetSelection().Selection)
+	auto ResultGroupsOf = [](const UPCGDynamicMeshSelectionData* Selection)
 	{
-		ResultGroups.Add(Mesh(SelectionData->GetSourceMeshData()).GetTriangleGroup(UE::Geometry::FGeoSelectionID(ID).GeometryID));
-	}
-	TestEqual(TEXT("Result assigned to one fresh default PolyGroup"), ResultGroups.Num(), 1);
-	for (int32 ID : Mesh(Source.MeshData).TriangleIndicesItr())
+		TSet<int32> Groups;
+		for (uint64 ID : Selection->GetSelection().Selection)
+		{
+			Groups.Add(Mesh(Selection->GetSourceMeshData()).GetTriangleGroup(UE::Geometry::FGeoSelectionID(ID).GeometryID));
+		}
+		return Groups;
+	};
+	// Since 2026-12-07 the result layer alone records the result: the default groups are what the extrude made, the
+	// same as with no result output at all.
 	{
-		TestFalse(TEXT("Result PolyGroup cannot collide with source groups"), ResultGroups.Contains(Mesh(Source.MeshData).GetTriangleGroup(ID)));
+		auto* Plain = NewObject<UPCGDynMeshExtrudeSettings>();
+		Plain->Distance.Constant = 20;
+		const auto* PlainMesh = MeshData(Main(Run(Plain, { Source.MeshData }, Up)));
+		if (TestNotNull(TEXT("Plain extrude produced"), PlainMesh))
+		{
+			int32 Different = 0;
+			const auto& WithResult = Mesh(SelectionData->GetSourceMeshData());
+			for (int32 ID : Mesh(PlainMesh).TriangleIndicesItr())
+			{
+				Different += (!WithResult.IsTriangle(ID) || WithResult.GetTriangleGroup(ID) != Mesh(PlainMesh).GetTriangleGroup(ID)) ? 1 : 0;
+			}
+			TestEqual(TEXT("Result faces keep the default PolyGroups the operation gave them"), Different, 0);
+		}
 	}
+	// Opted in (and on nodes saved before then with a result output on): one fresh default group.
+	Settings->bMergeResultIntoOneDefaultGroup = true;
+	const auto MergedOutput = Run(Settings, { Source.MeshData }, Up);
+	if (const auto* Merged = Cast<UPCGDynamicMeshSelectionData>(Main(MergedOutput)))
+	{
+		const TSet<int32> ResultGroups = ResultGroupsOf(Merged);
+		TestEqual(TEXT("Result Faces Share One PolyGroup: one fresh default PolyGroup"), ResultGroups.Num(), 1);
+		for (int32 ID : Mesh(Source.MeshData).TriangleIndicesItr())
+		{
+			TestFalse(TEXT("Result PolyGroup cannot collide with source groups"), ResultGroups.Contains(Mesh(Source.MeshData).GetTriangleGroup(ID)));
+		}
+	}
+	else
+	{
+		AddError(TEXT("Merged result selection produced"));
+	}
+	Settings->bMergeResultIntoOneDefaultGroup = false;
 	Settings->ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Border;
 	const auto BorderOutput = Run(Settings, { Source.MeshData }, Up);
 	const auto* Border = Cast<UPCGDynamicMeshSelectionData>(Main(BorderOutput));

@@ -139,4 +139,91 @@ bool FPCGUtilsAxisGradientBoundsPainterTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsAxisGradientRangeFitTest, "PCGUtils.DynMesh.Painter.AxisGradient.RangeFit", PCGUtilsAxisGradientBoundsTests::Flags)
+bool FPCGUtilsAxisGradientRangeFitTest::RunTest(const FString&)
+{
+	// A tall, non-cubic box: 40 (X) by 100 (Y) by 200 (Z). Sides: min 40, max 200, average 113.33.
+	UE::Geometry::FDynamicMesh3 Mesh;
+	for (int32 Corner = 0; Corner < 8; ++Corner)
+	{
+		Mesh.AppendVertex(FVector3d(Corner & 1 ? 40.0 : 0.0, Corner & 2 ? 100.0 : 0.0, Corner & 4 ? 200.0 : 0.0));
+	}
+	const UPCGDynMeshAxisGradientPainterProviderSettings* Defaults = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>();
+	TestEqual(TEXT("Default Range Fit is Fill (today's behaviour)"), static_cast<int32>(Defaults->RangeFit), static_cast<int32>(EPCGUtilsScaleToFit::Fill));
+	TestEqual(TEXT("Default Range Justify is Min"), static_cast<int32>(Defaults->RangeJustify), static_cast<int32>(EPCGUtilsJustifyTo::Min));
+
+	auto MakeGradient = [Defaults](EPCGUtilsScaleToFit Fit, EPCGUtilsJustifyTo Justify, const FVector& Axis)
+	{
+		UPCGDynMeshAxisGradientPainterFactoryData* Gradient = NewObject<UPCGDynMeshAxisGradientPainterFactoryData>();
+		Gradient->OriginMode = EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+		Gradient->OriginAlignment = Defaults->OriginAlignment; // Centre X/Y, bottom Z: origin (20, 50, 0).
+		Gradient->Axis = Axis;
+		Gradient->bDistancesRelativeToBounds = true;
+		Gradient->RangeFit = Fit;
+		Gradient->RangeJustify = Justify;
+		Gradient->StartDistance = 0.0f;
+		Gradient->EndDistance = 1.0f;
+		return Gradient;
+	};
+	auto Evaluate = [&](const UPCGDynMeshAxisGradientPainterFactoryData* Gradient, const FVector& Local)
+	{
+		const FPCGUtilsDynMeshPainterEvaluationContext Context(nullptr, Mesh, FTransform::Identity);
+		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Operation = Gradient->CreateOperation(nullptr);
+		if (!Operation || !Operation->Initialize(Context) || !Operation->Prepare(Context))
+		{
+			AddError(TEXT("Axis Gradient did not initialize and prepare"));
+			return -1.0f;
+		}
+		FPCGUtilsDynMeshPainterSample Sample;
+		Sample.LocalPosition = Local;
+		Sample.WorldPosition = Local;
+		return Operation->Evaluate(Sample).Scalar;
+	};
+	const FVector Up = FVector::UpVector;
+	const FVector At(20, 50, 0);
+
+	// Fill: 0..1 is the 200 tall axis span, as before.
+	TestEqual(TEXT("Fill: z=100 is half way"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Fill, EPCGUtilsJustifyTo::Min, Up), At + FVector(0, 0, 100)), 0.5f, 1e-5f);
+	// Justify is ignored by Fill.
+	TestEqual(TEXT("Fill ignores Justify"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Fill, EPCGUtilsJustifyTo::Max, Up), At + FVector(0, 0, 100)), 0.5f, 1e-5f);
+
+	// Min: one unit is the 40 wide side.
+	TestEqual(TEXT("Min, Justify Min: z=20 is half way"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Min, Up), At + FVector(0, 0, 20)), 0.5f, 1e-5f);
+	TestEqual(TEXT("Min, Justify Min: z=100 is past the end"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Min, Up), At + FVector(0, 0, 100)), 1.0f, 1e-5f);
+	TestEqual(TEXT("Min, Justify Center: the 40 range is centred at z=100"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Center, Up), At + FVector(0, 0, 100)), 0.5f, 1e-5f);
+	TestEqual(TEXT("Min, Justify Center: z=80 is the start"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Center, Up), At + FVector(0, 0, 80)), 0.0f, 1e-5f);
+	TestEqual(TEXT("Min, Justify Max: z=180 is half way"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Max, Up), At + FVector(0, 0, 180)), 0.5f, 1e-5f);
+	TestEqual(TEXT("Min, Justify Max: the top is the end"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Max, Up), At + FVector(0, 0, 200)), 1.0f, 1e-5f);
+
+	// Max along X: the axis span from the X centre is 20, one unit is the 200 tall side; Justify Min starts at the origin.
+	TestEqual(TEXT("Max along X: x=40 is 20/200"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Max, EPCGUtilsJustifyTo::Min, FVector::ForwardVector), FVector(40, 50, 0)), 0.1f, 1e-5f);
+	// Justify Max with a unit longer than the span overhangs backwards: the range ends where X leaves the box.
+	TestEqual(TEXT("Max along X, Justify Max: x=40 is the end"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Max, EPCGUtilsJustifyTo::Max, FVector::ForwardVector), FVector(40, 50, 0)), 1.0f, 1e-5f);
+
+	// Average: one unit is (40 + 100 + 200) / 3.
+	const double Average = 340.0 / 3.0;
+	TestEqual(TEXT("Average: half a unit up is half way"), Evaluate(MakeGradient(EPCGUtilsScaleToFit::Avg, EPCGUtilsJustifyTo::Min, Up), At + FVector(0, 0, Average * 0.5)), 0.5f, 1e-4f);
+
+	// None: one unit is one distance unit, from the origin.
+	UPCGDynMeshAxisGradientPainterFactoryData* NoneGradient = MakeGradient(EPCGUtilsScaleToFit::None, EPCGUtilsJustifyTo::Center, Up);
+	NoneGradient->EndDistance = 50.0f;
+	TestEqual(TEXT("None: 25 units up is half way"), Evaluate(NoneGradient, At + FVector(0, 0, 25)), 0.5f, 1e-5f);
+
+	// Shared measure.
+	double Offset = -1.0;
+	const FBox Box(FVector::ZeroVector, FVector(40, 100, 200));
+	TestEqual(TEXT("FitUnit Fill returns the axis span"), PCGUtilsAxisGradientBounds::FitUnit(Box, 123.0, EPCGUtilsScaleToFit::Fill, EPCGUtilsJustifyTo::Max, Offset), 123.0, 1e-9);
+	TestEqual(TEXT("FitUnit Fill has no offset"), Offset, 0.0, 1e-9);
+
+	// Cache identity: the defaults leave it as it was; each mode and anchor changes it.
+	auto Crc = [](const UPCGDynMeshAxisGradientPainterFactoryData* Gradient) { return Gradient->GetOrComputeCrc(true).GetValue(); };
+	const uint32 FillMin = Crc(MakeGradient(EPCGUtilsScaleToFit::Fill, EPCGUtilsJustifyTo::Min, Up));
+	TestNotEqual(TEXT("Min fit changes the cache identity"), Crc(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Min, Up)), FillMin);
+	TestNotEqual(TEXT("Justify changes the cache identity"), Crc(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Center, Up)),
+		Crc(MakeGradient(EPCGUtilsScaleToFit::Min, EPCGUtilsJustifyTo::Min, Up)));
+	TestNotEqual(TEXT("Max and Average differ"), Crc(MakeGradient(EPCGUtilsScaleToFit::Max, EPCGUtilsJustifyTo::Min, Up)),
+		Crc(MakeGradient(EPCGUtilsScaleToFit::Avg, EPCGUtilsJustifyTo::Min, Up)));
+	return true;
+}
+
 #endif

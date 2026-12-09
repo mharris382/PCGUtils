@@ -81,6 +81,15 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bKeepHiddenGeometry = false;
+
+	/**
+	 * Name of the Bones-domain order guard attribute (Integer64, each bone's id) this node's GC data carries and every
+	 * later revision keeps. GC nodes check it before reading Bones attributes, so a reordered Bones domain (for example
+	 * after Sort Attributes) is an error instead of bones silently swapping values. Required: None is an error. Change
+	 * it only if a Bones attribute of yours already uses the default name.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
+	FName BoneGuardAttributeName = TEXT("GC_BoneId");
 };
 
 class PCGUTILSFRACTURE_API FPCGGetGeometryCollectionDataElement : public FPCGDataFromActorElement

@@ -20,10 +20,13 @@ void UPCGUtilsPointSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) 
 bool PCGUtilsPointSelectors::SelectElements(const UPCGUtilsPointSelectorData* Selector, const FPCGUtilsElementPoints& Points,
 	FPCGContext* Context, TBitArray<>& OutElementMask)
 {
-	if (!Selector)
-	{
-		return false;
-	}
+	return Selector && Selector->SelectElements(Points, Context, OutElementMask);
+}
+
+bool UPCGUtilsPointSelectorData::SelectElements(const FPCGUtilsElementPoints& Points, FPCGContext* Context,
+	TBitArray<>& OutElementMask) const
+{
+	const UPCGUtilsPointSelectorData* Selector = this;
 	const TSharedPtr<const FPCGUtilsPointSelectorOperation> Operation = Selector->CreateOperation(Context);
 	if (!Operation)
 	{

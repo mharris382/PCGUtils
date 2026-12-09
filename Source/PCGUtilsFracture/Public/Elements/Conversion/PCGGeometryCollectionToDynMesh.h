@@ -43,6 +43,34 @@ enum class EPCGGeometryCollectionToDynMeshSpace : uint8
 	PieceLocal UMETA(DisplayName="Piece Local")
 };
 
+/** How Combined output gets rid of the faces where pieces touch. */
+UENUM(BlueprintType)
+enum class EPCGGeometryCollectionInteriorFaces : uint8
+{
+	/** Keep every face: the pieces stay separate closed shells (the default, and what this node always did). */
+	Keep UMETA(DisplayName="Keep"),
+
+	/**
+	 * Drop the faces the collection flags as internal (the cut faces fracture creates), then weld the seams the
+	 * pieces' outer faces leave. Exact and cheap, and keeps every exterior face's PolyGroups, materials, UVs and
+	 * colours untouched. Correct only while the pieces sit where they were cut: a moved, exploded or missing
+	 * piece leaves a hole, which is warned about (with the open-edge count).
+	 */
+	ByInternalFlag UMETA(DisplayName="By Internal Flag"),
+
+	/**
+	 * Self-union the combined pieces (DynMesh | Self Union with its default options): faces with solid on both
+	 * sides go, wherever the pieces are. Correct for moved or overlapping pieces; slower, and faces along a new
+	 * seam are re-triangulated (they inherit attributes from the face they were split from).
+	 */
+	ByUnion UMETA(DisplayName="By Union"),
+
+	/**
+	 * By Internal Flag when it leaves a closed result, otherwise By Union. Logs which it chose and why.
+	 */
+	Auto UMETA(DisplayName="Auto")
+};
+
 /**
  * Converts the surviving Geometry Collection pieces back to DynMesh, preserving fracture-piece identity and
  * interior/exterior surface tagging as named PolyGroup layers.
@@ -122,6 +150,24 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))
 	bool bTagInternalFaces = true;
+
+	// --- Interior (Combined only) ----------------------------------------------------------------------
+
+	/** Removes the faces where pieces touch, so Combined output is one solid. Ignored (with a warning) in Per Piece. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Interior", meta=(PCG_Overridable))
+	EPCGGeometryCollectionInteriorFaces InteriorFaces = EPCGGeometryCollectionInteriorFaces::Keep;
+
+	/** Distance within which two open edges count as the same seam when By Internal Flag welds (collection units). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Interior", AdvancedDisplay,
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="InteriorFaces == EPCGGeometryCollectionInteriorFaces::ByInternalFlag || InteriorFaces == EPCGGeometryCollectionInteriorFaces::Auto"))
+	double SeamWeldTolerance = 0.001;
+
+	/**
+	 * Deletes closed shells lying entirely inside another closed shell (enclosed voids as well as enclosed solids),
+	 * after interior faces are handled. Separate shells outside every other shell are always kept. Combined only.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Interior", meta=(PCG_Overridable))
+	bool bRemoveBubbles = false;
 
 	// --- Per-piece identity ---------------------------------------------------------------------------
 	// Written on the data domain of each output, so an output mesh can be traced back to its piece. Always

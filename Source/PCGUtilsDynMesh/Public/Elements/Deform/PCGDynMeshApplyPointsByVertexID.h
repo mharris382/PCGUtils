@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
@@ -101,7 +102,7 @@ struct FPCGDynMeshApplyPointsUVChannelMapping
  * that Vertex-domain selection are applied - the Selection and the point set's Vertex IDs intersect.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
-	meta = (Keywords = "DynMesh mesh selection selector apply points vertex id attribute"))
+	meta = (Keywords = "DynMesh mesh selection selector apply points vertex id attribute Builder"))
 class PCGUTILSDYNMESH_API UPCGDynMeshApplyPointsByVertexIDSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -109,6 +110,18 @@ class PCGUTILSDYNMESH_API UPCGDynMeshApplyPointsByVertexIDSettings : public UPCG
 public:
 	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
 	virtual bool SupportsParallelInputs() const override { return false; }
+
+	/**
+	 * A Builder on the mesh pin answers with a Builder: the points are applied when it is realised. The executor pairs
+	 * each mesh input with its own point set, so it wraps each Builder itself (CreateDeferredBuilder) with an operation
+	 * that holds that pair's points; the same application code runs on concrete meshes.
+	 */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+
+	//~Begin UObject interface
+	/** This node could not sit in a Builder chain before 2026-12-08, so the legacy Builder hand-off never applies to it. */
+	virtual void PostLoad() override;
+	//~End UObject interface
 
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return FName(TEXT("ApplyPointsByVertexID")); }
@@ -123,7 +136,9 @@ public:
 			"Copies vertex positions (and optionally normals/colors/UVs) from a Point dataset onto a Dynamic "
 			"Mesh, matching each point to a vertex via its Vertex ID attribute rather than point order. Pair "
 			"with DynMesh | To Points or DynMeshSelectionToPoints's Output Vertex Index option. Points whose "
-			"target vertex is not in the resolved Selection (when one is connected) are skipped.");
+			"target vertex is not in the resolved Selection (when one is connected) are skipped. A Builder on the mesh "
+			"pin gives a Builder: the points are applied when it is realised, read as the Builder as authored in "
+			"Builder Space and carried to wherever the realisation places it.");
 	}
 #endif // WITH_EDITOR
 
@@ -154,6 +169,18 @@ public:
 	/** Convert incoming world-space point positions and normals into the PCG target actor's local mesh space. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bConvertToLocalSpace = false;
+
+	/**
+	 * Builder inputs only: the space the points were read from the Builder in, which is DynMesh | To Points' Builder
+	 * Space. The points describe the Builder as authored there (after Convert To Local Space, exactly as on a mesh), and
+	 * are carried to wherever the realisation puts the Builder: unchanged for Realize Builders No Seeds in the same Space,
+	 * moved with the Builder in the other Space, and moved to each seed in Seed Points mode (with the seed's
+	 * scale). A seed whose fitting reshapes the chain before this node (Scale To Fit, Padding, Orientation, Justification
+	 * against the seed bounds, a Refit) is refused with an error naming the vertex, because points read from the
+	 * authored Builder do not describe it.
+	 */
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Builders", meta = (PCG_Overridable))
+	EPCGUtilsDynMeshBuilderSpace BuilderSpace = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	// ── Vertex Colors ─────────────────────────────────────────────────────────
 

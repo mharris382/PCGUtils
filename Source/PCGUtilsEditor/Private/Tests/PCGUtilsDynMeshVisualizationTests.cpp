@@ -21,9 +21,12 @@
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
 #include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Selections/PCGDynMeshBindSelection.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
+#include "Elements/Selections/PCGDynMeshExpandContractSelection.h"
+#include "Compound/PCGDynMeshCompoundSelector.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
+#include "Elements/Selections/PCGDynMeshPolyGroupEdgesSelection.h"
 #include "Elements/Topology/PCGDynMeshExtrude.h"
+#include "Elements/Topology/PCGDynMeshPlanarCut.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
@@ -36,6 +39,9 @@
 #include "PCGModule.h"
 #include "PCGParamData.h"
 #include "PCGSettings.h"
+#include "PCGUtilsEditorStyle.h"
+#include "Styling/SlateStyle.h"
+#include "Styling/SlateStyleRegistry.h"
 #include "UDynamicMesh.h"
 
 namespace PCGUtilsDynMeshVisualizationTests
@@ -96,25 +102,14 @@ namespace PCGUtilsDynMeshVisualizationTests
 		return Out.IsEmpty() ? nullptr : Cast<UPCGUtilsDynMeshBuilderFactoryData>(Out[0].Data);
 	}
 
-	/** Realize Builders exactly as the node runs it on one seed at the preview seed (no target actor, Per Seed). */
-	const UPCGDynamicMeshData* RealizeAtPreviewSeed(const UPCGUtilsDynMeshBuilderFactoryData* Builder)
+	/** Realize Builders exactly as the node runs it in No Seeds mode, Actor Local (no target actor, Per Seed). */
+	const UPCGDynamicMeshData* RealizeAsAuthored(const UPCGUtilsDynMeshBuilderFactoryData* Builder)
 	{
-		UPCGPointArrayData* Seeds = NewObject<UPCGPointArrayData>();
-		Seeds->SetNumPoints(1, /*bInitializeValues=*/false);
-		Seeds->AllocateProperties(EPCGPointNativeProperties::All);
-		FPCGPointValueRanges Ranges(Seeds, false);
-		FPCGPoint Point{};
-		Point.SetLocalBounds(PCGUtilsDynMeshDisplay::GetPreviewSeedBounds());
-		Ranges.SetFromPoint(0, Point);
-
 		FPCGContext Context;
-		FPCGTaggedData& SeedInput = Context.InputData.TaggedData.Emplace_GetRef();
-		SeedInput.Pin = PCGDynMeshRealizeBuildersConstants::SeedsPin;
-		SeedInput.Data = Seeds;
 		FPCGTaggedData& BuilderInput = Context.InputData.TaggedData.Emplace_GetRef();
 		BuilderInput.Pin = PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin;
 		BuilderInput.Data = Builder;
-		PCGUtilsDynMeshBuilderRealization::Realize(&Context, /*bConvertSeedsToLocalSpace=*/false,
+		PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(&Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal,
 			EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Visualization test")));
 		return Context.OutputData.TaggedData.IsEmpty() ? nullptr : Cast<UPCGDynamicMeshData>(Context.OutputData.TaggedData[0].Data);
 	}
@@ -271,7 +266,7 @@ bool FPCGUtilsDynMeshVisualizationBuilderPreviewTest::RunTest(const FString&)
 
 	const FBuilderPreview Preview = BuildBuilderPreview(Builder);
 	if (!TestTrue(TEXT("The preview builds"), Preview.bBuilt)) { return false; }
-	const UPCGDynamicMeshData* Realised = RealizeAtPreviewSeed(Builder);
+	const UPCGDynamicMeshData* Realised = RealizeAsAuthored(Builder);
 	if (!TestNotNull(TEXT("Realize Builders builds the same Builder"), Realised)) { return false; }
 
 	const FDynamicMesh3& A = Preview.MeshData->GetDynamicMesh()->GetMeshRef();
@@ -296,13 +291,32 @@ bool FPCGUtilsDynMeshVisualizationBuilderPreviewTest::RunTest(const FString&)
 	TestEqual(TEXT("Status"), SummaryValue(Display, TEXT("Status")), FString(TEXT("Built")));
 	TestEqual(TEXT("Builder display: 2 triangles highlighted"), Display.HighlightedTriangles, 2);
 	TestEqual(TEXT("Builder display: 12 triangles shown"), Display.ShownTriangles, 12);
-	TestTrue(TEXT("Status line names the preview seed"), Display.StatusLine.Contains(TEXT("one seed at the origin")));
+	TestTrue(TEXT("Status line says the Builder is shown as authored"), Display.StatusLine.Contains(TEXT("as authored, at the origin")));
 	TestTrue(TEXT("Chain is described"), SummaryValue(Display, TEXT("Chain")).Contains(TEXT("->")));
 
 	// Display only: the Builder itself is unchanged.
 	TestEqual(TEXT("The Builder's full CRC is unchanged by previewing"), Builder->GetOrComputeCrc(true).GetValue(), CrcBefore);
-	const UPCGDynamicMeshData* RealisedAgain = RealizeAtPreviewSeed(Builder);
+	const UPCGDynamicMeshData* RealisedAgain = RealizeAsAuthored(Builder);
 	TestTrue(TEXT("Realising after a preview gives the same mesh"), RealisedAgain && RealisedAgain->GetDynamicMesh()->GetMeshRef().TriangleCount() == B.TriangleCount());
+
+	// Authored size, not fitted: a 300 cm box with the default Uniform Scale To Fit previews at 300 cm (the old preview
+	// fitted it into a 1 m seed), and still equals No Seeds realisation.
+	{
+		UPCGPrimitiveBuilderFactoryData* Big = BoxBuilder();
+		Big->Fitting = FPCGUtilsFittingDetails();
+		const_cast<UPCGCreatePrimitiveBoxSettings*>(CastChecked<UPCGCreatePrimitiveBoxSettings>(Big->Primitive.Get()))->DimensionX = 300;
+		const FBuilderPreview BigPreview = BuildBuilderPreview(Big);
+		const UPCGDynamicMeshData* BigRealised = RealizeAsAuthored(Big);
+		if (TestTrue(TEXT("Authored preview builds"), BigPreview.bBuilt) && TestNotNull(TEXT("No Seeds realises the box"), BigRealised))
+		{
+			const FAxisAlignedBox3d PreviewBounds = BigPreview.MeshData->GetDynamicMesh()->GetMeshRef().GetBounds(true);
+			const FAxisAlignedBox3d RealisedBounds = BigRealised->GetDynamicMesh()->GetMeshRef().GetBounds(true);
+			TestTrue(FString::Printf(TEXT("Preview keeps the authored 300 x 100 x 100 size (got %s .. %s)"), *FVector(PreviewBounds.Min).ToString(), *FVector(PreviewBounds.Max).ToString()),
+				FVector(PreviewBounds.Min).Equals(FVector(-150, -50, -50), 1e-3) && FVector(PreviewBounds.Max).Equals(FVector(150, 50, 50), 1e-3));
+			TestTrue(TEXT("Preview bounds = No Seeds realised bounds"),
+				FVector(PreviewBounds.Min).Equals(FVector(RealisedBounds.Min), 1e-3) && FVector(PreviewBounds.Max).Equals(FVector(RealisedBounds.Max), 1e-3));
+		}
+	}
 	return true;
 }
 
@@ -415,8 +429,8 @@ bool FPCGUtilsDynMeshVisualizationBoundCompositorTest::RunTest(const FString&)
 	};
 	// OR(bound up, rule down): top and bottom faces, 4 triangles of 12.
 	const UPCGUtilsDynMeshSelectionFactoryData* BoundUp = Bind(Mesh, ByNormal(FVector::UpVector, 0.9));
-	UPCGDynMeshSelectionFactoryGroupProviderSettings* Or = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
-	Or->Mode = EPCGUtilsDynMeshSelectionFactoryGroupMode::Or;
+	UPCGDynMeshCompoundSelectorSettings* Or = NewObject<UPCGDynMeshCompoundSelectorSettings>();
+	Or->Mode = EPCGUtilsCompoundSelectorMode::Or;
 	FPCGDataCollection Collection;
 	for (const UPCGData* Input : { static_cast<const UPCGData*>(BoundUp), static_cast<const UPCGData*>(ByNormal(-FVector::UpVector, 0.9)) })
 	{
@@ -476,6 +490,113 @@ bool FPCGUtilsDynMeshVisualizationBoundCompositorTest::RunTest(const FString&)
 	TestEqual(TEXT("Builder-bound: top face highlighted"), OnBuilder.HighlightedTriangles, 2);
 	TestTrue(TEXT("Builder-bound: says it is a Builder preview"), OnBuilder.StatusLine.Contains(TEXT("Builder preview")));
 	TestEqual(TEXT("Bind on the realised box highlights the same"), BuildDisplay(BoundUp).HighlightedTriangles, 2);
+	return true;
+}
+
+// Select | PolyGroup Edges (2026-12-07): inspecting it bound to a box shows the 12 box edges, drawn as edges.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshVisualizationPolyGroupEdgesTest,
+	"PCGUtils.DynMesh.Visualization.PolyGroupEdges", PCGUtilsDynMeshVisualizationTests::Flags)
+bool FPCGUtilsDynMeshVisualizationPolyGroupEdgesTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshVisualizationTests;
+	using namespace PCGUtilsDynMeshDisplay;
+	const UPCGDynMeshPolyGroupEdgesSelectionFactoryData* Rule = NewObject<UPCGDynMeshPolyGroupEdgesSelectionFactoryData>();
+	const FDisplay RuleDisplay = BuildDisplay(Rule);
+	TestEqual(TEXT("Rule: kind"), RuleDisplay.Kind, FString(TEXT("DynMesh Selector (Rule)")));
+	TestTrue(TEXT("Rule: the layer setting is listed"), SummaryValue(RuleDisplay, TEXT("Group Layer Name")) != TEXT("<missing>"));
+
+	const FBuilderPreview Box = BuildBuilderPreview(BoxBuilder());
+	if (!TestTrue(TEXT("The box builds"), Box.bBuilt)) { return false; }
+	const FPCGDataCollection Out = Run(NewObject<UPCGDynMeshBindSelectionSettings>(), Box.MeshData.Get(), PCGDynMeshBindSelectionConstants::MeshPin,
+		Rule, PCGDynMeshBindSelectionConstants::SelectorInputPin);
+	const UPCGData* Bound = Out.TaggedData.IsEmpty() ? nullptr : Out.TaggedData[0].Data.Get();
+	if (!TestNotNull(TEXT("Bind emits a bound Selector"), Bound)) { return false; }
+	const FDisplay Display = BuildDisplay(Bound);
+	TestEqual(TEXT("Bound: kind"), Display.Kind, FString(TEXT("DynMesh Selector (Bound)")));
+	TestTrue(TEXT("Bound: drawn on the box"), Display.bHasMesh);
+	TestEqual(TEXT("Bound: the 12 box edges are highlighted, not the 6 diagonals"), Display.HighlightedEdges, 12);
+	TestEqual(TEXT("Bound: drawn as edges, so no triangle is highlighted"), Display.HighlightedTriangles, 0);
+	return true;
+}
+
+// A named Selection Output of edge type (Planar Cut's Cut, 2026-12-08): drawn as edges, with Node, Output and Layer in
+// the Summary, realised and from a Builder.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshVisualizationNamedOutputTest,
+	"PCGUtils.DynMesh.Visualization.NamedSelectorOutput", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FPCGUtilsDynMeshVisualizationNamedOutputTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshVisualizationTests;
+	using namespace PCGUtilsDynMeshDisplay;
+	UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>();
+	Cut->TransformMode = EPCGUtilsPlaneTransformMode::BoundsRelative;
+	Cut->CutOutput.bEnabled = true;
+	Cut->FillOutput.bEnabled = true;
+	const FBuilderPreview Box = BuildBuilderPreview(BoxBuilder());
+	if (!TestTrue(TEXT("The box builds"), Box.bBuilt)) { return false; }
+	for (const bool bBuilder : { false, true })
+	{
+		const TCHAR* Variant = bBuilder ? TEXT("Builder") : TEXT("Realised");
+		const FPCGDataCollection Output = bBuilder ? Run(Cut, BoxBuilder(), TEXT("In"), nullptr, NAME_None) : Run(Cut, Box.MeshData.Get(), TEXT("In"), nullptr, NAME_None);
+		const TArray<FPCGTaggedData> CutData = Output.GetInputsByPin(TEXT("Cut"));
+		if (!TestEqual(FString::Printf(TEXT("%s: one Cut Selector"), Variant), CutData.Num(), 1)) { continue; }
+		const FDisplay Display = BuildDisplay(CutData[0].Data);
+		TestEqual(FString::Printf(TEXT("%s: kind"), Variant), Display.Kind, FString(TEXT("DynMesh Selector (Bound)")));
+		TestEqual(FString::Printf(TEXT("%s: Summary names the output"), Variant), SummaryValue(Display, TEXT("Output")), FString(TEXT("Cut")));
+		TestTrue(FString::Printf(TEXT("%s: Summary names the node"), Variant), SummaryValue(Display, TEXT("Node")).Contains(TEXT("Planar Cut")));
+		TestTrue(FString::Printf(TEXT("%s: Summary names the layer"), Variant), SummaryValue(Display, TEXT("Layer")).StartsWith(TEXT("PCGUtils.PlanarCut.")));
+		TestEqual(FString::Printf(TEXT("%s: shown as edges"), Variant), SummaryValue(Display, TEXT("Shown As")), FString(TEXT("Edges")));
+		TestTrue(FString::Printf(TEXT("%s: drawn on a mesh"), Variant), Display.bHasMesh);
+		TestTrue(FString::Printf(TEXT("%s: the outline's edges are highlighted"), Variant), Display.HighlightedEdges > 0);
+		TestEqual(FString::Printf(TEXT("%s: drawn as edges, so no triangle is highlighted"), Variant), Display.HighlightedTriangles, 0);
+		TestTrue(FString::Printf(TEXT("%s: the status line names the output"), Variant), Display.StatusLine.Contains(TEXT("'Cut'")));
+		if (bBuilder) { TestTrue(TEXT("Builder: says it is a Builder preview"), Display.StatusLine.Contains(TEXT("Builder preview"))); }
+		const TArray<FPCGTaggedData> FillData = Output.GetInputsByPin(TEXT("Fill"));
+		if (TestEqual(FString::Printf(TEXT("%s: one Fill Selector"), Variant), FillData.Num(), 1))
+		{
+			const FDisplay Fill = BuildDisplay(FillData[0].Data);
+			TestEqual(FString::Printf(TEXT("%s: Fill shown as triangles"), Variant), SummaryValue(Fill, TEXT("Shown As")), FString(TEXT("Triangles")));
+			TestTrue(FString::Printf(TEXT("%s: Fill highlights the cap"), Variant), Fill.HighlightedTriangles > 0);
+		}
+	}
+	return true;
+}
+
+// Select | Expand and Select | Contract draw compact with the designer's icons (2026-12-08). The PCG editor resolves
+// compact icons in "PCGEditorStyle", so the names must resolve there, to our SVGs, and the node must stay the same class.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsExpandContractCompactIconTest,
+	"PCGUtils.DynMesh.ExpandContract.CompactIcons", PCGUtilsDynMeshVisualizationTests::Flags)
+bool FPCGUtilsExpandContractCompactIconTest::RunTest(const FString&)
+{
+	UPCGDynMeshExpandContractSelectionSettings* Settings = NewObject<UPCGDynMeshExpandContractSelectionSettings>();
+	const ISlateStyle* PCGStyle = FSlateStyleRegistry::FindSlateStyle(TEXT("PCGEditorStyle"));
+	if (!TestNotNull(TEXT("PCGEditorStyle is registered"), PCGStyle)) { return false; }
+
+	for (const bool bContract : { false, true })
+	{
+		const TCHAR* Name = bContract ? TEXT("Contract") : TEXT("Expand");
+		Settings->bContract = bContract;
+		FName Icon;
+		TestTrue(FString::Printf(TEXT("%s draws compact"), Name), Settings->ShouldDrawNodeCompact());
+		TestTrue(FString::Printf(TEXT("%s supplies an icon"), Name), Settings->GetCompactNodeIcon(Icon));
+		TestEqual(FString::Printf(TEXT("%s icon name"), Name), Icon,
+			bContract ? PCGDynMeshExpandContractSelectionConstants::ContractCompactIcon : PCGDynMeshExpandContractSelectionConstants::ExpandCompactIcon);
+		const FSlateBrush* Brush = PCGStyle->GetOptionalBrush(Icon, nullptr, nullptr);
+		if (TestNotNull(FString::Printf(TEXT("%s icon resolves in PCGEditorStyle"), Name), Brush))
+		{
+			const FString Resource = Brush->GetResourceName().ToString();
+			TestTrue(FString::Printf(TEXT("%s brush is the designer's SVG (%s)"), Name, *Resource),
+				Resource.EndsWith(FString::Printf(TEXT("PCGUtils_Icons_Selection_%s.svg"), Name)) && FPaths::FileExists(Resource));
+			TestEqual(FString::Printf(TEXT("%s brush is 22 x 22 like the engine's compact Convert"), Name), FVector2D(Brush->GetImageSize()), FVector2D(22.0, 22.0));
+		}
+		TestNotNull(FString::Printf(TEXT("%s icon is in the PCGUtils style too"), Name), FPCGUtilsEditorStyle::Get().GetOptionalBrush(Icon, nullptr, nullptr));
+	}
+	TestEqual(TEXT("Every PCGUtils compact icon is listed"), FPCGUtilsEditorStyle::GetCompactNodeIconNames().Num(), 2);
+	for (const FName& Icon : FPCGUtilsEditorStyle::GetCompactNodeIconNames())
+	{
+		TestNotNull(FString::Printf(TEXT("%s resolves in PCGEditorStyle"), *Icon.ToString()), PCGStyle->GetOptionalBrush(Icon, nullptr, nullptr));
+	}
+	// Saved graphs: same class, same pins in both representations, the amount still a property.
+	TestNotNull(TEXT("Iterations is still a property"), UPCGDynMeshExpandContractSelectionSettings::StaticClass()->FindPropertyByName(TEXT("Iterations")));
 	return true;
 }
 

@@ -6,6 +6,7 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Elements/Selections/PCGDynMeshPolygroupSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
+#include "Factories/PCGUtilsDynMeshSelectorOutputs.h"
 
 #include "PCGUtilsDynMeshResultSelectionFactory.generated.h"
 
@@ -205,6 +206,9 @@ namespace PCGUtilsDynMeshRegionLayers
 		/** Category tag on the emitted Selector; None adds none. */
 		FName Tag = NAME_None;
 		bool bIncludeAdjacentVertices = false;
+		/** Select with Rule instead of Category (what the category means can depend on node options). */
+		bool bUseRule = false;
+		FPCGUtilsDynMeshLayerRule Rule;
 	};
 
 	/**
@@ -243,6 +247,26 @@ public:
 	/** Boolean Overlapping only: in the Vertex domain also the other corners of the faces touching the rim. */
 	UPROPERTY()
 	bool bIncludeAdjacentVertices = false;
+
+	/**
+	 * A named Selection Output (2026-12-08): select with Rule instead of Category. Every node output on its own pin uses
+	 * this; Category stays for the combined legacy Selector pin of Planar Cut and Boolean.
+	 */
+	UPROPERTY()
+	bool bUseRule = false;
+
+	UPROPERTY()
+	FPCGUtilsDynMeshLayerRule Rule;
+
+	/** Display only (inspection Summary), not part of the cache identity: the node and the output pin that emitted it. */
+	UPROPERTY()
+	FString SourceNode;
+
+	UPROPERTY()
+	FName OutputLabel = NAME_None;
+
+	/** What this Selector natively selects: edges for an outline, rim or seam, faces otherwise. Used to draw it. */
+	UE::Geometry::EGeometryElementType GetNaturalElementType() const;
 
 protected:
 	virtual UE::Geometry::EGeometryElementType GetNativeElementTypeForDomainInternal(

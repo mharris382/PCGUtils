@@ -111,6 +111,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
+	/** The cap: the selected faces moved to their new place (region value 1). What Iterations feeds back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cap"))
+	FPCGUtilsDynMeshSelectorOutputSettings CapOutput;
+
+	/** The sides: the new faces joining the cap to where it was (region value 2). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Sides"))
+	FPCGUtilsDynMeshSelectorOutputSettings SidesOutput;
+
+	/** The edges between the cap and the sides. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cap Rim"))
+	FPCGUtilsDynMeshSelectorOutputSettings CapRimOutput;
+
+	/** The edges where the sides meet the rest of the mesh, plus the sides' open edges. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Base Rim"))
+	FPCGUtilsDynMeshSelectorOutputSettings BaseRimOutput;
+
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
+	virtual FName GetIterationFeedbackOutput() const override { return TEXT("Cap"); }
+	virtual bool SupportsInlineTransform() const override { return true; }
+
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
 	{
 		OutElementType = UE::Geometry::EGeometryElementType::Face;

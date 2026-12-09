@@ -71,3 +71,24 @@ separate evidence; the final verification record identifies which completed.
 ## Verified result
 
 33 targeted editor tests passed against the final binaries, including independent nonuniform output ownership. UAT and final incremental UBT builds passed Win64 editor, Development and Shipping. The binary-only update is installed in PCGUtilsExampleProject; its native file hashes match the tested package, 187 retained Content files are unchanged, and startup verified the new classes/defaults with no project C++ modules or implementation source. The photographed museum graph remains unmodified and visually unverified; D52 remains open.
+
+
+## Builders realised without seeds (2026-12-08)
+
+`DynMesh | Realize Builders` has a `No Seeds` mode with a `Space` setting. `DynMesh | To Points` and `DynMesh | Apply
+Points By Vertex ID` have a matching `Builder Space` setting for Builder inputs. All three use one seedless build
+context (`PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext`). The output is DynMesh data, so it is always
+target-actor-local.
+
+- **Actor Local.** The Builder origin is the identity of the actor-local frame. The mesh follows the actor's
+  translation, rotation and scale, and is exact for any actor transform.
+- **World.** The Builder origin is the world origin, expressed in the actor-local frame as
+  `FTransform::Identity.GetRelativeTransform(ActorTransform)`. This is the same formula seed placement uses, so it
+  has the same D52 limit: an actor that is turned and non-uniformly scaled would need shear. The tests use a moved,
+  turned and uniformly scaled actor, where this is exact. When the D52 exact affine seed placement lands, World
+  placement should switch with it, because both build on the same helper.
+- **Apply Points By Vertex ID on a Builder.** The points are read in Builder Space, after `Convert To Local Space` as
+  on a mesh. When the realisation is not that same seedless build, the points are carried by an exact affine
+  `FMatrix`: the inverse of the authored seed transform, then this seed's transform. If that does not fit, the
+  Builder frames are used instead. Normals are transformed by the inverse transpose. Every vertex is verified before
+  the map is used.

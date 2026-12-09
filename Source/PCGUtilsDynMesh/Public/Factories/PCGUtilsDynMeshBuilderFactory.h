@@ -23,6 +23,29 @@ namespace PCGUtilsDynMeshBuilderFactoryConstants
 	inline const FName BuildersInputPin = TEXT("Builders");
 }
 
+/**
+ * Where a Builder realised with no seed point lands (DynMesh | Realize Builders in No Seeds mode, DynMesh | To Points and
+ * DynMesh | Apply Points By Vertex ID on a Builder). The words are the plugin's usual World / Actor Local pair.
+ *
+ * The result is DynMesh data, so its vertices are always in the PCG target actor's local frame (the module default);
+ * the choice decides where the Builder's own origin sits in that frame.
+ */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshBuilderSpace : uint8
+{
+	/**
+	 * The Builder's origin is the PCG actor's origin: the mesh follows the actor, including its rotation and scale. Its
+	 * vertices are the Builder's own coordinates, unchanged.
+	 */
+	ActorLocal UMETA(DisplayName="Actor Local"),
+
+	/**
+	 * The Builder's origin is the world origin, axis-aligned and unscaled: moving, turning or scaling the actor does
+	 * not move the mesh in the world. Realised exactly like a seed point at the world origin.
+	 */
+	World UMETA(DisplayName="World")
+};
+
 USTRUCT(meta=(PCG_DataTypeDisplayName="DynMesh Builder"))
 struct FPCGUtilsDynMeshBuilderFactoryDataTypeInfo : public FPCGUtilsDynMeshFactoryDataTypeInfo
 {
@@ -60,6 +83,19 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshBuildContext
 	FBox FittingBounds = FBox(ForceInit);
 	const FTransform& GetFittingTransform() const { return bHasFittingTarget ? FittingTransform : SeedTransform; }
 	const FBox& GetFittingBounds() const { return bHasFittingTarget ? FittingBounds : SeedLocalBounds; }
+
+	/**
+	 * Realised with no seed point: the Builder as authored. SeedTransform is then the Builder's origin in the
+	 * target-actor-local frame (identity for Actor Local, the world origin for World) and SeedLocalBounds the fallback
+	 * box (PCGUtilsDynMeshBuilderRealization::GetAuthoredFallbackBounds). A leaf builds at its authored size: its Local
+	 * Transform applies, its Scale To Fit, Justification, Padding and Orientation do not. A Refit/Retarget scope (a
+	 * fitting target) still fits, which is what a Refit with a Target asks for.
+	 */
+	bool bAuthored = false;
+	EPCGUtilsDynMeshBuilderSpace AuthoredSpace = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
+
+	/** True when leaves build at their authored size: no seed, and no fitting target scoped by a Refit. */
+	bool IsAuthored() const { return bAuthored && !bHasFittingTarget; }
 };
 
 /**

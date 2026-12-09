@@ -14,7 +14,7 @@
 #include "Elements/PCGSelectorConstant.h"
 #include "Elements/Selections/PCGBuildDynMeshSelection.h"
 #include "Elements/Selections/PCGDynMeshBoundsSelectionFactory.h"
-#include "Elements/Selections/PCGDynMeshSelectionFactoryGroup.h"
+#include "Compound/PCGDynMeshCompoundSelector.h"
 #include "Elements/Selections/PCGDynamicMeshSelectionBase.h"
 #include "GameFramework/Actor.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
@@ -274,8 +274,8 @@ bool FPCGUtilsSelectorsDynMeshPinsTest::RunTest(const FString&)
 
 	// The selector-combining node takes the wrapper as a child like any other DynMesh selector.
 	{
-		UPCGDynMeshSelectionFactoryGroupProviderSettings* Or = NewObject<UPCGDynMeshSelectionFactoryGroupProviderSettings>();
-		Or->Mode = EPCGUtilsDynMeshSelectionFactoryGroupMode::Or;
+		UPCGDynMeshCompoundSelectorSettings* Or = NewObject<UPCGDynMeshCompoundSelectorSettings>();
+		Or->Mode = EPCGUtilsCompoundSelectorMode::Or;
 		const UPCGUtilsDynMeshSelectionFactoryData* Group = FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(Run(Or, {
 			{ PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, WrapForDynMesh(StripBounds(EContain::Center)) },
 			{ PCGUtilsDynMeshSelectionFactoryConstants::FactoriesInputPin, MeshBounds } }));

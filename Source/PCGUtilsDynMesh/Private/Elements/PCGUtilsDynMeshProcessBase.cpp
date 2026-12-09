@@ -13,6 +13,7 @@
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
 #include "Factories/PCGUtilsDynMeshProcessBuilderFactory.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "Materials/MaterialInterface.h"
 #include "PCGContext.h"
@@ -143,6 +144,104 @@ void UPCGUtilsDynMeshProcessBaseSettings::AddProcessOperationToCrc(FArchiveCrc32
 	// FArchiveCrc32 is itself a valid FArchive, so UObject::Serialize walks every reflected setting for us -
 	// the same trick UPCGPrimitiveBuilderFactoryData uses to avoid hand-listing properties.
 	const_cast<UPCGUtilsDynMeshProcessBaseSettings*>(this)->Serialize(Ar);
+	AddSelectorOutputsToCrc(Ar);
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::AddSelectorOutputsToCrc(FArchiveCrc32& Ar) const
+{
+	// The toggles and tags are reflected and so already serialized; the layer name may be automatic (path-based, not a
+	// property) and the rules depend on other options, so both are added here. Nothing is added with no output enabled,
+	// so nodes that never enable one keep their cache keys.
+	const TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Enabled = GetEnabledSelectorOutputs();
+	if (Enabled.IsEmpty()) { return; }
+	FString LayerName = GetSelectorOutputLayerName().ToString();
+	Ar << LayerName;
+	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Enabled)
+	{
+		FName Id = Output.Id;
+		FName Tag = Output.GetTag();
+		Ar << Id << Tag;
+		Output.Rule.AddToCrc(Ar);
+	}
+}
+
+TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> UPCGUtilsDynMeshProcessBaseSettings::GetEnabledSelectorOutputs() const
+{
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	Declared.RemoveAll([](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output) { return !Output.IsEnabled(); });
+	return Declared;
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::AppendSelectorOutputPins(TArray<FPCGPinProperties>& Pins) const
+{
+	// Called at the end of every OutputPinProperties override in the hierarchy; each call moves the named pins to the
+	// end, so they always follow the node's own pins whichever override ran last.
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	Pins.RemoveAll([&Declared](const FPCGPinProperties& Pin)
+	{
+		return Declared.ContainsByPredicate([&Pin](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output) { return Output.PinLabel == Pin.Label; });
+	});
+	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Declared)
+	{
+		if (!Output.IsEnabled()) { continue; }
+		Pins.Emplace(Output.PinLabel, FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true,
+			/*bAllowMultipleData=*/true, Output.Tooltip);
+	}
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::IsSelectorOutputPin(FName Label) const
+{
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	return Declared.ContainsByPredicate([Label](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output) { return Output.PinLabel == Label; });
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::EmitSelectorOutputs(FPCGContext* Context) const
+{
+	if (!Context) { return; }
+	const TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Enabled = GetEnabledSelectorOutputs();
+	if (Enabled.IsEmpty()) { return; }
+
+	// Bound to every main result this node emitted: realised meshes, selections and Builders. A result the operation
+	// did not run on (a passthrough) has no layer, so the Selector selects nothing there.
+	TArray<const UPCGData*> Targets;
+	for (const FPCGTaggedData& Output : Context->OutputData.TaggedData)
+	{
+		if (!Output.Data) { continue; }
+		if (Output.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>() || Output.Data->IsA<UPCGDynamicMeshData>() ||
+			Output.Data->IsA<UPCGDynamicMeshSelectionData>())
+		{
+			Targets.Add(Output.Data);
+		}
+	}
+
+	FString SourceNode;
+#if WITH_EDITOR
+	SourceNode = GetDefaultNodeTitle().ToString();
+#else
+	SourceNode = GetClass()->GetName();
+#endif
+	const FName LayerName = GetSelectorOutputLayerName();
+	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Enabled)
+	{
+		UPCGDynMeshRegionLayerSelectionFactoryData* Selector = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshRegionLayerSelectionFactoryData>(Context);
+		Selector->GroupLayerName = LayerName;
+		Selector->GroupIDs.Reset();
+		Selector->bAllowMissingNamedLayer = true;
+		Selector->bUseRule = true;
+		Selector->Rule = Output.Rule;
+		Selector->SourceNode = SourceNode;
+		Selector->OutputLabel = Output.PinLabel;
+		for (const UPCGData* Target : Targets) { Selector->BoundTargets.Add(Target); }
+		FPCGTaggedData& Emitted = Context->OutputData.TaggedData.Emplace_GetRef();
+		Emitted.Data = Selector;
+		Emitted.Pin = Output.PinLabel;
+		// Only the output's own tag: the pin already says which output it is, and mesh tags would make one wire's
+		// Selectors look like several datasets to Filter Data By Tag.
+		if (!Output.GetTag().IsNone()) { Emitted.Tags.Add(Output.GetTag().ToString()); }
+	}
 }
 
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetProcessDataTypes() const
@@ -169,11 +268,16 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::InputPinPropertie
 
 TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::OutputPinProperties() const
 {
-	return {FPCGPinProperties(GetMainOutputPinLabel(), GetProcessDataTypes(), true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(GetMainOutputPinLabel(), GetProcessDataTypes(), true, true)};
+	AppendSelectorOutputPins(Pins);
+	return Pins;
 }
 
 bool UPCGUtilsDynMeshProcessBaseSettings::HasDynamicPins() const
 {
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	if (!Declared.IsEmpty()) { return true; }
 	// The concrete-output-type option needs the pins refreshed whenever a setting changes (Output Selection
 	// Data, or a shorthand switching to @Data and so refusing Builders), which is what dynamic pins give us.
 	return SupportsDeferredBuilderProcessing() || GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
@@ -182,6 +286,13 @@ bool UPCGUtilsDynMeshProcessBaseSettings::HasDynamicPins() const
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID(const UPCGPin* InPin) const
 {
 	const bool bShowConcrete = GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
+
+	// Named Selector output pins always keep their bound (gold) type. Checked first: UPCGSettings' dynamic fallback
+	// would infer the type from the first input.
+	if (InPin && InPin->IsOutputPin() && IsSelectorOutputPin(InPin->Properties.Label))
+	{
+		return InPin->Properties.AllowedTypes;
+	}
 
 	// Only a migrated node narrows its pins by what is connected, so no unmigrated process can advertise a
 	// Builder its executor cannot honour. The concrete-type option is the exception: it only ever narrows to
@@ -407,6 +518,60 @@ bool FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(
 	return true;
 }
 
+UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::CreateDeferredBuilder(
+	FPCGContext* Context,
+	const UPCGUtilsDynMeshProcessBaseSettings* Settings,
+	const UPCGUtilsDynMeshBuilderFactoryData* ChildBuilder,
+	const UPCGUtilsDynMeshSelectionFactoryData* Selector,
+	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation>& Operation,
+	const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder,
+	TConstArrayView<const UPCGData*> Dependencies)
+{
+	check(Context && Settings && ChildBuilder && Operation);
+
+	FArchiveCrc32 ConfigAr;
+	Settings->AddProcessOperationToCrc(ConfigAr);
+
+	UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator =
+		PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshProcessBuilderFactoryData>(Context);
+	Decorator->ChildBuilder = ChildBuilder;
+	Decorator->ReferenceBuilder = ReferenceBuilder;
+	Decorator->Selector = Selector;
+	Decorator->Operation = Operation;
+	Decorator->Policy = Settings->CaptureSelectionPolicy();
+	// The next node of the chain gets what it would get from this node on a realised mesh (see the enum).
+	Decorator->SelectionHandoff = Settings->bLegacyBuilderSelectionHandoff ? EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy
+		: Settings->bOutputSelectionData ? EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData
+		: EPCGUtilsDynMeshBuilderSelectionHandoff::None;
+	Decorator->OperationConfigCrc = ConfigAr.GetCrc();
+#if WITH_EDITOR
+	Decorator->ProcessLabel = Settings->GetDefaultNodeName();
+#endif
+
+	// Reuse the existing factory dependency infrastructure for cache identity rather than inventing one.
+	Decorator->AddDataDependency(ChildBuilder);
+	if (ReferenceBuilder)
+	{
+		Decorator->AddDataDependency(ReferenceBuilder);
+	}
+	if (Selector)
+	{
+		Decorator->AddDataDependency(Selector);
+	}
+	for (const UPCGData* Dependency : Dependencies)
+	{
+		Decorator->AddDataDependency(Dependency);
+	}
+
+	if (!Decorator->Prepare(Context))
+	{
+		PCGLog::LogErrorOnGraph(
+			LOCTEXT("DeferredPrepareFailed", "Deferred DynMesh process Builder preparation failed."), Context);
+		return nullptr;
+	}
+	return Decorator;
+}
+
 int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	FPCGContext* Context,
 	const UPCGUtilsDynMeshProcessBaseSettings* Settings,
@@ -417,7 +582,6 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 
 	int32 BuilderCount = 0;
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation;
-	uint32 ConfigCrc = 0;
 	const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder = nullptr;
 	TArray<const UPCGData*> ExtraDependencies;
 
@@ -449,47 +613,13 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 				return 0;
 			}
 
-			FArchiveCrc32 ConfigAr;
-			Settings->AddProcessOperationToCrc(ConfigAr);
-			ConfigCrc = ConfigAr.GetCrc();
 			ReferenceBuilder = Settings->GetDeferredReferenceBuilder(Context);
 		}
 
-		UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator =
-			PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshProcessBuilderFactoryData>(Context);
-		Decorator->ChildBuilder = ChildBuilder;
-		Decorator->ReferenceBuilder = ReferenceBuilder;
-		Decorator->Selector = Selector;
-		Decorator->Operation = Operation;
-		Decorator->Policy = Settings->CaptureSelectionPolicy();
-		// The next node of the chain gets what it would get from this node on a realised mesh (see the enum).
-		Decorator->SelectionHandoff = Settings->bLegacyBuilderSelectionHandoff ? EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy
-			: Settings->bOutputSelectionData ? EPCGUtilsDynMeshBuilderSelectionHandoff::OutputSelectionData
-			: EPCGUtilsDynMeshBuilderSelectionHandoff::None;
-		Decorator->OperationConfigCrc = ConfigCrc;
-#if WITH_EDITOR
-		Decorator->ProcessLabel = Settings->GetDefaultNodeName();
-#endif
-
-		// Reuse the existing factory dependency infrastructure for cache identity rather than inventing one.
-		Decorator->AddDataDependency(ChildBuilder);
-		if (ReferenceBuilder)
+		UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator = CreateDeferredBuilder(
+			Context, Settings, ChildBuilder, Selector, Operation, ReferenceBuilder, ExtraDependencies);
+		if (!Decorator)
 		{
-			Decorator->AddDataDependency(ReferenceBuilder);
-		}
-		if (Selector)
-		{
-			Decorator->AddDataDependency(Selector);
-		}
-		for (const UPCGData* Dependency : ExtraDependencies)
-		{
-			Decorator->AddDataDependency(Dependency);
-		}
-
-		if (!Decorator->Prepare(Context))
-		{
-			PCGLog::LogErrorOnGraph(
-				LOCTEXT("DeferredPrepareFailed", "Deferred DynMesh process Builder preparation failed."), Context);
 			continue;
 		}
 
@@ -768,6 +898,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		}
 	}
 	Settings->EmitAdditionalOutputs(Context);
+	Settings->EmitSelectorOutputs(Context);
 	return true;
 }
 

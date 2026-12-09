@@ -6,6 +6,7 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshTransforms.h"
 #include "DynamicMeshEditor.h"
+#include "PCGUtilsCustomVersion.h"
 #include "UDynamicMesh.h"
 
 namespace PCGUtilsStarPrimitive
@@ -66,7 +67,10 @@ namespace PCGUtilsStarPrimitive
 
 		int32 Triangle = 0;
 		int32 Element = 0;
-		const int32 WallGroup = 0;
+		// Groups are numbered in the order their faces are made, from 1: walls first (one per column, or one per quad
+		// with Per Quad), then the top and bottom caps. Realising a Builder renumbers groups in that same order, so a
+		// Builder chain and a realised mesh carry the same IDs. The legacy shared wall group keeps the old layout:
+		// every wall group 0, caps 1 and 2.
 		int32 NextGroup = 1;
 		if (!bFlat)
 		{
@@ -79,6 +83,7 @@ namespace PCGUtilsStarPrimitive
 				const float U0 = static_cast<float>(PerimeterAt[Index] / Perimeter);
 				const float U1 = static_cast<float>(PerimeterAt[Index + 1] / Perimeter);
 				const int32 ColumnStart = Element;
+				const int32 ColumnGroup = (bPolygroupPerQuad || bSharedWallGroup) ? 0 : NextGroup++;
 				for (int32 RingIndex = 0; RingIndex < Rings; ++RingIndex)
 				{
 					const float V = static_cast<float>(RingIndex) / (Rings - 1);
@@ -94,7 +99,7 @@ namespace PCGUtilsStarPrimitive
 					const int32 LoA = RingVertex(RingIndex, Index), LoB = RingVertex(RingIndex, Index + 1);
 					const int32 HiA = RingVertex(RingIndex + 1, Index), HiB = RingVertex(RingIndex + 1, Index + 1);
 					const int32 ELoA = ColumnStart + 2 * RingIndex, ELoB = ELoA + 1, EHiA = ELoA + 2, EHiB = ELoA + 3;
-					const int32 Group = bPolygroupPerQuad ? NextGroup++ : WallGroup;
+					const int32 Group = bPolygroupPerQuad ? NextGroup++ : ColumnGroup;
 					SetTriangle(Triangle, LoA, HiA, LoB);
 					SetTriangleUVs(Triangle, ELoA, EHiA, ELoB);
 					SetTriangleNormals(Triangle, ELoA, EHiA, ELoB);
@@ -159,6 +164,22 @@ namespace PCGUtilsStarPrimitive
 	}
 }
 
+void UPCGCreatePrimitiveStarSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	Super::Serialize(Ar);
+}
+
+void UPCGCreatePrimitiveStarSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject) &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::StarWallColumnGroups)
+	{
+		bLegacySharedWallGroup = true;
+	}
+}
+
 void UPCGCreatePrimitiveStarSettings::AppendPrimitive(UDynamicMesh* TargetMesh, const FTransform& Transform) const
 {
 	using namespace UE::Geometry;
@@ -174,6 +195,7 @@ void UPCGCreatePrimitiveStarSettings::AppendPrimitive(UDynamicMesh* TargetMesh, 
 	Generator.HeightSteps = FMath::Max(0, HeightSteps);
 	Generator.RotationDegrees = Rotation;
 	Generator.bPolygroupPerQuad = PrimitiveOptions.PolygroupMode == EGeometryScriptPrimitivePolygroupMode::PerQuad;
+	Generator.bSharedWallGroup = bLegacySharedWallGroup;
 	Generator.Generate();
 
 	// The same steps as Geometry Script's AppendPrimitive / ApplyPrimitiveOptionsToMesh (MeshPrimitiveFunctions.cpp),

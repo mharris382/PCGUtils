@@ -18,6 +18,7 @@
 #include "Elements/Fracture/PCGVoronoiFracture.h"
 #include "Elements/Selections/PCGGeometryCollectionSelectBones.h"
 #include "Elements/Selections/PCGGeometryCollectionSelectionLogic.h"
+#include "Compound/PCGGeometryCollectionCompoundSelector.h"
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
@@ -339,6 +340,84 @@ bool FPCGUtilsSelectorsConstantGCTest::RunTest(const FString&)
 	TestEqual(TEXT("All beside In Bounds: every piece"), Union(WrapForGC(MakeConstant(true)), WrapForGC(HalfBounds(EPCGUtilsSelectorContainment::Center))), Pieces);
 
 	TestEqual(TEXT("All and None never made point data"), FPCGUtilsElementPoints::GetTotalPointDataBuildCount(), BuildsBefore);
+	return true;
+}
+
+// GC | Select | AND / OR / NOT (2026-12-09): the shared compound rules over bone sets. NOT is the complement over every
+// bone of the collection, clusters and root included, as an inverted GC selection is.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsSelectorsGCCompoundTest,
+	"PCGUtils.Selectors.GC.Compound", PCGUtilsSelectorsTests::Flags)
+
+bool FPCGUtilsSelectorsGCCompoundTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsSelectorsGCTests;
+	using EContain = EPCGUtilsSelectorContainment;
+	using EMode = EPCGUtilsCompoundSelectorMode;
+
+	const UPCGGeometryCollectionData* Fractured = MakeEightPieces();
+	if (!TestNotNull(TEXT("Fractured"), Fractured))
+	{
+		return false;
+	}
+	const TArray<int32> Pieces = AllPieces(Fractured);
+	const TArray<int32> PlusX = PiecesOnPlusX(Fractured);
+	const TArray<int32> MinusX = Pieces.FilterByPredicate([&PlusX](int32 Bone) { return !PlusX.Contains(Bone); });
+	TArray<int32> Bones;
+	for (int32 Bone = 0; Bone < Fractured->GetCollection().NumElements(FGeometryCollection::TransformGroup); ++Bone)
+	{
+		Bones.Add(Bone);
+	}
+	if (!TestEqual(TEXT("Four pieces on +X"), PlusX.Num(), 4) || !TestEqual(TEXT("Four pieces on -X"), MinusX.Num(), 4))
+	{
+		return false;
+	}
+
+	UPCGGeometryCollectionSelectBonesSettings* PieceSettings = NewObject<UPCGGeometryCollectionSelectBonesSettings>();
+	PieceSettings->Mode = EPCGGeometryCollectionBoneSelectionMode::Pieces;
+	const UPCGUtilsGeometryCollectionSelectionFactoryData* AllPieceSelection =
+		FirstOutput<UPCGUtilsGeometryCollectionSelectionFactoryData>(Run(PieceSettings, {}));
+	if (!TestNotNull(TEXT("Pieces selection"), AllPieceSelection))
+	{
+		return false;
+	}
+	auto Compound = [](EMode Mode, const TArray<const UPCGData*>& Inputs, bool bInvert = false)
+	{
+		UPCGGeometryCollectionCompoundSelectorSettings* Settings = NewObject<UPCGGeometryCollectionCompoundSelectorSettings>();
+		Settings->Mode = Mode;
+		Settings->bInvertSelection = bInvert;
+		TArray<TPair<FName, const UPCGData*>> Pins;
+		for (const UPCGData* Input : Inputs)
+		{
+			Pins.Emplace(PCGUtilsGeometryCollectionSelectionFactoryConstants::SelectionInputPin, Input);
+		}
+		return FirstOutput<UPCGUtilsGeometryCollectionSelectionFactoryData>(Run(Settings, Pins));
+	};
+	auto PlusHalf = [] { return WrapForGC(HalfBounds(EContain::Center)); };
+	auto MinusHalf = [] { return WrapForGC(HalfBounds(EContain::Center, FVector(-50.0, 0.0, 0.0))); };
+	auto Minus = [](const TArray<int32>& From, const TArray<int32>& Remove) { return From.FilterByPredicate([&Remove](int32 Bone) { return !Remove.Contains(Bone); }); };
+
+	struct FCase { const TCHAR* Name; const UPCGUtilsGeometryCollectionSelectionFactoryData* Selection; TArray<int32> Expected; };
+	const TArray<FCase> Cases = {
+		{ TEXT("AND(pieces, +X half): the +X pieces"), Compound(EMode::And, { AllPieceSelection, PlusHalf() }), PlusX },
+		{ TEXT("AND(+X half, -X half): nothing"), Compound(EMode::And, { PlusHalf(), MinusHalf() }), {} },
+		{ TEXT("OR(+X half, -X half): every piece"), Compound(EMode::Or, { PlusHalf(), MinusHalf() }), Pieces },
+		{ TEXT("NOT(+X half): every bone but the +X pieces"), Compound(EMode::Not, { PlusHalf() }), Minus(Bones, PlusX) },
+		{ TEXT("AND(pieces, NOT(+X half)): the -X pieces (what Subtract did)"), Compound(EMode::And, { AllPieceSelection, Compound(EMode::Not, { PlusHalf() }) }), MinusX },
+		{ TEXT("AND(pieces, +X half) with the node's Invert: every bone but the +X pieces"), Compound(EMode::And, { AllPieceSelection, PlusHalf() }, true), Minus(Bones, PlusX) },
+		{ TEXT("AND(pieces, inverted +X half): an input's own Invert applies first"),
+			Compound(EMode::And, { AllPieceSelection, WrapForGC(HalfBounds(EContain::Center), FPCGUtilsGeometryCollectionPointConversion(), true) }), MinusX },
+	};
+	for (const FCase& Case : Cases)
+	{
+		if (TestNotNull(*FString::Printf(TEXT("%s: the node emits a selection"), Case.Name), Case.Selection))
+		{
+			bool bSucceeded = false;
+			TArray<int32> Expected = Case.Expected;
+			Expected.Sort();
+			TestEqual(Case.Name, Resolve(Case.Selection, Fractured, &bSucceeded), Expected);
+			TestTrue(*FString::Printf(TEXT("%s: evaluated"), Case.Name), bSucceeded);
+		}
+	}
 	return true;
 }
 

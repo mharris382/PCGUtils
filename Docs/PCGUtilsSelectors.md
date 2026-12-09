@@ -45,6 +45,7 @@ node's Conversion if the old node's was not the default.
 | `Selector \| To Voxel`, `To DynMesh`, `To GC` | PCGUtilsSelectors (`Elements/PCGSelectorConversions.h`) | `UPCGUtilsSelectorConversionSettings` and its three nodes: Selectors in, one domain selector out per input (input order, input tags). Each holds its domain's Conversion; To DynMesh also holds Priority. The module registers them as conversions at startup. |
 | `Selector \| In Bounds` | PCGUtilsSelectors | The first point selector: data, operation, box maths and node. |
 | `Selector \| All`, `Selector \| None` | PCGUtilsSelectors (`Elements/PCGSelectorConstant.h`, `Selectors/PCGUtilsConstantPointSelector.h`) | The constant point selector and its node: everything or nothing. |
+| AND / OR / NOT of every family | PCGUtilsSelectors (`Compound/`) | The shared compound core and one typed node per family: DynMesh, GC, Voxel, Selector. See "Compound selectors". |
 
 Dependencies run one way: PCGUtilsCore, then the domain modules, then PCGUtilsSelectors. No domain module knows
 point selectors exist, and PCGUtilsCore holds no selector.
@@ -95,15 +96,92 @@ Vertices, Edges, Triangles): test that element type, then convert to the consume
 not have it: its point selector already tests whichever element its Conversion stands up as points. To test a
 point selector on a fixed element type, feed it through an `AND` with Selection Domain set.
 
+Edge-native DynMesh selectors hide Selection Domain: they always test edges and convert. `Select | PolyGroup Edges`
+(2026-12-07) is one: it selects the edges between two PolyGroups (the modelling edges, never a quad's diagonal),
+optionally from a named PolyGroup layer, with or without open boundary edges, or only the outline of one group or the
+border between two. On a vertex or face consumer it gives the any-adjacent vertices or faces, then Invert. See
+`PCGUtilsDynMesh.md`, "PolyGroup Edges" and the recipe "bevel the quad edges only".
+
 ## Selector | In Bounds
 
 Input pin `Bounds` (points, required). Selects what lies in the bounds of any point on it, each point's Bounds
 Min / Max placed by its transform. `Expand` grows every bound in world units (negative shrinks; a bound shrunk
 inside out is skipped with a warning). No points on the pin selects nothing (with Invert, everything).
 
-`Priority` is a setting of `Selector | To DynMesh` only. It never changes what is selected: DynMesh tests higher
-Priority first where several selectors share a pin. Voxel and GC join several selectors on a pin as "any of them",
-so their To nodes have no Priority.
+`Priority` is a setting of `Selector | To DynMesh` only. It never changes what is selected, only the order selectors
+are asked in. Selectors arrive from a pin lowest Priority first (`GetInputFactories`); the DynMesh consumers (Realize
+Selection, `Select | AND / OR / NOT`) re-sort them highest first. Voxel and GC join several selectors on a pin as
+"any of them", so their To nodes have no Priority. Since 2026-12-09 a compound selector's Priority is not part of its
+cache identity (see "Compound selectors").
+
+## Compound selectors: AND, OR, NOT
+
+One node per selector family, all on one shared core (`Compound/PCGUtilsCompoundSelectors.h`, 2026-12-09). The
+pins are hard typed: each family's node takes and puts out only its own family's selector, and the editor refuses a
+wire from another family. The exception is a Selector (a spatial selector of no domain) dropped on a DynMesh, GC or
+Voxel compound's pin: the matching `Selector | To` node is inserted, as on any pin of that type.
+
+| Family | Palette entries | Node (class) | Input pin | Output |
+|---|---|---|---|---|
+| DynMesh | `Select \| AND`, `Select \| OR`, `Select \| NOT` | `UPCGDynMeshCompoundSelectorSettings` | `Selectors` | DynMesh Selector (or a Selection, with Candidates, in the Selection representation) |
+| GC | `GC \| Select \| AND`, `OR`, `NOT` | `UPCGGeometryCollectionCompoundSelectorSettings` | `Selection` | GC Selection |
+| Voxel | `Voxel \| Select \| AND`, `OR`, `NOT` | `UPCGVoxelCompoundSelectorSettings` | `Selectors` | Voxel Selector |
+| Selector | `Selector \| AND`, `OR`, `NOT` | `UPCGUtilsCompoundPointSelectorSettings` | `Selectors` | Selector |
+
+The rules every family shares:
+
+- AND and OR take any number of selectors on their one multi-connection pin. NOT takes exactly one. Anything else
+  is an error that names the node, the pin and the count, for example `Selector | NOT: NOT takes exactly one
+  selector on its 'Selectors' pin; 2 are connected. Use AND or OR to combine several, then NOT the result.` and
+  the node puts out nothing.
+- Each input's own Invert is applied before the inputs are combined; the node's Invert (where it has one) after.
+- Evaluation is lazy. Per element (DynMesh, Voxel) an element stops being asked about as soon as its answer is
+  known. Per set (GC, Selector) the inputs are evaluated one after another and the rest are skipped once the whole
+  result is settled (AND already empty, OR already everything). A skipped input's own errors are then not reported.
+- A compound's cache identity is its mode and its inputs' identities, in order. Priority is not part of it
+  (`PriorityAffectsResult()` is false): it can never change a compound's answer.
+
+Family details:
+
+- **DynMesh** (moved from PCGUtilsDynMesh with redirects, see below) keeps everything it had: Selection Domain,
+  Invert, the Selection representation with its Candidates pin, bound compositors (a gold output when an input is
+  bound), Builder parity, and the old preset indices. It tests per element in the consumer's type.
+- **GC** sees each input as a bone set and combines the sets. NOT is the complement over every bone of the
+  collection, clusters and root included, as an inverted GC selection is. Subtract is `AND(A, NOT(B))`.
+- **Voxel** tests per cell, filled or empty. Its node has Invert and Priority.
+- **Selector** combines per element of whatever domain it is converted to: each input is reduced to one answer per
+  element with the To node's match rule and its own Invert first, then combined. So `Selector | AND` over two
+  Selectors answers like the domain's own AND over the same two, converted. When every input has a constant answer
+  (`Selector | All / None`) the compound has one too.
+
+What the consumers do with several selectors on one pin is unchanged:
+
+| Consumer pin | Several selectors mean |
+|---|---|
+| DynMesh (Realize Selection) | all must pass (AND) |
+| GC (every executor's Selection pin) | union (OR), through `EvaluateAndUnion` |
+| Voxel (every Selector pin) | any of them (OR) |
+| Selector compound | as its mode says |
+
+**Deprecated: `GC | Select | Logic`** (`UPCGGeometryCollectionSelectionLogicSettings`, PCGUtilsFracture). Hidden from
+the palette since 2026-12-09. Saved nodes still load and run exactly as before, A/B pins, XOR and Subtract
+included; they are not upgraded automatically. Rebuild with the GC compounds: Subtract is `AND(A, NOT(B))`, XOR is
+`AND(OR(A, B), NOT(AND(A, B)))`.
+
+**Redirects** (`Config/DefaultPCGUtils.ini`): the DynMesh node was `UPCGDynMeshSelectionFactoryGroupProviderSettings`
+in PCGUtilsDynMesh, its data `UPCGDynMeshSelectionFactoryGroupData`, its enum
+`EPCGUtilsDynMeshSelectionFactoryGroupMode`; all three redirect to the PCGUtilsSelectors names, and the enum values
+(And, Or, Not) are the same. Code outside PCGUtilsSelectors that described the old group reads it through
+`UPCGUtilsDynMeshSelectionFactoryData::GetCompositionLabel()` and `GetChildSelectors()`.
+
+The Selector pin wears the same selector icon as the DynMesh and Voxel Selector pins (registered by PCGUtilsEditor);
+its colour stays the neutral slate.
+
+Tests: `PCGUtils.Selectors.Compound.*` (Selector and Voxel truth tables, NotArityError, HardTypedPins,
+CacheIdentity, Redirects, Palette, DynMeshInPainterSwitch, SelectorPinIcons), `PCGUtils.Selectors.GC.Compound`,
+and the DynMesh semantics, Bind and parity tests, which moved here with the node under their old names
+(`PCGUtils.DynMesh.SelectorSemantics.*`, `PCGUtils.DynMesh.BindSelection.*`,
+`PCGUtils.DynMesh.BuilderParity.DesignerStarBevelDeleteExtrude`, `.BoundSelectors`).
 
 ## Selector | All and Selector | None
 

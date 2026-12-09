@@ -115,6 +115,17 @@ public:
 	{ return BevelDistance.IsConstant() && (!bClampOverlap || MinimumBevelDistance.IsConstant()) && (!bFilterByFaceAngle || FaceAngleComparison.ThresholdInput == EPCGUtilsDynMeshInputValueType::Constant); }
 	virtual FText GetBuilderInputRejectionReason() const override;
 
+	/** The new faces the bevel made (region value 1). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Faces"))
+	FPCGUtilsDynMeshSelectorOutputSettings BevelFacesOutput;
+
+	/** The border of the bevel: the edges between the new faces and the rest, plus their open edges. Both rails together. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Border"))
+	FPCGUtilsDynMeshSelectorOutputSettings BevelBorderOutput;
+
+	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
+	virtual bool SupportsInlineTransform() const override { return true; }
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* InContext) const override;
 	virtual FName GetMainInputPinLabel() const override;
@@ -154,6 +165,14 @@ public:
 protected:
 	virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh,
 		const UE::Geometry::FGeometrySelection* Selection, TArray<int32>& OutResultTriangles) const override;
+	/** Bevel Faces are the result faces. */
+	virtual bool ApplyPass(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+		const FPCGUtilsDynMeshTopologyPass& Pass, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override
+	{
+		const bool bOk = Apply(Mesh, Selection, OutResult.ResultTriangles);
+		OutResult.PrimaryTriangles = OutResult.ResultTriangles;
+		return bOk;
+	}
 
 private:
 	/** Only set on Execute's stack-local operation copy, never on the shared captured operation. */

@@ -3,6 +3,7 @@
 #include "Elements/Fracture/PCGFractureGeometryCollection.h"
 
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsFractureProvider.h"
@@ -109,15 +110,21 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 		return true;
 	}
 
+	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGFractureGeometryCollectionConstants::CollectionInputPin))
 	{
+		++DataIndex;
 		const UPCGGeometryCollectionData* InputData = Cast<const UPCGGeometryCollectionData>(Input.Data);
 		if (!InputData || !InputData->HasCollection())
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("InvalidInput", "Fracture GC skipped an input with no valid Geometry Collection."),
 				Context);
+			continue;
+		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *InputData, DataIndex))
+		{
 			continue;
 		}
 
