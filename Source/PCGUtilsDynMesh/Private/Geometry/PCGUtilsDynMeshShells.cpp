@@ -8,6 +8,7 @@
 #include "GeometryScript/MeshBooleanFunctions.h"
 #include "Selections/MeshConnectedComponents.h"
 #include "UDynamicMesh.h"
+#include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
 namespace PCGUtilsDynMeshShells
