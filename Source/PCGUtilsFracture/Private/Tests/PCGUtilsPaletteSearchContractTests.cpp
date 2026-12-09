@@ -101,6 +101,7 @@ namespace PCGUtilsPaletteSearchContract
 				Class->GetName() != TEXT("PCGPathOffsetSettings") &&
 				Class->GetName() != TEXT("PCGSwizzleBoundsSettings") &&
 				Class->GetName() != TEXT("PCGGetMPCValuesSettings") &&
+				Class->GetName() != TEXT("PCGAssignStaticMeshesSettings") &&
 				Class->GetName() != TEXT("PCGUtilsBitPackAttributesSettings") &&
 				Class->GetName() != TEXT("PCGGetActorBakeSaveParametersSettings") &&
 				// A DynMesh-family node that lives in PCGUtilsComponents (named, not linked: no dependency).
@@ -173,6 +174,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	bool bFoundPathOffset = false;
 	bool bFoundSwizzleBounds = false;
 	bool bFoundGetMPCValues = false;
+	bool bFoundAssignStaticMeshes = false;
 	bool bFoundBitPack = false;
 	TArray<FString> SaveParameterLabels;
 	bool bFoundPaintPoints = false;
@@ -213,6 +215,16 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 			TestEqual(TEXT("Params category"), Entry.Category, FString(TEXT("PCGUtils|Params")));
 			TestEqual(TEXT("Get MPC Values palette label"), Entry.Label, FString(TEXT("Param | Get MPC Values")));
 			TestTrue(TEXT("Search finds Get MPC Values by its full name"), Matches(Entry.SearchText, TEXT("material parameter collection")));
+			continue;
+		}
+		if (Entry.ClassName == TEXT("PCGAssignStaticMeshesSettings"))
+		{
+			bFoundAssignStaticMeshes = true;
+			TestEqual(TEXT("Assign Static Meshes category"), Entry.Category, FString(TEXT("PCGUtils|Params")));
+			TestEqual(TEXT("Assign Static Meshes palette label"), Entry.Label, FString(TEXT("Param | Assign Static Meshes")));
+			TestTrue(TEXT("Search finds Assign Static Meshes by 'static mesh component'"), Matches(Entry.SearchText, TEXT("static mesh component")));
+			TestTrue(TEXT("Search finds Assign Static Meshes by 'bake'"), Matches(Entry.SearchText, TEXT("bake")));
+			TestFalse(TEXT("Assign Static Meshes subtitle is not a qualified enum value"), Entry.Subtitle.Contains(TEXT("::")));
 			continue;
 		}
 		if (Entry.ClassName == TEXT("PCGUtilsBitPackAttributesSettings"))
@@ -440,6 +452,7 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	TestTrue(TEXT("Path | Offset is registered"), bFoundPathOffset);
 	TestTrue(TEXT("Swizzle Bounds is registered"), bFoundSwizzleBounds);
 	TestTrue(TEXT("Get MPC Values is registered"), bFoundGetMPCValues);
+	TestTrue(TEXT("Assign Static Meshes is registered"), bFoundAssignStaticMeshes);
 	TestTrue(TEXT("Bit Pack Attributes is registered"), bFoundBitPack);
 	TestTrue(*FString::Printf(TEXT("Save parameters entries are Get Actor Bake Save Parameters and Write Save Parameters, nothing else (found: %s)"), *FString::Join(SaveParameterLabels, TEXT(", "))),
 		SaveParameterLabels == TArray<FString>{TEXT("Param | Get Actor Bake Save Parameters"), TEXT("Param | Write Save Parameters")});

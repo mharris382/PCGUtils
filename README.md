@@ -531,6 +531,15 @@ It marks the package dirty and deliberately **does not save it** — a batch run
 rather than once per asset. The node is editor-only, main-thread, and never cached, because it writes to state
 that PCG's cache cannot see.
 
+### Assigning baked meshes to components
+
+**Param | Assign Static Meshes** puts baked meshes onto Static Mesh Components already in the level, pairing
+each mesh with a component by label (a `@Data.Label` carried through Save Static Mesh, or the asset's name). With
+Clear Unmatched, a component whose label got no mesh this run is emptied, also when the bake branch did not run.
+It sets the mesh directly, skips components that already have it, and sends no property-changed notification, so
+an editor graph that regenerates on change is not set off by its own result. See
+[Docs/PCGUtils/AssignStaticMeshes.md](Docs/PCGUtils/AssignStaticMeshes.md).
+
 ### Data caching
 
 **Save PCG Cache Data** / **Get PCG Cache Data**, with the `PCGDataCacheComponent`, persist PCG data into cache
@@ -722,6 +731,7 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtils/PathOffset.md` | `Path \| Offset`: Clipper2 offsets of closed paths, parallel paths and outlines of open ones, attribute inheritance |
 | `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md` | `DynMesh \| Extrude Along Path`: profile and mesh sweeps, mitred corners, the side convention |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
+| `Docs/PCGUtils/AssignStaticMeshes.md` | `Param \| Assign Static Meshes`: assigning baked meshes to existing Static Mesh Components by label, clearing, regeneration safety |
 | `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters` / `Get Actor Bake Save Parameters`: bake settings or node fallback, derived names, labels, replacing the BakeMesh reference subgraphs |
 
 Full node and API reference documentation is planned for a dedicated documentation site; this README is an
