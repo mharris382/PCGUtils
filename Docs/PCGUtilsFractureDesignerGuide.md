@@ -375,7 +375,16 @@ in the source mesh's local space.
 
 The points came from an earlier collection state. Reconnect **GC | Bones To Points** after the most recent
 fracture or prune, then rebuild the filtered selection. Do not reuse recorded bone points across a topology
-change.
+change. Points carrying `GC_DataId` that match no GC input are ignored with a warning giving the count, rather
+than failing; moving bones (Transform Bones, Explode, Project Bones) does not make points stale.
+
+### Points from several GCs
+
+Points from several GCs can be filtered and merged into one point data before **Bones From Points**,
+**Transform Bones** or **Apply Points By Bone**: each point carries `GC_DataId`, and each GC takes only its own
+points. If the node warns that its point data carries no Data Id Attribute, the points were made without it (or
+the attribute was renamed or removed on the way); every point is then offered to every GC, which is only right
+when there is one GC.
 
 ### The editor becomes slow or the result has too many triangles
 

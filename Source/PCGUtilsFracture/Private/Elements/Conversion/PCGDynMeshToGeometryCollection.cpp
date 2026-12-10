@@ -242,8 +242,10 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 	}
 
 	bool bProducedAnything = false;
+	int32 BatchIndex = INDEX_NONE;
 	for (FBatch& Batch : Batches)
 	{
+		++BatchIndex;
 		if (Batch.Meshes.IsEmpty())
 		{
 			continue;
@@ -274,8 +276,11 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 
 		// Publishing rather than initialising directly is what gives the collection its Level attribute, its
 		// per-bone ids and its material sections - the guarantees every downstream selector relies on.
+		// The batch index separates two identical meshes on this node, so each still gets its own GC_DataId.
+		FPCGUtilsGeometryCollectionPublishOptions BatchPublishOptions = PublishOptions;
+		BatchPublishOptions.LineageSeed = static_cast<uint64>(BatchIndex);
 		UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(
-			Context, Collection, MoveTemp(Batch.Materials), PublishOptions);
+			Context, Collection, MoveTemp(Batch.Materials), BatchPublishOptions);
 		if (!OutputData)
 		{
 			continue;

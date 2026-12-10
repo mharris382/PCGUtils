@@ -361,7 +361,8 @@ identity is written unconditionally - it is the contract with `Select Bones From
 a selection without it:
 
 ```
-always:   GC_BoneIndex  GC_SourceId  GC_SourceRevision  GC_SourceStateId
+always:   GC_BoneIndex  GC_DataId  GC_SourceId  GC_SourceRevision  GC_SourceStateId
+opt-in:   GC_DataId on @Data (Output Data Id On Data Domain)
 opt-in:   GC_ParentIndex  GC_HierarchyLevel  GC_GeometryIndex  GC_BoundsVolume
 opt-in:   GC_IsExterior  GC_ExposureRatio
           GC_ExteriorArea  GC_InteriorArea
@@ -441,10 +442,14 @@ Bounds overlap against a volume, distance from a point, `Difference`, an attribu
 
 Filtered points in. Duplicate, negative and out-of-range indices are dropped with a warning.
 
-**Points must come from the same collection state being selected against.** If you fracture again between
-steps 6 and 8, the indices become meaningless and the node fails with an error naming both revisions rather
-than silently selecting the wrong pieces. Re-run `GC Bones To Points` on the collection you actually intend to
-select on.
+**Points must come from the collection they are applied to.** Each point carries `GC_DataId`, so points from
+several GCs can be filtered and merged into one point data: each GC takes only its own points (see
+[Collection identity](#collection-identity)). If you fracture or prune again between steps 6 and 8, the old
+points match nothing on the new GC; they are ignored, with one warning giving the count. Re-run
+`GC Bones To Points` on the collection you actually intend to select on.
+
+Points with no `GC_DataId` (made before it existed, or with **Data Id Attribute** set to a name they lack) are
+checked against `GC_SourceStateId` as before, and a mismatch is an error naming both revisions.
 
 ### 9. `Prune GC`
 
@@ -728,9 +733,38 @@ is why the graph works at translated, rotated and scaled source transforms rathe
 Every `GC` data carries `CollectionId` (the lineage), `Revision` (a counter for diagnostics) and `StateId`
 (unique per exact state). Fracture and Prune both publish a new state, because both reindex bones.
 
-`StateId` is the authoritative check. A bone index from one state applied to another does not fail on its own —
-it silently addresses a different piece — so `Select Bones From Points` treats a mismatch as a graph error.
-Leave **Validate Source Identity** on.
+A bone index from one GC applied to another does not fail on its own; it silently addresses a different piece.
+Two ids guard against it:
+
+- **`DataId` (int64, written as `GC_DataId`)** names a bone index space. It is a deterministic hash of the
+  collection's lineage and of everything bone indices depend on: transform and geometry counts, the hierarchy,
+  which geometry each bone owns, and the geometry itself. Bone transforms are not part of it. So:
+  - a regeneration gives the same `DataId` (`StateId` is a new Guid every run);
+  - a transform-only revision (Transform Bones, Explode, Project Bones) and an attribute-only revision (Apply
+    Points By Bone) keep it, because the bone indices still mean the same pieces;
+  - Fracture, Prune and Separate Selection give a new one, because they reindex;
+  - two identical GCs from one node still differ, because the lineage seed includes the input index (or the
+    component, or the Dataflow batch and output) and the node path.
+- **`StateId`** names one exact state. It is the legacy check, used only for points without a `DataId`.
+
+**When `GC_DataId` matters:** whenever one consumer sees several GCs. `GC | Fracture` with
+**Merge Inputs Into One Collection** off, `GC | Get GC Data` over several components and `GC | From DynMesh`
+with several meshes all give several GCs with overlapping bone indices (each starts at 0). Their points can now
+be filtered and merged freely.
+
+Consumers (`GC | Select | Bones From Points`, and through it Prune, Separate Selection, Fracture's target,
+Explode, Project Bones and Transform Bones Random; `GC | Transform Bones` From Points; `GC | Apply Points By
+Bone`) read the attribute named by **Data Id Attribute** (default `GC_DataId`), per point first and then on
+`@Data`, and pair points with GC inputs like this:
+
+| Points carry `GC_DataId`? | GC inputs | Result |
+|---|---|---|
+| No | 1 | As before: every point is checked against `GC_SourceStateId`; a mismatch is an error. |
+| No | 2 or more | As before (every point is offered to every GC and checked against its state), plus one warning naming **Data Id Attribute**. |
+| Yes | any | Each point goes to the GC input with the same `DataId`. Points of another input on the same node are skipped quietly. Points that match no input are ignored, with one warning giving the count. No state check. |
+
+Set **Data Id Attribute** to None to switch routing off. An attribute of a type other than Integer64 is an error
+naming the attribute, the Points input index and the type found. Leave **Validate Source Identity** on.
 
 ---
 

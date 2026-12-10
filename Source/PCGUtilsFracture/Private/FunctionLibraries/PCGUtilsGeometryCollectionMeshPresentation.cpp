@@ -12,6 +12,7 @@
 #include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
 #include "DynamicMeshEditor.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionSurface.h"
+#include "Async/ParallelFor.h"
 
 namespace PCGUtilsGeometryCollectionMeshPresentation
 {
@@ -140,13 +141,19 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 		TArray<FTransform> GlobalTransforms;
 		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Collection, GlobalTransforms);
 
-		OutMeshes.Reserve(InPieces.Num());
-		OutIdentities.Reserve(InPieces.Num());
-		for (const int32 BoneIndex : InPieces)
+		// Pieces are independent: each slot reads the immutable collection and writes only its own mesh. The piece
+		// cache is thread-safe (GetOrBuild builds outside its lock; a lost race discards an identical copy), so the
+		// result does not depend on scheduling. Slots are compacted afterwards in input order.
+		TArray<FDynamicMesh3> Slots;
+		Slots.SetNum(InPieces.Num());
+		TArray<int32> SlotGeometry;
+		SlotGeometry.Init(INDEX_NONE, InPieces.Num());
+		ParallelFor(InPieces.Num(), [&](int32 Slot)
 		{
+			const int32 BoneIndex = InPieces[Slot];
 			if (!Collection.TransformToGeometryIndex.IsValidIndex(BoneIndex))
 			{
-				continue;
+				return;
 			}
 			const int32 GeometryIndex = Collection.TransformToGeometryIndex[BoneIndex];
 
@@ -156,17 +163,28 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 				InCollectionData.GetPieceMeshCache().GetOrBuild(Collection, GeometryIndex);
 			if (!View.IsValid())
 			{
-				continue;
+				return;
 			}
 
 			const FTransform BoneToTarget = bPieceLocal
 				? FTransform::Identity
 				: (GlobalTransforms.IsValidIndex(BoneIndex) ? GlobalTransforms[BoneIndex] : FTransform::Identity);
-			PresentPiece(*View, BoneToTarget, InOptions, OutMeshes.Emplace_GetRef());
+			PresentPiece(*View, BoneToTarget, InOptions, Slots[Slot]);
+			SlotGeometry[Slot] = GeometryIndex;
+		}, EParallelForFlags::Unbalanced);
 
+		OutMeshes.Reserve(InPieces.Num());
+		OutIdentities.Reserve(InPieces.Num());
+		for (int32 Slot = 0; Slot < InPieces.Num(); ++Slot)
+		{
+			if (SlotGeometry[Slot] == INDEX_NONE)
+			{
+				continue;
+			}
+			OutMeshes.Emplace(MoveTemp(Slots[Slot]));
 			FCombinedPieceRange& Identity = OutIdentities.Emplace_GetRef();
-			Identity.TransformIndex = BoneIndex;
-			Identity.GeometryIndex = GeometryIndex;
+			Identity.TransformIndex = InPieces[Slot];
+			Identity.GeometryIndex = SlotGeometry[Slot];
 		}
 		return OutIdentities.Num();
 	}

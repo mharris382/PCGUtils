@@ -60,11 +60,17 @@ public:
 	 * Starts a new lineage: fresh CollectionId, Revision 0, fresh StateId. Use when authoring a collection. The
 	 * Bones domain gets one entry per bone and no user attributes, plus the order guard named InBoneGuardAttributeName
 	 * (None keeps the default, GC_BoneId).
+	 *
+	 * InLineageSeed separates lineages whose starting collections are identical (two copies of one mesh on one
+	 * node, two placed components of one asset): it is folded into the deterministic lineage key that GetDataId
+	 * derives from. Pass something stable across regenerations - an input index, a component path hash - never a
+	 * random value. See GetDataId.
 	 */
 	void Initialize(
 		const TSharedRef<const FGeometryCollection>& InCollection,
 		TArray<TObjectPtr<UMaterialInterface>> InMaterials,
-		FName InBoneGuardAttributeName = NAME_None);
+		FName InBoneGuardAttributeName = NAME_None,
+		uint64 InLineageSeed = 0);
 
 	/**
 	 * Continues an existing lineage after a topology-changing operation: same CollectionId, Revision + 1, and a
@@ -101,6 +107,24 @@ public:
 	 * Revision alone cannot express "two different rev 1s"; StateId can.
 	 */
 	const FGuid& GetStateId() const { return StateId; }
+
+	/**
+	 * Deterministic identity of this state's bone index space: written to points as GC_DataId so a consumer can
+	 * tell which of several GC inputs a point's bone index belongs to, even after the points of several GCs were
+	 * filtered and merged into one point data.
+	 *
+	 * Unlike StateId (a fresh Guid per execution) this is a hash, so it is identical across regenerations of the
+	 * same graph. It is the lineage key (the seed and full contents of the collection that started the lineage)
+	 * combined with everything that decides what a bone index means: the transform count, parents, simulation
+	 * types, the transform-to-geometry mapping, and the bone-local vertices and faces. Bone transforms are not part
+	 * of it, so a revision that only moved bones (Transform Bones, Explode, Project Bones) and a duplicate that only
+	 * edited attributes keep the same Data Id - bone indices are still valid there - while any revision that added,
+	 * removed, reordered or reshaped a bone gets a new one. Never 0; 0 means "no identity".
+	 */
+	int64 GetDataId() const { return DataId; }
+
+	/** Deterministic per-lineage key, carried unchanged to every revision. Folded into GetDataId. */
+	uint64 GetLineageKey() const { return LineageKey; }
 
 	/**
 	 * Name of the Bones-domain order guard attribute (Integer64) this data carries: chosen by the node that started
@@ -163,6 +187,14 @@ private:
 	UPROPERTY()
 	FGuid StateId;
 
+	/** See GetLineageKey. */
+	UPROPERTY()
+	uint64 LineageKey = 0;
+
+	/** See GetDataId. */
+	UPROPERTY()
+	int64 DataId = 0;
+
 	/** See GetBoneGuardAttributeName. Default matches PCGUtilsGeometryCollectionBones::DefaultGuardAttribute. */
 	UPROPERTY()
 	FName BoneGuardAttributeName = TEXT("GC_BoneId");
@@ -211,6 +243,13 @@ namespace PCGUtilsGeometryCollectionIdentity
 	inline const FName SourceIdAttribute = TEXT("GC_SourceId");
 	inline const FName SourceRevisionAttribute = TEXT("GC_SourceRevision");
 	inline const FName SourceStateIdAttribute = TEXT("GC_SourceStateId");
+
+	/**
+	 * Integer64 point attribute naming which GC data (UPCGGeometryCollectionData::GetDataId) a point's bone index
+	 * belongs to. Written per point so it survives merging the points of several GCs into one point data; read by
+	 * every node that consumes bone indices from points to take only the points made from the GC it is processing.
+	 */
+	inline const FName DataIdAttribute = TEXT("GC_DataId");
 	inline const FName ParentIndexAttribute = TEXT("GC_ParentIndex");
 	inline const FName HierarchyLevelAttribute = TEXT("GC_HierarchyLevel");
 	inline const FName GeometryIndexAttribute = TEXT("GC_GeometryIndex");

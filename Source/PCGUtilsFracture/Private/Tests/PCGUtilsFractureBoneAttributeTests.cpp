@@ -417,8 +417,17 @@ bool FPCGUtilsFractureApplyPointsByBoneTest::RunTest(const FString&)
 	const UPCGGeometryCollectionData* Pruned = Prune(Collection, SelectionFromPoints(FilterPointsByIndex(Points, Half)));
 	if (Pruned)
 	{
+		// With GC_DataId (the default), points from before a prune match no GC input: ignored, one warning.
+		AddExpectedMessagePlain(TEXT("(Data Id Attribute) matches none of its 1 GC input(s)"),
+			ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1);
+		TestNotNull(TEXT("Stale points with a Data Id are ignored, not fatal"), ApplyPoints(Pruned, Edited));
+
+		// Without it, the legacy state check still refuses them.
 		AddExpectedError(TEXT("the points were taken from a different collection or an earlier state"), EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
-		TestNull(TEXT("Stale points are refused"), ApplyPoints(Pruned, Edited));
+		TestNull(TEXT("Stale points without a Data Id are refused"), ApplyPoints(Pruned, Edited, [](UPCGGeometryCollectionApplyPointsByBoneSettings& Settings)
+		{
+			Settings.DataIdAttributeName = TEXT("NoSuchDataId");
+		}));
 	}
 	return true;
 }

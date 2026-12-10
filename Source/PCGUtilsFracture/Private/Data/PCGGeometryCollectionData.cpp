@@ -8,9 +8,90 @@
 #include "Metadata/PCGAttributePropertySelector.h"
 #include "Metadata/PCGMetadata.h"
 #include "PCGContext.h"
+#include "Hash/xxhash.h"
 #include "Serialization/ArchiveCrc32.h"
+#include <type_traits>
 
 PCG_DEFINE_TYPE_INFO(FPCGGeometryCollectionDataTypeInfo, UPCGGeometryCollectionData)
+
+namespace PCGGeometryCollectionDataIdentityHash
+{
+	// Hashes are over values, never over struct memory: FTransform3f may carry padding, and uninitialised padding
+	// would make the "deterministic" id differ between two identical runs.
+
+	void HashCount(FXxHash64Builder& Builder, int32 Count)
+	{
+		Builder.Update(&Count, sizeof(Count));
+	}
+
+	template<typename ElementType>
+	void HashPlainArray(FXxHash64Builder& Builder, const TManagedArray<ElementType>& Array)
+	{
+		static_assert(std::is_same_v<ElementType, int32> || std::is_same_v<ElementType, FVector3f>
+			|| std::is_same_v<ElementType, FIntVector>, "Only padding-free element types may be hashed as bytes.");
+		const int32 Num = Array.Num();
+		HashCount(Builder, Num);
+		if (Num > 0)
+		{
+			Builder.Update(Array.GetConstArray().GetData(), sizeof(ElementType) * static_cast<uint64>(Num));
+		}
+	}
+
+	void HashTransforms(FXxHash64Builder& Builder, const TManagedArray<FTransform3f>& Transforms)
+	{
+		HashCount(Builder, Transforms.Num());
+		for (int32 Index = 0; Index < Transforms.Num(); ++Index)
+		{
+			const FTransform3f& Transform = Transforms[Index];
+			const FQuat4f Rotation = Transform.GetRotation();
+			const FVector3f Translation = Transform.GetTranslation();
+			const FVector3f Scale = Transform.GetScale3D();
+			const float Values[10] = {Rotation.X, Rotation.Y, Rotation.Z, Rotation.W,
+				Translation.X, Translation.Y, Translation.Z, Scale.X, Scale.Y, Scale.Z};
+			Builder.Update(Values, sizeof(Values));
+		}
+	}
+
+	/** Everything that decides what a bone index means. Bone transforms are deliberately left out. */
+	void HashIndexSpace(FXxHash64Builder& Builder, const FGeometryCollection& Collection)
+	{
+		HashCount(Builder, Collection.NumElements(FGeometryCollection::TransformGroup));
+		HashCount(Builder, Collection.NumElements(FGeometryCollection::GeometryGroup));
+		HashPlainArray(Builder, Collection.Parent);
+		HashPlainArray(Builder, Collection.SimulationType);
+		HashPlainArray(Builder, Collection.TransformToGeometryIndex);
+		HashPlainArray(Builder, Collection.VertexStart);
+		HashPlainArray(Builder, Collection.VertexCount);
+		HashPlainArray(Builder, Collection.FaceStart);
+		HashPlainArray(Builder, Collection.FaceCount);
+		HashPlainArray(Builder, Collection.Vertex);
+		HashPlainArray(Builder, Collection.Indices);
+	}
+
+	uint64 ComputeLineageKey(const FGeometryCollection& Collection, uint64 Seed)
+	{
+		FXxHash64Builder Builder;
+		static constexpr uint64 Domain = 0x4743'4C696E656167ull; // "GCLineag"
+		Builder.Update(&Domain, sizeof(Domain));
+		Builder.Update(&Seed, sizeof(Seed));
+		HashIndexSpace(Builder, Collection);
+		// Where the lineage starts is part of which lineage it is: two placed copies of one asset differ only here.
+		HashTransforms(Builder, Collection.Transform);
+		return Builder.Finalize().Hash;
+	}
+
+	int64 ComputeDataId(const FGeometryCollection& Collection, uint64 LineageKey)
+	{
+		FXxHash64Builder Builder;
+		static constexpr uint64 Domain = 0x4743'44617461ull; // "GCData"
+		Builder.Update(&Domain, sizeof(Domain));
+		Builder.Update(&LineageKey, sizeof(LineageKey));
+		HashIndexSpace(Builder, Collection);
+		const int64 Id = static_cast<int64>(Builder.Finalize().Hash);
+		// 0 is the attribute default and means "no identity".
+		return Id == 0 ? 1 : Id;
+	}
+}
 
 UPCGGeometryCollectionData::UPCGGeometryCollectionData(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -27,7 +108,8 @@ UPCGGeometryCollectionData::UPCGGeometryCollectionData(const FObjectInitializer&
 void UPCGGeometryCollectionData::Initialize(
 	const TSharedRef<const FGeometryCollection>& InCollection,
 	TArray<TObjectPtr<UMaterialInterface>> InMaterials,
-	FName InBoneGuardAttributeName)
+	FName InBoneGuardAttributeName,
+	uint64 InLineageSeed)
 {
 	BoneGuardAttributeName = InBoneGuardAttributeName.IsNone()
 		? PCGUtilsGeometryCollectionBones::DefaultGuardAttribute : InBoneGuardAttributeName;
@@ -36,6 +118,8 @@ void UPCGGeometryCollectionData::Initialize(
 	CollectionId = FGuid::NewGuid();
 	Revision = 0;
 	StateId = FGuid::NewGuid();
+	LineageKey = PCGGeometryCollectionDataIdentityHash::ComputeLineageKey(*InCollection, InLineageSeed);
+	DataId = PCGGeometryCollectionDataIdentityHash::ComputeDataId(*InCollection, LineageKey);
 	PieceMeshCache = MakeShared<FPCGUtilsGeometryCollectionPieceMeshCache>();
 	PCGUtilsGeometryCollectionBones::InitializeEntries(*this);
 }
@@ -54,14 +138,17 @@ void UPCGGeometryCollectionData::InitializeAsRevisionOf(
 		CollectionId = InSource->CollectionId;
 		Revision = InSource->Revision + 1;
 		BoneGuardAttributeName = InSource->BoneGuardAttributeName;
+		LineageKey = InSource->LineageKey;
 		PCGUtilsGeometryCollectionBones::CarryAcrossRevision(*InSource, *this);
 	}
 	else
 	{
 		CollectionId = FGuid::NewGuid();
 		Revision = 0;
+		LineageKey = PCGGeometryCollectionDataIdentityHash::ComputeLineageKey(*InCollection, 0);
 		PCGUtilsGeometryCollectionBones::InitializeEntries(*this);
 	}
+	DataId = PCGGeometryCollectionDataIdentityHash::ComputeDataId(*InCollection, LineageKey);
 }
 
 FPCGMetadataDomainID UPCGGeometryCollectionData::GetMetadataDomainIDFromSelector(
@@ -121,6 +208,8 @@ UPCGData* UPCGGeometryCollectionData::DuplicateData(FPCGContext* Context, bool b
 	NewData->CollectionId = CollectionId;
 	NewData->Revision = Revision;
 	NewData->StateId = StateId;
+	NewData->LineageKey = LineageKey;
+	NewData->DataId = DataId;
 	NewData->BoneGuardAttributeName = BoneGuardAttributeName;
 
 	// The metadata is the one part a duplicate may change (that is what attribute nodes duplicate for). Stock nodes

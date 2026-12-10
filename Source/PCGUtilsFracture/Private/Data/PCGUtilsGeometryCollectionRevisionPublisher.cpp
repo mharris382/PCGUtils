@@ -7,6 +7,8 @@
 #include "GeometryCollection/GeometryCollection.h"
 #include "GeometryCollection/GeometryCollectionClusteringUtility.h"
 #include "GeometryCollection/TransformCollection.h"
+#include "Hash/xxhash.h"
+#include "PCGNode.h"
 #include "PCGContext.h"
 #include "PCGUtilsFracture.h"
 
@@ -248,7 +250,14 @@ namespace PCGUtilsGeometryCollectionRevisionPublisher
 			return nullptr;
 		}
 
-		OutputData->Initialize(InCollection, MoveTemp(InMaterials), InOptions.BoneGuardAttributeName);
+		// The node's path is stable across regenerations and separates two nodes that author identical collections.
+		uint64 LineageSeed = InOptions.LineageSeed;
+		if (InContext && InContext->Node)
+		{
+			const FString NodePath = InContext->Node->GetPathName();
+			LineageSeed = FXxHash64::HashBuffer(*NodePath, NodePath.Len() * sizeof(TCHAR)).Hash ^ (LineageSeed * 0x9E3779B97F4A7C15ull);
+		}
+		OutputData->Initialize(InCollection, MoveTemp(InMaterials), InOptions.BoneGuardAttributeName, LineageSeed);
 		return OutputData;
 	}
 }

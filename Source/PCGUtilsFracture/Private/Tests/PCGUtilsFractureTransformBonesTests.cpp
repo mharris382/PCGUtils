@@ -277,10 +277,17 @@ bool FPCGUtilsTransformBonesIdentityValidationTest::RunTest(const FString&)
 		TestTrue(TEXT("Republishing minted a new state id"),
 			Republished->GetStateId() != Source->GetStateId());
 
+		// A transform-only revision keeps the GC_DataId, so with it the points still address the same bones.
+		TestEqual(TEXT("A transform-only revision keeps the Data Id"), Republished->GetDataId(), Source->GetDataId());
+		TestNotNull(TEXT("Points with a matching Data Id apply to a transform-only revision"),
+			TransformBones(Republished, Points));
+
+		// Without the Data Id, the legacy state check refuses them.
 		AddExpectedError(TEXT("authored against a different collection state"),
 			EAutomationExpectedErrorFlags::Contains, 0);
-		const UPCGGeometryCollectionData* Result = TransformBones(Republished, Points);
-		TestNull(TEXT("Stale points produce no output at all"), Result);
+		const UPCGGeometryCollectionData* Result = TransformBones(Republished, Points,
+			[](UPCGGeometryCollectionTransformBonesSettings& Settings) { Settings.DataIdAttributeName = TEXT("NoSuchDataId"); });
+		TestNull(TEXT("Stale points without a Data Id produce no output at all"), Result);
 	}
 
 	// --- Out-of-range bone indices are dropped, not applied -------------------------------------------

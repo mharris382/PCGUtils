@@ -6,6 +6,7 @@
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePoints.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
 #include "Metadata/PCGMetadataDomain.h"
@@ -90,7 +91,20 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 	// Never written to bones: the identity a point carries describes where it came from, not the bone.
 	// The input GC's own bone guard name is added per input below; it is the data's, not a fixed name.
 	const TSet<FName> NodeIdentity = {Settings->BoneIndexAttributeName, Settings->SourceIdAttributeName,
-		Settings->SourceStateIdAttributeName, Settings->SourceRevisionAttributeName};
+		Settings->SourceStateIdAttributeName, Settings->SourceRevisionAttributeName, Settings->DataIdAttributeName};
+
+	// Which GC each point was made from, when the points carry a Data Id: each GC input then takes only its own
+	// points, whatever the input order and however the point data was merged.
+	static const FText NodeName = LOCTEXT("NodeName", "GC | Apply Points By Bone");
+	TArray<const UPCGGeometryCollectionData*> NodeCollections;
+	for (const FPCGTaggedData& CollectionInput :
+		Context->InputData.GetInputsByPin(PCGGeometryCollectionApplyPointsByBoneConstants::CollectionInputPin))
+	{
+		NodeCollections.Add(Cast<const UPCGGeometryCollectionData>(CollectionInput.Data));
+	}
+	FPCGUtilsGeometryCollectionPointRouter Router;
+	Router.Initialize(NodeCollections, Settings->DataIdAttributeName);
+	bool bNodeWarningsLogged = false;
 
 	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
@@ -114,6 +128,9 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 		Identity.Add(PCGUtilsGeometryCollectionBones::GetGuardAttribute(*InputData));
 		const int64 TargetSourceId = PCGUtilsGeometryCollectionIdentity::FoldGuid(InputData->GetCollectionId());
 		const int64 TargetStateId = PCGUtilsGeometryCollectionIdentity::FoldGuid(InputData->GetStateId());
+		const int64 TargetDataId = InputData->GetDataId();
+		int32 NumUnmatched = 0;
+		bool bAnyDataWithoutIdentity = false;
 
 		FDataflowTransformSelection Selection;
 		bool bHasSelection = false;
@@ -159,9 +176,23 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 			}
 			const FPCGMetadataAttribute<int32>* BoneAttribute = static_cast<const FPCGMetadataAttribute<int32>*>(BoneBase);
 
+			FPCGUtilsGeometryCollectionPointRouter::FPointDataIdentity PointIdentity;
+			FText IdentityError;
+			if (!Router.ResolveIdentity(*Points, PointsIndex, NodeName, PointIdentity, IdentityError))
+			{
+				PCGLog::LogErrorOnGraph(IdentityError, Context);
+				bFailed = true;
+				break;
+			}
+			const bool bRouteByIdentity = PointIdentity.HasIdentity();
+			bAnyDataWithoutIdentity |= !bRouteByIdentity;
+			// With a Data Id the state check is replaced by routing: a matching Data Id proves the bone indices
+			// belong to this index space.
+			const bool bValidateState = Settings->bValidateSourceIdentity && !bRouteByIdentity;
+
 			const FPCGMetadataAttribute<int64>* SourceIdAttribute = nullptr;
 			const FPCGMetadataAttribute<int64>* StateIdAttribute = nullptr;
-			if (Settings->bValidateSourceIdentity)
+			if (bValidateState)
 			{
 				for (const TPair<FName, const FPCGMetadataAttribute<int64>**>& Required : {
 					TPair<FName, const FPCGMetadataAttribute<int64>**>(Settings->SourceIdAttributeName, &SourceIdAttribute),
@@ -196,7 +227,20 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 			for (int32 PointIndex = 0; PointIndex < Entries.Num(); ++PointIndex)
 			{
 				const PCGMetadataEntryKey Entry = Entries[PointIndex];
-				if (Settings->bValidateSourceIdentity)
+				if (bRouteByIdentity)
+				{
+					const FPCGUtilsGeometryCollectionPointRouter::ERoute Route = Router.Classify(PointIdentity.GetId(Entry), TargetDataId);
+					if (Route == FPCGUtilsGeometryCollectionPointRouter::ERoute::OtherInput)
+					{
+						continue;
+					}
+					if (Route == FPCGUtilsGeometryCollectionPointRouter::ERoute::Unmatched)
+					{
+						++NumUnmatched;
+						continue;
+					}
+				}
+				if (bValidateState)
 				{
 					const int64 FoundState = StateIdAttribute->GetValueFromItemKey(Entry);
 					if (FoundState != TargetStateId || SourceIdAttribute->GetValueFromItemKey(Entry) != TargetSourceId)
@@ -240,6 +284,20 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 		if (bFailed)
 		{
 			continue;
+		}
+
+		// Node-level warnings once, on the first GC input that got this far.
+		if (!bNodeWarningsLogged)
+		{
+			bNodeWarningsLogged = true;
+			if (bAnyDataWithoutIdentity && Router.NumDistinctInputs() > 1)
+			{
+				Router.WarnAmbiguousWithoutIdentity(Context, NodeName);
+			}
+			if (NumUnmatched > 0)
+			{
+				Router.WarnUnmatched(Context, NodeName, NumUnmatched);
+			}
 		}
 
 		// --- Which attributes ---------------------------------------------------------------------------------

@@ -3,6 +3,9 @@
 #include "FunctionLibraries/PCGUtilsGeometryCollectionBonePoints.h"
 
 #include "Data/PCGPointArrayData.h"
+#include "Async/ParallelFor.h"
+#include "Data/PCGBasePointData.h"
+#include "Metadata/PCGMetadataDomain.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionTransforms.h"
@@ -28,6 +31,7 @@ namespace
 		FPCGMetadataAttribute<int64>* SourceId = nullptr;
 		FPCGMetadataAttribute<int32>* SourceRevision = nullptr;
 		FPCGMetadataAttribute<int64>* SourceStateId = nullptr;
+		FPCGMetadataAttribute<int64>* DataId = nullptr;
 		FPCGMetadataAttribute<int64>* BoneId = nullptr;
 
 		FPCGMetadataAttribute<int32>* ParentIndex = nullptr;
@@ -77,6 +81,7 @@ namespace
 			Make(SourceRevision, true, Options.SourceRevisionAttributeName, int32(INDEX_NONE),
 				TEXT("Source Revision"));
 			Make(SourceStateId, true, Options.SourceStateIdAttributeName, int64(0), TEXT("Source State Id"));
+			Make(DataId, true, Options.DataIdAttributeName, int64(0), TEXT("Data Id"));
 			Make(BoneId, Options.bOutputBoneId, Options.BoneIdAttributeName, int64(0), TEXT("Bone Id"));
 
 			Make(ParentIndex, Options.bOutputParentIndex, Options.ParentIndexAttributeName,
@@ -211,9 +216,50 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 	}
 
 	const bool bNeedsSurface = InAttributes.NeedsSurfaceInfo();
+
+	// The per-face pass is the only per-bone cost worth spreading: each slot reads the immutable collection and
+	// writes only its own entry. Metadata is written serially below, since attribute writes are not thread-safe.
+	TArray<PCGUtilsGeometryCollectionHelpers::FBoneSurfaceInfo> SurfaceInfos;
+	if (bNeedsSurface)
+	{
+		SurfaceInfos.SetNum(InBones.Num());
+		ParallelFor(InBones.Num(), [&](int32 Index)
+		{
+			const int32 BoneIndex = InBones[Index];
+			// Areas are measured in collection space, so a scaled bone reports its real surface area.
+			const FTransform& BoneToCollection = GlobalTransforms.IsValidIndex(BoneIndex)
+				? GlobalTransforms[BoneIndex] : FTransform::Identity;
+			SurfaceInfos[Index] =
+				PCGUtilsGeometryCollectionHelpers::GetBoneSurfaceInfo(Collection, BoneIndex, BoneToCollection);
+		});
+	}
+
 	const int64 SourceId = PCGUtilsGeometryCollectionIdentity::FoldGuid(InCollectionData.GetCollectionId());
 	const int64 SourceStateId = PCGUtilsGeometryCollectionIdentity::FoldGuid(InCollectionData.GetStateId());
 	const int32 SourceRevision = InCollectionData.GetRevision();
+	const int64 DataId = InCollectionData.GetDataId();
+
+	if (InAttributes.bOutputDataIdOnDataDomain)
+	{
+		// One point data is made from exactly one GC, so the same value can stand once for the whole data set.
+		FPCGMetadataDomain* DataDomain = Metadata->GetMetadataDomain(PCGMetadataDomainID::Data);
+		FPCGMetadataAttribute<int64>* DataLevel = DataDomain
+			? DataDomain->FindOrCreateAttribute<int64>(InAttributes.DataIdAttributeName, int64(0), false, true)
+			: nullptr;
+		if (!DataLevel)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("NoDataDomain", "{0} could not create the @Data attribute '{1}' (Output Data Id On Data Domain)."),
+				InNodeNameForMessages, FText::FromName(InAttributes.DataIdAttributeName)), InContext);
+			return nullptr;
+		}
+		// The data domain holds one entry, standing for the data itself.
+		if (DataDomain->GetItemCountForChild() == 0)
+		{
+			DataDomain->AddEntry();
+		}
+		DataLevel->SetValue(PCGFirstEntryKey, DataId);
+	}
 
 	auto MetadataEntries = OutputData->GetMetadataEntryValueRange();
 	for (int32 Index = 0; Index < InBones.Num(); ++Index)
@@ -230,6 +276,7 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 		Writers.SourceId->SetValue(Entry, SourceId);
 		Writers.SourceRevision->SetValue(Entry, SourceRevision);
 		Writers.SourceStateId->SetValue(Entry, SourceStateId);
+		Writers.DataId->SetValue(Entry, DataId);
 
 		if (Writers.BoneId)
 		{
@@ -264,11 +311,7 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 
 		if (bNeedsSurface)
 		{
-			// Areas are measured in collection space, so a scaled bone reports its real surface area.
-			const FTransform& BoneToCollection = GlobalTransforms.IsValidIndex(BoneIndex)
-				? GlobalTransforms[BoneIndex] : FTransform::Identity;
-			const PCGUtilsGeometryCollectionHelpers::FBoneSurfaceInfo Surface =
-				PCGUtilsGeometryCollectionHelpers::GetBoneSurfaceInfo(Collection, BoneIndex, BoneToCollection);
+			const PCGUtilsGeometryCollectionHelpers::FBoneSurfaceInfo& Surface = SurfaceInfos[Index];
 
 			if (Writers.IsExterior) { Writers.IsExterior->SetValue(Entry, Surface.IsExterior()); }
 			if (Writers.ExposureRatio) { Writers.ExposureRatio->SetValue(Entry, Surface.ExposureRatio()); }
@@ -286,6 +329,142 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 	}
 
 	return OutputData;
+}
+
+// --- Point routing ---------------------------------------------------------------------------------------------
+
+int64 FPCGUtilsGeometryCollectionPointRouter::FPointDataIdentity::GetId(const int64 InEntryKey) const
+{
+	return PerPoint ? PerPoint->GetValueFromItemKey(InEntryKey) : DataLevel;
+}
+
+void FPCGUtilsGeometryCollectionPointRouter::Initialize(
+	TConstArrayView<const UPCGGeometryCollectionData*> InTargets, const FName InDataIdAttribute)
+{
+	InputDataIds.Reset();
+	FirstInput = nullptr;
+	NumInputs = 0;
+	DataIdAttribute = InDataIdAttribute;
+	for (const UPCGGeometryCollectionData* Target : InTargets)
+	{
+		if (!Target || !Target->HasCollection())
+		{
+			continue;
+		}
+		if (!FirstInput)
+		{
+			FirstInput = Target;
+		}
+		++NumInputs;
+		InputDataIds.Add(Target->GetDataId());
+	}
+}
+
+void FPCGUtilsGeometryCollectionPointRouter::GatherCollectionInputs(
+	const FPCGContext* InContext, TArray<const UPCGGeometryCollectionData*>& OutCollections)
+{
+	OutCollections.Reset();
+	if (!InContext)
+	{
+		return;
+	}
+	for (const FPCGTaggedData& Input : InContext->InputData.TaggedData)
+	{
+		if (const UPCGGeometryCollectionData* Collection = Cast<const UPCGGeometryCollectionData>(Input.Data))
+		{
+			OutCollections.AddUnique(Collection);
+		}
+	}
+}
+
+bool FPCGUtilsGeometryCollectionPointRouter::ResolveIdentity(
+	const UPCGBasePointData& InPoints,
+	const int32 InPointsIndex,
+	const FText& InNodeName,
+	FPointDataIdentity& OutIdentity,
+	FText& OutError) const
+{
+	OutIdentity = FPointDataIdentity();
+	if (DataIdAttribute.IsNone())
+	{
+		// Identity routing switched off by the user: behave as before.
+		return true;
+	}
+
+	const UPCGMetadata* Metadata = InPoints.ConstMetadata();
+	if (!Metadata)
+	{
+		return true;
+	}
+
+	auto TypeName = [](int16 TypeId)
+	{
+		return StaticEnum<EPCGMetadataTypes>()->GetDisplayNameTextByValue(TypeId);
+	};
+
+	if (const FPCGMetadataDomain* Elements = Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Elements))
+	{
+		if (const FPCGMetadataAttributeBase* Base = Elements->GetConstAttribute(DataIdAttribute))
+		{
+			if (Base->GetTypeId() != static_cast<int16>(EPCGMetadataTypes::Integer64))
+			{
+				OutError = FText::Format(LOCTEXT("DataIdType",
+					"{0}: point attribute '{1}' (Data Id Attribute) on Points input {2} is {3}; it must be Integer64, as GC | Bones To Points writes it."),
+					InNodeName, FText::FromName(DataIdAttribute), FText::AsNumber(InPointsIndex), TypeName(Base->GetTypeId()));
+				return false;
+			}
+			OutIdentity.PerPoint = static_cast<const FPCGMetadataAttribute<int64>*>(Base);
+			return true;
+		}
+	}
+
+	if (const FPCGMetadataDomain* DataDomain = Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Data))
+	{
+		if (const FPCGMetadataAttributeBase* Base = DataDomain->GetConstAttribute(DataIdAttribute))
+		{
+			if (Base->GetTypeId() != static_cast<int16>(EPCGMetadataTypes::Integer64))
+			{
+				OutError = FText::Format(LOCTEXT("DataIdDataType",
+					"{0}: @Data attribute '{1}' (Data Id Attribute) on Points input {2} is {3}; it must be Integer64."),
+					InNodeName, FText::FromName(DataIdAttribute), FText::AsNumber(InPointsIndex), TypeName(Base->GetTypeId()));
+				return false;
+			}
+			OutIdentity.DataLevel = static_cast<const FPCGMetadataAttribute<int64>*>(Base)->GetValueFromItemKey(PCGFirstEntryKey);
+			OutIdentity.bHasDataLevel = true;
+		}
+	}
+	return true;
+}
+
+FPCGUtilsGeometryCollectionPointRouter::ERoute FPCGUtilsGeometryCollectionPointRouter::Classify(
+	const int64 InPointDataId, const int64 InTargetDataId) const
+{
+	if (InPointDataId == InTargetDataId)
+	{
+		return ERoute::Target;
+	}
+	return InputDataIds.Contains(InPointDataId) ? ERoute::OtherInput : ERoute::Unmatched;
+}
+
+void FPCGUtilsGeometryCollectionPointRouter::WarnUnmatched(
+	FPCGContext* InContext, const FText& InNodeName, const int32 InNumUnmatched) const
+{
+	PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("UnmatchedDataId",
+		"{0} ignored {1} point(s) whose '{2}' (Data Id Attribute) matches none of its {3} GC input(s). They were made from a "
+		"GC that is not connected here, or from an earlier revision whose bones have since been added, removed or reshaped; "
+		"re-run GC | Bones To Points on the GC you are processing."),
+		InNodeName, FText::AsNumber(InNumUnmatched), FText::FromName(DataIdAttribute), FText::AsNumber(NumInputs)), InContext);
+}
+
+void FPCGUtilsGeometryCollectionPointRouter::WarnAmbiguousWithoutIdentity(
+	FPCGContext* InContext, const FText& InNodeName) const
+{
+	PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AmbiguousWithoutDataId",
+		"{0} has {1} GC inputs, but its point data carries no '{2}' (Data Id Attribute), so it cannot tell which GC a "
+		"point's bone index belongs to: a bone index is only unique within one GC. Every point is offered to every GC "
+		"as before. Make the points with GC | Bones To Points (which writes '{2}'), or set Data Id Attribute to the "
+		"name your points use."),
+		InNodeName, FText::AsNumber(NumInputs), FText::FromName(DataIdAttribute)), InContext);
 }
 
 #undef LOCTEXT_NAMESPACE

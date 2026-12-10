@@ -4,6 +4,7 @@
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePoints.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "Metadata/PCGMetadata.h"
 #include "PCGContext.h"
@@ -19,6 +20,8 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 	FPCGContext* InContext,
 	FDataflowTransformSelection& OutSelection) const
 {
+	static const FText NodeName = LOCTEXT("NodeName", "GC | Select | Bones From Points");
+
 	if (BoneIndexAttribute.IsNone())
 	{
 		PCGLog::LogErrorOnGraph(
@@ -28,6 +31,18 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 
 	const int32 NumTransforms = InEvaluationContext.NumTransforms();
 	OutSelection.InitializeFromCollection(InEvaluationContext.Collection, false);
+
+	// Which GC data a point belongs to, when the points say. The router knows every GC input of the node this
+	// selector is being evaluated for, so a point made from a sibling input is skipped silently and only a point
+	// made from none of them counts as unmatched.
+	TArray<const UPCGGeometryCollectionData*> NodeCollections;
+	FPCGUtilsGeometryCollectionPointRouter::GatherCollectionInputs(InContext, NodeCollections);
+	NodeCollections.AddUnique(&InEvaluationContext.CollectionData);
+	FPCGUtilsGeometryCollectionPointRouter Router;
+	Router.Initialize(NodeCollections, DataIdAttribute);
+	const int64 TargetDataId = InEvaluationContext.CollectionData.GetDataId();
+	// A selector is evaluated once per GC input; node-level warnings are logged on the first one only.
+	const bool bLogNodeWarnings = Router.IsFirstInput(InEvaluationContext.CollectionData);
 
 	// Identity of the collection we are being asked to select against.
 	int64 TargetSourceId = 0;
@@ -46,11 +61,15 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 	int32 NumOutOfRange = 0;
 	int32 NumStale = 0;
 	int32 NumConsidered = 0;
+	int32 NumUnmatched = 0;
 	bool bAnyStaleData = false;
+	bool bAnyDataWithoutIdentity = false;
+	bool bAnyDataWithIdentity = false;
 	int32 StaleRevision = INDEX_NONE;
 
-	for (const UPCGBasePointData* Data : PointData)
+	for (int32 PointsIndex = 0; PointsIndex < PointData.Num(); ++PointsIndex)
 	{
+		const UPCGBasePointData* Data = PointData[PointsIndex];
 		const UPCGMetadata* PointMetadata = Data ? Data->ConstMetadata() : nullptr;
 		const FPCGMetadataDomain* ElementsDomain = PointMetadata
 			? PointMetadata->GetConstMetadataDomain(PCGMetadataDomainID::Elements) : nullptr;
@@ -65,24 +84,83 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 			continue;
 		}
 
-		const FPCGMetadataAttribute<int64>* SourceIdAttr = bValidateSourceIdentity
-			? ElementsDomain->GetConstTypedAttribute<int64>(PCGUtilsGeometryCollectionIdentity::SourceIdAttribute) : nullptr;
-		const FPCGMetadataAttribute<int64>* StateIdAttr = bValidateSourceIdentity
-			? ElementsDomain->GetConstTypedAttribute<int64>(PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute) : nullptr;
-		const FPCGMetadataAttribute<int32>* RevisionAttr = bValidateSourceIdentity
-			? ElementsDomain->GetConstTypedAttribute<int32>(PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute) : nullptr;
-
-		if (bValidateSourceIdentity && (!SourceIdAttr || !StateIdAttr))
+		FPCGUtilsGeometryCollectionPointRouter::FPointDataIdentity Identity;
+		FText IdentityError;
+		if (!Router.ResolveIdentity(*Data, PointsIndex, NodeName, Identity, IdentityError))
 		{
-			PCGLog::LogErrorOnGraph(FText::Format(
-				LOCTEXT("MissingProvenance",
-					"Select Bones From Points found '{0}' but no GC source identity on the same points. Use GC "
-					"Bones To Points to author them, or disable Validate Source Identity."),
-				FText::FromName(BoneIndexAttribute)), InContext);
+			PCGLog::LogErrorOnGraph(IdentityError, InContext);
 			return false;
 		}
 
 		const auto Entries = Data->GetConstMetadataEntryValueRange();
+
+		if (Identity.HasIdentity())
+		{
+			bAnyDataWithIdentity = true;
+			// The Data Id says which GC each point was made from, so no state check is needed: a matching Data Id
+			// means the bone indices are valid against this exact index space.
+			for (const int64 Entry : Entries)
+			{
+				switch (Router.Classify(Identity.GetId(Entry), TargetDataId))
+				{
+				case FPCGUtilsGeometryCollectionPointRouter::ERoute::OtherInput:
+					continue;
+				case FPCGUtilsGeometryCollectionPointRouter::ERoute::Unmatched:
+					++NumUnmatched;
+					continue;
+				case FPCGUtilsGeometryCollectionPointRouter::ERoute::Target:
+					break;
+				}
+
+				++NumConsidered;
+				const int32 BoneIndex = BoneAttribute->GetValueFromItemKey(Entry);
+				if (BoneIndex < 0)
+				{
+					++NumNegative;
+				}
+				else if (BoneIndex >= NumTransforms)
+				{
+					++NumOutOfRange;
+				}
+				else
+				{
+					SelectedBones.Add(BoneIndex);
+				}
+			}
+			continue;
+		}
+
+		// --- No Data Id: the behaviour before identity routing existed --------------------------------------------
+		bAnyDataWithoutIdentity = true;
+
+		const FPCGMetadataAttribute<int64>* SourceIdAttr = bValidateSourceIdentity
+			? ElementsDomain->GetConstTypedAttribute<int64>(SourceIdAttribute) : nullptr;
+		const FPCGMetadataAttribute<int64>* StateIdAttr = bValidateSourceIdentity
+			? ElementsDomain->GetConstTypedAttribute<int64>(SourceStateIdAttribute) : nullptr;
+		const FPCGMetadataAttribute<int32>* RevisionAttr = bValidateSourceIdentity
+			? ElementsDomain->GetConstTypedAttribute<int32>(SourceRevisionAttribute) : nullptr;
+
+		if (bValidateSourceIdentity && !SourceIdAttr)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("MissingSourceId",
+					"Select Bones From Points: Points input {0} has '{1}' but no Integer64 attribute '{2}' (Source Id "
+					"Attribute), which Validate Source Identity needs. Use GC Bones To Points to author the points, or "
+					"disable Validate Source Identity."),
+				FText::AsNumber(PointsIndex), FText::FromName(BoneIndexAttribute), FText::FromName(SourceIdAttribute)), InContext);
+			return false;
+		}
+		if (bValidateSourceIdentity && !StateIdAttr)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("MissingSourceStateId",
+					"Select Bones From Points: Points input {0} has '{1}' but no Integer64 attribute '{2}' (Source State "
+					"Id Attribute), which Validate Source Identity needs. Use GC Bones To Points to author the points, "
+					"or disable Validate Source Identity."),
+				FText::AsNumber(PointsIndex), FText::FromName(BoneIndexAttribute), FText::FromName(SourceStateIdAttribute)), InContext);
+			return false;
+		}
+
 		for (const int64 Entry : Entries)
 		{
 			++NumConsidered;
@@ -120,6 +198,15 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 		}
 	}
 
+	if (bLogNodeWarnings && bAnyDataWithoutIdentity && Router.NumDistinctInputs() > 1)
+	{
+		Router.WarnAmbiguousWithoutIdentity(InContext, NodeName);
+	}
+	if (bLogNodeWarnings && NumUnmatched > 0)
+	{
+		Router.WarnUnmatched(InContext, NodeName, NumUnmatched);
+	}
+
 	if (bAnyStaleData)
 	{
 		// A hard error, not a warning: silently selecting the wrong fracture pieces is far worse than failing.
@@ -145,6 +232,12 @@ bool UPCGGeometryCollectionSelectionFromPointsFactoryData::Evaluate(
 
 	if (SelectedBones.IsEmpty())
 	{
+		// Every point belonged to another GC input: this GC simply has no selected bones, which routing makes normal.
+		const bool bAllRoutedElsewhere = bAnyDataWithIdentity && !bAnyDataWithoutIdentity && NumConsidered == 0;
+		if (bAllRoutedElsewhere)
+		{
+			return true;
+		}
 		PCGLog::LogWarningOnGraph(
 			LOCTEXT("EmptySelection", "Select Bones From Points resolved to zero bones."), InContext);
 		return true;
@@ -169,6 +262,10 @@ void UPCGGeometryCollectionSelectionFromPointsFactoryData::AddToCrc(FArchiveCrc3
 		bool bLocalValidate = bValidateSourceIdentity;
 		Ar << LocalAttribute;
 		Ar << bLocalValidate;
+		for (FName Name : {DataIdAttribute, SourceIdAttribute, SourceStateIdAttribute, SourceRevisionAttribute})
+		{
+			Ar << Name;
+		}
 	}
 }
 
@@ -243,6 +340,10 @@ UPCGUtilsGeometryCollectionFactoryData* UPCGGeometryCollectionSelectionFromPoint
 	Factory->PointData = MoveTemp(Inputs);
 	Factory->BoneIndexAttribute = BoneIndexAttribute;
 	Factory->bValidateSourceIdentity = bValidateSourceIdentity;
+	Factory->DataIdAttribute = DataIdAttribute;
+	Factory->SourceIdAttribute = SourceIdAttribute;
+	Factory->SourceStateIdAttribute = SourceStateIdAttribute;
+	Factory->SourceRevisionAttribute = SourceRevisionAttribute;
 	return Super::CreateFactory(InContext, Factory);
 }
 

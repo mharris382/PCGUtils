@@ -78,6 +78,23 @@ public:
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
 
 	/**
+	 * Required identity (Integer64, written on every point): which GC data this point's bone index belongs to. Bone
+	 * indices are only unique within one GC, so after the points of several GCs are filtered and merged into one point
+	 * data this is how GC | Select | Bones From Points, GC | Transform Bones and GC | Apply Points By Bone take only
+	 * the points made from the GC they are processing. Deterministic across regenerations; it changes only when the
+	 * GC's bones are added, removed, reordered or reshaped. Must match the consumer's Data Id Attribute.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
+	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
+	/**
+	 * Optional: also write the Data Id (Integer64) once on each output's @Data domain, under Data Id Attribute Name.
+	 * Useful for nodes that filter or split whole data sets. Consumers read the per-point value first.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
+	bool bOutputDataIdOnDataDomain = false;
+
+	/**
 	 * A per-bone id that survives reindexing, so a point can still name its bone after the collection has been
 	 * fractured or pruned again.
 	 *

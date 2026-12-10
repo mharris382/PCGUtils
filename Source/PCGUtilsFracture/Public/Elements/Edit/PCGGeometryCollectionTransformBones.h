@@ -354,6 +354,32 @@ public:
 		meta=(PCG_Overridable, EditCondition="Mode == EPCGGeometryCollectionTransformBonesMode::FromPoints", EditConditionHides))
 	bool bValidateSourceIdentity = true;
 
+	/**
+	 * Optional Integer64 point attribute (or @Data attribute) naming the GC data each point was made from, as GC |
+	 * Bones To Points writes it. When the points carry it, each GC input takes only its own points, whatever the input
+	 * order and even after the points of several GCs were merged; points made from no GC on this node are ignored
+	 * with one warning. When absent every point is offered to every GC as before (Validate Source Identity applies).
+	 * None turns identity routing off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay,
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGGeometryCollectionTransformBonesMode::FromPoints", EditConditionHides))
+	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
+	/** Integer64 point attribute with the source collection lineage id. Required by Validate Source Identity on points without a Data Id. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay,
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGGeometryCollectionTransformBonesMode::FromPoints", EditConditionHides))
+	FName SourceIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
+
+	/** Integer64 point attribute with the exact source collection state. Required by Validate Source Identity on points without a Data Id. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay,
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGGeometryCollectionTransformBonesMode::FromPoints", EditConditionHides))
+	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
+
+	/** Optional Integer32 point attribute with the source revision, used only to word the stale-points error. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Points", AdvancedDisplay,
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGGeometryCollectionTransformBonesMode::FromPoints", EditConditionHides))
+	FName SourceRevisionAttributeName = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
+
 	/** True when From Points would change nothing, so the whole input can be passed through untouched. */
 	bool AppliesNothing() const { return !bApplyTranslation && !bApplyRotation && !bApplyScale; }
 

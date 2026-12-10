@@ -163,9 +163,13 @@ visible through the derived type, and going out of your way to call it is strict
 Bone indices are meaningful against exactly one collection state - both fracture and prune reindex them. A
 stale index does not fail loudly on its own; it silently selects the wrong piece. So:
 
-- Any node emitting bone indices onto points writes `GC_BoneIndex`, `GC_SourceId`, `GC_SourceRevision` and
-  `GC_SourceStateId` (see `PCGUtilsGCIdentity`).
-- Any node consuming them compares `StateId` first, and treats a mismatch as a **graph error, not a warning**.
+- Any node emitting bone indices onto points writes `GC_BoneIndex`, `GC_DataId`, `GC_SourceId`,
+  `GC_SourceRevision` and `GC_SourceStateId` (see `PCGUtilsGCIdentity`).
+- `DataId` (int64) is a deterministic hash of the lineage seed and the bone index space (counts, hierarchy,
+  geometry ownership, geometry; not bone transforms). Transform-only and attribute-only revisions keep it.
+  Consumers route points through `FPCGUtilsGeometryCollectionPointRouter`: a point goes to the GC input with its
+  `DataId`, points of other inputs are skipped, points matching no input are ignored with one warning.
+- Points without a `DataId` fall back to the `StateId` check, where a mismatch is a **graph error, not a warning**.
 - `Revision` alone is insufficient: two different collections can both be at revision 1. `StateId` cannot
   collide.
 

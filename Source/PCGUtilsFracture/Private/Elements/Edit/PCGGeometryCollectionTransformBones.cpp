@@ -10,6 +10,7 @@
 #include "Details/PCGUtilsPointShorthands.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePoints.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionTransforms.h"
@@ -46,6 +47,13 @@ namespace
 		int32 NumNonFinite = 0;
 		int32 StaleRevision = INDEX_NONE;
 		bool bAnyStale = false;
+		/** Points carrying a Data Id that matches none of the node's GC inputs. */
+		int32 NumUnmatched = 0;
+		bool bAnyDataWithIdentity = false;
+		bool bAnyDataWithoutIdentity = false;
+
+		/** Every point belonged to another GC input, so this one has nothing to do - normal under routing. */
+		bool AllRoutedElsewhere() const { return bAnyDataWithIdentity && !bAnyDataWithoutIdentity && NumConsidered == 0; }
 	};
 
 	/**
@@ -150,11 +158,24 @@ namespace
 		// that a point actually named.
 		TMap<int32, FTransform> ReferenceCache;
 
-		bool bAnyPointData = false;
-		for (const FPCGTaggedData& Input :
-			Context->InputData.GetInputsByPin(PCGGeometryCollectionTransformBonesConstants::PointsInputPin))
+		static const FText NodeName = LOCTEXT("NodeName", "GC | Transform Bones");
+		TArray<const UPCGGeometryCollectionData*> NodeCollections;
+		for (const FPCGTaggedData& CollectionInput :
+			Context->InputData.GetInputsByPin(PCGGeometryCollectionTransformBonesConstants::CollectionInputPin))
 		{
-			const UPCGBasePointData* Points = Cast<const UPCGBasePointData>(Input.Data);
+			NodeCollections.Add(Cast<const UPCGGeometryCollectionData>(CollectionInput.Data));
+		}
+		FPCGUtilsGeometryCollectionPointRouter Router;
+		Router.Initialize(NodeCollections, Settings->DataIdAttributeName);
+		const int64 TargetDataId = CollectionData.GetDataId();
+		const bool bLogNodeWarnings = Router.IsFirstInput(CollectionData);
+
+		bool bAnyPointData = false;
+		const TArray<FPCGTaggedData> PointInputs =
+			Context->InputData.GetInputsByPin(PCGGeometryCollectionTransformBonesConstants::PointsInputPin);
+		for (int32 PointsIndex = 0; PointsIndex < PointInputs.Num(); ++PointsIndex)
+		{
+			const UPCGBasePointData* Points = Cast<const UPCGBasePointData>(PointInputs[PointsIndex].Data);
 			if (!Points)
 			{
 				continue;
@@ -175,23 +196,46 @@ namespace
 				continue;
 			}
 
-			const FPCGMetadataAttribute<int64>* SourceIdAttr = Settings->bValidateSourceIdentity
-				? ElementsDomain->GetConstTypedAttribute<int64>(
-					PCGUtilsGeometryCollectionIdentity::SourceIdAttribute) : nullptr;
-			const FPCGMetadataAttribute<int64>* StateIdAttr = Settings->bValidateSourceIdentity
-				? ElementsDomain->GetConstTypedAttribute<int64>(
-					PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute) : nullptr;
-			const FPCGMetadataAttribute<int32>* RevisionAttr = Settings->bValidateSourceIdentity
-				? ElementsDomain->GetConstTypedAttribute<int32>(
-					PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute) : nullptr;
+			FPCGUtilsGeometryCollectionPointRouter::FPointDataIdentity Identity;
+			FText IdentityError;
+			if (!Router.ResolveIdentity(*Points, PointsIndex, NodeName, Identity, IdentityError))
+			{
+				PCGLog::LogErrorOnGraph(IdentityError, Context);
+				return false;
+			}
+			const bool bRouteByIdentity = Identity.HasIdentity();
+			(bRouteByIdentity ? OutStats.bAnyDataWithIdentity : OutStats.bAnyDataWithoutIdentity) = true;
 
-			if (Settings->bValidateSourceIdentity && (!SourceIdAttr || !StateIdAttr))
+			// Without a Data Id: the state check this node always made. With one, the Data Id already proves the
+			// bone indices belong to this index space.
+			const bool bValidateState = Settings->bValidateSourceIdentity && !bRouteByIdentity;
+			const FPCGMetadataAttribute<int64>* SourceIdAttr = bValidateState
+				? ElementsDomain->GetConstTypedAttribute<int64>(Settings->SourceIdAttributeName) : nullptr;
+			const FPCGMetadataAttribute<int64>* StateIdAttr = bValidateState
+				? ElementsDomain->GetConstTypedAttribute<int64>(Settings->SourceStateIdAttributeName) : nullptr;
+			const FPCGMetadataAttribute<int32>* RevisionAttr = bValidateState
+				? ElementsDomain->GetConstTypedAttribute<int32>(Settings->SourceRevisionAttributeName) : nullptr;
+
+			if (bValidateState && !SourceIdAttr)
 			{
 				PCGLog::LogErrorOnGraph(FText::Format(
-					LOCTEXT("MissingProvenance",
-						"GC Transform Bones found '{0}' but no GC source identity on the same points. Use GC "
-						"Bones To Points to author them, or disable Validate Source Identity."),
-					FText::FromName(Settings->BoneIndexAttributeName)), Context);
+					LOCTEXT("MissingSourceId",
+						"GC Transform Bones: Points input {0} has '{1}' but no Integer64 attribute '{2}' (Source Id "
+						"Attribute Name), which Validate Source Identity needs. Use GC Bones To Points to author the "
+						"points, or disable Validate Source Identity."),
+					FText::AsNumber(PointsIndex), FText::FromName(Settings->BoneIndexAttributeName),
+					FText::FromName(Settings->SourceIdAttributeName)), Context);
+				return false;
+			}
+			if (bValidateState && !StateIdAttr)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("MissingSourceStateId",
+						"GC Transform Bones: Points input {0} has '{1}' but no Integer64 attribute '{2}' (Source State "
+						"Id Attribute Name), which Validate Source Identity needs. Use GC Bones To Points to author the "
+						"points, or disable Validate Source Identity."),
+					FText::AsNumber(PointsIndex), FText::FromName(Settings->BoneIndexAttributeName),
+					FText::FromName(Settings->SourceStateIdAttributeName)), Context);
 				return false;
 			}
 
@@ -201,10 +245,24 @@ namespace
 
 			for (int32 PointIndex = 0; PointIndex < NumPoints; ++PointIndex)
 			{
-				++OutStats.NumConsidered;
 				const PCGMetadataEntryKey Entry = Entries[PointIndex];
 
-				if (Settings->bValidateSourceIdentity)
+				if (bRouteByIdentity)
+				{
+					const FPCGUtilsGeometryCollectionPointRouter::ERoute Route = Router.Classify(Identity.GetId(Entry), TargetDataId);
+					if (Route == FPCGUtilsGeometryCollectionPointRouter::ERoute::OtherInput)
+					{
+						continue;
+					}
+					if (Route == FPCGUtilsGeometryCollectionPointRouter::ERoute::Unmatched)
+					{
+						++OutStats.NumUnmatched;
+						continue;
+					}
+				}
+				++OutStats.NumConsidered;
+
+				if (bValidateState)
 				{
 					// StateId is the authoritative check: unique per collection state, so it catches both
 					// "different collection" and "same collection, different state" in one comparison.
@@ -270,6 +328,15 @@ namespace
 		{
 			PCGLog::LogWarningOnGraph(
 				LOCTEXT("NoPoints", "GC Transform Bones received no point data on its Points pin."), Context);
+		}
+
+		if (bLogNodeWarnings && OutStats.bAnyDataWithoutIdentity && Router.NumDistinctInputs() > 1)
+		{
+			Router.WarnAmbiguousWithoutIdentity(Context, NodeName);
+		}
+		if (bLogNodeWarnings && OutStats.NumUnmatched > 0)
+		{
+			Router.WarnUnmatched(Context, NodeName, OutStats.NumUnmatched);
 		}
 
 		if (OutStats.bAnyStale)
@@ -921,8 +988,11 @@ bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* C
 
 		if (Targets.IsEmpty())
 		{
-			PCGLog::LogWarningOnGraph(
-				LOCTEXT("NoTargets", "GC Transform Bones resolved no bones to transform."), Context);
+			if (!Stats.AllRoutedElsewhere())
+			{
+				PCGLog::LogWarningOnGraph(
+					LOCTEXT("NoTargets", "GC Transform Bones resolved no bones to transform."), Context);
+			}
 			PassThrough();
 			continue;
 		}

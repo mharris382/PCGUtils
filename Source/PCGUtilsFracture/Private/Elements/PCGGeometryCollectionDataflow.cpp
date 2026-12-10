@@ -488,7 +488,10 @@ bool FPCGGeometryCollectionDataflowElement::ExecuteInternal(FPCGContext* Context
 			if (!CopyCollectionResult(Collection, Copy.Get(), ValidationError)) return Fail(ValidationError);
 			// Arbitrary graph processing may duplicate ids; all outputs have independent identity.
 			Copy->RemoveAttribute(PCGUtilsGeometryCollectionIdentity::BoneIdAttribute, FGeometryCollection::TransformGroup);
-			auto* Output = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(Context, Copy, MoveTemp(Materials), GuardPublishOptions);
+			// Stable across regenerations (batch and output name), so identical outputs still get separate GC_DataIds.
+			FPCGUtilsGeometryCollectionPublishOptions OutputPublishOptions = GuardPublishOptions;
+			OutputPublishOptions.LineageSeed = (static_cast<uint64>(Batch) << 32) ^ GetTypeHash(Name.ToString());
+			auto* Output = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(Context, Copy, MoveTemp(Materials), OutputPublishOptions);
 			if (!Output) return Fail(TEXT("Unable to publish Dataflow output."));
 			auto& Result = Results.Emplace_GetRef();
 			Result.Pin = Name; Result.Data = Output; Result.Tags = Tags;

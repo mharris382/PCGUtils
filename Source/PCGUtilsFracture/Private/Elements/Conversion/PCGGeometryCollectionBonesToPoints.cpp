@@ -233,6 +233,8 @@ UPCGGeometryCollectionBonesToPointsSettings::GetBonePointAttributes() const
 	Attributes.SourceIdAttributeName = SourceIdAttributeName;
 	Attributes.SourceRevisionAttributeName = SourceRevisionAttributeName;
 	Attributes.SourceStateIdAttributeName = SourceStateIdAttributeName;
+	Attributes.DataIdAttributeName = DataIdAttributeName;
+	Attributes.bOutputDataIdOnDataDomain = bOutputDataIdOnDataDomain;
 	Attributes.bOutputBoneId = bOutputBoneId;
 	Attributes.BoneIdAttributeName = BoneIdAttributeName;
 

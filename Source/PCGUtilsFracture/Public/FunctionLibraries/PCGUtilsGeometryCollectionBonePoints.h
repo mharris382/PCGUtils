@@ -4,10 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
 
 #include "PCGUtilsGeometryCollectionBonePoints.generated.h"
 
 class FGeometryCollection;
+class UPCGBasePointData;
 class UPCGPointArrayData;
 struct FPCGContext;
 
@@ -44,6 +46,24 @@ struct PCGUTILSFRACTURE_API FPCGUtilsGeometryCollectionBonePointAttributes
 	/** Identifies the exact collection state; this is what makes a stale selection detectable. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
+
+	/**
+	 * Required identity (Integer64, written on every point): which GC data this point's bone index belongs to. A
+	 * bone index is only unique within one collection, so once the points of several GCs are merged into one point
+	 * data this is what lets GC | Select | Bones From Points, GC | Transform Bones and GC | Apply Points By Bone
+	 * take only the points made from the GC they are processing. Deterministic across regenerations (see
+	 * UPCGGeometryCollectionData::GetDataId). Must match the consumer's Data Id Attribute.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
+	/**
+	 * Optional: also write the Data Id once on the point data's @Data domain, under the same name, for nodes that
+	 * filter or split whole data sets (one point data comes from exactly one GC). Consumers read the per-point value
+	 * first; the @Data value is only a fallback, because merging point data keeps one data's @Data values.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	bool bOutputDataIdOnDataDomain = false;
 
 	/**
 	 * A per-bone id that survives reindexing, so a point can still name its bone after the collection has been
@@ -213,3 +233,84 @@ namespace PCGUtilsGeometryCollectionBonePoints
 		const FText& InNodeNameForMessages,
 		TArray<FTransform>* OutGlobalTransforms = nullptr);
 }
+
+/**
+ * The other direction: routes points carrying bone indices to the GC each point was made from.
+ *
+ * A bone index is unique only within one collection. Once the points of several GCs have been filtered and merged
+ * into one point data, a consumer handed N GCs can only tell which point addresses which GC by the Data Id the
+ * producer wrote on every point (GC_DataId). Every node that consumes bone indices from points routes through here,
+ * so they all pair points with collections the same way:
+ *
+ * - With the Data Id present, a point goes to the GC input whose GetDataId equals it, whatever the input order and
+ *   however the point data was split or merged. A point matching none of the node's GC inputs is ignored, and the
+ *   node warns once with the count.
+ * - With it absent, the consumer keeps its previous behaviour (every point offered to every GC, checked by the source
+ *   state id), and warns once when it has several GC inputs, because bone indices are then ambiguous.
+ */
+struct PCGUTILSFRACTURE_API FPCGUtilsGeometryCollectionPointRouter
+{
+	/** What a point's Data Id says about one target collection. */
+	enum class ERoute : uint8
+	{
+		/** The point was made from the target. */
+		Target,
+		/** The point was made from another of the node's GC inputs; skip it silently. */
+		OtherInput,
+		/** The point was made from no GC on the node (another GC, or an earlier topology revision). */
+		Unmatched
+	};
+
+	/** How one point data carries its Data Id. */
+	struct FPointDataIdentity
+	{
+		const FPCGMetadataAttribute<int64>* PerPoint = nullptr;
+		int64 DataLevel = 0;
+		bool bHasDataLevel = false;
+
+		bool HasIdentity() const { return PerPoint != nullptr || bHasDataLevel; }
+		int64 GetId(int64 InEntryKey) const;
+	};
+
+	/**
+	 * @param InTargets        The node's GC inputs, in input order. Nulls are skipped.
+	 * @param InDataIdAttribute Point attribute (and @Data attribute) carrying the Data Id.
+	 */
+	void Initialize(TConstArrayView<const UPCGGeometryCollectionData*> InTargets, FName InDataIdAttribute);
+
+	/** Every GC data on any input pin of the node InContext is executing, in input order. */
+	static void GatherCollectionInputs(const FPCGContext* InContext, TArray<const UPCGGeometryCollectionData*>& OutCollections);
+
+	/**
+	 * Finds the Data Id on one point data: per point first, then on @Data. Absent is not an error (legacy points).
+	 * @return false, with OutError naming the attribute, the data index and the type found, when the attribute exists
+	 *         but is not Integer64.
+	 */
+	bool ResolveIdentity(const UPCGBasePointData& InPoints, int32 InPointsIndex, const FText& InNodeName,
+		FPointDataIdentity& OutIdentity, FText& OutError) const;
+
+	ERoute Classify(int64 InPointDataId, int64 InTargetDataId) const;
+
+	/** Distinct Data Ids among the node's GC inputs. */
+	int32 NumDistinctInputs() const { return InputDataIds.Num(); }
+
+	/** True when InCollection is the first GC input, i.e. where per-node warnings are logged exactly once. */
+	bool IsFirstInput(const UPCGGeometryCollectionData& InCollection) const
+	{
+		return FirstInput == nullptr || FirstInput == &InCollection;
+	}
+
+	FName GetDataIdAttribute() const { return DataIdAttribute; }
+
+	/** "{Node} ignored {Count} point(s) whose '{Attr}' matches none of its {N} GC input(s)..." */
+	void WarnUnmatched(FPCGContext* InContext, const FText& InNodeName, int32 InNumUnmatched) const;
+
+	/** "{Node} has {N} GC inputs but its points carry no '{Attr}'..." */
+	void WarnAmbiguousWithoutIdentity(FPCGContext* InContext, const FText& InNodeName) const;
+
+private:
+	TSet<int64> InputDataIds;
+	const UPCGGeometryCollectionData* FirstInput = nullptr;
+	int32 NumInputs = 0;
+	FName DataIdAttribute;
+};

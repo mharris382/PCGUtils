@@ -141,6 +141,7 @@ namespace
 			InCollectionData->GetRevision(), TEXT("Source Revision"));
 		Write(true, InSettings->SourceStateIdAttributeName,
 			PCGUtilsGeometryCollectionIdentity::FoldGuid(InCollectionData->GetStateId()), TEXT("Source State Id"));
+		Write(true, InSettings->DataIdAttributeName, InCollectionData->GetDataId(), TEXT("Data Id"));
 
 		Write(InSettings->bOutputGeometryIndex, InSettings->GeometryIndexAttributeName,
 			InGeometryIndex, TEXT("Geometry Index"));

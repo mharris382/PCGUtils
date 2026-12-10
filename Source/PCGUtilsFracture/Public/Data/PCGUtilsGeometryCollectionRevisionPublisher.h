@@ -100,6 +100,14 @@ struct PCGUTILSFRACTURE_API FPCGUtilsGeometryCollectionPublishOptions
 	 * it). None keeps the default, GC_BoneId. Lineage-starting nodes pass their Bone Guard Attribute Name setting.
 	 */
 	FName BoneGuardAttributeName = NAME_None;
+
+	/**
+	 * PublishNewLineage only: separates lineages that start from identical collections on the same node (two
+	 * copies of one mesh, two components of one asset). Must be stable across regenerations - an input index or a
+	 * hash of a component path - because it feeds the deterministic GC_DataId. The publishing node's path is folded
+	 * in as well, so identical collections started by two different nodes are separate lineages too.
+	 */
+	uint64 LineageSeed = 0;
 };
 
 /**

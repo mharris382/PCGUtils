@@ -195,6 +195,9 @@ void FPCGGetGeometryCollectionDataElement::ProcessActor(
 		FPCGUtilsGeometryCollectionPublishOptions PublishOptions;
 		PublishOptions.bCompactHiddenGeometry = !Settings->bKeepHiddenGeometry;
 		PublishOptions.BoneGuardAttributeName = Settings->BoneGuardAttributeName;
+		// The component's path is stable across regenerations and separates two components of one asset placed
+		// identically, so each still gets its own GC_DataId.
+		PublishOptions.LineageSeed = GetTypeHash(Component->GetPathName());
 
 		UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishNewLineage(
 			InContext, Collection, MoveTemp(Materials), PublishOptions);

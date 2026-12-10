@@ -85,6 +85,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
 	FName SourceRevisionAttributeName = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
 
+	/**
+	 * Optional Integer64 point attribute (or @Data attribute) naming the GC data each point was made from, as GC |
+	 * Bones To Points writes it; never written to bones. When the points carry it, each GC input takes only its own
+	 * points, whatever the input order and even after the points of several GCs were merged into one point data;
+	 * points made from no GC on this node are ignored with one warning. When absent every point is offered to every
+	 * GC as before (Validate Source Identity applies). None turns identity routing off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

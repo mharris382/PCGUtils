@@ -32,6 +32,18 @@ public:
 	UPROPERTY()
 	bool bValidateSourceIdentity = true;
 
+	UPROPERTY()
+	FName DataIdAttribute = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
+	UPROPERTY()
+	FName SourceIdAttribute = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
+
+	UPROPERTY()
+	FName SourceStateIdAttribute = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
+
+	UPROPERTY()
+	FName SourceRevisionAttribute = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
+
 	virtual bool Evaluate(
 		const FPCGUtilsGeometryCollectionSelectionEvaluationContext& InEvaluationContext,
 		FPCGContext* InContext,
@@ -79,6 +91,28 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bValidateSourceIdentity = true;
+
+	/**
+	 * Optional Integer64 point attribute (or @Data attribute) naming the GC data each point was made from, as GC |
+	 * Bones To Points writes it. When the points carry it, each GC this selector is evaluated against takes only its
+	 * own points, so the points of several GCs can be filtered and merged into one point data and still select the
+	 * right bones; points made from no GC on the consuming node are ignored with one warning. When absent the
+	 * selector behaves as before (Validate Source Identity applies). None turns identity routing off.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	FName DataIdAttribute = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
+	/** Integer64 point attribute with the source collection lineage id. Required by Validate Source Identity on points without a Data Id. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	FName SourceIdAttribute = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
+
+	/** Integer64 point attribute with the exact source collection state. Required by Validate Source Identity on points without a Data Id. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	FName SourceStateIdAttribute = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
+
+	/** Optional Integer32 point attribute with the source revision, used only to word the stale-points error. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Identity", AdvancedDisplay, meta=(PCG_Overridable))
+	FName SourceRevisionAttribute = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;

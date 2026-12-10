@@ -195,6 +195,16 @@ public:
 			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
 
+	/**
+	 * Required identity (Integer64, written on each piece's @Data): the deterministic Data Id of the GC the piece was
+	 * cut from (UPCGGeometryCollectionData::GetDataId), the same value GC | Bones To Points writes per point, so a
+	 * piece can be matched to its GC when pieces of several GCs travel together.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay,
+		meta=(PCG_Overridable,
+			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
+	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
+
 	// --- Per-piece hierarchy and surface ---------------------------------------------------------------
 	// One toggle and one name each, defaulting off, so the details panel is the list of what this node can
 	// produce and nothing is computed that was not asked for.
