@@ -8,6 +8,14 @@
 #if WITH_AUTOMATION_TESTS && WITH_EDITOR
 
 #include "Curves/CurveFloat.h"
+#include "Curves/CurveVector.h"
+#include "PCGParamData.h"
+#include "Details/PCGUtilsFloatCurveInput.h"
+#include "Metadata/PCGMetadata.h"
+#include "Serialization/ObjectReader.h"
+#include "Serialization/ObjectWriter.h"
+#include "Serialization/StructuredArchiveAdapters.h"
+#include "Tests/PCGUtilsDynMeshCurveInputTestTypes.h"
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
@@ -273,14 +281,18 @@ bool FPCGUtilsIterationsAmountTest::RunTest(const FString&)
 	TestEqual(TEXT("Multiplier 0.5, Total: the passes sum to the amount (30)"), CapHeight(30, 4, EAmount::Total, EVar::Multiplier, Half), 80.0, 1.e-3);
 	auto Ramp = [](UPCGDynMeshExtrudeSettings* Node)
 	{
-		Node->IterationCurve.GetRichCurve()->AddKey(0.f, 1.f);
-		Node->IterationCurve.GetRichCurve()->AddKey(1.f, 3.f);
+		FRichCurve* Curve = Node->IterationCurve.LocalCurve.GetRichCurve();
+		Curve->Reset();
+		Curve->AddKey(0.f, 1.f);
+		Curve->AddKey(1.f, 3.f);
 	};
 	// Three passes read the curve at 0, 0.5 and 1: weights 1, 2, 3 (the default key interpolation is cubic; a two-key
 	// curve with auto tangents is still the straight line here).
 	TestEqual(TEXT("Curve 1..3, Per Iteration: 5 x (1 + 2 + 3) = 30"), CapHeight(5, 3, EAmount::PerIteration, EVar::Curve, Ramp), 80.0, 0.05);
 	TestEqual(TEXT("Curve 1..3, Total: the passes sum to the amount (60)"), CapHeight(60, 3, EAmount::Total, EVar::Curve, Ramp), 110.0, 1.e-3);
-	TestEqual(TEXT("An empty curve is the flat line at 1"), CapHeight(10, 3, EAmount::PerIteration, EVar::Curve), 80.0, 1.e-3);
+	TestEqual(TEXT("The default curve is the flat line at 1"), CapHeight(10, 3, EAmount::PerIteration, EVar::Curve), 80.0, 1.e-3);
+	auto NoKeys = [](UPCGDynMeshExtrudeSettings* Node) { Node->IterationCurve.LocalCurve.GetRichCurve()->Reset(); };
+	TestEqual(TEXT("An empty curve is the flat line at 1"), CapHeight(10, 3, EAmount::PerIteration, EVar::Curve, NoKeys), 80.0, 1.e-3);
 
 	// The weights a node computes.
 	auto* Node = NewObject<UPCGDynMeshInsetSettings>();
@@ -623,6 +635,286 @@ bool FPCGUtilsInlineTransformApplyTest::RunTest(const FString&)
 	OffAxis.Offset = FVector(10, 0, 0);
 	OffAxis.OffsetAxes = static_cast<int32>(EPCGUtilsElementAxisFlags::Z);
 	TestTrue(TEXT("A value only on an axis that is off is identity"), OffAxis.IsIdentity());
+	return true;
+}
+
+// ---- Variation Curve as an inline curve or an overridable Curve Float asset (2026-12-09) ----
+
+namespace PCGUtilsDynMeshIterationCurveTests
+{
+	/** Extrude, 3 passes, Variation Curve, Per Iteration, Distance 5, Output Selection Data on. */
+	UPCGDynMeshExtrudeSettings* CurveExtrude()
+	{
+		auto* Node = NewObject<UPCGDynMeshExtrudeSettings>();
+		Node->Distance.Constant = 5.0;
+		Node->Iterations = 3;
+		Node->IterationAmount = EPCGUtilsDynMeshIterationAmount::PerIteration;
+		Node->IterationVariation = EPCGUtilsDynMeshIterationVariation::Curve;
+		Node->bOutputSelectionData = true;
+		return Node;
+	}
+
+	UCurveFloat* CurveAssetWith(std::initializer_list<TPair<float, float>> Keys)
+	{
+		UCurveFloat* Asset = NewObject<UCurveFloat>(GetTransientPackage());
+		for (const TPair<float, float>& Key : Keys) { Asset->FloatCurve.AddKey(Key.Key, Key.Value); }
+		return Asset;
+	}
+
+	void SetKeys(FRichCurve& Curve, std::initializer_list<TPair<float, float>> Keys)
+	{
+		Curve.Reset();
+		for (const TPair<float, float>& Key : Keys) { Curve.AddKey(Key.Key, Key.Value); }
+	}
+
+	/** What the node computed before the change: FRuntimeFloatCurve read at pass i of N, empty = 1. */
+	TArray<double> LegacyWeights(const FRuntimeFloatCurve& Curve, int32 Count)
+	{
+		TArray<double> Weights;
+		for (int32 PassIndex = 0; PassIndex < Count; ++PassIndex)
+		{
+			const double Time = Count > 1 ? double(PassIndex) / double(Count - 1) : 0.0;
+			const FRichCurve* Rich = Curve.GetRichCurveConst();
+			Weights.Add(Rich ? Rich->Eval(static_cast<float>(Time), 1.0f) : 1.0);
+		}
+		return Weights;
+	}
+
+	/** Runs the node with extra tagged inputs (override pins) beside the main input and the Selector. */
+	FPCGDataCollection CurveRun(UPCGSettings* Settings, const UPCGData* Data, const UPCGData* Selector, TArray<FPCGTaggedData> Extra = {})
+	{
+		FPCGDataCollection Input;
+		FPCGTaggedData& Main = Input.TaggedData.Emplace_GetRef();
+		Main.Data = Data;
+		Main.Pin = TEXT("In");
+		FPCGTaggedData& SelectorData = Input.TaggedData.Emplace_GetRef();
+		SelectorData.Data = Selector;
+		SelectorData.Pin = TEXT("Selector");
+		Input.TaggedData.Append(Extra);
+		Input.TaggedData.Emplace_GetRef().Data = Settings;
+		FPCGElementPtr Element = Settings->GetElement();
+		TUniquePtr<FPCGContext> Context(Element->Initialize(FPCGInitializeElementParams(&Input, nullptr, nullptr)));
+		// What the graph executor does before running a task: duplicate the settings when an override pin has data.
+		Context->InitializeSettings();
+		Context->AsyncState.bIsRunningOnMainThread = true;
+		Context->AsyncState.NumAvailableTasks = 1;
+		for (int32 Attempt = 0; Attempt < 10; ++Attempt)
+		{
+			if (Element->Execute(Context.Get())) { return Context->OutputData; }
+		}
+		return {};
+	}
+
+	/** The cap's height after the run (the box top is at 50), or -1 when nothing came out. */
+	double CurveCapHeight(UPCGSettings* Settings, TArray<FPCGTaggedData> Extra = {})
+	{
+		const FPCGDataCollection Output = CurveRun(Settings, PCGUtilsDynMeshIterationsTests::IterBox(), NewObject<UPCGDynMeshNormalSelectionFactoryData>(), MoveTemp(Extra));
+		const FDynamicMesh3* Mesh = PCGUtilsDynMeshIterationsTests::IterMeshPtr(PCGUtilsDynMeshIterationsTests::IterOut(Output));
+		return Mesh ? PCGUtilsDynMeshIterationsTests::IterMeanZ(*Mesh, PCGUtilsDynMeshIterationsTests::IterResultTriangles(Output)) : -1.0;
+	}
+
+	template <typename T>
+	FPCGTaggedData CurveOverride(FName Pin, FName Attribute, const T& Value)
+	{
+		UPCGParamData* Param = NewObject<UPCGParamData>();
+		UPCGMetadata* Metadata = Param->MutableMetadata();
+		FPCGMetadataAttribute<T>* Attr = Metadata->CreateAttribute<T>(Attribute, T(), false, false);
+		Attr->SetValue(Metadata->AddEntry(), Value);
+		FPCGTaggedData Tagged;
+		Tagged.Data = Param;
+		Tagged.Pin = Pin;
+		return Tagged;
+	}
+
+	/** Tagged save of Holder, as a settings object saves its properties. */
+	template <typename THolder>
+	TArray<uint8> SaveCurveHolder(THolder& Holder)
+	{
+		TArray<uint8> Bytes;
+		FObjectWriter Writer(Bytes);
+		FStructuredArchiveFromArchive Adapter(Writer);
+		THolder::StaticStruct()->SerializeItem(Adapter.GetSlot(), &Holder, nullptr);
+		return Bytes;
+	}
+
+	template <typename THolder>
+	void LoadCurveHolder(const TArray<uint8>& Bytes, THolder& Holder)
+	{
+		FObjectReader Reader(Bytes);
+		FStructuredArchiveFromArchive Adapter(Reader);
+		THolder::StaticStruct()->SerializeItem(Adapter.GetSlot(), &Holder, nullptr);
+	}
+
+	bool SameWeights(const TArray<double>& A, const TArray<double>& B)
+	{
+		if (A.Num() != B.Num()) { return false; }
+		for (int32 Index = 0; Index < A.Num(); ++Index) { if (A[Index] != B[Index]) { return false; } }
+		return true;
+	}
+
+	FString WeightsText(const TArray<double>& Weights)
+	{
+		return FString::JoinBy(Weights, TEXT(", "), [](double Weight) { return FString::SanitizeFloat(Weight); });
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsIterationCurveLocalAndAssetTest, "PCGUtils.DynMesh.Iterations.CurveInput.LocalAndAsset", PCGUtilsDynMeshIterationsTests::Flags)
+bool FPCGUtilsIterationCurveLocalAndAssetTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshIterationCurveTests;
+	auto* Node = CurveExtrude();
+	TestTrue(TEXT("Use Local Curve is on by default"), Node->IterationCurve.bUseLocalCurve);
+	TestTrue(TEXT("The default curve is the flat line at 1"), SameWeights(Node->ComputePassWeights(), { 1.0, 1.0, 1.0 }));
+	Node->IterationCurve.LocalCurve.GetRichCurve()->Reset();
+	TestTrue(TEXT("A curve with no keys is the flat line at 1"), SameWeights(Node->ComputePassWeights(), { 1.0, 1.0, 1.0 }));
+
+	// The inline curve gives exactly what the plain FRuntimeFloatCurve gave (a cubic middle key, so not just a line).
+	FRuntimeFloatCurve Before;
+	SetKeys(Before.EditorCurveData, { { 0.f, 1.f }, { 0.4f, 2.5f }, { 1.f, 3.f } });
+	SetKeys(*Node->IterationCurve.LocalCurve.GetRichCurve(), { { 0.f, 1.f }, { 0.4f, 2.5f }, { 1.f, 3.f } });
+	const TArray<double> Inline = Node->ComputePassWeights();
+	TestTrue(FString::Printf(TEXT("Inline curve weights equal the legacy weights (%s)"), *WeightsText(Inline)), SameWeights(Inline, LegacyWeights(Before, 3)));
+
+	// Asset mode reads the asset, not the inline keys, and a transient (never saved) asset is found in memory.
+	UCurveFloat* Asset = CurveAssetWith({ { 0.f, 2.f }, { 1.f, 0.5f } });
+	TestTrue(TEXT("The test asset is transient"), Asset->GetPackage() == GetTransientPackage());
+	Node->IterationCurve.CurveAsset = Asset;
+	TestTrue(TEXT("Curve Asset is ignored while Use Local Curve is on"), SameWeights(Node->ComputePassWeights(), Inline));
+	Node->IterationCurve.bUseLocalCurve = false;
+	FRuntimeFloatCurve AssetAsRuntime;
+	AssetAsRuntime.ExternalCurve = Asset;
+	const TArray<double> FromAsset = Node->ComputePassWeights();
+	TestTrue(FString::Printf(TEXT("Asset mode weights are the asset's (%s)"), *WeightsText(FromAsset)), SameWeights(FromAsset, LegacyWeights(AssetAsRuntime, 3)));
+
+	// The node's operation uses the asset: the same cap as the same keys drawn inline.
+	auto* InlineTwin = CurveExtrude();
+	SetKeys(*InlineTwin->IterationCurve.LocalCurve.GetRichCurve(), { { 0.f, 2.f }, { 1.f, 0.5f } });
+	const double AssetCap = CurveCapHeight(Node);
+	TestEqual(TEXT("Asset mode extrudes as the same curve drawn inline"), AssetCap, CurveCapHeight(InlineTwin), 1.e-3);
+	TestEqual(TEXT("Asset mode: 5 x (2 + 1.25 + 0.5) above the top"), AssetCap, 50.0 + 5.0 * (2.0 + 1.25 + 0.5), 0.05);
+
+	// Captured when the operation is made: editing the asset afterwards does not reach an operation already made.
+	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Node->CreateProcessOperation(nullptr);
+	const auto* Topology = static_cast<const FPCGUtilsDynMeshTopologyOperation*>(Operation.Get());
+	if (TestNotNull(TEXT("The node makes an operation"), Topology))
+	{
+		const TArray<double> Captured = Topology->IterationOptions.PassAmountScales;
+		Asset->FloatCurve.Keys[0].Value = 10.f;
+		TestTrue(TEXT("The operation holds the values read when it was made"), SameWeights(Topology->IterationOptions.PassAmountScales, Captured));
+		TestFalse(TEXT("A new read sees the edit"), SameWeights(Node->ComputePassWeights(), Captured));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsIterationCurveErrorsTest, "PCGUtils.DynMesh.Iterations.CurveInput.Errors", PCGUtilsDynMeshIterationsTests::Flags)
+bool FPCGUtilsIterationCurveErrorsTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshIterationCurveTests;
+	auto* Node = CurveExtrude();
+	Node->IterationCurve.bUseLocalCurve = false;
+	TArray<double> Weights;
+	FText Error;
+
+	TestFalse(TEXT("Asset mode with no asset fails"), Node->ComputePassWeights(Weights, Error));
+	TestEqual(TEXT("No asset: exact message"), Error.ToString(),
+		FString(TEXT("Iterations Curve: Use Local Curve is off and Curve Asset is not set. Expected a Curve Float asset (or turn Use Local Curve on).")));
+	AddExpectedErrorPlain(TEXT("Iterations Curve: Use Local Curve is off and Curve Asset is not set."), EAutomationExpectedErrorFlags::Contains, 1);
+	TestEqual(TEXT("No asset: the node outputs nothing (no fallback to Local Curve)"), CurveCapHeight(Node), -1.0);
+
+	const FString Missing = TEXT("/Game/PCGUtilsTests/NoSuchCurve.NoSuchCurve");
+	Node->IterationCurve.CurveAsset = TSoftObjectPtr<UCurveFloat>(FSoftObjectPath(Missing));
+	TestFalse(TEXT("An unloadable reference fails"), Node->ComputePassWeights(Weights, Error));
+	TestEqual(TEXT("Unloadable: exact message with the path"), Error.ToString(),
+		FString::Printf(TEXT("Iterations Curve: Curve Asset '%s' was not found in memory and could not be loaded. Expected a Curve Float asset at that path."), *Missing));
+	AddExpectedErrorPlain(FString::Printf(TEXT("Curve Asset '%s' was not found in memory and could not be loaded."), *Missing), EAutomationExpectedErrorFlags::Contains, 1);
+	TestEqual(TEXT("Unloadable: the node outputs nothing"), CurveCapHeight(Node), -1.0);
+
+	UCurveVector* NotFloat = NewObject<UCurveVector>(GetTransientPackage());
+	Node->IterationCurve.CurveAsset = TSoftObjectPtr<UCurveFloat>(FSoftObjectPath(NotFloat));
+	TestFalse(TEXT("A reference to something else fails"), Node->ComputePassWeights(Weights, Error));
+	TestEqual(TEXT("Wrong type: exact message"), Error.ToString(),
+		FString::Printf(TEXT("Iterations Curve: Curve Asset '%s' is a CurveVector. Expected a Curve Float."), *FSoftObjectPath(NotFloat).ToString()));
+
+	Node->IterationCurve.bUseLocalCurve = true;
+	TestTrue(TEXT("A bad Curve Asset is ignored in local mode"), Node->ComputePassWeights(Weights, Error));
+	Node->IterationCurve.bUseLocalCurve = false;
+	Node->IterationVariation = EPCGUtilsDynMeshIterationVariation::Constant;
+	TestTrue(TEXT("A bad Curve Asset is not read unless Variation is Curve"), Node->ComputePassWeights(Weights, Error));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsIterationCurveOverrideTest, "PCGUtils.DynMesh.Iterations.CurveInput.Override", PCGUtilsDynMeshIterationsTests::Flags)
+bool FPCGUtilsIterationCurveOverrideTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshIterationCurveTests;
+	auto* Node = CurveExtrude();
+	TSet<FName> Labels;
+	for (const FPCGSettingsOverridableParam& Param : Node->OverridableParams()) { Labels.Add(Param.Label); }
+	TestTrue(TEXT("Curve Asset's override pin carries the setting's name"), Labels.Contains(TEXT("IterationCurve")));
+	TestFalse(TEXT("No bare CurveAsset pin"), Labels.Contains(TEXT("CurveAsset")));
+	TestFalse(TEXT("Use Local Curve is not overridable"), Labels.Contains(TEXT("bUseLocalCurve")));
+	TestFalse(TEXT("The inline curve is not overridable"), Labels.Contains(TEXT("LocalCurve")));
+
+	// The node holds one asset; the pin feeds another, as a graph parameter would.
+	Node->IterationCurve.bUseLocalCurve = false;
+	Node->IterationCurve.CurveAsset = CurveAssetWith({ { 0.f, 1.f }, { 1.f, 1.f } });
+	UCurveFloat* Fed = CurveAssetWith({ { 0.f, 2.f }, { 1.f, 0.5f } });
+	const double Expected = 50.0 + 5.0 * (2.0 + 1.25 + 0.5);
+	TestEqual(TEXT("Without the pin, the node's asset (flat 1): 3 x 5"), CurveCapHeight(Node), 65.0, 1.e-3);
+	TestEqual(TEXT("A Soft Object Path on the pin overrides the asset"),
+		CurveCapHeight(Node, { CurveOverride<FSoftObjectPath>(TEXT("IterationCurve"), TEXT("IterationCurve"), FSoftObjectPath(Fed)) }), Expected, 0.05);
+	TestEqual(TEXT("A String path on the pin overrides the asset"),
+		CurveCapHeight(Node, { CurveOverride<FString>(TEXT("IterationCurve"), TEXT("IterationCurve"), FSoftObjectPath(Fed).ToString()) }), Expected, 0.05);
+
+	const FString Missing = TEXT("/Game/PCGUtilsTests/NoSuchCurve.NoSuchCurve");
+	AddExpectedErrorPlain(FString::Printf(TEXT("Curve Asset '%s' was not found in memory and could not be loaded."), *Missing), EAutomationExpectedErrorFlags::Contains, 1);
+	TestEqual(TEXT("An overridden path that finds nothing fails the node"),
+		CurveCapHeight(Node, { CurveOverride<FString>(TEXT("IterationCurve"), TEXT("IterationCurve"), Missing) }), -1.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsIterationCurveLegacyLoadTest, "PCGUtils.DynMesh.Iterations.CurveInput.LegacyLoad", PCGUtilsDynMeshIterationsTests::Flags)
+bool FPCGUtilsIterationCurveLegacyLoadTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshIterationCurveTests;
+	auto Check = [&](const TCHAR* Name, const FPCGUtilsCurveInputTestLegacyHolder& Legacy, bool bExpectLocal, const UCurveFloat* ExpectAsset)
+	{
+		FPCGUtilsCurveInputTestLegacyHolder Saved = Legacy;
+		const TArray<uint8> Bytes = SaveCurveHolder(Saved);
+		FPCGUtilsCurveInputTestCurrentHolder Loaded;
+		// Start from the node's own default (the seeded flat line), as a loading node does.
+		Loaded.Curve = NewObject<UPCGDynMeshExtrudeSettings>()->IterationCurve;
+		LoadCurveHolder(Bytes, Loaded);
+		TestEqual(FString::Printf(TEXT("%s: Use Local Curve"), Name), Loaded.Curve.bUseLocalCurve, bExpectLocal);
+		TestTrue(FString::Printf(TEXT("%s: Curve Asset"), Name), Loaded.Curve.CurveAsset.Get() == ExpectAsset);
+		for (const int32 Passes : { 1, 2, 3, 5 })
+		{
+			auto* Node = CurveExtrude();
+			Node->Iterations = Passes;
+			Node->IterationCurve = Loaded.Curve;
+			const TArray<double> Now = Node->ComputePassWeights();
+			const TArray<double> Then = LegacyWeights(Legacy.Curve, Passes);
+			TestTrue(FString::Printf(TEXT("%s, %d passes: identical weights (now %s, before %s)"), Name, Passes, *WeightsText(Now), *WeightsText(Then)), SameWeights(Now, Then));
+		}
+	};
+
+	FPCGUtilsCurveInputTestLegacyHolder Keys;
+	SetKeys(Keys.Curve.EditorCurveData, { { 0.f, 1.f }, { 0.3f, 0.2f }, { 1.f, 3.f } });
+	Check(TEXT("Inline keys"), Keys, true, nullptr);
+
+	UCurveFloat* Asset = CurveAssetWith({ { 0.f, 2.f }, { 0.5f, 4.f }, { 1.f, 0.25f } });
+	FPCGUtilsCurveInputTestLegacyHolder External;
+	SetKeys(External.Curve.EditorCurveData, { { 0.f, 5.f } });
+	External.Curve.ExternalCurve = Asset;
+	Check(TEXT("External Curve set"), External, false, Asset);
+
+	FPCGUtilsCurveInputTestLegacyHolder Untouched;
+	Check(TEXT("Untouched default"), Untouched, true, nullptr);
+
+	// The External Curve case keeps its drawn keys, so turning Use Local Curve on shows them.
+	const FPCGUtilsFloatCurveInput Converted = FPCGUtilsFloatCurveInput::FromLegacyRuntimeCurve(External.Curve);
+	TestEqual(TEXT("External Curve set: the drawn keys stay in Local Curve"), Converted.LocalCurve.EditorCurveData.GetNumKeys(), 1);
+	TestTrue(TEXT("External Curve set: Local Curve has no External Curve of its own"), Converted.LocalCurve.ExternalCurve == nullptr);
 	return true;
 }
 

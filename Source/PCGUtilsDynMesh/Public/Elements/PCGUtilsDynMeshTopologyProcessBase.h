@@ -5,6 +5,7 @@
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 
 #include "Curves/CurveFloat.h"
+#include "Details/PCGUtilsFloatCurveInput.h"
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "Types/PCGUtilsDynMeshInlineTransform.h"
 #include "PCGUtilsDynMeshTopologyProcessBase.generated.h"
@@ -271,10 +272,15 @@ public:
 	 * Variation Curve: pass i of N (counting from 0) weighs Curve(i / (N - 1)), so time 0 is the first pass and time 1 the
 	 * last (a single pass reads 0). With Amount Is Per Iteration the value is the pass's multiplier of the amount (a curve
 	 * from 1 down to 0.25 makes later steps shallower); with Total only the shape matters, because the values are divided
-	 * by their sum. Default: a flat line at 1.
+	 * by their sum. Default: a flat line at 1 (a curve with no keys is that line too).
+	 *
+	 * Drawn here by default (Use Local Curve). Turn Use Local Curve off to use a Curve Float asset instead: Curve Asset has
+	 * an override pin, IterationCurve, taking a Soft Object Path or String attribute, so a graph parameter or a node that
+	 * makes curve assets can supply the curve. The asset's values are read when the node runs; a reference that finds no
+	 * Curve Float fails the node with an error.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Iterations", meta=(DisplayName="Curve", EditCondition="ShowIterationCurve()", EditConditionHides))
-	FRuntimeFloatCurve IterationCurve;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Iterations", meta=(PCG_Overridable, DisplayName="Curve", EditCondition="ShowIterationCurve()", EditConditionHides))
+	FPCGUtilsFloatCurveInput IterationCurve;
 
 	/**
 	 * Applied after every pass to the faces fed into the next one (the last pass's too). Its strength on pass i is that
@@ -366,8 +372,22 @@ public:
 
 	/** The passes this execution runs (Iterations, or 1 on a node that cannot iterate). */
 	int32 GetEffectiveIterations() const { return CanIterate() ? FMath::Max(1, Iterations) : 1; }
-	/** Weight w_i of every pass (Variation), before Amount Is. */
+	/**
+	 * Weight w_i of every pass (Variation), before Amount Is. With Variation Curve it resolves the curve (see
+	 * FPCGUtilsFloatCurveInput::Resolve; bAllowLoad loads an asset that is not in memory) and fails, with the exact
+	 * reason, when the Curve Asset finds no Curve Float.
+	 */
+	bool ComputePassWeights(TArray<double>& OutWeights, FText& OutError, bool bAllowLoad = true) const;
+	/** As above; empty when the curve cannot be resolved. */
 	TArray<double> ComputePassWeights() const;
+	/** The curve input is read by this execution: the node iterates, with Variation Curve. */
+	bool UsesIterationCurve() const { return CanIterate() && IterationVariation == EPCGUtilsDynMeshIterationVariation::Curve; }
+
+#if WITH_EDITOR
+	/** Regenerate when the Curve Float asset in use is edited (asset mode, not overridden; an overridden one is tracked per execution). */
+	virtual void GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings, TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const override;
+	virtual bool CanDynamicallyTrackKeys() const override { return true; }
+#endif
 	/** The region layer name in effect: Region Layer Name, or the automatic name. */
 	FName GetRegionLayerName() const;
 	/** The pass layer name in effect: Pass Layer Name, or the automatic name. */

@@ -71,7 +71,9 @@ Two things must survive the change: the saved value, and any wire into the setti
 pins `Constant` and `Attribute`. `PCGUtilsInputShorthands::ApplyOverrideLabels` (called from
 `UPCGUtilsDynMeshProcessBaseSettings::GatherOverridableParams`) relabels them `Distance` and `DistanceAttribute`.
 The Constant pin therefore keeps the exact label the old plain property had, and saved edges stay connected with
-no pin rename. A label that would collide falls back to the full property path.
+no pin rename. A label that would collide falls back to the full property path. The same function gives a float curve
+input (`FPCGUtilsFloatCurveInput`, `Details/PCGUtilsFloatCurveInput.h`: inline curve or overridable Curve Float asset)
+one pin named after its member: `IterationCurve/CurveAsset` becomes `IterationCurve`.
 
 **Values.**
 

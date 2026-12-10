@@ -19,6 +19,10 @@
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
+#if WITH_EDITOR
+#include "Helpers/PCGDynamicTrackingHelpers.h"
+#endif
+
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshTopologyProcessBase"
 
 namespace PCGUtilsDynMeshTopologyIterationInternal
@@ -308,6 +312,9 @@ bool FPCGUtilsDynMeshTopologyOperation::Execute(const FPCGUtilsDynMeshProcessInv
 UPCGUtilsDynMeshTopologyProcessBaseSettings::UPCGUtilsDynMeshTopologyProcessBaseSettings()
 {
 	bRequireSelection = true;
+	// A visible flat line at 1 (the weight every pass has with no curve), so the curve editor opens on something.
+	IterationCurve.LocalCurve.GetRichCurve()->AddKey(0.f, 1.f);
+	IterationCurve.LocalCurve.GetRichCurve()->AddKey(1.f, 1.f);
 }
 
 FName UPCGUtilsDynMeshTopologyProcessBaseSettings::GetResultPolygroupName() const
@@ -337,7 +344,23 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshTopologyProce
 		GetSelectorOutputs(Declared);
 		if (CanIterate())
 		{
-			const TArray<double> Weights = ComputePassWeights();
+			// The weights are captured here, while the node runs on the game thread: the operation (and a deferred Builder that
+			// runs it later) holds the values, never the curve asset.
+			TArray<double> Weights;
+			FText WeightsError;
+			if (!ComputePassWeights(Weights, WeightsError))
+			{
+				Iter.ConfigError = WeightsError;
+				Weights.Init(1.0, GetEffectiveIterations());
+			}
+#if WITH_EDITOR
+			// An overridden asset is not known statically (GetStaticTrackedKeys): track the one this execution read.
+			const FName CurveChain[] = { GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshTopologyProcessBaseSettings, IterationCurve), FPCGUtilsFloatCurveInput::GetCurveAssetMemberName() };
+			if (Context && UsesIterationCurve() && !IterationCurve.bUseLocalCurve && !IterationCurve.CurveAsset.IsNull() && Context->IsValueOverriden(CurveChain))
+			{
+				FPCGDynamicTrackingHelper::AddSingleDynamicTrackingKey(Context, FPCGSelectionKey::CreateFromPath(IterationCurve.CurveAsset.ToSoftObjectPath()), /*bIsCulled=*/false);
+			}
+#endif
 			double Sum = 0.0;
 			for (const double Weight : Weights) { Sum += Weight; }
 			Iter.PassTransformStrengths = Weights;
@@ -384,7 +407,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshTopologyProce
 				{
 					Iter.InlineTarget = Found->Rule;
 				}
-				else
+				else if (Iter.ConfigError.IsEmpty())
 				{
 					Iter.ConfigError = FText::Format(LOCTEXT("InlineTargetUnknown",
 						"Inline Transform Target is '{0}', which is not an output of this node in its current settings. Expected one of: {1}."),
@@ -411,8 +434,23 @@ void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddSelectorOutput(TArray<FPCGU
 
 TArray<double> UPCGUtilsDynMeshTopologyProcessBaseSettings::ComputePassWeights() const
 {
-	const int32 Count = GetEffectiveIterations();
 	TArray<double> Weights;
+	FText Error;
+	if (!ComputePassWeights(Weights, Error)) { Weights.Reset(); }
+	return Weights;
+}
+
+bool UPCGUtilsDynMeshTopologyProcessBaseSettings::ComputePassWeights(TArray<double>& Weights, FText& OutError, bool bAllowLoad) const
+{
+	const int32 Count = GetEffectiveIterations();
+	Weights.Reset();
+	// One snapshot of the curve for every pass, so they all read the same curve.
+	FRichCurve Curve;
+	if (IterationVariation == EPCGUtilsDynMeshIterationVariation::Curve &&
+		!IterationCurve.Resolve(Curve, OutError, LOCTEXT("VariationCurveLabel", "Iterations Curve"), bAllowLoad))
+	{
+		return false;
+	}
 	Weights.SetNum(Count);
 	double Running = 1.0;
 	for (int32 PassIndex = 0; PassIndex < Count; ++PassIndex)
@@ -426,9 +464,8 @@ TArray<double> UPCGUtilsDynMeshTopologyProcessBaseSettings::ComputePassWeights()
 		case EPCGUtilsDynMeshIterationVariation::Curve:
 		{
 			const double Time = Count > 1 ? double(PassIndex) / double(Count - 1) : 0.0;
-			const FRichCurve* Curve = IterationCurve.GetRichCurveConst();
 			// An empty curve is the flat line at 1 the tooltip promises.
-			Weights[PassIndex] = Curve ? Curve->Eval(static_cast<float>(Time), 1.0f) : 1.0;
+			Weights[PassIndex] = Curve.Eval(static_cast<float>(Time), 1.0f);
 			break;
 		}
 		case EPCGUtilsDynMeshIterationVariation::Constant:
@@ -437,8 +474,24 @@ TArray<double> UPCGUtilsDynMeshTopologyProcessBaseSettings::ComputePassWeights()
 			break;
 		}
 	}
-	return Weights;
+	return true;
 }
+
+#if WITH_EDITOR
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings,
+	TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const
+{
+	Super::GetStaticTrackedKeys(OutKeysToSettings, OutVisitedGraphs);
+	if (!UsesIterationCurve()) { return; }
+	const FName CurveChain[] = { GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshTopologyProcessBaseSettings, IterationCurve), FPCGUtilsFloatCurveInput::GetCurveAssetMemberName() };
+	if (!IterationCurve.bUseLocalCurve && IsPropertyOverriddenByPin(CurveChain)) { return; }
+	const FSoftObjectPath Path = IterationCurve.GetReferencedAssetPath();
+	if (!Path.IsNull())
+	{
+		OutKeysToSettings.FindOrAdd(FPCGSelectionKey::CreateFromPath(Path)).Emplace(this, /*bCulling=*/false);
+	}
+}
+#endif
 
 FName UPCGUtilsDynMeshTopologyProcessBaseSettings::GetRegionLayerName() const
 {
@@ -530,9 +583,20 @@ void UPCGUtilsDynMeshTopologyProcessBaseSettings::AddProcessOperationToCrc(FArch
 	// reflection misses, and only when it is in use, so existing nodes keep their cache keys.
 	if (CanIterate() && (GetEffectiveIterations() > 1 || IterationVariation == EPCGUtilsDynMeshIterationVariation::Curve))
 	{
-		// The weights the curve gives, not the curve object: an external curve asset is hashed by its keys' values.
-		TArray<double> Weights = ComputePassWeights();
-		Ar << Weights;
+		// The weights the curve gives, not the curve object: a curve asset is hashed by the values read from it now, so an
+		// asset edited (or a transient one remade) under the same path gives a new key. Called right after
+		// CreateProcessOperation, on the game thread, so the asset is already resolved; never load from elsewhere.
+		TArray<double> Weights;
+		FText Error;
+		if (ComputePassWeights(Weights, Error, /*bAllowLoad=*/IsInGameThread()))
+		{
+			Ar << Weights;
+		}
+		else
+		{
+			FString ErrorText = Error.ToString();
+			Ar << ErrorText;
+		}
 	}
 	if (CanIterate() && bWritePassLayer)
 	{

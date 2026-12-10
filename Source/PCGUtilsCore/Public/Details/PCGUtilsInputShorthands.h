@@ -66,8 +66,9 @@ namespace PCGUtilsInputShorthands
 
 	/**
 	 * Relabels the override params a settings class gathered for its shorthand members: <Member>/Constant becomes
-	 * <Member>, <Member>/Attribute becomes <Member>Attribute. A label that would collide with another param keeps
-	 * the full property path instead. Call from GatherOverridableParams() after Super.
+	 * <Member>, <Member>/Attribute becomes <Member>Attribute. A float curve input's <Member>/CurveAsset becomes <Member>
+	 * (FPCGUtilsFloatCurveInput, whose only overridable member is the asset). A label that would collide with another
+	 * param keeps the full property path instead. Call from GatherOverridableParams() after Super.
 	 */
 	PCGUTILSCORE_API void ApplyOverrideLabels(TArray<FPCGSettingsOverridableParam>& InOutParams);
 

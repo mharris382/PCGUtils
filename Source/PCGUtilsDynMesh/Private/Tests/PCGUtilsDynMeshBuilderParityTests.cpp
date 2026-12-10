@@ -1613,7 +1613,7 @@ bool FPCGUtilsBuilderParityIterationsCrcTest::RunTest(const FString&)
 	Changes(TEXT("Variation"), [&] { Extrude->IterationVariation = EPCGUtilsDynMeshIterationVariation::Multiplier; });
 	Changes(TEXT("Multiplier"), [&] { Extrude->IterationMultiplier = 0.25; });
 	Changes(TEXT("Variation Curve"), [&] { Extrude->IterationVariation = EPCGUtilsDynMeshIterationVariation::Curve; });
-	Changes(TEXT("A curve key"), [&] { Extrude->IterationCurve.GetRichCurve()->AddKey(0.f, 2.f); });
+	Changes(TEXT("A curve key"), [&] { Extrude->IterationCurve.LocalCurve.GetRichCurve()->UpdateOrAddKey(0.f, 2.f); });
 	Changes(TEXT("Write Pass Layer"), [&] { Extrude->bWritePassLayer = true; });
 	Changes(TEXT("Pass Layer Name"), [&] { Extrude->PassLayerName = TEXT("Steps"); });
 	Changes(TEXT("Outputs Cover All Passes"), [&] { Extrude->bSelectionOutputsCoverAllPasses = true; });
@@ -1635,12 +1635,22 @@ bool FPCGUtilsBuilderParityIterationsCrcTest::RunTest(const FString&)
 	}
 	Changes(TEXT("Inline Transform Target"), [&] { Extrude->InlineTransformTarget = TEXT("Cap"); });
 
-	// An external curve: same asset, other keys, other CRC.
-	UCurveFloat* Asset = NewObject<UCurveFloat>();
+	// A curve asset: the reference, the toggle, and the asset's contents under the same path each change the CRC (the
+	// key holds the values read from the asset when the Builder is made, so a transient asset remade under one path
+	// still gives a new key).
+	UCurveFloat* Asset = NewObject<UCurveFloat>(GetTransientPackage());
 	Asset->FloatCurve.AddKey(0.f, 1.f);
 	Asset->FloatCurve.AddKey(1.f, 1.f);
-	Changes(TEXT("Using an external curve"), [&] { Extrude->IterationCurve.ExternalCurve = Asset; });
-	Changes(TEXT("Editing the external curve's keys"), [&] { Asset->FloatCurve.Keys[1].Value = 0.25f; });
+	Changes(TEXT("Setting Curve Asset (still in local mode)"), [&] { Extrude->IterationCurve.CurveAsset = Asset; });
+	Changes(TEXT("Turning Use Local Curve off"), [&] { Extrude->IterationCurve.bUseLocalCurve = false; });
+	Changes(TEXT("Editing the curve asset's keys"), [&] { Asset->FloatCurve.Keys[1].Value = 0.25f; });
+	UCurveFloat* OtherAsset = NewObject<UCurveFloat>(GetTransientPackage());
+	OtherAsset->FloatCurve.AddKey(0.f, 3.f);
+	Changes(TEXT("Pointing Curve Asset at another asset"), [&] { Extrude->IterationCurve.CurveAsset = OtherAsset; });
+	Changes(TEXT("Turning Use Local Curve back on"), [&] { Extrude->IterationCurve.bUseLocalCurve = true; });
+	// FRuntimeFloatCurve's own External Curve still works in local mode, as before.
+	Changes(TEXT("Local Curve's External Curve"), [&] { Extrude->IterationCurve.LocalCurve.ExternalCurve = Asset; });
+	Changes(TEXT("Editing that External Curve's keys"), [&] { Asset->FloatCurve.Keys[1].Value = 0.5f; });
 
 	// A node that never iterates keeps its key whatever its hidden Iterations says.
 	UPCGBevelEdgesSettings* Bevel = NewObject<UPCGBevelEdgesSettings>();

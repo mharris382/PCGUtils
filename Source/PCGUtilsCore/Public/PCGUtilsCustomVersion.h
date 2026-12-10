@@ -78,6 +78,28 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		TransformBonesRandomRanges,
 
+		/**
+		 * Topology nodes' Variation Curve (IterationCurve) became an FPCGUtilsFloatCurveInput: an inline curve (default) or
+		 * an overridable Curve Float asset (2026-12-09). Older saves hold a plain FRuntimeFloatCurve under the same name;
+		 * FPCGUtilsFloatCurveInput::SerializeFromMismatchedTag converts it as it is read (keys into Local Curve, a set
+		 * External Curve into Curve Asset with Use Local Curve off). The conversion lives in the struct because only there
+		 * are the old bytes readable; this entry marks saves made in the new form, and gates nothing yet.
+		 */
+		FloatCurveInputs,
+
+		/**
+		 * DynMesh | Boolean matches InB to InA by its own rules (one result per InA; Union adds each InB to one InA) and
+		 * ignores Mode (2026-12-09). Older nodes load with Pairing Mode (Legacy) on, keeping Mode's pairing except where it
+		 * duplicated InA.
+		 */
+		BooleanOperandMatching,
+
+		/**
+		 * Get Static Mesh Data's Merge Behavior defaults to All (2026-12-09). Older nodes, which never wrote the old default
+		 * None, load with None.
+		 */
+		GetStaticMeshDataMergeAll,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

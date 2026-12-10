@@ -5,6 +5,7 @@
 #include "Details/PCGUtilsInputShorthands.h"
 
 #include "Data/PCGBasePointData.h"
+#include "Details/PCGUtilsFloatCurveInput.h"
 #include "Details/PCGUtilsPointShorthands.h"
 
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
@@ -257,6 +258,12 @@ namespace PCGUtilsInputShorthands
 				const FString Member = Param.PropertiesNames[NumNames - 2].ToString();
 				const FName Leaf = Param.PropertiesNames.Last();
 				Desired[Index] = Leaf == ConstantName ? FName(*Member) : FName(*(Member + Leaf.ToString()));
+			}
+			else if (NumNames >= 2 && Owner && PCGUtilsFloatCurveInputs::IsFloatCurveInputStruct(Owner->Struct) &&
+				Param.PropertiesNames.Last() == FPCGUtilsFloatCurveInput::GetCurveAssetMemberName())
+			{
+				// The asset is the curve input's only overridable member, so its pin is the setting itself.
+				Desired[Index] = Param.PropertiesNames[NumNames - 2];
 			}
 			Claims.FindOrAdd(Desired[Index].IsNone() ? Param.Label : Desired[Index])++;
 		}
