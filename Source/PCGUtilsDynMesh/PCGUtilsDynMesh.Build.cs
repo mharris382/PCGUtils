@@ -40,6 +40,10 @@ public class PCGUtilsDynMesh : ModuleRules
         if (Target.bBuildEditor)
         {
             PrivateDependencyModuleNames.Add("AssetRegistry");
+
+            // Subdivide's Catmull-Clark and Loop: FSubdividePoly (OpenSubdiv) lives in this editor-only Modeling module.
+            // The code using it is under WITH_EDITOR; a game build has the enum values and errors at execution instead.
+            PrivateDependencyModuleNames.Add("ModelingComponentsEditorOnly");
         }
     }
 }

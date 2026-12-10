@@ -232,6 +232,13 @@ public:
 	 */
 	virtual bool SupportsParallelExecute() const { return true; }
 
+	/**
+	 * Adds to a deferred Builder decorator's cache identity what the operation captured from the authoring context
+	 * rather than from its settings (the context seed, which folds in the PCG component's seed). The settings themselves
+	 * are already added by UPCGUtilsDynMeshProcessBaseSettings::AddProcessOperationToCrc. Default: nothing.
+	 */
+	virtual void AddToConfigCrc(FArchive& Ar) const {}
+
 	/** Runs the algorithm. Returns false (already logged) to discard this input/seed. */
 	virtual bool Execute(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,

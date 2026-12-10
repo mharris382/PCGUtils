@@ -22,6 +22,59 @@
 
 const FName UPCGDynMeshDisplaceSettings::TexturePinLabel = TEXT("Texture");
 
+namespace
+{
+	// Palette entries, in this order. Saved graphs store the settings, not the index.
+	constexpr int32 DisplaceTexturePreset = 0;
+	constexpr int32 DisplaceRandomPreset = 1;
+}
+
+namespace PCGUtilsDynMeshRandomDisplace
+{
+	uint32 PositionKey(const FVector3d& Position)
+	{
+		// GC | Transform Bones' rest-centre key: each axis rounded to 0.01 units.
+		uint32 Hash = GetTypeHash(FMath::RoundToInt64(Position.X * 100.0));
+		Hash = HashCombineFast(Hash, GetTypeHash(FMath::RoundToInt64(Position.Y * 100.0)));
+		return HashCombineFast(Hash, GetTypeHash(FMath::RoundToInt64(Position.Z * 100.0)));
+	}
+
+	FRandomStream MakeStream(const int32 Seed, const FVector3d& Position)
+	{
+		return FRandomStream(static_cast<int32>(HashCombineFast(GetTypeHash(Seed), PositionKey(Position))));
+	}
+
+	void ComputeOffsetCaps(const UE::Geometry::FDynamicMesh3& Mesh, const double Fraction, TArray<double>& OutCaps)
+	{
+		OutCaps.Init(TNumericLimits<double>::Max(), Mesh.MaxVertexID());
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		{
+			const UE::Geometry::FIndex3i Tri = Mesh.GetTriangle(TriangleID);
+			const FVector3d A = Mesh.GetVertex(Tri.A), B = Mesh.GetVertex(Tri.B), C = Mesh.GetVertex(Tri.C);
+			const double DoubleArea = (B - A).Cross(C - A).Length();
+			const double Longest = FMath::Max3(FVector3d::Dist(A, B), FVector3d::Dist(B, C), FVector3d::Dist(C, A));
+			// The smallest altitude is the one onto the longest edge. A degenerate triangle pins its corners.
+			const double Cap = Longest > 0.0 ? Fraction * DoubleArea / Longest : 0.0;
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				OutCaps[Tri[Corner]] = FMath::Min(OutCaps[Tri[Corner]], Cap);
+			}
+		}
+		// Vertices at one position (split seams) share the smallest cap, so they stay together.
+		TMap<uint32, double> KeyCaps;
+		KeyCaps.Reserve(Mesh.VertexCount());
+		for (const int32 VertexID : Mesh.VertexIndicesItr())
+		{
+			double& Shared = KeyCaps.FindOrAdd(PositionKey(Mesh.GetVertex(VertexID)), TNumericLimits<double>::Max());
+			Shared = FMath::Min(Shared, OutCaps[VertexID]);
+		}
+		for (const int32 VertexID : Mesh.VertexIndicesItr())
+		{
+			OutCaps[VertexID] = KeyCaps.FindChecked(PositionKey(Mesh.GetVertex(VertexID)));
+		}
+	}
+}
+
 namespace PCGDynMeshDisplaceInternal
 {
 	/** Number of realized (non-Builder) inputs on the main pin: the indices textures pair with. */
@@ -63,11 +116,47 @@ UPCGDynMeshDisplaceSettings::UPCGDynMeshDisplaceSettings()
 #if WITH_EDITOR
 FText UPCGDynMeshDisplaceSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("NodeTitle", "DynMesh | Displace");
+	return DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random
+		? LOCTEXT("RandomNodeTitle", "DynMesh | Randomize")
+		: LOCTEXT("NodeTitle", "DynMesh | Displace");
+}
+
+TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshDisplaceSettings::GetPreconfiguredInfo() const
+{
+	return {
+		{ DisplaceTexturePreset, LOCTEXT("DisplacePresetLabel", "DynMesh | Displace"),
+			LOCTEXT("DisplacePresetTooltip", "Moves vertices by a texture value, mapped by the mesh UVs or a triplanar or planar projection.") },
+		{ DisplaceRandomPreset, LOCTEXT("RandomizePresetLabel", "DynMesh | Randomize"),
+			LOCTEXT("RandomizePresetTooltip", "Moves each vertex by a random offset between a Min and a Max (like Transform Points): repeatable for a Seed, and vertices at one position move together.") },
+	};
+}
+
+void UPCGDynMeshDisplaceSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
+{
+	Super::ApplyPreconfiguredSettings(PreconfiguredInfo);
+	if (PreconfiguredInfo.PreconfiguredIndex == DisplaceRandomPreset)
+	{
+		// Randomize starts as Transform Points does: an offset per axis between Offset Min and Offset Max.
+		DisplaceSource = EPCGUtilsDynMeshDisplaceSource::Random;
+		DirectionMode = EPCGUtilsDynMeshDisplaceDirection::PerAxis;
+	}
+	else
+	{
+		DisplaceSource = EPCGUtilsDynMeshDisplaceSource::Texture;
+	}
 }
 
 FText UPCGDynMeshDisplaceSettings::GetNodeTooltipText() const
 {
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random)
+	{
+		return LOCTEXT("RandomNodeTooltip",
+			"Moves each vertex by a random offset between a Min and a Max, like PCGEx Transform Points and GC | Transform Bones. "
+			"Per Axis draws X, Y and Z between Offset Min and Offset Max in Projection Space; Vertex Normal and Fixed Direction draw "
+			"one distance between Distance Min and Distance Max along that direction. Each vertex's random stream is seeded by Seed "
+			"and its position, so it repeats exactly for a Seed and vertices at one position (seams) move together. Limit To "
+			"Triangle Size stops offsets folding triangles. With a Selection or Selector, only selected vertices move. Topology is kept.");
+	}
 	return LOCTEXT("NodeTooltip",
 		"Moves vertices by a texture value: (value - Center) x Magnitude, along the vertex normal or a fixed direction, "
 		"scaled per axis by Axis Scale. Vertex Scale can vary Magnitude per vertex from a vertex colour channel or a Painter. The texture comes from the "
@@ -79,7 +168,8 @@ FText UPCGDynMeshDisplaceSettings::GetNodeTooltipText() const
 EPCGChangeType UPCGDynMeshDisplaceSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
 {
 	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
-	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, TextureSource))
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, TextureSource) ||
+		PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, DisplaceSource))
 	{
 		// Adds or removes the Texture pin.
 		ChangeType |= EPCGChangeType::Structural;
@@ -93,8 +183,46 @@ EPCGChangeType UPCGDynMeshDisplaceSettings::GetChangeTypeForProperty(FPropertyCh
 }
 #endif
 
+bool UPCGDynMeshDisplaceSettings::UseSeed() const
+{
+	return DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random;
+}
+
+bool UPCGDynMeshDisplaceSettings::SupportsDeferredBuilderProcessing() const
+{
+	return DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random && !UsesDataRange()
+		&& !PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale);
+}
+
+bool UPCGDynMeshDisplaceSettings::UsesDataRange() const
+{
+	return DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis
+		? (!OffsetMin.IsConstant() || !OffsetMax.IsConstant())
+		: (!DistanceMin.IsConstant() || !DistanceMax.IsConstant());
+}
+
+FText UPCGDynMeshDisplaceSettings::GetBuilderInputRejectionReason() const
+{
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Texture)
+	{
+		return LOCTEXT("TextureBuilderRejected",
+			"Displace with Source Texture pairs textures with realized meshes by index, which a Builder chain has no notion of. Realize the Builder first, or set Source to Random.");
+	}
+	if (PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale))
+	{
+		return PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason();
+	}
+	return LOCTEXT("RangeBuilderRejected",
+		"Randomize reads its Min or Max from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set the range to Constant.");
+}
+
 FString UPCGDynMeshDisplaceSettings::GetAdditionalTitleInformation() const
 {
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random)
+	{
+		// The title already says Randomize; nothing on the texture mapping applies.
+		return FString();
+	}
 	switch (Mapping)
 	{
 	case EPCGUtilsDynMeshDisplaceMapping::Triplanar:
@@ -109,7 +237,7 @@ FString UPCGDynMeshDisplaceSettings::GetAdditionalTitleInformation() const
 TArray<FPCGPinProperties> UPCGDynMeshDisplaceSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
-	if (TextureSource == EPCGUtilsDynMeshDisplaceTextureSource::Pin)
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Texture && TextureSource == EPCGUtilsDynMeshDisplaceTextureSource::Pin)
 	{
 		// Mutated data first, then this required dependency, then the optional Selector (base pins: In, Selector).
 		FPCGPinProperties TexturePin(TexturePinLabel, FPCGDataTypeIdentifier(EPCGDataType::BaseTexture),
@@ -140,7 +268,8 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 	check(InContext);
 
 	// Settings invariants, each on its own.
-	const bool bProjected = Mapping != EPCGUtilsDynMeshDisplaceMapping::MeshUVs;
+	const bool bTexture = DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Texture;
+	const bool bProjected = bTexture && Mapping != EPCGUtilsDynMeshDisplaceMapping::MeshUVs;
 	if (bProjected)
 	{
 		const TCHAR* AxisNames[] = {TEXT("X"), TEXT("Y"), TEXT("Z")};
@@ -155,13 +284,13 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 			}
 		}
 	}
-	if (Mapping == EPCGUtilsDynMeshDisplaceMapping::Triplanar && BlendSharpness <= 0.0)
+	if (bTexture && Mapping == EPCGUtilsDynMeshDisplaceMapping::Triplanar && BlendSharpness <= 0.0)
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BadSharpness", "Blend Sharpness is {0}; it must be above 0."),
 			FText::AsNumber(BlendSharpness)), InContext);
 		return nullptr;
 	}
-	if (Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs && UVChannel < 0)
+	if (bTexture && Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs && UVChannel < 0)
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NegativeUVChannel", "UV Channel is {0}; it must be 0 or more."),
 			FText::AsNumber(UVChannel)), InContext);
@@ -172,6 +301,18 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("ZeroDirection",
 			"Direction is ({0}, {1}, {2}); Fixed Direction needs a non-zero vector."),
 			FText::AsNumber(Direction.X), FText::AsNumber(Direction.Y), FText::AsNumber(Direction.Z)), InContext);
+		return nullptr;
+	}
+	if (bTexture && DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis)
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("PerAxisNeedsRandom",
+			"Direction Mode is Per Axis, which needs Source Random; with Source Texture use Vertex Normal or Fixed Direction."), InContext);
+		return nullptr;
+	}
+	if (bLimitToTriangleSize && !(LimitFraction > 0.0))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BadLimitFraction",
+			"Limit Fraction is {0}; it must be above 0 while Limit To Triangle Size is on."), FText::AsNumber(LimitFraction)), InContext);
 		return nullptr;
 	}
 
@@ -186,7 +327,11 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 	}
 
 	// Textures are copied to CPU images here, on the game thread, once per node execution - never in Execute.
-	if (TextureSource == EPCGUtilsDynMeshDisplaceTextureSource::Pin)
+	if (!bTexture)
+	{
+		// Random: no texture is read, and a Texture pin left over from an override is ignored.
+	}
+	else if (TextureSource == EPCGUtilsDynMeshDisplaceTextureSource::Pin)
 	{
 		const TArray<FPCGTaggedData> Textures = InContext->InputData.GetInputsByPin(TexturePinLabel);
 		if (Textures.IsEmpty())
@@ -240,6 +385,15 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 		Operation->Images.Add(Image);
 	}
 
+	Operation->SourceMode = DisplaceSource;
+	Operation->OffsetMin = OffsetMin;
+	Operation->OffsetMax = OffsetMax;
+	Operation->DistanceMin = DistanceMin;
+	Operation->DistanceMax = DistanceMax;
+	Operation->bLimitToTriangleSize = bLimitToTriangleSize;
+	Operation->LimitFraction = LimitFraction;
+	// Settings Seed combined with the PCG component's, as the engine's random nodes do.
+	Operation->Seed = InContext->GetSeed();
 	Operation->Channel = Channel;
 	Operation->Center = Center;
 	Operation->Mapping = Mapping;
@@ -260,6 +414,12 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 	Operation->bRecomputeNormals = bRecomputeNormals;
 	Operation->SelectionBlend = SelectionBlend;
 	return Operation;
+}
+
+void FPCGUtilsDynMeshDisplaceOperation::AddToConfigCrc(FArchive& Ar) const
+{
+	int32 SeedValue = Seed;
+	Ar << SeedValue;
 }
 
 float FPCGUtilsDynMeshDisplaceOperation::ChannelValue(const FLinearColor& Color, EPCGUtilsDynMeshDisplaceChannel InChannel)
@@ -283,22 +443,44 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 	// Vertices move; connectivity and therefore the selection survive.
 	OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Preserve;
 
-	const int32 ImageIndex = Images.Num() == 1 ? 0 : Invocation.InputIndex;
-	if (!Images.IsValidIndex(ImageIndex) || !Images[ImageIndex] || !Images[ImageIndex]->IsValid())
+	const bool bRandomSource = SourceMode == EPCGUtilsDynMeshDisplaceSource::Random;
+	const bool bPerAxis = DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis;
+	const UPCGDynamicMeshData* SourceData = Invocation.SourceMeshData ? Invocation.SourceMeshData : Invocation.MeshData;
+	const FPCGUtilsTextureImage* ImagePtr = nullptr;
+	if (!bRandomSource)
 	{
-		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoImageForInput",
-			"Texture (input {0}): there is no texture for this input ({1} textures were read)."),
-			FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Images.Num())), Invocation.Context);
-		return false;
+		const int32 ImageIndex = Images.Num() == 1 ? 0 : Invocation.InputIndex;
+		if (!Images.IsValidIndex(ImageIndex) || !Images[ImageIndex] || !Images[ImageIndex]->IsValid())
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoImageForInput",
+				"Texture (input {0}): there is no texture for this input ({1} textures were read)."),
+				FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Images.Num())), Invocation.Context);
+			return false;
+		}
+		ImagePtr = Images[ImageIndex].Get();
 	}
-	const FPCGUtilsTextureImage& Image = *Images[ImageIndex];
 
 	double MagnitudeValue = Magnitude.Constant;
-	if (!Magnitude.IsConstant())
+	FVector3d OffsetMinValue = OffsetMin.Constant, OffsetMaxValue = OffsetMax.Constant;
+	double DistanceMinValue = DistanceMin.Constant, DistanceMaxValue = DistanceMax.Constant;
 	{
-		const UPCGDynamicMeshData* Source = Invocation.SourceMeshData ? Invocation.SourceMeshData : Invocation.MeshData;
 		FText Error;
-		if (!Magnitude.TryReadDataValue(Source, MagnitudeValue, Error, LOCTEXT("MagnitudeLabel", "Magnitude"), Invocation.InputIndex))
+		bool bRead = true;
+		if (!bRandomSource)
+		{
+			bRead = Magnitude.IsConstant() || Magnitude.TryReadDataValue(SourceData, MagnitudeValue, Error, LOCTEXT("MagnitudeLabel", "Magnitude"), Invocation.InputIndex);
+		}
+		else if (bPerAxis)
+		{
+			bRead = (OffsetMin.IsConstant() || OffsetMin.TryReadDataValue(SourceData, OffsetMinValue, Error, LOCTEXT("OffsetMinLabel", "Offset Min"), Invocation.InputIndex))
+				&& (OffsetMax.IsConstant() || OffsetMax.TryReadDataValue(SourceData, OffsetMaxValue, Error, LOCTEXT("OffsetMaxLabel", "Offset Max"), Invocation.InputIndex));
+		}
+		else
+		{
+			bRead = (DistanceMin.IsConstant() || DistanceMin.TryReadDataValue(SourceData, DistanceMinValue, Error, LOCTEXT("DistanceMinLabel", "Distance Min"), Invocation.InputIndex))
+				&& (DistanceMax.IsConstant() || DistanceMax.TryReadDataValue(SourceData, DistanceMaxValue, Error, LOCTEXT("DistanceMaxLabel", "Distance Max"), Invocation.InputIndex));
+		}
+		if (!bRead)
 		{
 			PCGLog::LogErrorOnGraph(Error, Invocation.Context);
 			return false;
@@ -337,7 +519,7 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 		{
 			const FDynamicMeshAttributeSet* Attributes = Mesh.HasAttributes() ? Mesh.Attributes() : nullptr;
 			const FDynamicMeshUVOverlay* UVs = nullptr;
-			if (Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs)
+			if (!bRandomSource && Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs)
 			{
 				const int32 LayerCount = Attributes ? Attributes->NumUVLayers() : 0;
 				if (UVChannel >= LayerCount)
@@ -355,7 +537,18 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 			const FDynamicMeshNormalOverlay* NormalOverlay = Attributes ? Attributes->PrimaryNormals() : nullptr;
 			const bool bIdentitySpace = MeshToProjection.Equals(FTransform::Identity);
 			const int32 Axis = static_cast<int32>(PlanarAxis);
-			auto SampleImage = [&Image](const FVector2d& UV) { return Image.SampleBilinearWrapped(UV); };
+			auto SampleImage = [ImagePtr](const FVector2d& UV) { return ImagePtr->SampleBilinearWrapped(UV); };
+			TArray<double> Caps;
+			if (bLimitToTriangleSize)
+			{
+				// Measured on the unmoved mesh, in mesh space, where the offsets are clamped.
+				PCGUtilsDynMeshRandomDisplace::ComputeOffsetCaps(Mesh, LimitFraction, Caps);
+			}
+			auto ClampToCap = [&Caps](FVector3d Offset, const double Cap)
+			{
+				const double Length = Offset.Length();
+				return Length > Cap ? (Cap > 0.0 ? Offset * (Cap / Length) : FVector3d::Zero()) : Offset;
+			};
 
 			// Everything is read from the unmoved mesh first, then applied.
 			TArray<FVector3d> Offsets;
@@ -385,46 +578,75 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 				const FVector3d ProjectedNormal = bIdentitySpace ? Normal
 					: PCGUtilsDynMeshSpaceHelpers::TransformNormalToWorld(MeshToProjection, Normal).GetSafeNormal();
 
-				float Value = 0.0f;
-				switch (Mapping)
+				FVector3d MoveDirection = ProjectedNormal;
+				if (DirectionMode == EPCGUtilsDynMeshDisplaceDirection::FixedDirection)
 				{
-				case EPCGUtilsDynMeshDisplaceMapping::MeshUVs:
-				{
-					Scratch.Reset();
-					UVs->GetVertexElements(VertexID, Scratch);
-					if (Scratch.IsEmpty())
-					{
-						++NoUVCount;
-						continue;
-					}
-					// A seam vertex averages the samples at each of its UVs, as Geometry Script's displace does.
-					for (const int ElementID : Scratch)
-					{
-						const FVector2d UV = FVector2d(UVs->GetElement(ElementID)) * UVScale + Projection.Offset;
-						Value += ChannelValue(Image.SampleBilinearWrapped(UV), Channel);
-					}
-					Value /= static_cast<float>(Scratch.Num());
-					break;
-				}
-				case EPCGUtilsDynMeshDisplaceMapping::Triplanar:
-				{
-					const FVector4f Sample = PCGUtilsTriplanar::Sample(ProjectedPosition, ProjectedNormal, Projection, SampleImage);
-					Value = ChannelValue(FLinearColor(Sample), Channel);
-					break;
-				}
-				case EPCGUtilsDynMeshDisplaceMapping::Planar:
-				default:
-				{
-					const FVector4f Sample = PCGUtilsTriplanar::SamplePlanar(ProjectedPosition, Axis, Projection, SampleImage);
-					Value = ChannelValue(FLinearColor(Sample), Channel);
-					break;
-				}
+					MoveDirection = Direction;
 				}
 
-				const double Amount = (static_cast<double>(Value) - Center) * Scales.Apply(VertexID, MagnitudeValue);
-				const FVector3d MoveDirection = DirectionMode == EPCGUtilsDynMeshDisplaceDirection::FixedDirection ? Direction : ProjectedNormal;
-				const FVector3d ProjectedOffset = MoveDirection * Amount * AxisScale;
+				FVector3d ProjectedOffset;
+				if (bRandomSource)
+				{
+					// GC | Transform Bones' draw: one stream per vertex, seeded by Seed and the rest position; X, Y, Z in order.
+					const FRandomStream Random = PCGUtilsDynMeshRandomDisplace::MakeStream(Seed, Position);
+					const double Scale = Scales.Apply(VertexID, 1.0);
+					if (bPerAxis)
+					{
+						ProjectedOffset = FVector3d(
+							Random.FRandRange(OffsetMinValue.X, OffsetMaxValue.X),
+							Random.FRandRange(OffsetMinValue.Y, OffsetMaxValue.Y),
+							Random.FRandRange(OffsetMinValue.Z, OffsetMaxValue.Z)) * Scale;
+					}
+					else
+					{
+						ProjectedOffset = MoveDirection * (Random.FRandRange(DistanceMinValue, DistanceMaxValue) * Scale) * AxisScale;
+					}
+				}
+				else
+				{
+					float Value = 0.0f;
+					switch (Mapping)
+					{
+					case EPCGUtilsDynMeshDisplaceMapping::MeshUVs:
+					{
+						Scratch.Reset();
+						UVs->GetVertexElements(VertexID, Scratch);
+						if (Scratch.IsEmpty())
+						{
+							++NoUVCount;
+							continue;
+						}
+						// A seam vertex averages the samples at each of its UVs, as Geometry Script's displace does.
+						for (const int ElementID : Scratch)
+						{
+							const FVector2d UV = FVector2d(UVs->GetElement(ElementID)) * UVScale + Projection.Offset;
+							Value += ChannelValue(ImagePtr->SampleBilinearWrapped(UV), Channel);
+						}
+						Value /= static_cast<float>(Scratch.Num());
+						break;
+					}
+					case EPCGUtilsDynMeshDisplaceMapping::Triplanar:
+					{
+						const FVector4f Sample = PCGUtilsTriplanar::Sample(ProjectedPosition, ProjectedNormal, Projection, SampleImage);
+						Value = ChannelValue(FLinearColor(Sample), Channel);
+						break;
+					}
+					case EPCGUtilsDynMeshDisplaceMapping::Planar:
+					default:
+					{
+						const FVector4f Sample = PCGUtilsTriplanar::SamplePlanar(ProjectedPosition, Axis, Projection, SampleImage);
+						Value = ChannelValue(FLinearColor(Sample), Channel);
+						break;
+					}
+					}
+					const double Amount = (static_cast<double>(Value) - Center) * Scales.Apply(VertexID, MagnitudeValue);
+					ProjectedOffset = MoveDirection * Amount * AxisScale;
+				}
 				Offsets[VertexID] = bIdentitySpace ? ProjectedOffset : MeshToProjection.InverseTransformVector(ProjectedOffset);
+				if (bLimitToTriangleSize)
+				{
+					Offsets[VertexID] = ClampToCap(Offsets[VertexID], Caps[VertexID]);
+				}
 			}
 
 			if (NoUVCount > 0)
@@ -467,7 +689,14 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 					{
 						Sum += Offsets[Member];
 					}
-					const FVector3d Average = Sum / static_cast<double>(Group.Num());
+					FVector3d Average = Sum / static_cast<double>(Group.Num());
+					if (bLimitToTriangleSize)
+					{
+						// Members within the tolerance but in different rounding cells may have different caps: use the smallest.
+						double GroupCap = TNumericLimits<double>::Max();
+						for (const int32 Member : Group) { GroupCap = FMath::Min(GroupCap, Caps[Member]); }
+						Average = ClampToCap(Average, GroupCap);
+					}
 					for (const int32 Member : Group)
 					{
 						Offsets[Member] = Average;

@@ -440,7 +440,10 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 	for (const FString& Title : {FString(TEXT("Builder | Star")), FString(TEXT("Builder | Static Mesh")),
 		FString(TEXT("Builder | Refit")), FString(TEXT("Builder | Retarget")),
 		FString(TEXT("GC | Transform Bones")), FString(TEXT("GC | Project Bones")),
-		FString(TEXT("DynMesh | Path To Mesh")), FString(TEXT("DynMesh | Spline To Mesh"))})
+		FString(TEXT("DynMesh | Path To Mesh")), FString(TEXT("DynMesh | Spline To Mesh")),
+		// One class, two entries (2026-12-09): Displace (texture) and Randomize (Source Random).
+		FString(TEXT("DynMesh | Displace")), FString(TEXT("DynMesh | Randomize")),
+		FString(TEXT("DynMesh | Subdivide"))})
 	{
 		TestTrue(*FString::Printf(TEXT("%s is exposed"), *Title), Entries.ContainsByPredicate([&Title](const FEntry& Entry) { return Entry.Label == Title; }));
 	}

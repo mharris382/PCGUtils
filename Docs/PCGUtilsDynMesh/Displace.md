@@ -1,6 +1,11 @@
-# DynMesh | Displace
+# DynMesh | Displace and DynMesh | Randomize
 
 Status: built 2026-11-30, covered by `PCGUtils.DynMesh.Displace.*` headless tests, not yet seen in a live editor.
+Randomize (Source Random) and Limit To Triangle Size added 2026-12-09, covered by `PCGUtils.DynMesh.Displace.Random.*`.
+
+One node class, two palette entries: **DynMesh | Displace** (Source Texture, below) and **DynMesh | Randomize**
+(Source Random, see [Randomize](#randomize-source-random)). Changing Source on a placed node switches between them;
+the title follows.
 
 Moves vertices by a texture value. It is Geometry Script's `Apply Displace From Texture Map` with four additions:
 a PCG texture pin, triplanar and planar mapping, per-axis scaling, and a painted per-vertex scale. Topology is
@@ -127,11 +132,61 @@ this node does not (UV 0..1 covers the image on both axes).
 
 **Other limits.**
 
-- Builders are refused (the base logs that they must be realized first): the Texture pin pairs textures with
-  realized inputs by index, which a Builder chain has no notion of.
+- Builders are refused in Texture mode (the base logs that they must be realized first): the Texture pin pairs
+  textures with realized inputs by index, which a Builder chain has no notion of. Randomize accepts them.
 - No adaptive tessellation (Geometry Script's `TessellationOptions`): displacement only moves existing vertices,
   so detail is limited by the mesh's resolution. Subdivide or remesh first.
 - One CPU copy of each texture per execution; a 4K RGBA texture is 256 MB as `FLinearColor`. Prefer modest heightmaps.
+
+## Randomize (Source Random)
+
+Moves each vertex by a random offset between a Min and a Max, the way PCGEx Transform Points and
+`GC | Transform Bones` (Random Ranges) do. No texture is read; the Texture settings, Magnitude and the Texture pin
+are hidden.
+
+| Direction Mode | Range settings | What each vertex gets |
+|---|---|---|
+| Per Axis (the Randomize entry's default) | Offset Min, Offset Max (vectors, default -5 and 5) | X, Y and Z each drawn between Min and Max, in Projection Space. Axis Scale is hidden (the range already sets each axis). |
+| Vertex Normal | Distance Min, Distance Max (numbers, default -5 and 5) | One distance along the vertex normal. Negative moves inwards. |
+| Fixed Direction | Distance Min, Distance Max | One distance along Direction. |
+
+Axis Scale and Vertex Scale still apply in the Vertex Normal and Fixed Direction modes; Vertex Scale also scales
+the Per Axis offset (the modifier is applied to an amount of 1, so with Multiply it is the painted value). Per
+Axis with Source Texture is an error.
+
+All four range settings are input shorthands: Constant, or `@Data` (default attributes `OffsetMin`, `OffsetMax`
+(Vector), `DistanceMin`, `DistanceMax` (number)), required on every input when in `@Data` mode. Only the pair the
+current Direction Mode uses is read. Min above Max is allowed: the value is drawn between them either way.
+
+**Seed and repeatability.** Each vertex has its own `FRandomStream`, seeded with
+`HashCombineFast(GetTypeHash(Seed), PositionKey)`, where `Seed` is the context seed (the node's Seed combined with
+the PCG component's, as in `GC | Transform Bones`) and `PositionKey` hashes the vertex's rest position in mesh
+space rounded to 0.01 per axis (the convention Transform Bones uses for a bone's rest centre). Per Axis draws X,
+then Y, then Z from it. So:
+
+- the same mesh and Seed give bit-identical results, in any thread order;
+- vertices at one position (split vertices on a UV, normal or hard-edge seam) draw the same offset and stay
+  together even with Average Coincident Vertices off;
+- moving the actor does not reshuffle the offsets; moving the geometry upstream does.
+
+**Builders.** Randomize decorates a Builder chain (the result equals realizing first) when its range is Constant
+and Vertex Scale does not use a Painter. The context seed is part of the decorator's identity.
+
+### Limit To Triangle Size
+
+Random offsets bigger than the triangles fold faces over. **Limit To Triangle Size** (off by default; nothing is
+computed while off) shortens each vertex's offset, keeping its direction, to at most **Limit Fraction** (default
+0.45) times the smallest altitude of the triangles around it, measured on the unmoved mesh. The altitude is the
+triangle's thinnest width (twice its area over its longest edge). Below 0.5 no triangle can collapse or turn over:
+a corner and the opposite edge each move less than half the width, so they cannot meet. Vertices at one position
+share the smallest cap, so seams stay closed; a degenerate triangle's corners do not move. It works in Texture
+mode too. Limit Fraction at 0 or below is an error.
+
+The plugin's existing overlap clamp (`PCGUtilsDynMeshAmountClamp::Resolve`, used by Inset, Extrude and Bevel) was
+considered first and does not fit: it solves for one amount (per vertex, island or mesh) of an operation whose
+motion is affine in that amount and every moving vertex starts at a selected source vertex, by re-running the
+operation and checking the result. A random offset has no amount parameter to scale, and the caps above are exact
+and cheap without re-running anything.
 
 ## Triplanar utility (`PCGUtilsTriplanarSampling.h`)
 
@@ -186,6 +241,13 @@ Multiply (the default) gives exactly the old vertex-colour scale.
 
 ## Tests
 
+`PCGUtils.DynMesh.Displace.Random.*`: deterministic per seed, a different seed differs, Distance and Offset ranges
+respected, Per Axis matches Transform Bones' draw order; a selection limits the effect; a split cube (24 vertices)
+keeps every corner closed in Vertex Normal (averaging on), Per Axis, Fixed Direction (averaging off) and limited
+Per Axis, and a welded box gains no open edge; Limit To Triangle Size leaves no flipped or collapsed triangle on a
+40 x 40 plane with offsets of 8 edge lengths, while off uses the raw range (which folds); Texture is the default
+and what an old node loads as; palette entries; Builder parity in Vertex Normal and Per Axis, limit on and off.
+
 `PCGUtils.DynMesh.Displace.*` in `PCGUtilsDynMeshDisplaceTests.cpp`: constant texture moves every vertex by
 (value - Center) x Magnitude along the normal; a U gradient with Mesh UVs gives the expected heights; the triplanar
 utility on box faces, at 45 degrees, sharpness, planar and image wrap; Axis Scale (1, 1, 0); vertex scale remap
@@ -200,6 +262,9 @@ data cannot be built headless and the test skips that part with an info line. Th
 been run yet; the asset path, which uses the same image sampler, is covered.
 
 ## Try first in the editor
+
+R. Place **DynMesh | Randomize** after a subdivided Builder | Box: Per Axis -5..5 should jitter it without tearing
+   its edges. Raise the range past the edge length to see folds, then turn on Limit To Triangle Size.
 
 0. Feed the Texture pin from Get Texture Data, with one texture and then two textures into two meshes; this path
    is untested headless (see Tests).

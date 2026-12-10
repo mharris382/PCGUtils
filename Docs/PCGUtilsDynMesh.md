@@ -282,7 +282,7 @@ in place on one mesh inside the shared topology executor, so the realised node a
 | Iterations | Passes to run (at least 1). |
 | Amount Is | **Per Iteration** (default): each pass uses the node's amount (Inset Distance, Extrude Distance) times that pass's weight. **Total**: pass i uses `Amount * w_i / (w_1 + ... + w_N)`, so the passes together move exactly the amount. Weights summing to 0 with Total fail the node with an error naming the sum. |
 | Variation | The weight `w_i` of each pass. **Constant** 1; **Multiplier** 1, M, M², ...; **Curve** the curve read at `i / (N - 1)` (first pass at 0, last at 1, one pass at 0; an empty curve is the flat line at 1). With Per Iteration the curve value is the pass's multiplier of the amount; with Total only its shape matters. |
-| Multiplier / Curve | The Variation's value (Curve is the engine's inline curve, or an external Curve Float). |
+| Multiplier / Curve | The Variation's value. **Curve** (2026-12-09) is drawn on the node by default (**Use Local Curve** on, a flat line at 1). Turn Use Local Curve off to read a **Curve Asset** instead; its override pin, `IterationCurve`, takes a Soft Object Path or String attribute, so a graph parameter, or a node that makes curve assets (transient ones included: they are found in memory before any load), can supply the curve. A reference that finds no Curve Float fails the node with an error naming the path; there is no fallback to the drawn curve. The values are read once, when the node runs, and travel with Builder chains. Older nodes load unchanged: drawn keys stay drawn, and a set External Curve becomes the Curve Asset. |
 | Pass Transform | An inline transform (below) applied after every pass to the faces fed into the next one, at strength `w_i` (not divided by the sum, even with Total). |
 | Write Pass Layer, Pass Layer Name | Optional output: an extended PolyGroup layer, int32 per face, None = `PCGUtils.Pass.<node path>`. 1 for faces the first pass made or moved, 2 for the second, ...; 0 for faces no pass touched. `Select \| By PolyGroup` on it picks one pass; `Select \| PolyGroup Edges` (Between Two Groups) the border between two passes. |
 | Outputs Cover All Passes | See the named outputs table under Selection Outputs. |
@@ -432,6 +432,13 @@ Selector, result PolyGroup). *Max Hole Edges* (0 = no limit) is not in the tool:
 outer rim of an open surface. Holes the operator cannot fill stay open, with one warning per input giving the
 count and the fill type. Builder inputs are supported. Coverage: `PCGUtils.DynMesh.FillHoles`.
 
+### Subdivide
+
+**DynMesh | Subdivide** makes a mesh denser, flat (Uniform), curved (PN Triangles), only where selected (Selective), or
+smooth (Catmull-Clark on the PolyGroup cage, Loop on the triangles; both through OpenSubdiv, editor only). Selective
+fans the neighbouring faces so a partial selection never cracks; the other methods take the whole mesh or whole parts
+and refuse a selection that cuts through a surface. See [Subdivide](PCGUtilsDynMesh/Subdivide.md).
+
 ## Whole-mesh processes with an operand
 
 `UPCGUtilsDynMeshOperandProcessBaseSettings` extends the process base for two-input whole-mesh operations.
@@ -447,9 +454,60 @@ retained. Active selections in child Builders do not scope the operation and are
 
 ### DynMesh Boolean
 
-**DynMesh Boolean** mirrors the engine Boolean Operation, including Geometry Script operations/options,
-pairwise N:N/N:1/1:N broadcasting, sequential operands, Cartesian pairing, and A/B/Both tag inheritance.
-Both meshes must already be in the same coordinate space (normally target-actor-local).
+**DynMesh Boolean** mirrors the engine Boolean Operation's Geometry Script operations/options and A/B/Both tag
+inheritance. Both meshes must already be in the same coordinate space (normally target-actor-local).
+
+#### Which InB applies to which InA (2026-12-09)
+
+**The node emits exactly one result per InA mesh**, and each result is its InA, mutated: InA's `@Data` attributes,
+other metadata and target actor stay, and its tags stay (plus InB's tags, by Tag Inheritance Mode). An InA that no
+InB applies to passes through by reference.
+
+- **Every operation except Union** (Subtract, Intersection, Trim Inside/Outside, New PolyGroup Inside/Outside):
+  each InA is combined with **every** InB, one after another in InB's input order. Subtract gives `A - B1 - B2`;
+  **Intersection gives `A ∩ B1 ∩ B2`** (what is inside A and inside every InB), the reading of the engine's
+  "Each A With Each B Sequentially" and of an n-ary intersection. For `A ∩ (B1 ∪ B2)` (what is inside any InB),
+  union the InB meshes first (a Union with B1 on InA and the rest on InB) and intersect with the result. For
+  **Subtract, Trim Inside and New PolyGroup Inside**, an InB whose bounding box misses an InA's is skipped for that
+  InA: nothing of InA can be inside it, so it cannot change InA, and running the boolean anyway re-triangulates InA
+  (FMeshBoolean does that even for a disjoint cutter). Both sides must be realised meshes; Builders are never skipped.
+  For Intersection, Trim Outside and New PolyGroup Outside a disjoint InB is not skipped: it empties or regroups the
+  whole of InA. One InA with three InB equals three chained single booleans; several InA with one InB is "each InA
+  with that InB".
+- **Union** adds InB's geometry, so each InB goes into **at most one** InA and the same geometry never appears in two
+  results. With **one InA**, every InB is unioned into it, overlapping or not (a union with a disjoint mesh is a
+  valid append). With two or more, **Union Matching** decides:
+  - **First Overlapping** (default): each InB goes to the first InA, in InA's input order, whose axis-aligned
+    bounding box overlaps the InB's (touching counts; empty meshes overlap nothing). An InB that overlaps no InA is
+    not used, and one warning gives the count and the InB indices. Overlap is the bounds test only, not an exact
+    surface test: a false positive only decides which InA an InB is appended to (still a valid union), an exact
+    test costs a mesh/mesh query per pair, and an InB wholly inside an InA has no surface intersection to find.
+    Builder inputs have no bounds before they are realised, so First Overlapping with two or more InA Builders is
+    an error naming the count; use By Index or realise first.
+  - **By Index**: InA[i] takes InB[i]. The counts must match; otherwise an error names both counts. (One InA still
+    takes every InB.)
+  - **Union Into Every Overlapping InA** (advanced, off, First Overlapping only): each InB goes into every InA its
+    bounds overlap, the old add-to-everything behaviour for overlapping meshes. An InB that overlaps no InA is still
+    unused.
+- **Selection Outputs** keep working per result: the layer is written on each result an InB applied to; a
+  passthrough InA has no layer, so its Selectors select nothing there. The legacy snapshot pin gives a passthrough
+  InA empty Selectors, routed with the others.
+- **Saved graphs.** Nodes saved before this change (`FPCGUtilsCustomVersion::BooleanOperandMatching`) load with
+  **Pairing Mode (Legacy)** on, which shows the old `Mode` setting (and its override pin) and keeps its pairing where it
+  made something other than a duplicate: Each A With Each B with equal counts of two or more (InA[i] with InB[i], every
+  operation), Each A With Each B Sequentially (Union adds every InB to every InA), and Each A With Every B (one result
+  per pair, N x M). The duplicate cases take the new rules even there: Each A With Each B with one InA and several InB
+  (it emitted InA once per InB) and Union with several InA and one InB (it added that InB to every InA); a count
+  mismatch, which was an error, now follows the new rules too. Untick Pairing Mode (Legacy) to use the new rules; new
+  nodes hide Mode. Planar Boolean shares the operand base and still pairs by Mode.
+
+| Inputs | Before (default Each A With Each B) | Now: non-Union | Now: Union |
+| --- | --- | --- | --- |
+| 1 InA : 1 InB | 1 result, A op B | same | same |
+| 1 InA : N InB | **N results, A duplicated once per B** (the bug) | 1 result, A folded with B1..BN | 1 result, every B unioned into A |
+| N InA : 1 InB | N results, each A op B | same | N results, B into the first A it overlaps (By Index errors: counts differ) |
+| N InA : N InB | N results, A[i] op B[i] | N results, each A folded with every B | N results, each B into one A (First Overlapping or By Index) |
+| N InA : M InB (N, M > 1, N != M) | error | N results, each A folded with every B | N results, First Overlapping; By Index errors |
 
 - When `InB` supplies **no data**, every primary is passed through by reference with its original tags, including
   in B-only tag mode. No geometry work or Builder wrapper is created. This applies to every operation and pairing
@@ -1313,7 +1371,7 @@ uses its own operand executor and does not offer inline writes yet. Coverage: `P
 
 ## Offset Surface and Displace
 
-**DynMesh | Offset Surface** grows or shrinks a mesh along its faces, with per-direction flags like the voxel node: see [Offset Surface](PCGUtilsDynMesh/OffsetSurface.md). **DynMesh | Displace** moves vertices by a texture, with mesh-UV, triplanar or planar mapping, a per-axis scale and a per-vertex Magnitude from vertex color or a Painter: see [Displace](PCGUtilsDynMesh/Displace.md).
+**DynMesh | Offset Surface** grows or shrinks a mesh along its faces, with per-direction flags like the voxel node: see [Offset Surface](PCGUtilsDynMesh/OffsetSurface.md). **DynMesh | Displace** moves vertices by a texture, with mesh-UV, triplanar or planar mapping, a per-axis scale and a per-vertex Magnitude from vertex color or a Painter: see [Displace](PCGUtilsDynMesh/Displace.md) Its second palette entry, **DynMesh | Randomize**, moves each vertex by a random offset between a Min and a Max (per axis, or along the normal or a fixed direction), seeded like GC | Transform Bones so seams stay closed, with an optional Limit To Triangle Size that stops faces folding.
 
 **Per-vertex amounts.** Displace (Magnitude) and Extrude Faces (Distance) can vary their amount per vertex with the
 shared Vertex Scale modifier: a value from a vertex colour channel or from a Painter on the node's own `Painter`
@@ -1463,7 +1521,7 @@ hidden while it is off. The material extraction settings sit in the **Points** g
 | `Simplify` | Simplified only. The DynMesh \| Simplify settings (Triangle Count, Vertex Count, Tolerance, Edge Length, Planar, PolyGroup Topology, Cluster Edge Length). |
 | `Simplify Above Triangle Count` | Simplified only. Only meshes with more triangles than this are simplified; 0 simplifies all. Low-poly meshes pass through untouched. |
 | `Weld Render Data Seams` | Nanite Fallback and Render LOD only (on by default). Render data is split at UV seams and hard normals; this welds the coincident edges back so a union sees a closed surface. |
-| `Merge Behavior` | `None`: one DynMesh per mesh. `All`: one DynMesh holding every mesh. `By Overlapping`: one DynMesh per island of meshes that overlap, directly or through a chain of others. |
+| `Merge Behavior` | `None`: one DynMesh per mesh. `All` (default since 2026-12-09; nodes saved before then keep `None`, `FPCGUtilsCustomVersion::GetStaticMeshDataMergeAll`): one DynMesh holding every mesh. `By Overlapping`: one DynMesh per island of meshes that overlap, directly or through a chain of others. |
 | `Overlap Padding` | By Overlapping only. Grows every box by this many cm per side before the test (negative asks for a deeper overlap). |
 | `Self Union` | Unions each output DynMesh with itself (`Self Union Options` are Geometry Script's). |
 | `Convert To Local Space` | On (default) puts the DynMeshes in the PCG target actor's local space, the DynMesh convention. |

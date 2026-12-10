@@ -625,6 +625,7 @@ UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::C
 
 	FArchiveCrc32 ConfigAr;
 	Settings->AddProcessOperationToCrc(ConfigAr);
+	Operation->AddToConfigCrc(ConfigAr);
 
 	UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator =
 		PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshProcessBuilderFactoryData>(Context);
