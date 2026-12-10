@@ -256,6 +256,8 @@ bool FPCGAssignStaticMeshesUnchangedTest::RunTest(const FString&)
 	return true;
 }
 
+// Editor only: both delegates exist only in editor builds.
+#if WITH_EDITOR
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGAssignStaticMeshesNoChangeEventsTest, "PCGUtils.Params.AssignStaticMeshes.NoChangeEvents", PCGAssignStaticMeshesTests::Flags)
 bool FPCGAssignStaticMeshesNoChangeEventsTest::RunTest(const FString&)
 {
@@ -284,6 +286,7 @@ bool FPCGAssignStaticMeshesNoChangeEventsTest::RunTest(const FString&)
 	TestEqual(TEXT("No OnObjectModified broadcast"), Modified, 0);
 	return true;
 }
+#endif // WITH_EDITOR
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGAssignStaticMeshesValidationTest, "PCGUtils.Params.AssignStaticMeshes.Validation", PCGAssignStaticMeshesTests::Flags)
 bool FPCGAssignStaticMeshesValidationTest::RunTest(const FString&)
