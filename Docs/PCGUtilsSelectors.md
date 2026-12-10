@@ -315,10 +315,14 @@ The base element emits it in `PostExecuteInternal`, whichever executor ran.
 - **Cost.** Binding evaluates nothing. Unwired, the output costs one small object per execution and no geometry work.
 - **Which nodes.** Nodes whose `InputPinProperties` include the Selector pin. **DynMesh | Separate Selection** already
   has an output named Selected (the separated mesh) and so does not offer it (`OffersSelectedOutput`).
-- **Defaults.** On for new nodes. Nodes saved before `FPCGUtilsCustomVersion::SelectorOutputsOnByDefault` load with it
-  off, so their pin lists do not change. The base's `Serialize` puts the old default back before saved properties are
-  read, for real loads only (never duplication or undo). The same change turned a topology node's **Result** on by
-  default; see `Docs/PCGUtilsDynMesh.md`, "Processes that produce topology".
+- **Defaults.** Off for new nodes (2026-12-10): it only means something once a Selector is wired, so you turn it on
+  when you want it. It was on by default from 2026-12-09. The base's `Serialize` puts back what the save never wrote,
+  before saved properties are read, for real loads only (never duplication or undo): nodes saved before
+  `FPCGUtilsCustomVersion::SelectorOutputsOnByDefault` load with it off, nodes saved from then until
+  `SelectorOutputsMeaningfulDefaults` load with it on, so no saved node's pin list changes. Rule for the library: a new
+  node shows at most one bound Selector output, and only when its output is a meaningful new region (a topology node's
+  **Result**: Extrude, Inset, Bevel, Extrude To Paths, Fill Holes; not Subdivide). See `Docs/PCGUtilsDynMesh.md`,
+  "Processes that produce topology".
 
 Why every node rather than only when the Selector input is wired: PCG 5.8 rebuilds a node's pins from its settings
 (`UPCGNode::UpdatePins` calls `OutputPinProperties`). Nodes with dynamic pins are refreshed again when an edge

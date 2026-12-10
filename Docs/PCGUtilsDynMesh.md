@@ -75,8 +75,12 @@ contract; it does not implement a second mesh/Builder executor. Derived operatio
 2. Optionally records the result faces in a named PolyGroup layer with **Assign Result Polygroup** (below).
 3. Optionally emits a reusable Selector on the **Result** pin, using the existing PolyGroup Selector and its
    domain adapter. **Output Result Selector** enables the layer while the Result pin is wired. Assign Result
-   Polygroup defaults off. **Output Result Selector defaults on for new nodes (2026-12-09)**; nodes saved before then
-   load with it off unless they saved it on (`FPCGUtilsCustomVersion::SelectorOutputsOnByDefault`).
+   Polygroup defaults off. **Output Result Selector defaults on for new nodes whose result is a meaningful new region**
+   (Extrude, Inset, Bevel, Extrude To Paths, Fill Holes) and **off on Subdivide** (2026-12-10), whose result is just the
+   faces it was given. Nodes saved before 2026-12-09 load with it off unless they saved it on
+   (`FPCGUtilsCustomVersion::SelectorOutputsOnByDefault`); nodes saved from then until `SelectorOutputsMeaningfulDefaults`
+   load with it on unless they saved it off. No new node shows more than one bound Selector pin: the process base's
+   **Selected** output is off by default too (`Docs/PCGUtilsSelectors.md`, "The Selected output").
 
 **An unwired Result costs nothing (2026-12-09).** The result layer is written only while the Result pin is wired, or
 when Result Polygroup Name is set (a name can be read by Select | By PolyGroup without a wire), or when Assign Result
@@ -155,7 +159,9 @@ named region. Each retained region adds one extended integer PolyGroup layer.
 - **DynMesh | Inset Faces** uses the corresponding inset/outset operation, with inner faces as its default result.
   Border-only and combined results are also available. Negative distance outsets. UV Scale applies to the border.
   `Distance` is an input shorthand (default attribute `InsetDistance`); its old Geometry Script options struct is
-  flattened into separate settings, as Extrude's was.
+  flattened into separate settings, as Extrude's was. `Vertex Scale` (off by default, 2026-12-10) varies Distance per
+  vertex: the inset runs at the full distance and each inner vertex is moved back toward its source by the weight;
+  weight 0 welds the ring shut there. See [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md#inset-faces).
 - **DynMesh | Extrude To Paths** separates the selected faces and joins them back with a strip, as the two nodes
   above do, but puts the separated rim on paths you supply instead of moving it along a direction or by a
   distance. Whether the result is an inset or an extrude depends only on where the paths are. `Matching` picks
@@ -188,7 +194,9 @@ named region. Each retained region adds one extended integer PolyGroup layer.
 - **DynMesh | Bevel Edges** now reports the newly created bevel faces through the same base, replacing invalidated edge IDs.
   Its existing bare-mesh behavior (bevel every edge) is retained. It now supports result Selection data and a
   reusable Selector on its **Result** pin. `Bevel Distance` is a non-negative input shorthand (default attribute
-  `BevelDistance`); a negative `@Data` value is an error, not clamped.
+  `BevelDistance`); a negative `@Data` value is an error, not clamped. `Vertex Scale` (off by default, 2026-12-10)
+  gives each edge endpoint its own distance through the amount-clamp library; an endpoint at weight 0 has its edges
+  omitted with a warning. See [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md#bevel-edges).
 - **Clamp Overlap** defaults on, including for existing Bevel nodes. Its **Clamp Mode** appears only while
   enabled. **Per Vertex** (default, replacing the old Regional behavior without changing its saved enum value)
   reduces only endpoints involved in a geometric conflict. It has no region radius or distance-based propagation;
@@ -230,6 +238,20 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   missing or invalid values are errors, with no constant fallback. Realize Builders first for attribute thresholds.
   **Select | By Face Angle** exposes the same predicate independently in Selector and materialized Selection modes,
   with normal automatic conversion from native edges to vertex or face domains.
+- **Filter By Edge Length** (2026-12-10, off by default) removes selected edges too short to take the requested bevel,
+  before Clamp Overlap runs. Without it, a few short edges in the selection make the clamp shrink the bevel at their
+  corners in Per Vertex mode, and across their whole island or mesh in Selection Island / Whole Mesh mode. Length is
+  measured along each **run** of selected edges, the span `FMeshBevel` turns into one strip: a run continues through a
+  vertex where exactly two selected edges meet, unless that vertex is a PolyGroup corner (the bevel's own corner rule),
+  and stops everywhere else. A tessellated rim or an edge split into pieces is one long run, and a closed loop without a
+  corner is never removed. A run is kept when its length is at least **Minimum Length Factor** (default 2) times the
+  mean bevel distance at its two ends: Bevel Distance, or each end's own Vertex Scale distance. The default 2 is the
+  length a bevel inset from both ends needs; raise it for acute corners, where the bevel reaches further along the edge.
+  The filter runs after Filter By Face Angle and after Vertex Scale's zero-weight omissions. It reports nothing when it
+  removes some runs (that is its purpose) and warns when it removes every selected edge. The factor is a constant or a
+  required non-negative numeric `@Data.MinimumEdgeLengthFactor`; attribute mode refuses Builders. There is no absolute
+  length mode: the threshold is about whether an edge can hold this bevel, so it follows the distance (and @Data or
+  Vertex Scale changes to it), where a fixed length would go stale whenever the distance changes.
 
 Extrude and Inset enable **Require Selection** by default; Bevel leaves it off for compatibility. All three accept
 DynMesh, Selection and Builder inputs and the optional Selector. The shared resolver converts input selection
@@ -651,9 +673,16 @@ faces, **2** the secondary faces, **0** every other face. All exact.
 | Inset | Ring | the new faces between the old border and the inset one | faces | faces 2 |
 | Inset | Inner Loop | the inset border: edges between the inner faces and the ring | edges | 1 / 2 |
 | Inset | Outer Loop | the original border: edges between the ring and the faces round it, plus the ring's open edges | edges | 2 / 0, open edges of 2 |
-| Bevel | Bevel Faces | the new faces the bevel made (strips and corner patches) | faces | faces 1 |
-| Bevel | Bevel Border | the edges between the new faces and the rest, plus their open edges | edges | 1 / any other, open edges of 1 |
+| Bevel | Bevel Faces | the new faces the bevel made (strips and corner patches) | faces | faces 1, 2 |
+| Bevel | Bevel Border | the edges between the new faces and the rest, plus their open edges (Houdini's offset group) | edges | 1, 2 / any other, open edges of 1, 2 |
+| Bevel | Point Fillet | the corner patches filling each vertex where three or more beveled edges meet (Houdini's point fillet group) | faces | faces 2 |
+| Bevel | Edge Fillet | the strips along the beveled edges, with the faces closing a strip that ends at a vertex with no other beveled edge (Houdini's edge fillet group) | faces | faces 1 |
 
+Bevel's region values come from what `FMeshBevel` tracks (2026-12-10): the polygons it adds at junction vertices (three
+or more incoming bevel edges, `FBevelVertex::NewTriangles` of a `JunctionVertex`) are **2**; every other new face (the
+edge and loop quad strips, and the triangle or quad that closes a strip at a terminator vertex) is **1**. Both the native
+and the Clamp Overlap path report the split. A box with all 12 edges beveled gives 8 Point Fillet faces and 24 Edge
+Fillet faces. Before 2026-12-10 every bevel face was 1; Bevel Faces and Bevel Border select exactly what they did.
 Bevel's two rails cannot be told apart from a face layer (both border the same value-0 faces), so Bevel Border is both
 rails together. With **Iterations**, every output gives the last pass, unless **Outputs Cover All Passes** keeps earlier
 passes' secondary faces (Sides, Ring of every pass; Base Rim and Outer Loop are then the outermost loop). The Result pin
@@ -875,7 +904,7 @@ DynMesh convention), because a surface path is normally fed straight into spline
   every triangle crossing, so most output points fall between two guide points; each one records which pair
   brackets it and how far along by arc length. **Metadata Inheritance** decides what those in-between points get
   — `Interpolate` (default) weights attributes that allow interpolation between the bracketing pair and takes
-  everything else from the nearer guide point, `Nearest Source Point` copies wholesale from the nearer one, and
+  everything else from the nearer guide point, `Nearest` (named `Nearest Source Point` before 2026-12-10; saved values load as `Nearest`) copies wholesale from the nearer one, and
   `None` emits a standalone path that inherits nothing. Transform, Steepness and Seed are always the node's own
   regardless of mode.
 - **Trace Surface Path** takes seed points on its `Seeds` pin and traces a straight surface path from each, in
@@ -1373,12 +1402,16 @@ uses its own operand executor and does not offer inline writes yet. Coverage: `P
 
 **DynMesh | Offset Surface** grows or shrinks a mesh along its faces, with per-direction flags like the voxel node: see [Offset Surface](PCGUtilsDynMesh/OffsetSurface.md). **DynMesh | Displace** moves vertices by a texture, with mesh-UV, triplanar or planar mapping, a per-axis scale and a per-vertex Magnitude from vertex color or a Painter: see [Displace](PCGUtilsDynMesh/Displace.md) Its second palette entry, **DynMesh | Randomize**, moves each vertex by a random offset between a Min and a Max (per axis, or along the normal or a fixed direction), seeded like GC | Transform Bones so seams stay closed, with an optional Limit To Triangle Size that stops faces folding.
 
-**Per-vertex amounts.** Displace (Magnitude) and Extrude Faces (Distance) can vary their amount per vertex with the
-shared Vertex Scale modifier: a value from a vertex colour channel or from a Painter on the node's own `Painter`
+**Per-vertex amounts.** Displace (Magnitude), Extrude Faces and Inset Faces (Distance), Bevel Edges (Bevel Distance,
+per edge endpoint) and Transform (how much of the transform each vertex gets) can vary their amount per vertex with
+the shared Vertex Scale modifier: a value from a vertex colour channel or from a Painter on the node's own `Painter`
 pin (evaluated only for the affected vertices, never written to the mesh), remapped through a curve and combined by
 Multiply, Add, Subtract, Max or Min. The Painter pin is typed to `UPCGUtilsDynMeshVertexValueFactoryData`, an
-abstract base the Painter data derives from, so this module needs no Painter dependency. How a node adopts it, and
-why Inset and Bevel do not have it yet: [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
+abstract base the Painter data derives from, so this module needs no Painter dependency. A node opts in by returning
+its modifier from `UPCGUtilsDynMeshProcessBaseSettings::GetVertexScaleModifier()`; the process base then adds the pin,
+reports the structural change, refuses Builders while a Painter is used, and resolves the modifier once on the game
+thread; the operation calls `EvaluateVertexScale`. Displace can also take its value from a Painter (Source Painter)
+in place of the texture. Details and per-node semantics: [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
 
 ## Mesh identity
 
@@ -2042,6 +2075,8 @@ When adding an operation:
    `CreateProcessOperation`. If the operation can't run in parallel, override `SupportsParallelExecute()` (it depends
    on the settings) or the settings' `SupportsParallelInputs()` (the whole node), with a comment saying why.
 10. Build the module and visually inspect the node's pins and overrides.
+11. If one amount could vary per vertex, opt in to Vertex Scale with `GetVertexScaleModifier()` and evaluate it in
+    the operation with `EvaluateVertexScale` ([Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md#adopting-it-in-a-node)).
 
 ## Recommended base-class evolution
 

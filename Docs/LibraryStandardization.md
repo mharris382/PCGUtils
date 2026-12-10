@@ -63,3 +63,31 @@ tests cover all seven modes, factor interpolation, scalar broadcast, and undefin
    contexts. Preserve Set Vertex Color's distinct overlay/seam behavior rather than merging it blindly.
 7. Add palette/pin contract and integration coverage; compile all affected modules and run automation. Record
    Builder follow-up and remaining-module audit findings without claiming whole-library completion.
+
+## Shared vocabulary types (2026-12-10 pre-release cleanup)
+
+One concept, one reflected type. Every old type path has a Core Redirect in `Config/DefaultPCGUtils.ini` (section
+"Pre-release type cleanup"), checked by `PCGUtils.Modules.AuthoringRedirects`, which also loads every old enum value
+name a saved graph can hold and checks the value it resolves to. Enum properties are saved by name, so saved values
+load unchanged; override pins read enums as integers, so the integer order changes listed below matter only to graphs
+that drive these settings from an integer.
+
+| Type | Home | Replaces |
+| --- | --- | --- |
+| `EPCGUtilsAxisOrder`, `EPCGUtilsMakeRotAxis`, `EPCGUtilsPlaneTransformMode`, `EPCGUtilsFitMode`, `EPCGUtilsScaleToFit`, `EPCGUtilsJustifyFrom`, `EPCGUtilsJustifyTo` and the six `FPCGUtils...` fitting structs | PCGUtilsCore `Details/PCGUtilsFittingDetails.h` | the same names in PCGUtilsDynMesh (module move only) |
+| `EPCGUtilsComparison`, `EPCGUtilsAngularDomain`, `FPCGUtilsDotComparison` | PCGUtilsCore `Details/PCGUtilsComparison.h` | `EPCGUtilsDynMeshDistanceComparison`, `EPCGUtilsDynMeshAngularDomain`, `FPCGUtilsDynMeshDotComparison` |
+| `EPCGUtilsPointInputValueType` | PCGUtilsCore `Details/PCGUtilsPointShorthands.h` | `EPCGUtilsDynMeshInputValueType` (same Constant/Attribute values) |
+| `EPCGUtilsAttributeInheritance` {Interpolate, Nearest, None} | PCGUtilsCore `Details/PCGUtilsStandardEnums.h` | Path Offset, Planar Boolean and Route Path inheritance enums (Route Path's `NearestSourcePoint` is `Nearest`) |
+| `EPCGUtilsAxis` {X, Y, Z} | PCGUtilsCore `Details/PCGUtilsStandardEnums.h` | Displace, Extrude Along Path, Project UVs, Array modifier and Voxel Slice axis enums |
+| `EPCGUtilsPathClosedMode` {FromAttribute, Open, Closed} | PCGUtilsCore `Details/PCGUtilsStandardEnums.h` | the PCGUtils enum of the same name and Loft Paths' `EPCGUtilsLoftClosure` |
+| `EPCGUtilsMetadataDomain` {Data, Elements, Any} | PCGUtilsCore `Helpers/PCGUtilsDataDomainHelpers.h` | `EPCGMetadataDomainTarget`, `EPCGUtilsPointMetadataDomain` (that setting keeps `ValidEnumValues="Data, Elements"`) |
+| `EPCGUtilsDynMeshSpace` {MeshLocal ("DynMesh Local"), World} | PCGUtilsDynMesh `Types/PCGUtilsDynMeshSpace.h` | Edge Direction, Self/Mesh Occlusion, Displace, Project UVs and gradient/blur painter space enums |
+| `EPCGUtilsDynMeshSelectionElementType` {Triangle, Vertex, Edge} | PCGUtilsDynMesh `Selections/PCGUtilsDynMeshSelectionTypes.h` | the process Selector evaluation domain and Select In Point Bounds' element type |
+| `EPCGVoxelSpace` {Grid, World} | PCGUtilsVoxel `Voxel/PCGVoxelGrid.h` | `EPCGVoxelDirectionSpace`, `EPCGVoxelTransformSpace` |
+| `EPCGUtilsSphereTopology` {LatLong, Box} | PCGUtilsDynMesh `PrimitiveBuilder/PCGPrimitiveBuilderTypes.h` | `EPCGCreatePrimitiveSphereTopology` |
+
+Integer order changed for two properties: **Project UVs From Bounds > Space** (was World = 0, Mesh = 1; now
+DynMesh Local = 0, World = 1) and **Select In Point Bounds > Element Type** (was Vertex = 0, Edge = 1, Triangle = 2;
+now Triangle = 0, Vertex = 1, Edge = 2). `EPCGUtilsDynMeshBuilderSpace` and `EPCGUtilsDynMeshTransformSpace` are
+different concepts and stay separate. `PCGUtilsModifiers` depends on `PCGUtilsCore` for `EPCGUtilsAxis`; the
+authoring modules remain removable because Core is an element module.

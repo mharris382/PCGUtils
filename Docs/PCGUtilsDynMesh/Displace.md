@@ -2,6 +2,8 @@
 
 Status: built 2026-11-30, covered by `PCGUtils.DynMesh.Displace.*` headless tests, not yet seen in a live editor.
 Randomize (Source Random) and Limit To Triangle Size added 2026-12-09, covered by `PCGUtils.DynMesh.Displace.Random.*`.
+Source Painter added 2026-12-10, covered by `PCGUtils.DynMesh.VertexValue.Adoption.*`; Vertex Scale moved onto the
+process-base opt-in the same day with no change in behaviour or pins.
 
 One node class, two palette entries: **DynMesh | Displace** (Source Texture, below) and **DynMesh | Randomize**
 (Source Random, see [Randomize](#randomize-source-random)). Changing Source on a placed node switches between them;
@@ -42,9 +44,10 @@ Ordered by role: mutated data, required dependency, optional.
 | Pin | Type | Notes |
 |---|---|---|
 | `In` | DynMesh, DynMesh Selection | The meshes to move. With a selection only selected vertices move. Builders are refused (see Limits). |
-| `Texture` | Texture 2D / render target data | Only when Texture Source is Texture Pin. One texture for every mesh, or exactly one per mesh paired by index. Any other count is an error giving both counts. |
+| `Painter` (Source Painter) | Painter | Required, and only while Source is Painter, in this place (no Texture pin then). One Painter giving each moved vertex its displacement value, in place of the texture sample. See [Source Painter](#source-painter). |
+| `Texture` | Texture 2D / render target data | Only when Source is Texture and Texture Source is Texture Pin. One texture for every mesh, or exactly one per mesh paired by index. Any other count is an error giving both counts. |
 | `Selector` | Selector | Optional, from the process base. Evaluated in the vertex domain. |
-| `Painter` | Painter | Optional; only while Vertex Scale Source is Painter. One Painter giving the per-vertex Magnitude value for every mesh, evaluated for the moved vertices only and never written to the mesh. |
+| `Painter` | Painter | Optional; only while Vertex Scale Source is Painter (and Source is not Painter: then the one pin above serves, and an enabled Vertex Scale Painter is an error). One Painter giving the per-vertex Magnitude value for every mesh, evaluated for the moved vertices only and never written to the mesh. |
 | `Out` | DynMesh | The input, mutated: metadata in every domain (`@Data` included), tags and target actor are kept. |
 
 ## Settings
@@ -69,7 +72,7 @@ Ordered by role: mutated data, required dependency, optional.
 | Tile Size | (100, 100, 100) | Triplanar/Planar: units per texture repeat, per axis (World Aligned Texture's Texture Size). |
 | Blend Sharpness | 4 | Triplanar: exponent on the normal components. |
 | Planar Axis | Z | Planar: the axis it projects along. |
-| Projection Space | Mesh | Mesh (the DynMesh's own coordinates, the module default) or World (through the PCG target actor's transform, via `PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform`; no target actor is a warning and falls back to mesh space). Also the space of Fixed Direction and Axis Scale; in World, Magnitude is in world units. |
+| Projection Space | DynMesh Local | DynMesh Local (the DynMesh's own coordinates, the module default; called Mesh before 2026-12-10) or World (through the PCG target actor's transform, via `PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform`; no target actor is a warning and falls back to mesh space). Also the space of Fixed Direction and Axis Scale; in World, Magnitude is in world units. |
 
 **Displacement**
 
@@ -187,6 +190,29 @@ considered first and does not fit: it solves for one amount (per vertex, island 
 motion is affine in that amount and every moving vertex starts at a selected source vertex, by re-running the
 operation and checking the result. A random offset has no amount parameter to scale, and the caps above are exact
 and cheap without re-running anything.
+
+## Source Painter
+
+Source **Painter** takes the value from a Painter on the required `Painter` pin instead of a texture, and runs it
+through the texture path unchanged:
+
+```
+value  = Painter value under Channel (Luminance: 0.2126 R + 0.7152 G + 0.0722 B of a colour result; a scalar Painter ignores Channel)
+amount = (value - Center) x Magnitude x VertexScale(vertex)
+offset = direction x amount x AxisScale
+```
+
+- Pins: `In`, `Painter` (required), `Selector`. Texture, Mapping and UV settings are hidden and unused; Projection
+  Space still sets the space of Fixed Direction and Axis Scale.
+- Only moved vertices are evaluated (the selection, or every vertex), once each, on the unmoved mesh; one evaluator
+  per input mesh, each bound to that mesh (pairing index and count as Paint Vertex Color gives them).
+- A vertex with no value is not moved; a warning gives the count.
+- Vertex Scale may use Vertex Color. An enabled Vertex Scale with Source Painter is an error naming the clash (one
+  Painter pin carries the displacement value).
+- Errors, one each: no Painter connected; more than one input on the pin; the data is not a Painter; Direction Mode
+  Per Axis. Builders are refused with their own reason.
+- The title stays DynMesh | Displace, with the subtitle `Painter`. No palette entry of its own: switch Source on a
+  Displace node.
 
 ## Triplanar utility (`PCGUtilsTriplanarSampling.h`)
 

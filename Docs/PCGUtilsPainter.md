@@ -117,12 +117,28 @@ The Painter providers:
   oriented ellipsoid to each point's transformed bounds, including non-uniform extents; Attribute mode reads a
   uniform world-space radius from a normal input selector (default `Radius`). Values use a selector defaulting to
   `$Density`. An optional inner-radius selector (default `InnerRadius`) creates a solid homothetic core, after which
-  Hard/Linear/Smooth falloff begins. Linear and Smooth falloff support a per-point power selector defaulting to
-  `$Steepness`, or a constant power. Max/Min/Add/Multiply overlap reduction is followed by the explicit `Clamp
-  Value` option, which clamps the final result to `[0,1]`.
-- **Axis Gradient Painter**: evaluates a clamped projection between Start and End along a normalized axis, in
-  either DynMesh-local or world space, with optional inversion. Two options measure from the mesh instead of
-  from typed numbers:
+  the falloff begins. `Falloff` is the shared Curve Controls (see [Shared falloff](#shared-falloff-curve-controls));
+  the weight is `1 - Falloff(t)` from the core (t = 0) to the edge (t = 1), default Smooth. Hard gives full weight
+  everywhere inside the brush, its edge included. Every falloff but Hard is raised to a per-point power read from a
+  selector defaulting to `$Steepness`, or a constant power. `Reduction` (the shared `EPCGUtilsBlendOperator`,
+  offering Max/Min/Add/Multiply; Nearest and Average delivered by an override are an error) is followed by the
+  explicit `Clamp Value` option, which clamps the final result to `[0,1]`.
+- **Gradient Painter** (`Painter | Linear Gradient`, `Painter | Radial Gradient` and `Painter | Cylindrical Gradient`,
+  one class with three palette entries; the node title follows `Shape`; `axis` is a search keyword, and the duplicate
+  `Painter | Axis Gradient` entry was withdrawn on 2026-12-10, its placed nodes load as Linear):
+  evaluates a clamped distance between two values, in either DynMesh-local or world space, with optional inversion
+  and a `Remap`. **Shape** (2026-12-10) says which distance:
+  - **Linear** (default, the Axis Gradient before 2026-12-10): the projection along a normalized Axis, 0 at Start
+    Distance and 1 at End Distance.
+  - **Radial**: the straight-line distance from the origin (a sphere). Axis is hidden and ignored.
+  - **Cylindrical**: the distance from the infinite line through the origin along Axis (a cylinder).
+
+  Radial and Cylindrical use **Inner Radius** (where the gradient is 0, default 0) and **Radius** (where it reaches
+  1, default 100) instead of Start/End; Radius must be greater than Inner Radius, and the error reports both. **Remap**
+  (the setting named `Curve` in C++, now Curve Controls) shapes the 0..1 value after Invert: Linear (default) leaves it
+  unchanged. An older graph that set a curve asset on the old `Curve` setting loads with Falloff Curve and that asset;
+  the asset is now loaded when the node runs (before, an asset that was not already in memory was silently ignored).
+  Two options measure from the mesh instead of from typed numbers:
   - **Origin Mode = Bounds Relative**: Origin Alignment picks, per axis, a point of the mesh's bounding box (the
     same alignment controls as Planar Cut's Bounds Relative mode; defaults are centered X/Y, bottom Z). Origin then
     becomes an offset from that point. An axis whose alignment is off stays at 0.
@@ -133,7 +149,10 @@ The Painter providers:
     If the line through the origin misses the box, the origin slides sideways (perpendicular to Axis) onto the
     nearest parallel line that touches the box. The span is then measured along that line, still from the origin's
     position along Axis. If the box is wholly behind the origin, the box's thickness along the axis is used. A mesh
-    with no extent along the axis turns the gradient into a step at the origin.
+    with no extent along the axis turns the gradient into a step at the origin. For **Radial** and **Cylindrical**,
+    Inner Radius and Radius are multiples of the largest distance from the origin (Radial) or from the axis line
+    (Cylindrical) to a corner of the box, so Radius 1 reaches the farthest corner
+    (`PCGUtilsAxisGradientBounds::FarthestCornerDistance`).
   - **Range Fit** (2026-12-08; shown with Distances Relative To Bounds) picks what one unit of Start/End is, with
     the Builder fitting vocabulary (`EPCGUtilsScaleToFit`). **Fill** (default) is the span above, the behaviour before
     this option, so existing graphs are unchanged. **Min**, **Max** and **Average** make one unit the box's shortest,
@@ -144,16 +163,21 @@ The Painter providers:
     Both are overridable, work in Builder chains (parity tested) and are in the cache identity only when not at
     their defaults, so existing cache keys stay valid. `PCGUtilsAxisGradientBounds::FitUnit` is the calculation.
     Tests: `PCGUtils.DynMesh.Painter.AxisGradient.RangeFit`, plus two Range Fit cases in `PCGUtils.DynMesh.Painter.BuilderParity`.
+    Radial and Cylindrical use the same Fit and Justify with the farthest-corner length as the Fill unit.
 
   The bounding box is the whole mesh's (not the selection's), in the gradient's Coordinate Space. In World space it
   is the exact world-aligned box of the transformed vertices, not a transformed local box. Both options are
   computed once per mesh in `Prepare()`. `PCGUtilsAxisGradientBounds::Measure` is the span calculation; it finds the
   nearest touching line exactly by solving the box-constrained distance problem.
-  Tests: `PCGUtils.DynMesh.Painter.AxisGradient.*`.
+  Shape, Radius and Inner Radius join the cache identity only when Shape is not Linear, and Remap only when it is not
+  Linear, so default cache keys are unchanged. Tests: `PCGUtils.DynMesh.Painter.AxisGradient.*` (Shapes covers Radial
+  and Cylindrical on a box, bounds-relative included, plus titles and palette entries).
 - **Distance Painter** (`Painter | Distance`): paints each vertex by its world-space distance to the PCG points
   on its Points pin. The distance settings mirror PCGEx's Filter : Distance:
-  - **Target**: Center, Sphere Bounds (radius = length of the scaled extents) or Box Bounds (the oriented bounds
-    box; a vertex inside is at 0). **Type**: Euclidean, Manhattan or Chebyshev. **Overlap Is Zero** (Sphere
+  - **Target** (`EPCGUtilsDistanceShape`): Center, Sphere Bounds (radius = length of the scaled extents) or Box
+    Bounds (the oriented bounds box; a vertex inside is at 0). **Type** (`EPCGUtilsDistanceMetric`): Euclidean,
+    Manhattan or Chebyshev; `PCGUtilsDistance::MetricLength` is the shared calculation, also used by the DynMesh
+    distance selector. **Overlap Is Zero** (Sphere
     Bounds only): a vertex inside the sphere is at 0; off, it is measured to the surface from inside. There is no
     Source setting, because a vertex has no bounds.
   - **Min Radius / Max Radius** (0 / 200): a point is in range up to Max Radius. Between the radii the value
@@ -161,10 +185,13 @@ The Painter providers:
     Core (Value At Min Radius) or Out Of Range. Equal radii make a step.
   - **Out Of Range Value** (0) is what a vertex with no point in range gets. It is separate from the in-range
     values: 1 to 0 is a soft dot with no edge, 0 to 1 a ring, 0.5 to 1 a soft dot on a raised base, 1 to 1 a hard dot.
-  - **Falloff**: Linear, Smooth, Power (`t^Exponent`), Exponential (decay with Steepness, normalized to land
-    exactly on the end value at Max Radius), or Curve (inline or external float curve; X is 0 at Min Radius and 1
-    at Max Radius, Y is the blend from the start value to the end value).
-  - **Overlapping Points**: Nearest (only the nearest point in range, the default), Max, Min, Average, Add or
+  - **Falloff** (Curve Controls, see [Shared falloff](#shared-falloff-curve-controls)): Linear, Smooth, Power
+    (`t^Exponent`), Exponential (decay with Steepness, normalized to land exactly on the end value at Max Radius),
+    Curve (inline or external float curve; X is 0 at Min Radius and 1 at Max Radius, Y is the blend from the start
+    value to the end value), and since 2026-12-10 also Hard and Gaussian. The value is
+    `lerp(Value At Min, Value At Max, Falloff(t))`. Exponent, Steepness and the curve moved inside Falloff; graphs
+    saved before load with their values.
+  - **Overlapping Points** (`EPCGUtilsBlendOperator`): Nearest (only the nearest point in range, the default), Max, Min, Average, Add or
     Multiply. **Clamp Value** clamps the result to `[0,1]`.
 
   The points go into a uniform grid. Each point covers its shape's bounding box grown by Max Radius, which no
@@ -214,7 +241,10 @@ The Painter providers:
   - **Painter | Blur**: evaluates the wrapped Painter once per canonical vertex during `Prepare()` (through
     `FPCGUtilsPainterSampleBuilder`, the same sample definition the paint traversal uses), then gives each
     vertex the weighted average over every vertex within `Radius`, straight-line distance, found with a
-    point hash grid. `Falloff` is Uniform (box), Linear, or Gaussian (Radius = 3σ). `Space` measures Radius in
+    point hash grid. `Falloff` is Curve Controls (see [Shared falloff](#shared-falloff-curve-controls)); a
+    neighbour's weight is `1 - Falloff(t)` with t its distance over Radius. Hard (called Uniform before 2026-12-10)
+    counts every vertex in Radius equally, a box blur; Linear falls to 0 at Radius; Gaussian (default) is a bell
+    with Radius at 3σ. The other falloffs work too. `Space` measures Radius in
     world centimetres (default) or DynMesh-local units. `Radius` is an input shorthand (constant, or per-target
     `@Data`, default attribute `BlurRadius`; negative values are errors) and 0 is a pass-through. Colors
     average per channel over only the neighbours defining that channel. `Keep Islands Separate` restricts the
@@ -247,6 +277,34 @@ The Painter consumers:
   or undefined channels.
 - **Point | Paint**: the same Painter evaluated once per point, written to `$Color` or a point attribute. See
   [Point | Paint](#point--paint) below.
+
+### Shared falloff (Curve Controls)
+
+`FPCGUtilsCurveControls` (PCGUtilsCore, `Details/PCGUtilsCurveControls.h`, 2026-12-10) is the one falloff setting
+the Distance, Bounds Brush, Blur and Gradient painters share. `Falloff` (`EPCGUtilsFalloff`) picks the shape, and
+`Evaluate(t)` maps t in 0..1 to a shaped 0..1 value:
+
+| Falloff | Evaluate(t) |
+|---|---|
+| Hard | 0 below 1, 1 at 1 (callers that weigh by `1 - Evaluate` treat Hard as full weight everywhere in range) |
+| Linear | t |
+| Smooth | `3t² - 2t³` |
+| Power | `t^Exponent` (Exponent must be above 0) |
+| Exponential | `(1 - e^(-k t)) / (1 - e^(-k))` with k = Steepness; Linear when |k| < 0.0001 |
+| Gaussian | `1 - e^(-4.5 t²)`: `1 - Evaluate` is the bell with t = 1 at 3σ (Evaluate(1) is 0.989, not 1) |
+| Curve | a curve drawn on the node or a Curve Float asset, read at t |
+
+Evaluate(0) = 0 and Evaluate(1) = 1 for Hard, Linear, Smooth, Power and Exponential. Each node resolves the setting
+once on the game thread (`ResolveForExecution`), copying the curve, so workers never touch an asset. An empty curve
+and a non-positive Power exponent are errors naming the setting. Override pins keep their plain labels: `Falloff`,
+`Exponent`, `Steepness`, and `Curve` for the curve asset path; a wired `Curve` pin selects the Curve falloff with
+that asset. Editing the asset regenerates the graph.
+
+The distance shape, distance metric and blend enums are shared too (`Details/PCGUtilsStandardEnums.h`):
+`EPCGUtilsDistanceShape`, `EPCGUtilsDistanceMetric` and `EPCGUtilsBlendOperator`. Every enum they replaced has a
+CoreRedirect in `Config/DefaultPCGUtils.ini`; saved values load by name, and Blur's Uniform loads as Hard.
+Tests: `PCGUtils.CurveControls.*` (Evaluate values, bit-for-bit parity with the old Distance, Bounds Brush and Blur
+formulas, migration of saved values and redirects, override pin labels).
 
 ### Painting in Builder chains
 

@@ -5,9 +5,11 @@ let that amount vary per vertex. The node embeds `FPCGUtilsDynMeshVertexScaleMod
 in the Details panel). For each vertex the node affects, the modifier reads a value, shapes it, and combines it
 with the amount.
 
-Nodes that have it: **DynMesh | Displace** (varies Magnitude) and **DynMesh | Extrude Faces** (varies Distance).
-Inset Faces and Bevel Edges do not have it yet; [Nodes without it](#nodes-without-it) says why and what it would
-take.
+Nodes that have it: **DynMesh | Displace** (varies Magnitude), **DynMesh | Extrude Faces** (varies Distance),
+**DynMesh | Inset Faces** (varies Distance), **DynMesh | Bevel Edges** (varies Bevel Distance per edge endpoint) and
+**DynMesh | Transform** (varies how much of the transform each vertex gets). Inset, Bevel and Transform gained it on
+2026-12-10, with the process-base opt-in that every node now uses ([Adopting it in a node](#adopting-it-in-a-node)).
+Displace can also take its displacement value itself from a Painter ([Displace Source Painter](#displace-source-painter)).
 
 The C++ names keep "Vertex Scale" (`FPCGUtilsDynMeshVertexScaleModifier`, `EPCGUtilsDynMeshVertexScale*`), so nodes
 saved before the Painter source and the apply modes existed still load with the same numbers.
@@ -25,8 +27,9 @@ ignores Channel.
 A vertex with no value (no colour element on it, or a Painter colour result that does not mark Channel as written)
 gets **Missing Value**. Missing Value is final: it is not remapped, but it is still combined by Apply Mode.
 
-Vertices the node does not affect are never evaluated: Displace evaluates the selected vertices (every vertex
-without a selection), Extrude evaluates the vertices of the faces it extrudes.
+Vertices the node does not affect are never evaluated: Displace and Transform evaluate the selected vertices (every
+vertex without a selection), Extrude and Inset evaluate the vertices of the faces they extrude or inset, Bevel the
+endpoints of the edges it bevels (after the face-angle filter).
 
 **One Painter for every mesh.** With several meshes on `In`, the single Painter is bound to each mesh in turn as its
 own target (its own Prepare, so bounds-relative or island Painters see that mesh), with the pairing coordinates
@@ -131,9 +134,11 @@ A scalar result is the value; a colour result gives Channel when the Painter mar
 
 ### Threading
 
-- **Game thread, once per execution** (`CreateProcessOperation`): `PCGUtilsDynMeshVertexScale::Resolve` validates
-  the settings, loads the external curve, copies the curve in effect and reads the Painter pin. The result
-  (`FPCGUtilsDynMeshVertexScaleResolved`) is stored in the operation and is immutable afterwards.
+- **Game thread, once per execution**: the process base calls `CreateProcessOperation`, then
+  `PCGUtilsDynMeshVertexScale::Resolve` on the node's modifier (`CreateResolvedProcessOperation`), which validates the
+  settings, loads the external curve, copies the curve in effect and reads the Painter pin. The result
+  (`FPCGUtilsDynMeshVertexScaleResolved`) is stored in the operation's inherited `VertexScale` and is immutable
+  afterwards. The node's own settings errors come first, then the modifier's.
 - **Inside the operation, per input** (possibly parallel, see [ParallelInputs.md](ParallelInputs.md)):
   `EvaluateForInput` creates one evaluator, prepares it on that input's unmodified mesh and evaluates the
   affected vertices into an `FPCGUtilsDynMeshVertexScaleValues` (per vertex ID). Each invocation has its own
@@ -145,38 +150,44 @@ A scalar result is the value; a colour result gives Channel when the Painter mar
 
 ### Adopting it in a node
 
+Since 2026-12-10 the process base does the plumbing. A node opts in with one override and calls one helper:
+
 ```cpp
-// Settings (.h)
-UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="...", meta=(PCG_Overridable))
+// Settings (.h): the member, and the opt-in
+UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
-// Operation (.h): the resolved modifier
-PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved VertexScale;
+virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
 
-// InputPinProperties: after every required pin and the Selector
-PCGUtilsDynMeshVertexScale::AddPainterPin(Pins, VertexScale);
+// Only if the node has its own Builder rules: keep the base's Painter rule and rank its reason.
+virtual bool SupportsDeferredBuilderProcessing() const override { return MyRule && Super::SupportsDeferredBuilderProcessing(); }
+FText UMySettings::GetBuilderInputRejectionReason() const
+{
+    const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();   // empty unless the Painter refuses
+    if (!VertexScaleReason.IsEmpty()) { return VertexScaleReason; }
+    return MyReason;
+}
 
-// GetChangeTypeForProperty
-if (PCGUtilsDynMeshVertexScale::IsPinChange(Event, GET_MEMBER_NAME_CHECKED(USettings, VertexScale)))
-    ChangeType |= EPCGChangeType::Structural;
-
-// SupportsDeferredBuilderProcessing / GetBuilderInputRejectionReason (if the node accepts Builders)
-return ... && !PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale);
-if (PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale)) return PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason();
-
-// CreateProcessOperation (game thread)
-if (!PCGUtilsDynMeshVertexScale::Resolve(Context, VertexScale, Operation->VertexScale)) return nullptr;
-
-// Execute, before the mesh changes, for exactly the vertices the node will move
+// Operation Execute, before the mesh changes, for exactly the vertices the node will move
 PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues Values;
-if (VertexScale.IsEnabled() && !PCGUtilsDynMeshVertexScale::EvaluateForInput(VertexScale, Invocation.Context,
-        Invocation.MeshData, Mesh, Invocation.InputIndex, Invocation.InputCount, &AffectedVertices, Values))
-    return false;
+if (!EvaluateVertexScale(Invocation, Mesh, &AffectedVertices, Values)) { return false; } // disabled: empty values
 const double Amount = Values.Apply(VertexID, BaseAmount); // BaseAmount when not evaluated or disabled
 ```
 
-Only adopt it where the operation can really take a different amount at every vertex. An operator that takes one
-number for the whole region needs the work described below first.
+What the base does for an opted-in node (`UPCGUtilsDynMeshProcessBaseSettings`, `FPCGUtilsDynMeshProcessOperation`):
+
+| Concern | Where | Behaviour |
+|---|---|---|
+| Painter pin | `InputPinProperties` | Appends the optional `Painter` pin last (after the Selector) while the modifier's Source is Painter, whether or not Enabled is on. A derived node that inserts required pins does so after calling Super, before this pin (Displace's Texture at index 1). If the node already declares a pin labelled `Painter`, the base adds nothing (Displace Source Painter). |
+| Structural change | `GetChangeTypeForProperty` (editor) | Structural when the modifier's Source or Enabled changes (the pin, and Builder acceptance, change). Any member of the modifier's struct type on an opted-in node counts. |
+| Builder refusal | `AcceptsBuilderInputs`, `GetBuilderInputRejectionReason` | `AcceptsBuilderInputs() = SupportsDeferredBuilderProcessing() && !UsesVertexScalePainter()`. Every place in the process and operand bases that decides Builder pin types or refuses a Builder asks this, so a node cannot forget the Painter rule. The topology base's `SupportsDeferredBuilderProcessing` also returns false while the Painter is used, so the public answer stays what Extrude always gave. The default reason is the Painter one. |
+| Resolve | `CreateResolvedProcessOperation` | Game thread, once per execution, into the operation's `VertexScale`. Used by the base executor, the operand executor and the Builder wrapping. A test that calls `CreateProcessOperation` directly gets a disabled modifier. |
+| Evaluate | `FPCGUtilsDynMeshProcessOperation::EvaluateVertexScale` | Any thread, per invocation. Disabled: true with empty values. Failure is logged with the input index. |
+
+A node that returns null from `GetVertexScaleModifier` (the default) gets no pin, no change hook, no Builder rule
+and resolves nothing.
+
+Only adopt it where the operation can really take a different amount at every vertex.
 
 ### Displace
 
@@ -203,29 +214,104 @@ radius 1e-6 of the mesh diagonal, at least 1e-4). Values are evaluated before th
 to the original faces. `bIsPositiveOffset` (which way a solid shell's faces point) still follows the sign of the base
 Distance, so values that change the sign of the amount on a closed shell can produce inverted faces.
 
-## Nodes without it
+### Transform
 
-- **Inset Faces.** `FInsetMeshRegion::ApplyInset` builds one offset line per boundary edge at a single
-  `InsetDistance` (`ComputeInsetLineSegmentsFromEdges(Mesh, LoopEids, InsetDistance, InsetLines)` in
-  `Operations/PolyEditingEdgeUtil.h`), intersects consecutive lines to place the inset vertices
-  (`SolveInsetVertexPositionsFromInsetLines`), then optionally runs a Laplacian interior solve and reprojects onto
-  the original surface. A per-vertex amount has to enter before the line intersection. What it would take: a copy
-  of `ApplyInset` (about 300 lines including the disconnect, stitch, UV and interior-solve parts) whose line step
-  offsets each edge by its own distance (for example the mean of its two end values); the engine's solver can be
-  reused unchanged because it only takes the lines. A cheaper post-pass (scale each inner vertex's displacement
-  from its base-loop vertex by `value`) is exact only with Reproject off, Solve Region Interiors off and Softness 0,
-  since the inset corner moves linearly with the distance only then; it would need the base-loop / inset-loop
-  correspondence the region info exposes (about 80 lines), and is not worth adding as a mode that silently changes
-  meaning with three other settings.
-- **Bevel Edges.** `FMeshBevel` takes one `InsetDistance`, and the node runs it through the amount clamp
-  (`PCGUtilsDynMeshBevelClamp` on `PCGUtilsDynMeshAmountClamp::Resolve`). The clamp already composes per-source-vertex
-  amounts in Regional mode: it measures each moving vertex's linear trajectory from two native bevels and builds the
-  result with a different amount per source vertex (`FResult::VertexAmounts`, `bUsedRegionalTemplate`). What it would
-  take: expose that composition as an entry point that accepts requested per-vertex amounts (requested amount =
-  `Apply(Distance, value)` per source vertex) instead of solving for them, then run the existing intersection
-  validation and back-off on the composed mesh so the clamp still limits each vertex. That is a change to the shared
-  amount-clamp library (roughly 100-150 lines in `PCGUtilsDynMeshAmountClamp.cpp` plus the adapter), and it should
-  come with its own tests for overlaps, so it was left for a separate change.
+Each affected vertex is moved by the node's transform blended from identity by its weight, about the node's resolved
+Space frame (Actor Local, World, DynMesh Local or Builder Local; the pivot is the same for every weight):
+
+```
+T_w = (rotation: slerp(identity, R, w), translation: w * t, scale: 1 + w * (s - 1))   // FTransform order: scale, rotate, translate
+P'  = (Frame^-1 * T_w * Frame)(P)
+```
+
+The weight is `Apply(1, value)`: with Multiply it is the value itself, so 0 leaves the vertex where it is and 1 gives
+the full transform. Other modes combine with an amount of 1 (Add: `1 + value`). There is no clamp: a weight of 2
+moves, turns and scales twice as far (the rotation keeps turning about the same axis, from the shortest arc of the
+quaternion), a negative weight goes the other way. Normals of the touched triangles are recomputed (the whole mesh's
+without a selection) when Recompute Selection Normals is on or there is no selection. **Fix Orientation For Negative
+Scale is not applied** while Vertex Scale is on, because orientation can differ per vertex, and the Builder frame is
+not moved (only part of the transform reached most vertices). Transform has no iteration or falloff options, so
+nothing else interacts. A Vertex Color source keeps Builder support; the transform is applied per seed when the
+Builder is realized.
+
+### Inset Faces
+
+The engine's inset (`FInsetMeshRegion`) takes one distance. The node runs it at the full pass distance `D` and then
+moves each inner vertex back toward where its source vertex was before the pass:
+
+```
+w      = Apply(D, value) / D          // Multiply: the value; Add: 1 + value / D
+P'     = Pre + w * (Post - Pre)       // Pre: source position before the pass, Post: uniform inset position
+```
+
+- **Which source.** A temporary `int32` vertex attribute holds each region vertex's pre-pass ID while the inset runs.
+  The engine's vertex splits copy it (`OnSplitVertex`), so an inner corner split off an interior loop vertex, a bowtie
+  split, and an inner corner that kept its ID on the mesh boundary all find their source. The attribute is removed
+  before anything else edits the mesh. A mesh without an attribute set gets one only for that time.
+- **Iterations** (`Iterations`, `Iteration Amounts`, `Pass Transform`): a split-off inner vertex remembers the
+  evaluated vertex it took its value from, so every pass gives the moved inner faces the same profile (as Extrude
+  does). The pass distance `D` already includes the pass's falloff scale, so with Multiply each pass moves `value` of
+  its own uniform inset; with Add or Subtract the weight depends on `D`. Pass Transform and Inline Transform apply
+  after the blend, as before. The collapse check between passes (`CanRunPass`) still uses the uniform distance, so a
+  weight above 1 can collapse inner faces it did not predict.
+- **Weight 0** (`|w| <= 1e-6`): the inner vertex is put exactly on its source and the stitch edge to the ring vertex
+  left there is collapsed (`FDynamicMesh3::CollapseEdge`), so no zero-area face is left. Every corner at 0 gives back
+  the input's vertex positions and triangle count (tested). **If a collapse is refused** (link condition), the whole area is restored as it was before
+  its inset and is not inset at all; the node warns with the number of such areas. An interior vertex at weight 0
+  simply stays where it was.
+- **Chord, not surface.** The blend is a straight line from Pre to Post. With Reproject on a curved surface, or with
+  Softness or the interior solve, the inner vertex at a fractional weight lies on that chord, not on the surface or
+  on the inset an engine run at `w * D` would give. On flat regions they agree.
+- Weights outside 0..1 extrapolate along the chord and can fold faces; nothing clamps them. Normals of the moved
+  inner and ring faces are recomputed.
+
+### Bevel Edges
+
+Each edge endpoint gets its own distance `d_v = Apply(Bevel Distance, value)`. The bevel runs through the amount-clamp
+library (`PCGUtilsDynMeshAmountClamp::Resolve`), which already composes a different amount per source vertex: two
+small native bevels give every generated vertex a linear trajectory, and each generated vertex is owned by the
+source vertex it starts at (matched by position, the approach Extrude uses where its new vertices meet). The
+generated vertices of endpoint `v` are placed at `Origin + Velocity * d_v`. New in the library (2026-12-10):
+`FOptions::RequestedVertexAmounts` (each endpoint's request) and `FOptions::bComposeOnly`.
+
+- **Clamp Overlap on:** Per Vertex starts every endpoint at its own request, reduces only conflicting endpoints, and
+  restores each toward its own request (not the largest). Selection Island and Whole Mesh shrink the requested profile
+  by one shared factor per group (the smallest `safe / requested`) instead of flattening it to one amount. With no
+  Vertex Scale, the library runs exactly as before (the per-vertex code paths are not entered).
+- **Clamp Overlap off:** the requested distances are composed with no validation (`bComposeOnly`), and boundary edges
+  are kept as the native bevel keeps them. If the samples are not affine, the mesh is left unchanged with a warning.
+- **Uniform requests** (every endpoint the same, e.g. Vertex Scale on with a constant colour) run the native bevel at
+  that distance, so the result is the engine's geometry and attributes. Non-uniform results refresh normals and UVs
+  from the first sample's bevel template.
+- **Weight 0** (`d_v <= 1e-6 x Bevel Distance`, or negative, or not finite): such an endpoint cannot get a bevel width.
+  Its incident selected edges are omitted before beveling and the node warns with their count: "Vertex Scale gave N
+  selected edges an endpoint with a distance of 0 or less; those edges were not beveled." So weight 0 means the element
+  is skipped, not a degenerate bevel. Endpoints above zero but below Minimum Bevel Distance are handled as Clamp
+  Overlap already handles them.
+- Bevel has no Iterations; Inline Transform applies after the bevel, as before.
+
+### Displace Source Painter
+
+`Source` gained **Painter** (2026-12-10). The Painter on the node's `Painter` pin gives each moved vertex its value
+in place of the texture sample, and it goes through the same path:
+
+```
+offset = (value - Center) x Apply(Magnitude, vertex scale)  along the vertex normal or Direction, then x Axis Scale
+```
+
+- **Pins:** `In`, `Painter` (required, the same pin type as Vertex Scale's), `Selector`. No Texture pin.
+- **Channel** picks the channel of a colour result; **Luminance** evaluates R, G and B and combines them with the
+  Rec. 709 weights (a scalar Painter, which ignores the channel, gives its own value). Texture, Mapping and UV settings
+  are hidden and unused.
+- **The clash with Vertex Scale's own Painter source:** there is one Painter pin. While Source is Painter, Vertex
+  Scale may use Vertex Color; an enabled Vertex Scale with Source Painter is an error: "Vertex Scale Source is Painter
+  while Source is Painter; the one Painter pin carries the displacement value. ..." (combine two Painters with
+  Painter | Blend first). A disabled Vertex Scale with Source Painter is ignored.
+- A vertex the Painter gives no value (a colour result without the channel) is not moved; one warning gives the count.
+- Only the moved (selected) vertices are evaluated, on the unmoved mesh, once each.
+- Errors, one each: no Painter connected, more than one input on the pin, the data is not a Painter, Per Axis with
+  Source Painter. Builders are refused: "Displace with Source Painter reads the Painter on the node's Painter pin, and
+  a Painter needs a realized mesh. Realize the Builder first."
 
 ## Tests
 
@@ -252,6 +338,24 @@ Distance, so values that change the sign of the amount on a closed shell can pro
 
 `PCGUtils.DynMesh.Extrude.VertexScaleVariesDistance`: all three Direction Modes on a flat grid, including the boundary
 vertices the extrusion re-creates, and the Vertex Color source.
+
+`PCGUtils.DynMesh.VertexValue.Adoption.*` (`PCGUtilsDynMeshVertexScaleAdoptionTests.cpp`, 2026-12-10):
+
+- `PinsPerNodeAndMode`: pin labels and order for Extrude, Inset, Bevel (main pin `Mesh`) and Transform with each
+  Vertex Scale source and Enabled state; Displace with Source Texture, Random and Painter, with and without a Vertex
+  Scale Painter (one required Painter pin at index 1 for Source Painter); Smooth (no opt-in) has no pin; Source is a
+  structural change and Apply Mode is not.
+- `PainterRefusesBuilders`: Transform, Inset and Bevel accept Builders off and with Vertex Color, refuse them with a
+  Painter (both `SupportsDeferredBuilderProcessing` and `AcceptsBuilderInputs`), report the shared error and
+  evaluate nothing; Displace Source Painter refuses with its own reason.
+- `TransformBlendsPerVertex`: vertex colours 0, 0.5 and 1 in bands, translation + 90 degree rotation + scale 2, whole
+  mesh and selection, against hand-computed positions; weight 2 (Add) extrapolates.
+- `InsetScalesPerVertex`: a boundary quad and an interior quad, weights 1, 0.5, 0 and mixed per corner; inner corners
+  at `Pre + w (Uniform - Pre)`, valid mesh, no degenerate face, weight 0 gives back the input counts.
+- `BevelScalesPerEndpoint`: one cube edge with ends at 1/1, 0.5/0.5 and 0.5/1, Clamp Overlap on and off, every
+  generated vertex at 10 x its end's colour from that end; an end at 0 omits the edge with the warning.
+- `DisplacePainterSource`: value through Center and Magnitude (Red and Luminance), with a Vertex Color scale, only the
+  selected vertices evaluated, the no-value warning, and the three errors.
 
 The PCGUtilsDynMesh tests use a test-only source (`Private/Tests/PCGUtilsDynMeshVertexValueTestSource.h`) because
 that module cannot see the Painters.

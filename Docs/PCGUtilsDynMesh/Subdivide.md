@@ -55,10 +55,14 @@ Selections are in faces (other domains are converted).
 - **Uniform, PN Triangles, Catmull-Clark and Loop** split every edge of the faces they work on. If a selected face
   shared an edge with an unselected one, that edge would be split on one side only and leave a crack. So these
   methods take the whole mesh, or a selection made of **whole parts** (no selected face shares an edge with an
-  unselected one; for example one of several separate pieces). Any other selection is an error that says how many
-  edges are shared and suggests Selective. It never cracks silently.
+  unselected one; for example one of several separate pieces). Any other selection is subdivided with **Selective**
+  instead, with a warning that names the method, how many edges are shared, and that PN, Catmull-Clark and Loop lose
+  their smoothing in that case (2026-12-10; it was an error before, so a Selector on the default Uniform method never
+  worked). It never cracks.
 
-The subdivided faces are the result (Result pin, result PolyGroup layer).
+The subdivided faces are the result (result PolyGroup layer). The **Result pin is off by default** (2026-12-10): the
+result is the faces the node was given, subdivided, so the pin says nothing the Selector does not. Turn on Output
+Result Selector to get it. Nodes saved on 2026-12-09 or 2026-12-10 before this change keep the pin.
 
 ## Catmull-Clark needs a cage
 
@@ -109,5 +113,5 @@ reading the engine (UE 5.8):
 
 1. Builder | Box, then Subdivide Catmull-Clark Level 2: a rounded cube. Turn Smooth off: a dense cube.
 2. A grid with a Select | In Bounds in the middle into Selective: only the middle gets dense, and the mesh stays
-   closed. Switch to Uniform to see the error.
-3. Check the Result pin selects the new faces.
+   closed. Switch to Uniform: the same result, with a warning that it fell back to Selective.
+3. Turn on Output Result Selector and check the Result pin selects the new faces.

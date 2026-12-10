@@ -193,7 +193,7 @@ user-facing noun for the whole family is **Builder**, mirroring how Selection Fa
 
 ### Fitting/Padding/Local-Transform math
 
-`Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h/.cpp`, ported from
+`PCGUtilsCore/Public/Details/PCGUtilsFittingDetails.h` (+ `Private/Details/PCGUtilsFittingDetails.cpp`; moved from PCGUtilsDynMesh 2026-12-10, type names unchanged), ported from
 `PCGExtendedToolkit/Source/PCGExCore/Public/Fitting/{PCGExFittingCommon.h,PCGExFittingOverrides.h}`, using the
 already attribute-getter-free "Lean" structs there as the porting base (`FPCGExLeanScaleToFitDetails`,
 `FPCGExLeanJustificationDetails`) - no `FFacade`/context dependency to strip, unlike the full PCGEx structs.
@@ -229,7 +229,7 @@ Ported from PCGExtendedToolkit's editor module alongside the runtime structs (cr
   property as a row of icon buttons driven by each enumerator's `UMETA(ActionIcon=…)`.
 - **Registration** - `PluginCustomizations::Register/UnregisterCustomizations` registers the customization by
   type name for `EPCGUtilsFitMode`, `EPCGUtilsScaleToFit`, `EPCGUtilsJustifyFrom`, `EPCGUtilsJustifyTo`. The
-  `ActionIcon` meta on those enums (in `PCGUtilsPrimitiveFittingDetails.h`) must stay in sync with the icon
+  `ActionIcon` meta on those enums (in `PCGUtilsCore/Public/Details/PCGUtilsFittingDetails.h`) must stay in sync with the icon
   keys registered in the style.
 
 ### The leaf node
