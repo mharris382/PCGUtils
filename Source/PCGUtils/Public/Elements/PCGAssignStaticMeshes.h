@@ -55,11 +55,11 @@ public:
 	 * Mesh asset to assign. Read per entry, or once from @Data for every entry. DynMesh | Save Static Mesh writes
 	 * it as AssetPath.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Meshes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Meshes", meta=(PCG_Overridable))
 	FName MeshAttribute = TEXT("AssetPath");
 
 	/** Where each Meshes entry's label comes from. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Meshes", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Meshes", meta=(PCG_Overridable))
 	EPCGUtilsAssignStaticMeshesMatchBy MatchBy = EPCGUtilsAssignStaticMeshesMatchBy::Attribute;
 
 	/**
@@ -67,7 +67,7 @@ public:
 	 * entry, or once from @Data. DynMesh | Save Static Mesh carries the saved mesh's @Data onto its output, so a
 	 * @Data.Label given to the mesh before saving (Param | Write Save Parameters reads the same one) arrives here.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Meshes",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Meshes",
 		meta=(PCG_Overridable, EditCondition="MatchBy == EPCGUtilsAssignStaticMeshesMatchBy::Attribute", EditConditionHides))
 	FName MeshLabelAttribute = TEXT("Label");
 
@@ -76,11 +76,11 @@ public:
 	 * to. Read per entry, or once from @Data. Default ComponentReference, the name the engine's Get Actor Data
 	 * writes for component references.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Targets", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Targets", meta=(PCG_Overridable))
 	FName TargetComponentAttribute = TEXT("ComponentReference");
 
 	/** Required. Name or String attribute on each Targets entry holding its label. Read per entry, or once from @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Targets", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Targets", meta=(PCG_Overridable))
 	FName TargetLabelAttribute = TEXT("Label");
 
 	/**
@@ -101,7 +101,7 @@ public:
 	 * Written on the output (always: it is what the output reports). Soft object path attribute on each forwarded
 	 * Targets entry naming the mesh the component has after this run; empty when it was cleared or has none.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	FName AssignedMeshAttribute = TEXT("AssignedMesh");
 
 protected:

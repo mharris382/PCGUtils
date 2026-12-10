@@ -66,6 +66,8 @@ bool FPCGUtilsSelectorsTitleMarksInvertTest::RunTest(const FString&)
 
 	// Every concrete selector of every invert family: the flag follows the setting, and only on a placed node.
 	int32 Checked = 0;
+	// Held for the whole loop: Family below points into it.
+	const TArray<FInvertFamily> Families = InvertFamilies();
 	for (TObjectIterator<UClass> It; It; ++It)
 	{
 		UClass* Class = *It;
@@ -75,7 +77,7 @@ bool FPCGUtilsSelectorsTitleMarksInvertTest::RunTest(const FString&)
 			continue;
 		}
 		const FInvertFamily* Family = nullptr;
-		for (const FInvertFamily& Candidate : InvertFamilies())
+		for (const FInvertFamily& Candidate : Families)
 		{
 			if (Class->IsChildOf(Candidate.Base))
 			{
@@ -95,6 +97,11 @@ bool FPCGUtilsSelectorsTitleMarksInvertTest::RunTest(const FString&)
 
 		// A few legacy-style nodes construct as a materialized Selection with their own Element Type, so their plain
 		// instance title already carries a domain glyph; the flag goes in front of whatever the title is.
+		if (!CastField<FBoolProperty>(Class->FindPropertyByName(Family->Property)))
+		{
+			AddError(FString::Printf(TEXT("%s derives from %s but has no bool property %s"), *Name, *Family->Base->GetName(), *Family->Property.ToString()));
+			continue;
+		}
 		SetBool(Settings, Family->Property, false);
 		const FString Unflagged = Settings->GetDefaultNodeTitle().ToString();
 		TestTrue(*FString::Printf(TEXT("%s: invert off, the title is the plain title (plus any domain glyph)"), *Name), Unflagged.StartsWith(Plain));
