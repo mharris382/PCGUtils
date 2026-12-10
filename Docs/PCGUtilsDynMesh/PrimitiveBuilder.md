@@ -55,7 +55,8 @@ Builder describes, and appends all of them into a single output Dynamic Mesh.
 - **Fitting** (panel: Settings > Fitting, with the per-axis Justification under Settings > Alignment): controls how that primitive is sized, aligned, offset, and padded relative to each seed's own
   bounds. This is new and considerably more capable than the old Transform/Bounds toggle:
 
-  - **Scale To Fit** — `None` (keep native size), `Uniform` (one scale factor for all axes), or `Individual`
+  - **Scale To Fit** — off by default (`None`, since 2026-12-10; Builder nodes saved before then keep `Uniform`).
+    `None` (keep native size), `Uniform` (one scale factor for all axes), or `Individual`
     (pick a strategy per axis). Each axis's strategy is `None`, `Fill` (stretch to exactly match), `Min`
     (use the smallest of the three fill ratios, so nothing overflows), `Max` (use the largest, so at least
     one axis is filled exactly), or `Avg`.

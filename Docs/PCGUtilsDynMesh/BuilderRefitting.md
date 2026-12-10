@@ -1,12 +1,12 @@
 # Builder orientation and refitting
 
-Primitive Builders expose Settings > Fitting > Orientation, using the PCGEx axis-order and rotation-construction icon controls (ported assets, MIT). Identity XYZ / XY preserves the default orientation. Axis Order permutes the target axes; Rotation Construction selects which remapped axes determine the rotation. Two-axis construction retains deterministic roll. Odd permutations correct the unused axis sign rather than mirroring geometry. Bounds, including asymmetric minima and maxima, are inverse-remapped so the physical fitting volume stays fixed.
+Builder | Refit exposes Settings > Orientation (and Builder | Retarget exposes Target Orientation), using the PCGEx axis-order and rotation-construction icon controls (ported assets, MIT). Primitive Builder nodes no longer show an Orientation option; a Builder saved with one before it was removed (2026-12-10) keeps applying it, and Refit is the place to set one now. Identity XYZ / XY preserves the default orientation. Axis Order permutes the target axes; Rotation Construction selects which remapped axes determine the rotation. Two-axis construction retains deterministic roll. Odd permutations correct the unused axis sign rather than mirroring geometry. Bounds, including asymmetric minima and maxima, are inverse-remapped so the physical fitting volume stays fixed.
 
 Padding is applied in the original target axes before remapping. Scale and alignment then use the remapped axes: after ZYX, primitive Z follows target X (with its resolved sign). These are local reference axes, not world axes. Local Transform remains an additional transform; it is not the orientation swizzle.
 
 ## Builder | Refit
 
-Connect one recipe to **Builder**. The entire completed result is fitted and aligned as one object; internal primitive settings are retained. Scale defaults to None. Enable fitting to resize the assembly. An optional **Target** builder supplies reference bounds and is not included in output. Without Target, fitting uses the incoming fitting target, initially the original seed.
+Connect one recipe to **Builder**. The entire completed result is fitted and aligned as one object; internal primitive settings are retained. Scale defaults to None, as it does on every Builder. Enable fitting to resize the assembly. An optional **Target** builder supplies reference bounds and is not included in output. Without Target, fitting uses the incoming fitting target, initially the original seed.
 
 A compound leg can feed four Refit nodes with different X/Y From/To anchors. Gather those outputs for realization or further composition. Refit creates a new recipe; evaluating one branch does not modify the source or another branch. Material assignments, vertex/triangle IDs, mesh attributes and active selection membership survive whole-result placement. There is no Selector pin because placement must apply to the complete object.
 

@@ -164,7 +164,7 @@ The nodes that bridge the two representations:
 | **DynMesh Selection To Paths** | Selection boundaries → path data. |
 | **Select from Vertex IDs** | Points carrying vertex IDs → Selector. Switch its ID Mode to Triangle IDs (alias: *Selection From Triangle IDs*) to read triangle IDs instead, producing a triangle-native selection. |
 | **Select in Bounds** | Point bounds → Selector. |
-| **Apply Points To Dynamic Mesh** | Points → vertex positions, normals, vertex colors (whole or per-channel) and UV channels. |
+| **DynMesh \| Apply Points By Vertex ID** | Points → vertex positions, normals, vertex colors (whole or per-channel) and UV channels, matched by a vertex ID attribute. (The legacy order-matched *Apply Points To Dynamic Mesh* node is deprecated and hidden from the palette; existing graphs keep working.) |
 | **Painter by Vertex ID** | Points → per-vertex paint values, by explicit vertex correspondence. |
 
 Because these are ordinary PCG point data on ordinary point pins, anything that consumes points can sit in the
@@ -667,7 +667,7 @@ them) in two runtime modules of their own, so a project that only wants the PCG 
 
 | Module | Contents |
 |---|---|
-| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers. Depends only on the engine and PCG. |
+| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers. Depends only on the engine, PCG and `PCGUtilsCore` (shared vocabulary enums such as `EPCGUtilsAxis`). |
 | `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UShapePathComponent` and its shape generators; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache) and `PCGUtilsModifiers`. |
 
 The dependency only runs one way. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,

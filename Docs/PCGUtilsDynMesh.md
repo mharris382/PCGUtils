@@ -860,6 +860,12 @@ processing.
 **DynMesh | Set Material** assigns a material to a whole mesh, or to a selection of it (a Selection input or a
 connected Selector).
 
+With no selection the whole mesh is assigned. Two advanced settings, taken over from the removed `Assign Material`
+node (saved nodes of that class load as this one), apply only then: **Material Slot** (default 0) is the slot the
+material goes in, and **Assign To All Triangles** (default on) moves every triangle to that slot; turned off, triangles
+keep their slots and only the material held in Material Slot is replaced. With the defaults the mesh is left with the
+one material.
+
 With a selection, only the selected triangles change:
 
 - They move to the slot that already holds the material. A slot is added, at the end of the list, only when no
