@@ -86,6 +86,8 @@ bool FPCGDynMeshSelectorBatchPipelineTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshSelectorRoutingTests;
 	auto* Boolean = NewObject<UPCGDynMeshBooleanSettings>(); Boolean->bOutputSelectors = true; Boolean->bLegacySnapshotSelectors = true;
+	// One result per pair (Each A With Every B) is a Pairing Mode (Legacy) behaviour since 2026-12-09.
+	Boolean->bLegacyPairing = true;
 	Boolean->Mode = EPCGBooleanOperationMode::EachAWithEveryB;
 	Boolean->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
 	// Two overlapping pairs plus two disjoint combinations produce four outputs, including empty rims.

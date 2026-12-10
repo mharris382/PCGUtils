@@ -28,7 +28,11 @@
 #include "PCGGraph.h"
 #include "PCGNode.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Elements/PCGDataFromActor.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 #include "Tests/AutomationCommon.h"
 #include "Types/StaticMeshBrushTypes.h"
 #include "UDynamicMesh.h"
@@ -235,6 +239,44 @@ bool FPCGUtilsGSMDOutputPinsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsGSMDMergeDefaultTest,
+	"PCGUtils.DynMesh.GetStaticMeshData.MergeBehaviorDefault", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGUtilsGSMDMergeDefaultTest::RunTest(const FString&)
+{
+	// Saves a node with delta serialization (only values that differ from the class default are written, as in a
+	// package) and reads it back as if saved at SavedVersion.
+	auto LoadAs = [](const UPCGGetStaticMeshDataSettings* Source, int32 SavedVersion)
+	{
+		TArray<uint8> Bytes;
+		FMemoryWriter Writer(Bytes, /*bIsPersistent=*/true);
+		FObjectAndNameAsStringProxyArchive WriteProxy(Writer, false);
+		const_cast<UPCGGetStaticMeshDataSettings*>(Source)->Serialize(WriteProxy);
+		FMemoryReader Reader(Bytes, /*bIsPersistent=*/true);
+		Reader.SetCustomVersions(Writer.GetCustomVersions());
+		Reader.SetCustomVersion(FPCGUtilsCustomVersion::GUID, SavedVersion, TEXT("PCGUtilsCustomVersion"));
+		FObjectAndNameAsStringProxyArchive ReadProxy(Reader, false);
+		UPCGGetStaticMeshDataSettings* Loaded = NewObject<UPCGGetStaticMeshDataSettings>(GetTransientPackage());
+		Loaded->Serialize(ReadProxy);
+		return Loaded;
+	};
+	const int32 Old = FPCGUtilsCustomVersion::GetStaticMeshDataMergeAll - 1;
+	const int32 Latest = FPCGUtilsCustomVersion::LatestVersion;
+
+	UPCGGetStaticMeshDataSettings* Fresh = NewObject<UPCGGetStaticMeshDataSettings>();
+	TestEqual(TEXT("A new node merges All"), Fresh->MergeBehavior, EPCGUtilsStaticMeshMergeBehavior::All);
+	// An old node left at its default (None) wrote nothing for Merge Behavior; written now, the default All writes nothing either.
+	TestEqual(TEXT("An old node with the old default loads None"), LoadAs(Fresh, Old)->MergeBehavior, EPCGUtilsStaticMeshMergeBehavior::None);
+	UPCGGetStaticMeshDataSettings* OldOverlapping = NewObject<UPCGGetStaticMeshDataSettings>();
+	OldOverlapping->MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::ByOverlapping;
+	TestEqual(TEXT("An old node that saved By Overlapping keeps it"), LoadAs(OldOverlapping, Old)->MergeBehavior, EPCGUtilsStaticMeshMergeBehavior::ByOverlapping);
+	TestEqual(TEXT("A current node at the default stays All"), LoadAs(Fresh, Latest)->MergeBehavior, EPCGUtilsStaticMeshMergeBehavior::All);
+	UPCGGetStaticMeshDataSettings* CurrentNone = NewObject<UPCGGetStaticMeshDataSettings>();
+	CurrentNone->MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::None;
+	TestEqual(TEXT("A current node set to None keeps None"), LoadAs(CurrentNone, Latest)->MergeBehavior, EPCGUtilsStaticMeshMergeBehavior::None);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsGSMDLegacyPinTest,
 	"PCGUtils.DynMesh.GetStaticMeshData.OutputSwitches.LegacyPinKeepsWires", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
@@ -319,6 +361,7 @@ bool FPCGUtilsGSMDOutputCombinationsTest::RunTest(const FString&)
 		UPCGGetStaticMeshDataSettings* Settings = NewObject<UPCGGetStaticMeshDataSettings>();
 		Settings->bOutputPoints = bPoints;
 		Settings->bOutputDynMesh = bDynMesh;
+		Settings->MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::None; // One DynMesh per component (the default is All).
 		Settings->bConvertToLocalSpace = false;
 		Element.ProcessActors(&Context, Settings, Actors, Dependencies);
 	};

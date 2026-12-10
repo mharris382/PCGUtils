@@ -15,6 +15,24 @@ namespace PCGDynMeshBooleanConstants
 	inline const FName OutputContributionPinB = TEXT("Out B");
 }
 
+/**
+ * Which InA a Union adds each InB to, when InA holds two or more meshes. A Union adds InB's geometry to its result, so
+ * each InB goes into at most one InA (unless Union Into Every Overlapping InA is on): the same geometry never ends up in
+ * two outputs. With a single InA every InB is unioned into it, overlapping or not.
+ */
+UENUM(BlueprintType)
+enum class EPCGDynMeshBooleanUnionMatching : uint8
+{
+	/**
+	 * Each InB goes to the first InA, in InA's input order, whose bounding box overlaps the InB's bounding box (touching
+	 * counts). Boxes are compared as the meshes are, in their shared coordinate space. An InB that overlaps no InA is
+	 * not used, and one warning lists those InB indices.
+	 */
+	FirstOverlapping UMETA(DisplayName="First Overlapping"),
+	/** InA[i] takes InB[i]. InA and InB must hold the same number of meshes; otherwise the node errors with both counts. */
+	ByIndex UMETA(DisplayName="By Index"),
+};
+
 /** Internal mesh-bound result selector. IDs describe ReferenceMesh and unchanged descendants only. */
 UCLASS()
 class PCGUTILSDYNMESH_API UPCGDynMeshBooleanSelectionFactoryData : public UPCGUtilsDynMeshSelectionFactoryData
@@ -77,6 +95,49 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable))
 	FGeometryScriptMeshBooleanOptions BooleanOperationOptions;
+
+	/**
+	 * Union only, with two or more meshes on InA: which InA each InB is added to (see the values). The node always emits
+	 * one result per InA mesh. Every other operation applies every InB to every InA in InB's input order: Subtract gives
+	 * A - B1 - B2, Intersection gives A and B1 and B2 (what is inside A and inside every B), the Trim and New PolyGroup
+	 * operations cut by each InB in turn.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable, EditCondition="ShowUnionMatching()", EditConditionHides))
+	EPCGDynMeshBooleanUnionMatching UnionMatching = EPCGDynMeshBooleanUnionMatching::FirstOverlapping;
+
+	/**
+	 * First Overlapping only: union each InB into every InA its bounding box overlaps, not just the first, so one InB's
+	 * geometry can appear in several results. An InB that overlaps no InA is still not used. Off by default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, AdvancedDisplay, meta=(PCG_Overridable,
+		DisplayName="Union Into Every Overlapping InA", EditCondition="ShowUnionIntoEveryOverlapping()", EditConditionHides))
+	bool bUnionIntoEveryOverlappingInput = false;
+
+	/**
+	 * Only on nodes saved before 2026-12-09: Mode (the engine Boolean Operation pairing) decides which InB applies to
+	 * which InA, as it did when they were saved, except where that duplicated InA. Kept: Each A With Each B with equal
+	 * counts of two or more (InA[i] with InB[i]), Each A With Each B Sequentially, Each A With Every B (one result per
+	 * pair). Changed to the current rules: Each A With Each B with one InA and several InB (it emitted InA once per InB)
+	 * and a Union with several InA and one InB (it added that InB to every InA). Untick for the current rules.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Pairing Mode (Legacy)", EditCondition="bLegacyPairing", EditConditionHides, HideEditConditionToggle))
+	bool bLegacyPairing = false;
+
+	UFUNCTION()
+	bool ShowUnionMatching() const { return !bLegacyPairing && BooleanOperation == EGeometryScriptBooleanOperation::Union; }
+
+	UFUNCTION()
+	bool ShowUnionIntoEveryOverlapping() const { return ShowUnionMatching() && UnionMatching == EPCGDynMeshBooleanUnionMatching::FirstOverlapping; }
+
+	//~Begin UPCGUtilsDynMeshOperandProcessBaseSettings interface
+	virtual bool UsesPairingMode() const override { return bLegacyPairing; }
+	virtual bool PlanOperandApplications(FPCGContext* Context, const TArray<FPCGTaggedData>& Inputs,
+		const TArray<FPCGTaggedData>& Operands, TArray<FPCGUtilsDynMeshOperandApplication>& OutPlan) const override;
+	//~End UPCGUtilsDynMeshOperandProcessBaseSettings interface
+
+	/** Nodes saved before FPCGUtilsCustomVersion::BooleanOperandMatching load with Pairing Mode (Legacy) on. */
+	virtual void Serialize(FArchive& Ar) override;
 
 	/**
 	 * Replace the single combined "Out" with "Out A" and "Out B", partitioning the one boolean result by which
@@ -256,6 +317,8 @@ public:
 #if WITH_EDITOR
 	/** Unticking Combined Selector Pin (Legacy) moves its enabled regions to the named outputs. */
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+	/** Pairing Mode (Legacy) adds or removes the Mode override pin. */
+	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
 
 protected:
@@ -268,4 +331,8 @@ protected:
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual void EmitAdditionalOutputs(FPCGContext* Context) const override;
 	virtual void AddProcessOperationToCrc(FArchiveCrc32& Ar) const override;
+#if WITH_EDITOR
+	/** Mode is an override pin only while Pairing Mode (Legacy) is on: the current rules ignore it. */
+	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+#endif
 };

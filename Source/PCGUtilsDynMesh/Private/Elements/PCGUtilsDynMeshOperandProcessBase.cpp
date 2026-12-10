@@ -140,6 +140,65 @@ TArray<FPCGSettingsOverridableParam> UPCGUtilsDynMeshOperandProcessBaseSettings:
 }
 #endif
 
+bool UPCGUtilsDynMeshOperandProcessBaseSettings::PlanByPairingMode(EPCGBooleanOperationMode PairingMode, FPCGContext* Context,
+	int32 NumInputs, int32 NumOperands, TArray<FPCGUtilsDynMeshOperandApplication>& OutPlan)
+{
+	OutPlan.Reset();
+	if (NumInputs <= 0) { return true; }
+	if (NumOperands <= 0)
+	{
+		for (int32 A = 0; A < NumInputs; ++A) { OutPlan.AddDefaulted_GetRef().InputIndex = A; }
+		return true;
+	}
+	switch (PairingMode)
+	{
+	case EPCGBooleanOperationMode::EachAWithEachBSequentially:
+		// Each input folds every operand in order: one output per input.
+		for (int32 A = 0; A < NumInputs; ++A)
+		{
+			FPCGUtilsDynMeshOperandApplication& Application = OutPlan.AddDefaulted_GetRef();
+			Application.InputIndex = A;
+			for (int32 B = 0; B < NumOperands; ++B) { Application.OperandIndices.Add(B); }
+		}
+		return true;
+	case EPCGBooleanOperationMode::EachAWithEveryB:
+		// Cartesian product, A-major: N * M outputs.
+		for (int32 A = 0; A < NumInputs; ++A)
+		{
+			for (int32 B = 0; B < NumOperands; ++B)
+			{
+				FPCGUtilsDynMeshOperandApplication& Application = OutPlan.AddDefaulted_GetRef();
+				Application.InputIndex = A;
+				Application.OperandIndices.Add(B);
+			}
+		}
+		return true;
+	case EPCGBooleanOperationMode::EachAWithEachB:
+	default:
+		if (NumInputs != 1 && NumOperands != 1 && NumInputs != NumOperands)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("CountMismatch",
+				"Pairwise DynMesh operations require matching input counts (Each A With Each B pairs InA[i] with InB[i]): InA has {0} and InB has {1}. The counts must be equal, or one pin must hold exactly one."),
+				FText::AsNumber(NumInputs), FText::AsNumber(NumOperands)), Context);
+			return false;
+		}
+		// The shorter side broadcasts: max(N, M) outputs.
+		for (int32 Index = 0; Index < FMath::Max(NumInputs, NumOperands); ++Index)
+		{
+			FPCGUtilsDynMeshOperandApplication& Application = OutPlan.AddDefaulted_GetRef();
+			Application.InputIndex = Index % NumInputs;
+			Application.OperandIndices.Add(Index % NumOperands);
+		}
+		return true;
+	}
+}
+
+bool UPCGUtilsDynMeshOperandProcessBaseSettings::PlanOperandApplications(FPCGContext* Context, const TArray<FPCGTaggedData>& Inputs,
+	const TArray<FPCGTaggedData>& Operands, TArray<FPCGUtilsDynMeshOperandApplication>& OutPlan) const
+{
+	return PlanByPairingMode(Mode, Context, Inputs.Num(), Operands.Num(), OutPlan);
+}
+
 bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
@@ -189,13 +248,8 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 		return true;
 	}
 
-	const bool bPairwise = Settings->Mode == EPCGBooleanOperationMode::EachAWithEachB;
-	const bool bSequential = Settings->Mode == EPCGBooleanOperationMode::EachAWithEachBSequentially;
-	if (bPairwise && Inputs.Num() != 1 && Operands.Num() != 1 && Inputs.Num() != Operands.Num())
-	{
-		PCGLog::LogErrorOnGraph(LOCTEXT("CountMismatch", "Pairwise DynMesh operations require N:N, N:1, or 1:N inputs."), Context);
-		return true;
-	}
+	TArray<FPCGUtilsDynMeshOperandApplication> Plan;
+	if (!Settings->PlanOperandApplications(Context, Inputs, Operands, Plan)) { return true; }
 
 	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateProcessOperation(Context);
 	if (!Operation)
@@ -206,24 +260,31 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 	FArchiveCrc32 ConfigAr;
 	if (bBuilders) { Settings->AddProcessOperationToCrc(ConfigAr); }
 
-	const int32 OutputCount = bPairwise ? FMath::Max(Inputs.Num(), Operands.Num()) :
-		(bSequential ? Inputs.Num() : Inputs.Num() * Operands.Num());
+	const int32 OutputCount = Plan.Num();
 	for (int32 OutputIndex = 0; OutputIndex < OutputCount; ++OutputIndex)
 	{
-		const int32 AIndex = bPairwise ? OutputIndex % Inputs.Num() :
-			(bSequential ? OutputIndex : OutputIndex / Operands.Num());
-		const int32 FirstB = bSequential ? 0 : OutputIndex % Operands.Num();
-		const int32 EndB = bSequential ? Operands.Num() : FirstB + 1;
+		const FPCGUtilsDynMeshOperandApplication& Application = Plan[OutputIndex];
+		if (!Inputs.IsValidIndex(Application.InputIndex)) { continue; }
+		const int32 AIndex = Application.InputIndex;
 		FPCGTaggedData Output = Inputs[AIndex];
 		Output.Pin = Settings->GetMainOutputPinLabel();
+		if (Application.OperandIndices.IsEmpty())
+		{
+			// No operand applies to this input: it passes through unchanged, by reference, with its own tags.
+			Context->OutputData.TaggedData.Add(MoveTemp(Output));
+			continue;
+		}
 		UPCGDynamicMeshData* WorkingMesh = bBuilders ? nullptr :
 			CastChecked<UPCGDynamicMeshData>(Output.Data->DuplicateData(Context));
 		bool bSucceeded = true;
 		// Auxiliary mesh outputs from the final operand application, routed once the primary result is known.
 		// A sequential fold reports them only for its last operand; that is the documented behaviour.
 		FPCGUtilsDynMeshProcessOutcome PendingOutcome;
-		for (int32 BIndex = FirstB; BIndex < EndB; ++BIndex)
+		const int32 NumSteps = Application.OperandIndices.Num();
+		for (int32 Step = 0; Step < NumSteps; ++Step)
 		{
+			const int32 BIndex = Application.OperandIndices[Step];
+			if (!Operands.IsValidIndex(BIndex)) { continue; }
 			if (bBuilders)
 			{
 				auto* Builder = PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshOperandProcessBuilderFactoryData>(Context);
@@ -231,7 +292,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 				Builder->OperandBuilder = CastChecked<UPCGUtilsDynMeshBuilderFactoryData>(Operands[BIndex].Data);
 				Builder->Operation = Operation;
 				Builder->OperationConfigCrc = ConfigAr.GetCrc();
-				Builder->bContinuesFold = BIndex > FirstB;
+				Builder->bContinuesFold = Step > 0;
 				Builder->AddDataDependency(Builder->PrimaryBuilder);
 				Builder->AddDataDependency(Builder->OperandBuilder);
 				Output.Data = Builder;
@@ -244,8 +305,8 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 				Invocation.SourceMeshData = CastChecked<UPCGDynamicMeshData>(Inputs[AIndex].Data);
 				Invocation.OperandMeshData = CastChecked<UPCGDynamicMeshData>(Operands[BIndex].Data);
 				Invocation.PreviousOperandOutcome = &PendingOutcome;
-				Invocation.bLastOperand = BIndex + 1 == EndB;
-				Invocation.bContinuesFold = BIndex > FirstB;
+				Invocation.bLastOperand = Step + 1 == NumSteps;
+				Invocation.bContinuesFold = Step > 0;
 				Invocation.InputIndex = OutputIndex;
 				Invocation.InputCount = OutputCount;
 				FPCGUtilsDynMeshProcessOutcome Outcome;

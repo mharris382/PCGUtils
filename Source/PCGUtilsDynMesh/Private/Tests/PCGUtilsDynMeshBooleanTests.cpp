@@ -26,6 +26,13 @@
 #include "PCGContext.h"
 #include "PCGNode.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
+#include "Metadata/PCGMetadata.h"
+#include "Metadata/PCGMetadataAttributeTpl.h"
+#include "Metadata/PCGMetadataDomain.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
+#include "Serialization/ObjectAndNameAsStringProxyArchive.h"
 #include "UDynamicMesh.h"
 
 namespace PCGUtilsDynMeshBooleanTests
@@ -179,7 +186,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanPairingTest,
 bool FPCGDynMeshBooleanPairingTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshBooleanTests;
+	// Mode only decides the pairing on nodes saved before 2026-12-09 (Pairing Mode (Legacy)); the current rules are
+	// covered by PCGUtils.DynMesh.Boolean.Matching.*.
 	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+	Settings->bLegacyPairing = true;
 	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Union;
 	const TArray<FPCGTaggedData> A { Tagged(Box(), TEXT("A1")), Tagged(Box(FVector(10, 0, 0)), TEXT("A2")) };
 	const TArray<FPCGTaggedData> B { Tagged(Box(FVector(25, 0, 0)), TEXT("B1")), Tagged(Box(FVector(50, 0, 0)), TEXT("B2")) };
@@ -202,10 +212,10 @@ bool FPCGDynMeshBooleanPairingTest::RunTest(const FString&)
 		}
 	}
 	Settings->Mode = EPCGBooleanOperationMode::EachAWithEachB;
-	TestEqual(TEXT("1:N broadcast"), Run(Settings, { A[0] }, B).Num(), 2);
-	TestEqual(TEXT("N:1 broadcast"), Run(Settings, A, { B[0] }).Num(), 2);
-	AddExpectedError(TEXT("Pairwise DynMesh operations require"), EAutomationExpectedErrorFlags::Contains, 1);
-	TestEqual(TEXT("Mismatched pair counts rejected"), Run(Settings, A, { B[0], B[1], B[0] }).Num(), 0);
+	// The duplicate cases take the current rules even on legacy nodes: one result per InA.
+	TestEqual(TEXT("Legacy 1:N no longer duplicates InA"), Run(Settings, { A[0] }, B).Num(), 1);
+	TestEqual(TEXT("Legacy N:1 Union: one result per InA"), Run(Settings, A, { B[0] }).Num(), 2);
+	TestEqual(TEXT("Legacy mismatched counts (an error before) follow the current rules"), Run(Settings, A, { B[0], B[1], B[0] }).Num(), 2);
 	AddExpectedError(TEXT("Selections and mixed types are not supported"), EAutomationExpectedErrorFlags::Contains, 2);
 	TestEqual(TEXT("Mixed modes rejected"), Run(Settings, A, { Tagged(BoxBuilder(100), TEXT("B")) }).Num(), 0);
 	auto* Selection = NewObject<UPCGDynamicMeshSelectionData>();
@@ -789,6 +799,424 @@ bool FPCGDynMeshBooleanAdjacentVerticesTest::RunTest(const FString&)
 			TestEqual(TEXT("Triangle realization reproduces the reported extra points"), PreviewPoints(N, EPCGUtilsDynMeshSelectionElementType::Triangle), W->VertexIDs.Num());
 		}
 	}
+	return true;
+}
+
+// --- Operand matching (2026-12-09): one result per InA; Union adds each InB to at most one InA. ---
+
+namespace PCGUtilsDynMeshBooleanMatchingTests
+{
+	using namespace PCGUtilsDynMeshBooleanTests;
+
+	constexpr EGeometryScriptBooleanOperation MatchingLastOp = EGeometryScriptBooleanOperation::NewPolyGroupOutside;
+
+	/** A box carrying an int32 on the data itself (the @Data domain), as PCG's own nodes write one. */
+	UPCGDynamicMeshData* MatchingBoxWithData(FName AttributeName, int32 Value, FVector Center)
+	{
+		UPCGDynamicMeshData* Data = Box(Center);
+		FPCGMetadataDomain* Domain = Data->MutableMetadata()->GetMetadataDomain(PCGMetadataDomainID::Data);
+		FPCGMetadataAttribute<int32>* Attribute = Domain->FindOrCreateAttribute<int32>(AttributeName, 0, false, false, true);
+		Domain->AddEntry();
+		Attribute->SetValue(PCGFirstEntryKey, Value);
+		return Data;
+	}
+
+	int32 MatchingReadData(const UPCGData* Data, FName AttributeName)
+	{
+		const UPCGMetadata* Metadata = Data ? Data->ConstMetadata() : nullptr;
+		const FPCGMetadataAttribute<int32>* Attribute = Metadata
+			? Metadata->GetConstTypedAttribute<int32>(FPCGAttributeIdentifier(AttributeName, PCGMetadataDomainID::Data)) : nullptr;
+		return Attribute ? Attribute->GetValueFromItemKey(PCGFirstEntryKey) : INDEX_NONE;
+	}
+
+	bool MatchingHasVertexAt(const UPCGData* Data, const FVector& P)
+	{
+		const auto* MeshData = Cast<UPCGDynamicMeshData>(Data);
+		if (!MeshData) { return false; }
+		for (const int32 VID : Mesh(MeshData).VertexIndicesItr())
+		{
+			if (Mesh(MeshData).GetVertex(VID).Equals(FVector3d(P), 0.01)) { return true; }
+		}
+		return false;
+	}
+
+	TArray<FPCGTaggedData> MatchingOnPin(const TArray<FPCGTaggedData>& Output, FName Pin)
+	{
+		return Output.FilterByPredicate([Pin](const FPCGTaggedData& D) { return D.Pin == Pin; });
+	}
+
+	/** How many of the outputs have a vertex at P. */
+	int32 MatchingCountWithVertex(const TArray<FPCGTaggedData>& Outputs, const FVector& P)
+	{
+		int32 Count = 0;
+		for (const FPCGTaggedData& Output : Outputs) { Count += MatchingHasVertexAt(Output.Data, P) ? 1 : 0; }
+		return Count;
+	}
+
+	/** Copies A and applies each operand with the Geometry Script boolean, one after another. */
+	UPCGDynamicMeshData* MatchingChained(const UPCGDynamicMeshData* A, TArray<UPCGDynamicMeshData*> Operands,
+		EGeometryScriptBooleanOperation Operation, const FGeometryScriptMeshBooleanOptions& Options)
+	{
+		auto* Result = CastChecked<UPCGDynamicMeshData>(A->DuplicateData(nullptr));
+		for (UPCGDynamicMeshData* Operand : Operands)
+		{
+			UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshBoolean(Result->GetMutableDynamicMesh(), FTransform::Identity,
+				Operand->GetMutableDynamicMesh(), FTransform::Identity, Operation, Options);
+		}
+		return Result;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanMatchingCountTest,
+	"PCGUtils.DynMesh.Boolean.Matching.OneResultPerInA", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshBooleanMatchingCountTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBooleanMatchingTests;
+	struct FCase { int32 NumA; int32 NumB; };
+	const FCase Cases[] = { {1, 1}, {1, 3}, {3, 1}, {3, 3}, {3, 2}, {2, 3} };
+	for (int32 Op = 0; Op <= static_cast<int32>(MatchingLastOp); ++Op)
+	{
+		for (const FCase& Case : Cases)
+		{
+			auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+			Settings->BooleanOperation = static_cast<EGeometryScriptBooleanOperation>(Op);
+			Settings->BooleanOperationOptions.bAllowEmptyResult = true;
+			TArray<FPCGTaggedData> A, B;
+			// InA[i] sits at x = 300 i; InB[j] overlaps InA[j % NumA] only, so a Union uses every InB.
+			for (int32 I = 0; I < Case.NumA; ++I) { A.Add(Tagged(Box(FVector(300.0 * I, 0, 0)), *FString::Printf(TEXT("A%d"), I))); }
+			for (int32 J = 0; J < Case.NumB; ++J) { B.Add(Tagged(Box(FVector(300.0 * (J % Case.NumA) + 40.0 + 3.0 * J, 15, 10), 80), *FString::Printf(TEXT("B%d"), J))); }
+			const FString Label = FString::Printf(TEXT("%s %d:%d"), *UEnum::GetDisplayValueAsText(Settings->BooleanOperation).ToString(), Case.NumA, Case.NumB);
+			const auto Output = Run(Settings, A, B);
+			const auto Meshes = MatchingOnPin(Output, TEXT("Out"));
+			TestEqual(Label + TEXT(": one result per InA"), Meshes.Num(), Case.NumA);
+			for (int32 I = 0; I < Meshes.Num(); ++I)
+			{
+				TestTrue(Label + TEXT(": result i is InA[i], with its tag"), Meshes[I].Tags.Contains(FString::Printf(TEXT("A%d"), I)));
+				TestNotNull(Label + TEXT(": results are DynMeshes"), Cast<UPCGDynamicMeshData>(Meshes[I].Data));
+			}
+			if (Settings->BooleanOperation == EGeometryScriptBooleanOperation::Union && Case.NumA == Case.NumB)
+			{
+				Settings->UnionMatching = EPCGDynMeshBooleanUnionMatching::ByIndex;
+				TestEqual(Label + TEXT(" By Index: one result per InA"), MatchingOnPin(Run(Settings, A, B), TEXT("Out")).Num(), Case.NumA);
+			}
+		}
+	}
+
+	// Builders: every operation but Union folds too, one Builder per InA.
+	for (auto Op : { EGeometryScriptBooleanOperation::Subtract, EGeometryScriptBooleanOperation::Intersection })
+	{
+		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+		Settings->BooleanOperation = Op;
+		const auto OneToMany = Run(Settings, { Tagged(BoxBuilder(100), TEXT("A")) }, { Tagged(BoxBuilder(60), TEXT("B1")), Tagged(BoxBuilder(40), TEXT("B2")) });
+		if (TestEqual(TEXT("Builders 1:2: one Builder"), OneToMany.Num(), 1))
+		{
+			const auto* Outer = Cast<UPCGUtilsDynMeshOperandProcessBuilderFactoryData>(OneToMany[0].Data);
+			TestTrue(TEXT("Builders 1:2 fold: the second operand wraps the first application"),
+				Outer && Outer->bContinuesFold && Cast<UPCGUtilsDynMeshOperandProcessBuilderFactoryData>(Outer->PrimaryBuilder.Get()) != nullptr);
+		}
+		TestEqual(TEXT("Builders 2:1: one Builder per InA"),
+			Run(Settings, { Tagged(BoxBuilder(100), TEXT("A1")), Tagged(BoxBuilder(90), TEXT("A2")) }, { Tagged(BoxBuilder(60), TEXT("B")) }).Num(), 2);
+	}
+	{
+		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+		TestEqual(TEXT("Builders, Union into one InA: every InB, one Builder"),
+			Run(Settings, { Tagged(BoxBuilder(100), TEXT("A")) }, { Tagged(BoxBuilder(60), TEXT("B1")), Tagged(BoxBuilder(40), TEXT("B2")) }).Num(), 1);
+		AddExpectedError(TEXT("Union Matching First Overlapping compares mesh bounds, which Builders do not have before they are realised, and InA holds 2 Builders."),
+			EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
+		TestEqual(TEXT("Builders, Union First Overlapping into two InA: an error, no output"),
+			Run(Settings, { Tagged(BoxBuilder(100), TEXT("A1")), Tagged(BoxBuilder(90), TEXT("A2")) }, { Tagged(BoxBuilder(60), TEXT("B")) }).Num(), 0);
+		Settings->UnionMatching = EPCGDynMeshBooleanUnionMatching::ByIndex;
+		TestEqual(TEXT("Builders, Union By Index 2:2: one Builder per InA"),
+			Run(Settings, { Tagged(BoxBuilder(100), TEXT("A1")), Tagged(BoxBuilder(90), TEXT("A2")) }, { Tagged(BoxBuilder(60), TEXT("B1")), Tagged(BoxBuilder(50), TEXT("B2")) }).Num(), 2);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanMatchingFoldTest,
+	"PCGUtils.DynMesh.Boolean.Matching.EveryOperandFoldsInOrder", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshBooleanMatchingFoldTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBooleanMatchingTests;
+	auto* A = Box();
+	TArray<UPCGDynamicMeshData*> Cutters = { Box(FVector(45, 0, 0), 30), Box(FVector(-45, 0, 0), 30), Box(FVector(0, 0, 45), 30) };
+	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+	Settings->BooleanOperationOptions.bAllowEmptyResult = true;
+	TArray<FPCGTaggedData> B;
+	for (int32 J = 0; J < Cutters.Num(); ++J) { B.Add(Tagged(Cutters[J], *FString::Printf(TEXT("B%d"), J))); }
+
+	for (auto Op : { EGeometryScriptBooleanOperation::Subtract, EGeometryScriptBooleanOperation::TrimInside, EGeometryScriptBooleanOperation::NewPolyGroupInside })
+	{
+		Settings->BooleanOperation = Op;
+		const auto Output = Run(Settings, { Tagged(A, TEXT("A")) }, B);
+		if (!TestEqual(TEXT("1 InA, 3 InB: one result"), Output.Num(), 1)) { return false; }
+		const auto* Expected = MatchingChained(A, Cutters, Op, Settings->BooleanOperationOptions);
+		TestTrue(*FString::Printf(TEXT("%s with 3 InB equals the three applied one after another"), *UEnum::GetDisplayValueAsText(Op).ToString()),
+			SameMesh(Expected, CastChecked<UPCGDynamicMeshData>(Output[0].Data)));
+		TestTrue(TEXT("The result carries InA's and every InB's tags (Tag Inheritance Both)"),
+			Output[0].Tags.Contains(TEXT("A")) && Output[0].Tags.Contains(TEXT("B0")) && Output[0].Tags.Contains(TEXT("B1")) && Output[0].Tags.Contains(TEXT("B2")));
+	}
+
+	// Intersection is A and B1 and B2: what is inside A and every InB. Two overlapping boxes keep their common part.
+	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Intersection;
+	TArray<UPCGDynamicMeshData*> Overlapping = { Box(FVector(30, 5, 5), 100), Box(FVector(-30, -5, -5), 100) };
+	const auto Intersected = Run(Settings, { Tagged(A, TEXT("A")) }, { Tagged(Overlapping[0], TEXT("B0")), Tagged(Overlapping[1], TEXT("B1")) });
+	if (!TestEqual(TEXT("Intersection 1:2: one result"), Intersected.Num(), 1)) { return false; }
+	const auto* Result = CastChecked<UPCGDynamicMeshData>(Intersected[0].Data);
+	TestTrue(TEXT("Intersection 1:2 equals A and B1, then and B2"), SameMesh(MatchingChained(A, Overlapping, Settings->BooleanOperation, Settings->BooleanOperationOptions), Result));
+	const UE::Geometry::FAxisAlignedBox3d Bounds = Mesh(Result).GetBounds();
+	TestTrue(TEXT("Intersection keeps only what is inside every InB (x from -20 to 20)"),
+		FMath::IsNearlyEqual(Bounds.Min.X, -20.0, 0.01) && FMath::IsNearlyEqual(Bounds.Max.X, 20.0, 0.01));
+
+	// N:1 keeps "each InA with that InB" for non-additive operations.
+	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
+	auto* A2 = Box(FVector(0, 0, 0), 110);
+	const auto Many = Run(Settings, { Tagged(A, TEXT("A1")), Tagged(A2, TEXT("A2")) }, { Tagged(Cutters[0], TEXT("B")) });
+	if (TestEqual(TEXT("Subtract 2:1: two results"), Many.Num(), 2))
+	{
+		TestTrue(TEXT("Subtract 2:1: InA[0] minus B"), SameMesh(MatchingChained(A, { Cutters[0] }, Settings->BooleanOperation, Settings->BooleanOperationOptions), CastChecked<UPCGDynamicMeshData>(Many[0].Data)));
+		TestTrue(TEXT("Subtract 2:1: InA[1] minus B"), SameMesh(MatchingChained(A2, { Cutters[0] }, Settings->BooleanOperation, Settings->BooleanOperationOptions), CastChecked<UPCGDynamicMeshData>(Many[1].Data)));
+	}
+
+	// An InB whose bounds miss InA is skipped for Subtract, Trim Inside and New PolyGroup Inside: the result equals
+	// InA with the overlapping InB alone applied, not re-triangulated by the far one.
+	auto* Far = Box(FVector(500, 0, 0), 30);
+	for (auto Op : { EGeometryScriptBooleanOperation::Subtract, EGeometryScriptBooleanOperation::TrimInside, EGeometryScriptBooleanOperation::NewPolyGroupInside })
+	{
+		Settings->BooleanOperation = Op;
+		const auto Skipped = Run(Settings, { Tagged(A, TEXT("A")) }, { Tagged(Cutters[0], TEXT("B0")), Tagged(Far, TEXT("Far")) });
+		if (TestEqual(TEXT("Disjoint InB: one result"), Skipped.Num(), 1))
+		{
+			TestTrue(*FString::Printf(TEXT("%s: a disjoint InB leaves InA as the overlapping InB alone made it"), *UEnum::GetDisplayValueAsText(Op).ToString()),
+				SameMesh(MatchingChained(A, { Cutters[0] }, Op, Settings->BooleanOperationOptions), CastChecked<UPCGDynamicMeshData>(Skipped[0].Data)));
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanMatchingUnionTest,
+	"PCGUtils.DynMesh.Boolean.Matching.UnionAddsEachOperandOnce", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshBooleanMatchingUnionTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBooleanMatchingTests;
+	auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+	Settings->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+	TestTrue(TEXT("Union Matching defaults to First Overlapping"), Settings->UnionMatching == EPCGDynMeshBooleanUnionMatching::FirstOverlapping);
+	TestFalse(TEXT("Union Into Every Overlapping InA is off by default"), Settings->bUnionIntoEveryOverlappingInput);
+	TestTrue(TEXT("Union Matching is shown for Union"), Settings->ShowUnionMatching());
+	TestFalse(TEXT("Mode is hidden on a new node"), Settings->ShowPairingMode());
+
+	// InA[0] spans x -50..50, InA[1] x 250..350. B0 (x -80..0) overlaps InA[0], B1 (x 300..380) overlaps InA[1], B2
+	// (x 40..260) overlaps both.
+	const TArray<FPCGTaggedData> A = { Tagged(Box(FVector(0, 0, 0)), TEXT("A0")), Tagged(Box(FVector(300, 0, 0)), TEXT("A1")) };
+	const TArray<FPCGTaggedData> B = { Tagged(Box(FVector(-40, 15, 5), 80), TEXT("B0")), Tagged(Box(FVector(340, 15, 5), 80), TEXT("B1")),
+		Tagged(Box(FVector(150, 0, 0), 220), TEXT("B2")) };
+	// A corner of each InB outside every InA and every other InB, so a union keeps it: it marks where that InB went.
+	const FVector Marker[] = { FVector(-80, 55, 45), FVector(380, 55, 45), FVector(260, 110, 110) };
+
+	const auto First = MatchingOnPin(Run(Settings, A, B), TEXT("Out"));
+	if (!TestEqual(TEXT("First Overlapping: one result per InA"), First.Num(), 2)) { return false; }
+	for (int32 J = 0; J < 3; ++J)
+	{
+		TestEqual(*FString::Printf(TEXT("First Overlapping: B%d's geometry is in exactly one result"), J), MatchingCountWithVertex(First, Marker[J]), 1);
+	}
+	TestTrue(TEXT("B0 went to InA[0]"), MatchingHasVertexAt(First[0].Data, Marker[0]));
+	TestTrue(TEXT("B1 went to InA[1]"), MatchingHasVertexAt(First[1].Data, Marker[1]));
+	TestTrue(TEXT("B2 overlaps both and went to the first, InA[0]"), MatchingHasVertexAt(First[0].Data, Marker[2]));
+	TestTrue(TEXT("Tags: InA[1] took B1 only"), First[1].Tags.Contains(TEXT("B1")) && !First[1].Tags.Contains(TEXT("B2")) && !First[1].Tags.Contains(TEXT("B0")));
+	const UE::Geometry::FAxisAlignedBox3d SecondBounds = Mesh(CastChecked<UPCGDynamicMeshData>(First[1].Data)).GetBounds();
+	TestTrue(TEXT("InA[1]'s result is InA[1] and B1 only (x 250..380)"),
+		FMath::IsNearlyEqual(SecondBounds.Min.X, 250.0, 0.01) && FMath::IsNearlyEqual(SecondBounds.Max.X, 380.0, 0.01));
+
+	// Union Into Every Overlapping InA: B2 goes into both; B0 and B1 still into one each.
+	Settings->bUnionIntoEveryOverlappingInput = true;
+	const auto Every = MatchingOnPin(Run(Settings, A, B), TEXT("Out"));
+	if (TestEqual(TEXT("Every Overlapping: one result per InA"), Every.Num(), 2))
+	{
+		TestEqual(TEXT("Every Overlapping: B2 is in both results"), MatchingCountWithVertex(Every, Marker[2]), 2);
+		TestEqual(TEXT("Every Overlapping: B0 is in one"), MatchingCountWithVertex(Every, Marker[0]), 1);
+	}
+
+	// Where every InB overlaps every InA, Every Overlapping reproduces the old add-to-every-InA fold (legacy Sequentially).
+	{
+		const TArray<FPCGTaggedData> CloseA = { Tagged(Box(FVector(0, 0, 0)), TEXT("A0")), Tagged(Box(FVector(60, 0, 0)), TEXT("A1")) };
+		const TArray<FPCGTaggedData> CloseB = { Tagged(Box(FVector(30, 0, 40), 60), TEXT("B0")), Tagged(Box(FVector(30, 0, -40), 60), TEXT("B1")) };
+		const auto Current = MatchingOnPin(Run(Settings, CloseA, CloseB), TEXT("Out"));
+		auto* Legacy = NewObject<UPCGDynMeshBooleanSettings>();
+		Legacy->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+		Legacy->bLegacyPairing = true;
+		Legacy->Mode = EPCGBooleanOperationMode::EachAWithEachBSequentially;
+		const auto Old = MatchingOnPin(Run(Legacy, CloseA, CloseB), TEXT("Out"));
+		if (TestEqual(TEXT("Additive-to-all: same result count"), Current.Num(), Old.Num()) && Current.Num() == 2)
+		{
+			for (int32 I = 0; I < 2; ++I)
+			{
+				TestTrue(*FString::Printf(TEXT("Additive-to-all: result %d matches the legacy Sequentially fold"), I),
+					SameMesh(CastChecked<UPCGDynamicMeshData>(Old[I].Data), CastChecked<UPCGDynamicMeshData>(Current[I].Data)));
+			}
+		}
+	}
+	Settings->bUnionIntoEveryOverlappingInput = false;
+
+	// An InB that overlaps no InA: one warning with the count and indices; the InA it would not reach passes through.
+	{
+		const TArray<FPCGTaggedData> FarB = { Tagged(Box(FVector(-40, 15, 5), 80), TEXT("B0")), Tagged(Box(FVector(2000, 0, 0)), TEXT("B1")),
+			Tagged(Box(FVector(-2000, 0, 0)), TEXT("B2")) };
+		AddExpectedMessage(TEXT("Union Matching First Overlapping: 2 of 3 InB meshes overlap no InA mesh's bounds and were not unioned into any result (InB indices: 1, 2)."),
+			ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, /*bIsRegex=*/false);
+		const auto Output = MatchingOnPin(Run(Settings, A, FarB), TEXT("Out"));
+		if (TestEqual(TEXT("Unused InB: still one result per InA"), Output.Num(), 2))
+		{
+			TestEqual(TEXT("Unused InB: B1's geometry is in no result"), MatchingCountWithVertex(Output, FVector(2050, 50, 50)), 0);
+			TestTrue(TEXT("An InA no InB applies to passes through by reference"), Output[1].Data == A[1].Data);
+		}
+	}
+
+	// One InA: every InB is unioned into it, a disjoint one included (a valid append), with no warning.
+	{
+		const auto Single = MatchingOnPin(Run(Settings, { A[0] }, { B[0], Tagged(Box(FVector(2000, 0, 0)), TEXT("Far")) }), TEXT("Out"));
+		if (TestEqual(TEXT("One InA: one result"), Single.Num(), 1))
+		{
+			TestTrue(TEXT("One InA: the overlapping InB is unioned"), MatchingHasVertexAt(Single[0].Data, Marker[0]));
+			TestTrue(TEXT("One InA: the disjoint InB is appended"), MatchingHasVertexAt(Single[0].Data, FVector(2050, 50, 50)));
+		}
+	}
+
+	// By Index: InA[i] with InB[i]; counts must match (one InA takes every InB, as above).
+	Settings->UnionMatching = EPCGDynMeshBooleanUnionMatching::ByIndex;
+	{
+		// Swapped so By Index pairs each InA with the InB that does NOT overlap it: B1 (x 300..380) into InA[0].
+		const auto Output = MatchingOnPin(Run(Settings, A, { B[1], B[0] }), TEXT("Out"));
+		if (TestEqual(TEXT("By Index 2:2: two results"), Output.Num(), 2))
+		{
+			TestTrue(TEXT("By Index: InA[0] took InB[0] (B1)"), MatchingHasVertexAt(Output[0].Data, Marker[1]) && !MatchingHasVertexAt(Output[0].Data, Marker[0]));
+			TestTrue(TEXT("By Index: InA[1] took InB[1] (B0)"), MatchingHasVertexAt(Output[1].Data, Marker[0]) && !MatchingHasVertexAt(Output[1].Data, Marker[1]));
+		}
+		TestEqual(TEXT("By Index with one InA: every InB, one result"), MatchingOnPin(Run(Settings, { A[0] }, B), TEXT("Out")).Num(), 1);
+		AddExpectedError(TEXT("Union Matching By Index pairs InA[i] with InB[i], so InA and InB must hold the same number of meshes: InA has 2, InB has 3."),
+			EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
+		TestEqual(TEXT("By Index 2:3: an error, no output"), Run(Settings, A, B).Num(), 0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanMatchingDataTest,
+	"PCGUtils.DynMesh.Boolean.Matching.ResultsKeepInADataAndSelectors", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshBooleanMatchingDataTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBooleanMatchingTests;
+	const FName Attribute = TEXT("HoleIndex");
+	const TArray<FPCGTaggedData> A = { Tagged(MatchingBoxWithData(Attribute, 7, FVector(0, 0, 0)), TEXT("A0")),
+		Tagged(MatchingBoxWithData(Attribute, 8, FVector(300, 0, 0)), TEXT("A1")) };
+	const TArray<FPCGTaggedData> B = { Tagged(Box(FVector(40, 15, 5), 80), TEXT("B0")), Tagged(Box(FVector(-40, 15, 5), 80), TEXT("B1")) };
+	for (auto Op : { EGeometryScriptBooleanOperation::Subtract, EGeometryScriptBooleanOperation::Union })
+	{
+		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+		Settings->BooleanOperation = Op;
+		Settings->TagInheritanceMode = EPCGBooleanOperationTagInheritanceMode::A;
+		// For Union both InB overlap InA[0] only, so InA[1] gets none and passes through.
+		const auto Output = MatchingOnPin(Run(Settings, A, B), TEXT("Out"));
+		const FString Name = UEnum::GetDisplayValueAsText(Op).ToString();
+		if (!TestEqual(Name + TEXT(": one result per InA"), Output.Num(), 2)) { return false; }
+		TestEqual(Name + TEXT(": result 0 keeps InA[0]'s @Data attribute"), MatchingReadData(Output[0].Data, Attribute), 7);
+		TestEqual(Name + TEXT(": result 1 keeps InA[1]'s @Data attribute"), MatchingReadData(Output[1].Data, Attribute), 8);
+		TestTrue(Name + TEXT(": results keep InA's tags only (Tag Inheritance A)"),
+			Output[0].Tags.Num() == 1 && Output[0].Tags.Contains(TEXT("A0")) && Output[1].Tags.Num() == 1 && Output[1].Tags.Contains(TEXT("A1")));
+	}
+
+	// Named Selection Outputs: one Selector datum per enabled output, whatever the number of results.
+	{
+		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
+		Settings->OverlappingOutput.bEnabled = true;
+		const auto Output = Run(Settings, A, B);
+		TestEqual(TEXT("Named outputs: two results"), MatchingOnPin(Output, TEXT("Out")).Num(), 2);
+		TestEqual(TEXT("Named outputs: one Overlapping Selector"), MatchingOnPin(Output, TEXT("Overlapping")).Num(), 1);
+	}
+
+	// Legacy snapshot Selectors: an InA the Union matching gave no InB still gets (empty) Selectors, routed with the others.
+	{
+		auto* Settings = NewObject<UPCGDynMeshBooleanSettings>();
+		Settings->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+		Settings->bOutputSelectors = true;
+		Settings->bLegacySnapshotSelectors = true;
+		const auto Output = Run(Settings, A, { B[0] });
+		const auto Selectors = MatchingOnPin(Output, PCGUtilsDynMeshSelectionFactoryConstants::OutputPin);
+		TestEqual(TEXT("Snapshot: two results"), MatchingOnPin(Output, TEXT("Out")).Num(), 2);
+		if (TestEqual(TEXT("Snapshot: one Selector per category"), Selectors.Num(), 2))
+		{
+			for (const FPCGTaggedData& Selector : Selectors)
+			{
+				const auto* Routed = Cast<UPCGUtilsDynMeshRoutedSelectionFactoryData>(Selector.Data);
+				TestTrue(TEXT("Snapshot: each category routes to both results"), Routed && Routed->Routes.Num() == 2);
+			}
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGDynMeshBooleanMatchingLegacyTest,
+	"PCGUtils.DynMesh.Boolean.Matching.SavedNodesKeepTheirPairing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FPCGDynMeshBooleanMatchingLegacyTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBooleanMatchingTests;
+	auto LoadAs = [](const UPCGDynMeshBooleanSettings* Source, int32 SavedVersion)
+	{
+		TArray<uint8> Bytes;
+		FMemoryWriter Writer(Bytes, /*bIsPersistent=*/true);
+		FObjectAndNameAsStringProxyArchive WriteProxy(Writer, false);
+		const_cast<UPCGDynMeshBooleanSettings*>(Source)->Serialize(WriteProxy);
+		FMemoryReader Reader(Bytes, /*bIsPersistent=*/true);
+		Reader.SetCustomVersions(Writer.GetCustomVersions());
+		Reader.SetCustomVersion(FPCGUtilsCustomVersion::GUID, SavedVersion, TEXT("PCGUtilsCustomVersion"));
+		FObjectAndNameAsStringProxyArchive ReadProxy(Reader, false);
+		UPCGDynMeshBooleanSettings* Loaded = NewObject<UPCGDynMeshBooleanSettings>(GetTransientPackage());
+		Loaded->Serialize(ReadProxy);
+		return Loaded;
+	};
+	UPCGDynMeshBooleanSettings* Fresh = NewObject<UPCGDynMeshBooleanSettings>();
+	TestFalse(TEXT("A new node uses the current rules"), Fresh->bLegacyPairing);
+	const UPCGDynMeshBooleanSettings* Old = LoadAs(Fresh, FPCGUtilsCustomVersion::BooleanOperandMatching - 1);
+	TestTrue(TEXT("A node saved before the change loads with Pairing Mode (Legacy)"), Old->bLegacyPairing);
+	TestTrue(TEXT("... and shows Mode"), Old->ShowPairingMode());
+	TestFalse(TEXT("... and hides Union Matching"), Old->ShowUnionMatching());
+	TestFalse(TEXT("A node saved after the change does not"), LoadAs(Fresh, FPCGUtilsCustomVersion::LatestVersion)->bLegacyPairing);
+	UPCGDynMeshBooleanSettings* Unticked = NewObject<UPCGDynMeshBooleanSettings>();
+	Unticked->bLegacyPairing = false;
+	TestFalse(TEXT("Unticking the legacy pairing sticks"), LoadAs(Unticked, FPCGUtilsCustomVersion::LatestVersion)->bLegacyPairing);
+
+	// Legacy Each A With Each B on 2:2 keeps pairing by index; the current rules apply every InB to every InA.
+	auto* A0 = Box(FVector(0, 0, 0));
+	auto* A1 = Box(FVector(10, 0, 0));
+	auto* B0 = Box(FVector(48, 0, 0), 30);
+	auto* B1 = Box(FVector(-38, 0, 0), 30);
+	const TArray<FPCGTaggedData> A = { Tagged(A0, TEXT("A0")), Tagged(A1, TEXT("A1")) };
+	const TArray<FPCGTaggedData> B = { Tagged(B0, TEXT("B0")), Tagged(B1, TEXT("B1")) };
+	auto* Legacy = NewObject<UPCGDynMeshBooleanSettings>();
+	Legacy->bLegacyPairing = true;
+	Legacy->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
+	const FGeometryScriptMeshBooleanOptions Options = Legacy->BooleanOperationOptions;
+	const auto ByIndex = Run(Legacy, A, B);
+	if (TestEqual(TEXT("Legacy 2:2: two results"), ByIndex.Num(), 2))
+	{
+		TestTrue(TEXT("Legacy 2:2: InA[0] - InB[0]"), SameMesh(MatchingChained(A0, { B0 }, Legacy->BooleanOperation, Options), CastChecked<UPCGDynamicMeshData>(ByIndex[0].Data)));
+		TestTrue(TEXT("Legacy 2:2: InA[1] - InB[1]"), SameMesh(MatchingChained(A1, { B1 }, Legacy->BooleanOperation, Options), CastChecked<UPCGDynamicMeshData>(ByIndex[1].Data)));
+	}
+	auto* Current = NewObject<UPCGDynMeshBooleanSettings>();
+	Current->BooleanOperation = EGeometryScriptBooleanOperation::Subtract;
+	const auto Folded = Run(Current, A, B);
+	if (TestEqual(TEXT("Current 2:2: two results"), Folded.Num(), 2))
+	{
+		TestTrue(TEXT("Current 2:2: InA[0] - InB[0] - InB[1]"), SameMesh(MatchingChained(A0, { B0, B1 }, Current->BooleanOperation, Options), CastChecked<UPCGDynamicMeshData>(Folded[0].Data)));
+	}
+	TestEqual(TEXT("Legacy 1:2 (the duplicate bug): one result"), Run(Legacy, { A[0] }, B).Num(), 1);
+	Legacy->Mode = EPCGBooleanOperationMode::EachAWithEveryB;
+	TestEqual(TEXT("Legacy Each A With Every B keeps one result per pair"), Run(Legacy, A, B).Num(), 4);
 	return true;
 }
 

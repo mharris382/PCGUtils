@@ -4,6 +4,7 @@
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshRoutedSelectionFactory.h"
 #include "PCGUtilsCustomVersion.h"
@@ -609,7 +610,7 @@ FText UPCGDynMeshBooleanSettings::GetDefaultNodeTitle() const
 
 FText UPCGDynMeshBooleanSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Boolean operation on whole DynMeshes or deferred Builders. InA passes through unchanged when InB provides no data. Partial input selections are unsupported. Output Selectors adds one pin carrying tagged selectors for downstream beveling, painting, and Selection Logic: Overlapping is the intersection rim itself, Effected is the geometry the operation added (operand faces, cavity walls, hole fills) plus the rim. Edges and vertices the Boolean only inserted to re-triangulate cut faces are in neither unless Include Split Faces is on. The selectors read a PolyGroup layer the Boolean writes on its result, so they work in Builder chains and after a Transform; Remesh loses it. Union and Subtract can place operand faces in a fresh PolyGroup. Separate Operand Contributions splits the result into Out A and Out B by triangle provenance and also requires concrete meshes. Both meshes must already share the same coordinate space.");
+	return LOCTEXT("Tooltip", "Boolean operation on whole DynMeshes or deferred Builders. One result per InA mesh: each InA is combined with every InB in input order (Subtract: A - B1 - B2; Intersection: what is inside A and every B), except Union with several InA, where Union Matching adds each InB to one InA (First Overlapping by bounds, or By Index). InA passes through unchanged when no InB applies to it. Partial input selections are unsupported. Output Selectors adds one pin carrying tagged selectors for downstream beveling, painting, and Selection Logic: Overlapping is the intersection rim itself, Effected is the geometry the operation added (operand faces, cavity walls, hole fills) plus the rim. Edges and vertices the Boolean only inserted to re-triangulate cut faces are in neither unless Include Split Faces is on. The selectors read a PolyGroup layer the Boolean writes on its result, so they work in Builder chains and after a Transform; Remesh loses it. Union and Subtract can place operand faces in a fresh PolyGroup. Separate Operand Contributions splits the result into Out A and Out B by triangle provenance and also requires concrete meshes. Both meshes must already share the same coordinate space.");
 }
 #endif
 
@@ -676,6 +677,172 @@ FName UPCGDynMeshBooleanSettings::GetSelectionLayerName() const
 	return FName(*(TEXT("PCGUtils.Boolean.") + Source->GetPathName()));
 }
 
+void UPCGDynMeshBooleanSettings::Serialize(FArchive& Ar)
+{
+	Super::Serialize(Ar); // Registers FPCGUtilsCustomVersion on the archive.
+	// Only real loads of saved data: duplication (override copies) and undo carry the current value.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BooleanOperandMatching)
+	{
+		bLegacyPairing = true;
+	}
+}
+
+namespace
+{
+	/** Inclusive box overlap: boxes that only touch overlap. An empty box (empty mesh) overlaps nothing. */
+	bool BooleanBoundsOverlap(const UE::Geometry::FAxisAlignedBox3d& A, const UE::Geometry::FAxisAlignedBox3d& B)
+	{
+		if (A.IsEmpty() || B.IsEmpty()) { return false; }
+		return A.Min.X <= B.Max.X && B.Min.X <= A.Max.X &&
+			A.Min.Y <= B.Max.Y && B.Min.Y <= A.Max.Y &&
+			A.Min.Z <= B.Max.Z && B.Min.Z <= A.Max.Z;
+	}
+
+	UE::Geometry::FAxisAlignedBox3d BooleanMeshBounds(const FPCGTaggedData& Data)
+	{
+		const auto* MeshData = Cast<UPCGDynamicMeshData>(Data.Data);
+		const UDynamicMesh* DynMesh = MeshData ? MeshData->GetDynamicMesh() : nullptr;
+		const FDynamicMesh3* Mesh = DynMesh ? DynMesh->GetMeshPtr() : nullptr;
+		return Mesh ? Mesh->GetBounds() : UE::Geometry::FAxisAlignedBox3d::Empty();
+	}
+}
+
+bool UPCGDynMeshBooleanSettings::PlanOperandApplications(FPCGContext* Context, const TArray<FPCGTaggedData>& Inputs,
+	const TArray<FPCGTaggedData>& Operands, TArray<FPCGUtilsDynMeshOperandApplication>& OutPlan) const
+{
+	const int32 NumA = Inputs.Num();
+	const int32 NumB = Operands.Num();
+	const bool bUnion = BooleanOperation == EGeometryScriptBooleanOperation::Union;
+	if (bLegacyPairing)
+	{
+		// Nodes saved before the matching rules keep Mode's pairing where it made something other than a duplicate:
+		// Sequentially, Every B (one result per pair), and Each A With Each B on equal counts of two or more (by index).
+		// 1:1 is the same either way. Each A With Each B on 1:N emitted InA once per InB, and on N:1 Union added the one
+		// InB to every InA: those take the current rules, as does a count mismatch, which was an error.
+		const bool bPairwise = Mode == EPCGBooleanOperationMode::EachAWithEachB;
+		const bool bPairwiseKept = bPairwise && NumA == NumB && NumA > 1;
+		const bool bPairwiseNonUnionBroadcast = bPairwise && !bUnion && NumB == 1;
+		if (!bPairwise || bPairwiseKept || bPairwiseNonUnionBroadcast)
+		{
+			return PlanByPairingMode(Mode, Context, NumA, NumB, OutPlan);
+		}
+	}
+
+	OutPlan.Reset();
+	OutPlan.SetNum(NumA);
+	for (int32 A = 0; A < NumA; ++A) { OutPlan[A].InputIndex = A; }
+
+	// Every operation except Union, and a Union into one InA: each InA folds every InB in input order.
+	if (!bUnion || NumA == 1)
+	{
+		// Where nothing of InA can be inside a disjoint InB, that InB cannot change InA: Subtract removes nothing, Trim
+		// Inside trims nothing, New PolyGroup Inside groups nothing. Skip those InB exactly: FMeshBoolean re-triangulates
+		// InA even for a disjoint cutter, so running it would change the mesh where the result must equal InA. Not for
+		// Intersection, Trim Outside or New PolyGroup Outside, where a disjoint InB empties or regroups all of InA.
+		// Only realised meshes on both sides are skipped: a Builder has no bounds before it is realised.
+		const bool bSkipDisjoint =
+			BooleanOperation == EGeometryScriptBooleanOperation::Subtract || BooleanOperation == EGeometryScriptBooleanOperation::TrimInside ||
+			BooleanOperation == EGeometryScriptBooleanOperation::NewPolyGroupInside;
+		auto IsMesh = [](const FPCGTaggedData& Data) { return Cast<UPCGDynamicMeshData>(Data.Data) != nullptr; };
+		TArray<UE::Geometry::FAxisAlignedBox3d> BoundsB;
+		if (bSkipDisjoint)
+		{
+			BoundsB.Reserve(NumB);
+			for (const FPCGTaggedData& Operand : Operands) { BoundsB.Add(BooleanMeshBounds(Operand)); }
+		}
+		for (FPCGUtilsDynMeshOperandApplication& Application : OutPlan)
+		{
+			const FPCGTaggedData& Input = Inputs[Application.InputIndex];
+			const bool bInputHasBounds = bSkipDisjoint && IsMesh(Input);
+			const UE::Geometry::FAxisAlignedBox3d BoundsA = bInputHasBounds ? BooleanMeshBounds(Input) : UE::Geometry::FAxisAlignedBox3d::Empty();
+			for (int32 B = 0; B < NumB; ++B)
+			{
+				const bool bDisjoint = bInputHasBounds && IsMesh(Operands[B]) && !BoundsA.IsEmpty() && !BoundsB[B].IsEmpty() &&
+					!BooleanBoundsOverlap(BoundsA, BoundsB[B]);
+				if (!bDisjoint) { Application.OperandIndices.Add(B); }
+			}
+		}
+		return true;
+	}
+
+	if (UnionMatching == EPCGDynMeshBooleanUnionMatching::ByIndex)
+	{
+		if (NumA != NumB)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("ByIndexCountMismatch",
+				"Union Matching By Index pairs InA[i] with InB[i], so InA and InB must hold the same number of meshes: InA has {0}, InB has {1}."),
+				FText::AsNumber(NumA), FText::AsNumber(NumB)), Context);
+			OutPlan.Reset();
+			return false;
+		}
+		for (int32 A = 0; A < NumA; ++A) { OutPlan[A].OperandIndices.Add(A); }
+		return true;
+	}
+
+	// First Overlapping.
+	if (Cast<UPCGUtilsDynMeshBuilderFactoryData>(Inputs[0].Data))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("FirstOverlappingBuilders",
+			"Union Matching First Overlapping compares mesh bounds, which Builders do not have before they are realised, and InA holds {0} Builders. Use Union Matching By Index, give InA a single Builder, or realise the Builders first."),
+			FText::AsNumber(NumA)), Context);
+		OutPlan.Reset();
+		return false;
+	}
+	TArray<UE::Geometry::FAxisAlignedBox3d> BoundsA;
+	BoundsA.Reserve(NumA);
+	for (const FPCGTaggedData& Input : Inputs) { BoundsA.Add(BooleanMeshBounds(Input)); }
+	TArray<int32> Unused;
+	for (int32 B = 0; B < NumB; ++B)
+	{
+		const UE::Geometry::FAxisAlignedBox3d BoundsB = BooleanMeshBounds(Operands[B]);
+		bool bUsed = false;
+		for (int32 A = 0; A < NumA; ++A)
+		{
+			if (!BooleanBoundsOverlap(BoundsA[A], BoundsB)) { continue; }
+			OutPlan[A].OperandIndices.Add(B);
+			bUsed = true;
+			if (!bUnionIntoEveryOverlappingInput) { break; }
+		}
+		if (!bUsed) { Unused.Add(B); }
+	}
+	if (!Unused.IsEmpty())
+	{
+		TArray<FString> Indices;
+		for (int32 B : Unused) { Indices.Add(FString::FromInt(B)); }
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("UnionUnusedOperands",
+			"Union Matching First Overlapping: {0} of {1} InB meshes overlap no InA mesh's bounds and were not unioned into any result (InB indices: {2})."),
+			FText::AsNumber(Unused.Num()), FText::AsNumber(NumB), FText::FromString(FString::Join(Indices, TEXT(", ")))), Context);
+	}
+	return true;
+}
+
+#if WITH_EDITOR
+TArray<FPCGSettingsOverridableParam> UPCGDynMeshBooleanSettings::GatherOverridableParams() const
+{
+	TArray<FPCGSettingsOverridableParam> Params = Super::GatherOverridableParams();
+	if (!bLegacyPairing)
+	{
+		Params.RemoveAll([](const FPCGSettingsOverridableParam& Param)
+		{
+			return Param.PropertiesNames.Contains(GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshOperandProcessBaseSettings, Mode));
+		});
+	}
+	return Params;
+}
+
+EPCGChangeType UPCGDynMeshBooleanSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshBooleanSettings, bLegacyPairing))
+	{
+		ChangeType |= EPCGChangeType::Structural;
+	}
+	return ChangeType;
+}
+#endif
+
 void UPCGDynMeshBooleanSettings::PostLoad()
 {
 	Super::PostLoad();
@@ -714,13 +881,23 @@ void UPCGDynMeshBooleanSettings::EmitAdditionalOutputs(FPCGContext* Context) con
 				{ bEffected, EPCGUtilsDynMeshRegionLayerCategory::BooleanEffected, EffectedSelectorTag, false, true, MakeEffectedRule() } });
 		return;
 	}
-	if (Context->InputData.GetInputsByPin(PCGUtilsDynMeshOperandProcessConstants::OperandPin).IsEmpty())
 	{
+		// A result no operand applied to (no InB at all, or an InA the Union matching gave no InB) passed through with no
+		// snapshot: give it empty ones, so no result is left without a Selector.
+		TSet<const UPCGData*> Covered;
+		for (const auto& Output : Context->OutputData.TaggedData)
+		{
+			if (const auto* Selector = Cast<UPCGDynMeshBooleanSelectionFactoryData>(Output.Data))
+			{
+				Covered.Add(Selector->RouteMesh ? Selector->RouteMesh.Get() : Selector->ReferenceMesh.Get());
+			}
+		}
+		const FName MainPin = GetMainOutputPinLabel();
 		const TArray<FPCGTaggedData> MeshOutputs = Context->OutputData.TaggedData;
 		for (const auto& MeshOutput : MeshOutputs)
 		{
 			const auto* MeshData = Cast<UPCGDynamicMeshData>(MeshOutput.Data);
-			if (!MeshData) { continue; }
+			if (!MeshData || MeshOutput.Pin != MainPin || Covered.Contains(MeshData)) { continue; }
 			FPCGUtilsDynMeshProcessOutcome Outcome;
 			BooleanEmitSelectors(MeshData, {}, bOverlappingSelector, bEffectedSelector && IsEffectedSelectorRelevant(), bIncludeAdjacentVertices, OverlappingSelectorTag, EffectedSelectorTag, Context, Outcome);
 			for (const auto& Aux : Outcome.AuxiliaryDataOutputs)
@@ -858,6 +1035,11 @@ void UPCGDynMeshBooleanSettings::PostEditChangeProperty(FPropertyChangedEvent& P
 			EffectedOutput.Tag = EffectedSelectorTag;
 		}
 		bLegacySnapshotSelectors = false;
+	}
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshBooleanSettings, bLegacyPairing))
+	{
+		// Mode's override pin exists only while the legacy pairing is on.
+		InitializeCachedOverridableParams(/*bReset=*/true);
 	}
 	Super::PostEditChangeProperty(PropertyChangedEvent);
 }

@@ -171,10 +171,13 @@ public:
 		EditCondition="bOutputDynMesh && (SourceQuality == EPCGUtilsStaticMeshSourceQuality::NaniteFallback || SourceQuality == EPCGUtilsStaticMeshSourceQuality::RenderLOD)", EditConditionHides))
 	bool bWeldRenderDataSeams = true;
 
-	/** Which meshes end up in the same DynMesh. */
+	/**
+	 * Which meshes end up in the same DynMesh. All (one DynMesh) by default since 2026-12-09; nodes saved before then
+	 * keep None, the default they were made with.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable,
 		EditCondition="bOutputDynMesh", EditConditionHides))
-	EPCGUtilsStaticMeshMergeBehavior MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::None;
+	EPCGUtilsStaticMeshMergeBehavior MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::All;
 
 	/**
 	 * By Overlapping only. Grows every mesh's bounding box by this distance (cm) on each side before testing, so

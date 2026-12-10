@@ -83,8 +83,17 @@ FText UPCGGetStaticMeshDataSettings::GetNodeTooltipText() const
 
 void UPCGGetStaticMeshDataSettings::Serialize(FArchive& Ar)
 {
-	Super::Serialize(Ar);
 	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Merge Behavior's default became All. A node saved before then never wrote its default (None), so None is put back
+	// here, before the saved properties are read; a value the node did save then overrides it. Only for real loads of
+	// saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GetStaticMeshDataMergeAll)
+	{
+		MergeBehavior = EPCGUtilsStaticMeshMergeBehavior::None;
+	}
+	Super::Serialize(Ar);
 }
 
 bool UPCGGetStaticMeshDataSettings::UsesLegacyOutputMode() const
