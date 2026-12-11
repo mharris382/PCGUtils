@@ -65,7 +65,7 @@ namespace PCGUtilsGeometryCollectionDisplay
 	};
 
 	/** Dispatches on the data's class: GC, GC Selector, Fracture operation. Anything else gets a "nothing to show" status. */
-	FDisplay BuildDisplay(const UPCGData* Data);
+	PCGUTILSEDITOR_API FDisplay BuildDisplay(const UPCGData* Data);
 
 	/**
 	 * The collection with the given bones selected: the pieces under each selected bone orange, the rest grey, and
@@ -73,14 +73,14 @@ namespace PCGUtilsGeometryCollectionDisplay
 	 * Selectors are pure rules, resolved inside the consuming node), so this is reached by tests and kept ready for
 	 * one; BuildDisplay never calls it.
 	 */
-	FDisplay BuildSelectionDisplay(const UPCGGeometryCollectionData* Data, TConstArrayView<int32> SelectedBones);
+	PCGUTILSEDITOR_API FDisplay BuildSelectionDisplay(const UPCGGeometryCollectionData* Data, TConstArrayView<int32> SelectedBones);
 
 	/** Stable per bone index, distinct for neighbouring indices, never the selection orange. */
-	FLinearColor GetPieceColor(int32 BoneIndex);
+	PCGUTILSEDITOR_API FLinearColor GetPieceColor(int32 BoneIndex);
 
 	/** The Summary row in @Data; one Bones row per element. */
-	UPCGParamData* MakeTable(const FDisplay& Display);
+	PCGUTILSEDITOR_API UPCGParamData* MakeTable(const FDisplay& Display);
 
 	/** "Select Bones", "Planar", "Fracture Result": a GC factory class as the graph would name it. */
-	FString DescribeClass(const UClass* Class);
+	PCGUTILSEDITOR_API FString DescribeClass(const UClass* Class);
 }

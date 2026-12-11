@@ -690,9 +690,10 @@ To remove the authoring modules:
    `PCGUtilsModifiers`.
 4. In `PCGUtils.uplugin`, delete the `PCGUtilsComponents` and `PCGUtilsModifiers` module entries.
 5. Delete `Source/PCGUtilsComponents/` and `Source/PCGUtilsModifiers/`.
-6. Delete `Source/PCGUtilsEditor/Private/Tests/PCGUtilsAuthoringBoundaryTests.cpp`. It names no authoring
-   header, so it still compiles, but its redirect test looks for the moved types and would fail. The redirect
-   lines in `Config/DefaultPCGUtils.ini` can stay; a redirect to a missing type is ignored.
+6. The redirect lines in `Config/DefaultPCGUtils.ini` can stay; a redirect to a missing type is ignored.
+7. Only if you also build the separate `PCGUtilsTests` plugin (see Examples and documentation): remove its
+   `PCGUtilsComponentsTests` module, and delete
+   `Source/PCGUtilsEditorTests/Private/Tests/PCGUtilsAuthoringBoundaryTests.cpp` from it.
 
 Anything saved that uses these types loads without them: levels lose the actors and components, Blueprints that
 derive from them stop compiling, and PCG graphs, subgraphs and templates that contain one of the Get nodes above
@@ -738,6 +739,14 @@ Full node and API reference documentation is planned for a dedicated documentati
 overview of what the plugin is and how its pieces fit together.
 
 ---
+
+### Tests
+
+The plugin ships without its test suite. The unit and integration tests live in a separate plugin,
+[PCGUtilsTests](https://github.com/mharris382/PCGUtilsTests), with one test module per PCGUtils module
+(`PCGUtilsDynMeshTests` for `PCGUtilsDynMesh`, and so on). Put it beside PCGUtils in a project's `Plugins`
+folder to build and run them. Where a doc in `Docs/` names a file under `Private/Tests/`, that file is now
+in the matching test module of that plugin.
 
 ## License, acknowledgements and support
 

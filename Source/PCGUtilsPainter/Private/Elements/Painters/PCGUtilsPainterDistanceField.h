@@ -15,7 +15,7 @@ namespace PCGUtilsPainterDistance
 	 * whose cell size is their mean size, so a vertex only tests the points listed in its own cell. A point
 	 * whose box would cover too many cells is tested by every vertex instead.
 	 */
-	class FDistanceField
+	class PCGUTILSPAINTER_API FDistanceField
 	{
 	public:
 		explicit FDistanceField(const UPCGDynMeshDistancePainterFactoryData& InFactory);

@@ -22,6 +22,35 @@ struct FPCGDynamicMeshUVProjector
 	FVector VAxis = FVector::UpVector;
 };
 
+/** The projection steps of DynMesh | UV Project, callable on their own (the node and its tests share them). */
+namespace PCGUtilsDynMeshUVProject
+{
+	struct FProjectionApplyResult
+	{
+		int32 DegenerateTriangleCount = 0;
+		int32 OverlayFailureCount = 0;
+	};
+
+	/** Builds a projector from a point transform and a direction. False when the inputs are not usable. */
+	PCGUTILSDYNMESH_API bool BuildProjector(const FTransform& PointTransform, FVector Direction,
+		FPCGDynamicMeshUVProjector& OutProjector);
+
+	/** The UV a world position gets from one projector. */
+	PCGUTILSDYNMESH_API FVector2f ProjectPosition(const FVector& WorldPosition,
+		const FPCGDynamicMeshUVProjector& Projector,
+		const FVector2D& UVScale, const FVector2D& UVOffset);
+
+	/** Writes projected UVs for the given triangles into one UV layer. */
+	PCGUTILSDYNMESH_API FProjectionApplyResult ApplyProjection(
+		UE::Geometry::FDynamicMesh3& Mesh,
+		UE::Geometry::FDynamicMeshUVOverlay& UVOverlay,
+		TArrayView<const int32> TriangleIDs,
+		TArrayView<const FPCGDynamicMeshUVProjector> Projectors,
+		const FTransform& MeshToWorld,
+		const FVector2D& UVScale,
+		const FVector2D& UVOffset);
+}
+
 /** Execution-local projector cache shared by every target mesh in one node execution. */
 /** Projects planar UVs from one or more projector points. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV", meta=(Keywords="DynMesh mesh selection selector UV project texture"))

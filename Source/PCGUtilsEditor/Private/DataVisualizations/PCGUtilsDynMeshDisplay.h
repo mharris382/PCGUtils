@@ -43,7 +43,7 @@ namespace PCGUtilsDynMeshDisplay
 	 * seed, exactly as Realize Builders in No Seeds mode, Actor Local, does. Keeps the active selection Realize Builders
 	 * drops. Never crashes on a broken Builder: a failure comes back as bBuilt false with the reason in Messages.
 	 */
-	FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
+	PCGUTILSEDITOR_API FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
 
 	/** One row of the Elements table: a selected element. */
 	struct FElementRow
@@ -70,26 +70,26 @@ namespace PCGUtilsDynMeshDisplay
 	};
 
 	/** Dispatches on the data's class. Unknown data gives a display with no mesh and a status line saying so. */
-	FDisplay BuildDisplay(const UPCGData* Data);
+	PCGUTILSEDITOR_API FDisplay BuildDisplay(const UPCGData* Data);
 
 	/** The selection colours, so tests can count highlighted triangles in DisplayMesh's colour overlay. */
-	FLinearColor GetBaseColor();
-	FLinearColor GetSelectedFaceColor();
-	FLinearColor GetSelectedEdgeVertexColor();
+	PCGUTILSEDITOR_API FLinearColor GetBaseColor();
+	PCGUTILSEDITOR_API FLinearColor GetSelectedFaceColor();
+	PCGUTILSEDITOR_API FLinearColor GetSelectedEdgeVertexColor();
 
 	/**
 	 * The tables as one attribute set: the Summary row in its @Data domain, the Elements rows in its element domain.
 	 * Columns are FString (summary) and int32 / FVector (elements).
 	 */
-	UPCGParamData* MakeTable(const FDisplay& Display);
+	PCGUTILSEDITOR_API UPCGParamData* MakeTable(const FDisplay& Display);
 
 	/** The display mesh as DynMesh data with the vertex-colour material, for the engine's DynMesh debug display. */
-	UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display);
+	PCGUTILSEDITOR_API UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display);
 
 	/** The material that shows the display mesh's vertex colours. */
-	UMaterialInterface* GetDisplayMaterial();
+	PCGUTILSEDITOR_API UMaterialInterface* GetDisplayMaterial();
 
 	/** "By Normal", "Box", "Extrude": a factory class or a Builder chain as the graph would name it. */
-	FString DescribeClass(const UClass* Class);
-	FString DescribeBuilderChain(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
+	PCGUTILSEDITOR_API FString DescribeClass(const UClass* Class);
+	PCGUTILSEDITOR_API FString DescribeBuilderChain(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
 }

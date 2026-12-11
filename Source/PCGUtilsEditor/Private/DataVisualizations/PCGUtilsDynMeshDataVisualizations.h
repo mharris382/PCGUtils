@@ -22,7 +22,7 @@ class FPCGUtilsDynMeshDataVisualization : public TPCGUtilsDisplayDataVisualizati
 {
 public:
 	/** The data classes this visualization is registered for. */
-	static TArray<UClass*> GetVisualizedClasses();
+	PCGUTILSEDITOR_API static TArray<UClass*> GetVisualizedClasses();
 
 	/** Registers for every visualized class; Unregister removes exactly those. */
 	static void Register();

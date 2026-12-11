@@ -12,5 +12,5 @@ namespace ClosedPathDecomposition
 	};
 	using FLoop = TArray<int32>;
 	// Pure geometry. Coordinates must share one metric frame; outputs index the input.
-	bool Solve(const TArray<FVector>& Points, const FOptions& Options, TArray<FLoop>& OutLoops, FString& Error);
+	PCGUTILS_API bool Solve(const TArray<FVector>& Points, const FOptions& Options, TArray<FLoop>& OutLoops, FString& Error);
 }

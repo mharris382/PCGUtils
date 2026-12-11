@@ -42,7 +42,7 @@ namespace PCGUtilsDataDisplay
 	/** Long property values are cut to this many characters in the summary. */
 	constexpr int32 MaxSummaryValueLength = 200;
 
-	FString Truncate(FString Value, int32 MaxLength = MaxSummaryValueLength);
+	PCGUTILSEDITOR_API FString Truncate(FString Value, int32 MaxLength = MaxSummaryValueLength);
 
 	/**
 	 * Adds one Summary row per reflected property Object declares on OwnerBase or below (OwnerBase's own included),
@@ -52,10 +52,10 @@ namespace PCGUtilsDataDisplay
 		TConstArrayView<FName> Skipped, TFunctionRef<FString(const UObject*)> DescribeObject);
 
 	/** A Summary column name as a legal attribute name (letters, digits, space, _, - and /). */
-	FString ToAttributeName(const FString& Column);
+	PCGUTILSEDITOR_API FString ToAttributeName(const FString& Column);
 
 	/** A new attribute set whose @Data domain holds the Summary row as FString columns. Elements are the caller's. */
-	UPCGParamData* MakeSummaryTable(const FDisplayBase& Display);
+	PCGUTILSEDITOR_API UPCGParamData* MakeSummaryTable(const FDisplayBase& Display);
 
 	/** Material slot 0 of every display mesh: the vertex colours. */
 	constexpr int32 VertexColorMaterialID = 0;
@@ -63,24 +63,24 @@ namespace PCGUtilsDataDisplay
 	constexpr int32 WireframeMaterialID = 1;
 
 	/** The material that shows a display mesh's vertex colours. */
-	UMaterialInterface* GetDisplayMaterial();
+	PCGUTILSEDITOR_API UMaterialInterface* GetDisplayMaterial();
 
 	/** The engine wireframe material (/Engine/EngineDebugMaterials/WireframeMaterial), referenced by path. */
-	UMaterialInterface* GetWireframeBaseMaterial();
+	PCGUTILSEDITOR_API UMaterialInterface* GetWireframeBaseMaterial();
 
 	/** The colour the wireframe slot draws in: a muted grey, so a highlighted selection reads over it. */
-	FLinearColor GetWireframeColor();
+	PCGUTILSEDITOR_API FLinearColor GetWireframeColor();
 
 	/**
 	 * Mesh as DynMesh data for the preview scene and the engine's debug display: the vertex-colour material, plus the
 	 * wireframe material in slot 1 when the mesh has a material ID attribute.
 	 */
-	UPCGDynamicMeshData* MakeDisplayData(const UE::Geometry::FDynamicMesh3& Mesh);
+	PCGUTILSEDITOR_API UPCGDynamicMeshData* MakeDisplayData(const UE::Geometry::FDynamicMesh3& Mesh);
 
 	/**
 	 * The data viewport's component for a display mesh. It draws no wireframe overlay of its own: plain mesh edges are
 	 * the viewport's Mesh Edges show flag, so the overlay would only double them (2026-12-09). Lines that carry meaning
 	 * (selected edges and vertices, a bound Selector's unselected wireframe) are part of the display mesh itself.
 	 */
-	UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh);
+	PCGUTILSEDITOR_API UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh);
 }

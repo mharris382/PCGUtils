@@ -70,7 +70,7 @@ protected:
 	virtual FPCGElementPtr CreateElement() const override;
 };
 
-class FPCGDecomposeClosedPathElement : public IPCGElement
+class PCGUTILS_API FPCGDecomposeClosedPathElement : public IPCGElement
 {
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;

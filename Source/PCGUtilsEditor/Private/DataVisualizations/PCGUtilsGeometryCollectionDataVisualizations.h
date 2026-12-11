@@ -21,7 +21,7 @@ class FPCGUtilsGeometryCollectionDataVisualization : public TPCGUtilsDisplayData
 {
 public:
 	/** The data classes this visualization is registered for (subclasses inherit it through the registry). */
-	static TArray<UClass*> GetVisualizedClasses();
+	PCGUTILSEDITOR_API static TArray<UClass*> GetVisualizedClasses();
 
 	static void Register();
 	static void Unregister();
