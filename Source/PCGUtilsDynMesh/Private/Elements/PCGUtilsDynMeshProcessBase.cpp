@@ -4,6 +4,7 @@
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGUtilsDynMesh.h"
 
+#include "Algo/StableSort.h"
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Details/PCGUtilsInputShorthands.h"
@@ -570,7 +571,8 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 	const UPCGData* InputData,
 	const UPCGUtilsDynMeshSelectionFactoryData* Selector,
 	const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
-	FPCGContext* Context)
+	FPCGContext* Context,
+	TConstArrayView<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors)
 {
 	FPCGUtilsDynMeshResolvedInput Result;
 	const UPCGDynamicMeshSelectionData* InputSelection = Cast<const UPCGDynamicMeshSelectionData>(InputData);
@@ -585,6 +587,15 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 		return Result;
 	}
 
+	// The node's own inline Selectors, highest Priority first (equal priorities keep the order the node gave them).
+	TArray<const UPCGUtilsDynMeshSelectionFactoryData*, TInlineAllocator<4>> Inline;
+	for (const TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>& InlineSelector : InlineSelectors)
+	{
+		if (InlineSelector) { Inline.Add(InlineSelector.Get()); }
+	}
+	Algo::StableSortBy(Inline, [](const UPCGUtilsDynMeshSelectionFactoryData* Factory) { return -static_cast<int64>(Factory->Priority); });
+
+	// Inline Selectors are part of the node, not a selection the user supplied, so they never satisfy the requirement.
 	if (Policy.bRequiresSelection && !InputSelection && !Selector)
 	{
 		PCGLog::LogWarningOnGraph(
@@ -594,14 +605,15 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 		return Result;
 	}
 
-	if (!InputSelection && !Selector)
+	if (!InputSelection && !Selector && Inline.IsEmpty())
 	{
 		return Result;
 	}
 
+	// Inline Selectors use the pin Selector's domain, also when they are the only selection.
 	const UE::Geometry::EGeometryElementType EffectiveElementType = Policy.bRequiresSpecificDomain
 		? Policy.RequiredDomain
-		: (Selector
+		: ((Selector || !InputSelection)
 			? PCGUtilsDynMeshProcess::ToGeometryElementType(Policy.SelectorEvaluationDomain)
 			: InputSelection->GetSelection().ElementType);
 
@@ -654,6 +666,43 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 		}
 	}
 
+	for (const UPCGUtilsDynMeshSelectionFactoryData* InlineSelector : Inline)
+	{
+		FPCGUtilsDynMeshSelectionDomain FactoryDomain;
+		FactoryDomain.ElementType = EffectiveElementType;
+		FactoryDomain.TopologyType = UE::Geometry::EGeometryTopologyType::Triangle;
+		FPCGUtilsDynMeshSelectionEvaluationContext EvaluationContext(Result.MeshData, *SourceMesh, FactoryDomain);
+		UE::Geometry::FGeometrySelection InlineSelection;
+		if (!PCGUtilsDynMeshSelectionFactories::EvaluateFactory(InlineSelector, EvaluationContext, Context, InlineSelection))
+		{
+			// The class name is not shown: it is an implementation name, and the Selector's own error (logged when it
+			// has one) already says what failed.
+			PCGLog::LogErrorOnGraph(
+				LOCTEXT("ResolveInlineSelectorFailed", "DynMesh process skipped an input: one of the node's own filters (an inline Selector set in its details, not on the Selector pin) could not be evaluated in the effective selection domain. The error before this one, if any, says why."),
+				Context);
+			Result.MeshData = nullptr;
+			return Result;
+		}
+		if (bHasSelection)
+		{
+			// AND, keeping the order of what is already selected: an inline filter removes elements, it never reorders
+			// them (operations such as Bevel walk their elements in order). Edges are stored once per adjacent triangle
+			// and an inline Selector stores both, so any stored form of a passing edge is kept.
+			TSet<uint64> Kept;
+			Kept.Reserve(FMath::Min(WorkingSelection.Selection.Num(), InlineSelection.Selection.Num()));
+			for (const uint64 EncodedID : WorkingSelection.Selection)
+			{
+				if (InlineSelection.Selection.Contains(EncodedID)) { Kept.Add(EncodedID); }
+			}
+			WorkingSelection.Selection = MoveTemp(Kept);
+		}
+		else
+		{
+			WorkingSelection = MoveTemp(InlineSelection);
+			bHasSelection = true;
+		}
+	}
+
 	if (bHasSelection)
 	{
 		UPCGDynamicMeshSelectionData* ResolvedSelection =
@@ -677,7 +726,13 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 		return FPCGUtilsDynMeshResolvedInput();
 	}
 
-	return ResolveInput(InputData, Selector, Settings->CaptureSelectionPolicy(), Context);
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors;
+	if (!Settings->CreateInlineSelectors(Context, InlineSelectors))
+	{
+		return FPCGUtilsDynMeshResolvedInput();
+	}
+
+	return ResolveInput(InputData, Selector, Settings->CaptureSelectionPolicy(), Context, InlineSelectors);
 }
 
 bool FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(
@@ -717,9 +772,21 @@ UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::C
 	const UPCGUtilsDynMeshSelectionFactoryData* Selector,
 	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation>& Operation,
 	const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder,
-	TConstArrayView<const UPCGData*> Dependencies)
+	TConstArrayView<const UPCGData*> Dependencies,
+	const TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>* InlineSelectors)
 {
 	check(Context && Settings && ChildBuilder && Operation);
+
+	// Captured now, while the authoring node executes: realisation never reads this node's settings.
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> GatheredInlineSelectors;
+	if (!InlineSelectors)
+	{
+		if (!Settings->CreateInlineSelectors(Context, GatheredInlineSelectors))
+		{
+			return nullptr;
+		}
+		InlineSelectors = &GatheredInlineSelectors;
+	}
 
 	FArchiveCrc32 ConfigAr;
 	Settings->AddProcessOperationToCrc(ConfigAr);
@@ -751,6 +818,12 @@ UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::C
 	{
 		Decorator->AddDataDependency(Selector);
 	}
+	for (const TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>& InlineSelector : *InlineSelectors)
+	{
+		if (!InlineSelector) { continue; }
+		Decorator->InlineSelectors.Add(InlineSelector);
+		Decorator->AddDataDependency(InlineSelector);
+	}
 	for (const UPCGData* Dependency : Dependencies)
 	{
 		Decorator->AddDataDependency(Dependency);
@@ -768,7 +841,8 @@ UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::C
 int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 	FPCGContext* Context,
 	const UPCGUtilsDynMeshProcessBaseSettings* Settings,
-	const UPCGUtilsDynMeshSelectionFactoryData* Selector) const
+	const UPCGUtilsDynMeshSelectionFactoryData* Selector,
+	const TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& InlineSelectors) const
 {
 	const TArray<FPCGTaggedData>& Inputs =
 		Context->InputData.GetInputsByPin(Settings->GetMainInputPinLabel());
@@ -810,7 +884,7 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 		}
 
 		UPCGUtilsDynMeshProcessBuilderFactoryData* Decorator = CreateDeferredBuilder(
-			Context, Settings, ChildBuilder, Selector, Operation, ReferenceBuilder, ExtraDependencies);
+			Context, Settings, ChildBuilder, Selector, Operation, ReferenceBuilder, ExtraDependencies, &InlineSelectors);
 		if (!Decorator)
 		{
 			continue;
@@ -883,6 +957,13 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		return true;
 	}
 
+	// The node's own filters, built once from its settings for every input and every deferred Builder.
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors;
+	if (!Settings->CreateInlineSelectors(Context, InlineSelectors))
+	{
+		return true;
+	}
+
 	// Resolved once, while this node executes - never rediscovered per input, and never from another context.
 	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateResolvedProcessOperation(Context);
 
@@ -901,7 +982,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 	if (Settings->AcceptsBuilderInputs())
 	{
 		// Builder inputs are wrapped, never evaluated. Concrete inputs on the same pin still run immediately.
-		const int32 BuilderCount = EmitDeferredBuilders(Context, Settings, SelectionFactory);
+		const int32 BuilderCount = EmitDeferredBuilders(Context, Settings, SelectionFactory, InlineSelectors);
 		if (BuilderCount > 0 && (FreeProperties || ComputedProperties))
 		{
 			PCGLog::LogWarningOnGraph(LOCTEXT("PropertiesOnBuilder",
@@ -990,7 +1071,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		}
 
 		const FPCGUtilsDynMeshResolvedInput Resolved = FPCGUtilsDynMeshProcessFunctions::ResolveInput(
-			RebasedInput, SelectionFactory, Policy, Context);
+			RebasedInput, SelectionFactory, Policy, Context, InlineSelectors);
 		if (!Resolved.IsValid())
 		{
 			continue;

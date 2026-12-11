@@ -9,6 +9,25 @@
 
 class UMaterialInterface;
 
+/** What the editor's Builder preview (Inspect / Debug on Builder data) builds. */
+UENUM()
+enum class EPCGUtilsDynMeshBuilderPreviewMode : uint8
+{
+	/**
+	 * One seed at the origin, unrotated, with Builder Preview Seed Size as its bounds: what DynMesh | Realize Builders
+	 * builds for that seed. Scale To Fit, Justification and Padding all apply, so shapes combined from several Builders
+	 * sit as they will on a real seed of that size.
+	 */
+	PreviewSeed UMETA(DisplayName="Fitted To Preview Seed"),
+
+	/**
+	 * No seed: what DynMesh | Realize Builders builds in No Seeds mode. Every Builder keeps its authored size at the
+	 * origin and its Scale To Fit, Justification and Padding are ignored, so a shape combined from Builders that fit
+	 * differently does not look like its seeded result.
+	 */
+	AsAuthored UMETA(DisplayName="As Authored (No Seed)")
+};
+
 UCLASS(Config=Editor, DefaultConfig, meta=(DisplayName="PCG Utils DynMesh"))
 class PCGUTILSDYNMESH_API UPCGUtilsDynMeshSettings : public UDeveloperSettings
 {
@@ -32,4 +51,17 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category="Graph Editor", meta=(DisplayName="Show Concrete DynMesh Output Pin Types"))
 	bool bShowConcreteOutputPinTypes = true;
+
+	/** What the Builder preview builds when Builder data is inspected or debugged in the graph editor. */
+	UPROPERTY(Config, EditAnywhere, Category="Graph Editor", meta=(DisplayName="Builder Preview"))
+	EPCGUtilsDynMeshBuilderPreviewMode BuilderPreviewMode = EPCGUtilsDynMeshBuilderPreviewMode::PreviewSeed;
+
+	/**
+	 * Size of the preview seed's bounds in cm, centred on the origin. Set it to the size of the seeds the graph is
+	 * realised on to see the same proportions. Each axis must be greater than 0.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Graph Editor",
+		meta=(DisplayName="Builder Preview Seed Size", ClampMin="0.01",
+			EditCondition="BuilderPreviewMode == EPCGUtilsDynMeshBuilderPreviewMode::PreviewSeed"))
+	FVector BuilderPreviewSeedSize = FVector(100.0);
 };

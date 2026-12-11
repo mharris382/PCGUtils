@@ -141,7 +141,8 @@ bool FPCGDynMeshBevelAngleIntegrationTest::RunTest(const FString&)
 		if (M.GetTriNormal(T.A).Dot(M.GetTriNormal(T.B)) > 0.99) { FlatEdge = E; } else { SharpEdge = E; }
 	}
 	auto* Settings = NewObject<UPCGBevelEdgesSettings>();
-	TestFalse(TEXT("Angle limiter is opt-in for existing graphs"), Settings->bFilterByFaceAngle);
+	// On by default since 2026-12-11 (nodes saved before load with it off; see BevelAngle.DefaultOnLoadsOldOff).
+	TestTrue(TEXT("Angle limiter is on for new nodes"), Settings->bFilterByFaceAngle);
 	Settings->bFilterByFaceAngle = true; Settings->bOutputSelectionData = true;
 	const auto* FlatOutput = Cast<UPCGDynamicMeshSelectionData>(Output(Run(Settings, { { TEXT("Mesh"), EdgeSelection(Data, FlatEdge) } }), TEXT("Out")));
 	if (!TestNotNull(TEXT("All-filtered selection emits a valid unchanged result"), FlatOutput)) { return false; }
@@ -161,6 +162,8 @@ bool FPCGDynMeshBevelAngleIntegrationTest::RunTest(const FString&)
 	TestTrue(TEXT("120 degree threshold rejects a 90 degree edge"), TooShallow->GetSelection().IsEmpty());
 	Settings->FaceAngleComparison.ThresholdAttribute.Update(TEXT("@Data.MissingAngle"));
 	AddExpectedError(TEXT("threshold attribute '@Data.MissingAngle' does not exist"), EAutomationExpectedErrorFlags::Contains, 1, false);
+	// Since 2026-12-11 the filter is an inline Selector: the shared resolver adds that the node's own filter skipped the input.
+	AddExpectedError(TEXT("one of the node's own filters"), EAutomationExpectedErrorFlags::Contains, 1, false);
 	TestNull(TEXT("Missing angle attribute never falls back to the constant"), Output(Run(Settings, { { TEXT("Mesh"), Data } }), TEXT("Out")));
 	Settings->bFilterByFaceAngle = false;
 	TestTrue(TEXT("Disabled attribute comparison does not refuse Builders"), Settings->SupportsDeferredBuilderProcessing());

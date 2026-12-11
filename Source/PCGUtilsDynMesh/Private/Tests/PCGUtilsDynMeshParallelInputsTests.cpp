@@ -5,6 +5,7 @@
 // objects created on worker threads lose their Async flag so the garbage collector can track them.
 
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_AUTOMATION_TESTS && WITH_EDITOR
 

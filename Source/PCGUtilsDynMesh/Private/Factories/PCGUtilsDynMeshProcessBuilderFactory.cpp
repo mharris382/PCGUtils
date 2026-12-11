@@ -18,7 +18,7 @@ namespace
 {
 	/**
 	 * Evaluation order, mirroring immediate mode exactly:
-	 *   build child -> resolve incoming selection -> evaluate Selector -> convert/intersect domains ->
+	 *   build child -> resolve incoming selection -> evaluate Selector and inline Selectors -> convert/intersect domains ->
 	 *   run the reusable operation -> return a Builder result.
 	 */
 	class FPCGUtilsDynMeshProcessBuilderDecoratorOperation final : public FPCGUtilsDynMeshBuilderOperation
@@ -66,7 +66,7 @@ namespace
 			}
 
 			const FPCGUtilsDynMeshResolvedInput Resolved = FPCGUtilsDynMeshProcessFunctions::ResolveInput(
-				ChildResult.GetProcessInputData(), Factory->Selector, Factory->Policy, EvaluationContext);
+				ChildResult.GetProcessInputData(), Factory->Selector, Factory->Policy, EvaluationContext, Factory->InlineSelectors);
 			if (!Resolved.IsValid())
 			{
 				// The shared resolver already reported why this input was skipped, including warning-only requirements.
@@ -203,6 +203,20 @@ void UPCGUtilsDynMeshProcessBuilderFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 		uint32 ReferenceCrc = ReferenceBuilder->GetOrComputeCrc(true).GetValue();
 		uint8 ReferenceRole = 1;
 		Ar << ReferenceRole << ReferenceCrc;
+	}
+
+	if (!InlineSelectors.IsEmpty())
+	{
+		// Also in DataDependencies, but that set cannot tell an inline Selector from the pin Selector. Nothing is added
+		// without inline Selectors, so existing identities do not change.
+		uint8 InlineRole = 2;
+		int32 InlineCount = InlineSelectors.Num();
+		Ar << InlineRole << InlineCount;
+		for (const TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>& InlineSelector : InlineSelectors)
+		{
+			uint32 InlineCrc = InlineSelector ? InlineSelector->GetOrComputeCrc(true).GetValue() : 0;
+			Ar << InlineCrc;
+		}
 	}
 
 	uint8 PolicyRequiresSelection = Policy.bRequiresSelection ? 1 : 0;

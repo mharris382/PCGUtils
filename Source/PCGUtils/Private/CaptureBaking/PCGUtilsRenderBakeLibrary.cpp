@@ -1,5 +1,6 @@
 // Copyright Max Harris
 #include "CaptureBaking/PCGUtilsRenderBakeLibrary.h"
+#include "UObject/Package.h"
 
 #include "Engine/World.h"
 #include "Engine/SceneCapture2D.h"

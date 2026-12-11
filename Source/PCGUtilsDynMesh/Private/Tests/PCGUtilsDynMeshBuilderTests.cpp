@@ -806,8 +806,8 @@ bool FPCGUtilsCompoundRefitTest::RunTest(const FString &)
 		         (FVector(B->GetVertex(ID)) - FVector(A->GetVertex(ID))).Equals(Delta, 0.01));
 	const auto *Settings = GetDefault<UPCGDynMeshRefitBuilderSettings>();
 	const TArray<FPCGPinProperties> Pins = Settings->AllInputPinProperties();
-	TestTrue(TEXT("Source before reference"),
-	         Pins.Num() >= 2 && Pins[0].Label == TEXT("Builder") && Pins[1].Label == TEXT("Target"));
+	// The default Seed target has no Target pin; PCGUtils.DynMesh.Refit.TargetModePins covers the Target Builder modes.
+	TestTrue(TEXT("Source pin first"), Pins.Num() >= 1 && Pins[0].Label == TEXT("Builder"));
 	TestFalse(TEXT("Whole-object placement has no Selector pin"),
 	          Pins.ContainsByPredicate([](const FPCGPinProperties &Pin) { return Pin.Label == TEXT("Selector"); }));
 	TestTrue(TEXT("Retarget palette entry selects retarget semantics"),

@@ -73,6 +73,13 @@ public:
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData> Selector;
 
+	/**
+	 * The authoring node's inline Selectors (UPCGUtilsDynMeshProcessBaseSettings::CreateInlineSelectors), captured
+	 * while it executed and ANDed with the child's selection and Selector at realisation. Also data dependencies.
+	 */
+	UPROPERTY()
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors;
+
 	/** The reusable geometry algorithm, fully configured by the authoring node. */
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation;
 

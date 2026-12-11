@@ -6,7 +6,9 @@
 #include "DynamicMesh/MeshTransforms.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -71,6 +73,26 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 		}
 		FTransform TargetFrame = Input.GetFittingTransform();
 		FBox TargetBounds = Input.GetFittingBounds();
+		if (Data->bRetarget)
+		{
+			if (!ResolveTarget(Input, Ctx, TargetFrame, TargetBounds))
+				return false;
+			PCGUtilsFitting::ApplyPadding(TargetBounds, Data->Fitting.PaddingMin, Data->Fitting.PaddingMax);
+			Data->Fitting.Orientation.RemapTarget(TargetFrame, TargetBounds);
+			FPCGUtilsDynMeshBuildContext Scoped = Input;
+			Scoped.bHasFittingTarget = true;
+			Scoped.FittingTransform = TargetFrame;
+			Scoped.FittingBounds = TargetBounds;
+			return Source->Build(Scoped, Output);
+		}
+		return Refit(Input, Output, Ctx, TargetFrame, TargetBounds);
+	}
+
+  private:
+	/** Replaces the incoming fitting target with the connected Target Builder's measured bounds, then validates it. */
+	bool ResolveTarget(const FPCGUtilsDynMeshBuildContext &Input, FPCGContext *Ctx, FTransform &TargetFrame,
+	                   FBox &TargetBounds) const
+	{
 		if (Target)
 		{
 			FPCGUtilsDynMeshBuildResult Reference;
@@ -99,41 +121,91 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 				             FString::Printf(TEXT("Fitting target bounds axis %d at seed %d has Min %g > Max %g."),
 				                             Axis, Input.SeedIndex, TargetBounds.Min[Axis], TargetBounds.Max[Axis]));
 		}
-		if (Data->bRetarget)
-		{
-			PCGUtilsFitting::ApplyPadding(TargetBounds, Data->Fitting.PaddingMin, Data->Fitting.PaddingMax);
-			Data->Fitting.Orientation.RemapTarget(TargetFrame, TargetBounds);
-			FPCGUtilsDynMeshBuildContext Scoped = Input;
-			Scoped.bHasFittingTarget = true;
-			Scoped.FittingTransform = TargetFrame;
-			Scoped.FittingBounds = TargetBounds;
-			return Source->Build(Scoped, Output);
-		}
+		return true;
+	}
+
+	/**
+	 * Fits the finished source result, changing only what is overridden. Not overridden: Scale To Fit keeps the
+	 * result's size, an unticked Justify axis keeps its position on that axis, unticked padding is zero. With Align To
+	 * Target Frame off, the result is measured along the target's axes and never turned, so nothing overridden leaves
+	 * it exactly as built. With it on, the result is first moved from its own Builder frame onto the target's frame
+	 * (the behaviour of every Refit saved before the overrides became opt-in).
+	 */
+	bool Refit(const FPCGUtilsDynMeshBuildContext &Input, FPCGUtilsDynMeshBuildResult &Output, FPCGContext *Ctx,
+	           FTransform TargetFrame, FBox TargetBounds) const
+	{
+		const FPCGUtilsFittingDetails &Fitting = Data->Fitting;
+		const FPCGUtilsScaleToFitDetails &Scale = Fitting.ScaleToFit;
+		const FPCGUtilsJustificationDetails &Justify = Fitting.Justification;
+		const bool bScale = Data->bOverrideScaleToFit && Scale.ScaleToFitMode != EPCGUtilsFitMode::None;
+		const bool bJustified[3] = {Justify.bDoJustifyX, Justify.bDoJustifyY, Justify.bDoJustifyZ};
+		const EPCGUtilsScaleToFit AxisFit[3] = {Scale.ScaleToFitX, Scale.ScaleToFitY, Scale.ScaleToFitZ};
+		bool bScaledAxis[3];
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+			bScaledAxis[Axis] = bScale && (Scale.ScaleToFitMode == EPCGUtilsFitMode::Uniform
+			                                   ? Scale.ScaleToFit != EPCGUtilsScaleToFit::None
+			                                   : AxisFit[Axis] != EPCGUtilsScaleToFit::None);
+		const bool bLocalTransform = !Fitting.LocalTransform.Equals(FTransform::Identity, 0.0);
+		const bool bAlign = Data->bAlignToTargetFrame;
+
+		// Nothing that moves geometry is overridden: the source result exactly as built (padding and orientation only
+		// change the target the overrides fit to, and nothing fits to it).
+		if (!bAlign && !bLocalTransform && !bScaledAxis[0] && !bScaledAxis[1] && !bScaledAxis[2] && !bJustified[0] &&
+		    !bJustified[1] && !bJustified[2])
+			return Source->Build(Input, Output);
+
+		if (!ResolveTarget(Input, Ctx, TargetFrame, TargetBounds))
+			return false;
 		if (!Source->Build(Input, Output))
 			return false;
-		FTransform SourceFrame = Output.bHasBuilderFrame ? Output.BuilderFrame : Input.GetFittingTransform();
-		SourceFrame.SetScale3D(FVector::OneVector);
-		FBox SourceBounds;
-		if (!Measure(Output, SourceFrame, SourceBounds, Ctx, Input.SeedIndex, TEXT("Source")))
-			return false;
-		for (int32 Axis = 0; Axis < 3; ++Axis)
-		{
-			const double Size = SourceBounds.GetSize()[Axis];
-			if (Size <= UE_SMALL_NUMBER && Data->Fitting.ScaleToFit.ScaleToFitMode != EPCGUtilsFitMode::None)
-				return Error(Ctx, FString::Printf(TEXT("Source bounds size axis %d is %g at seed %d; scaled refitting "
-				                                       "requires a size greater than %g."),
-				                                  Axis, Size, Input.SeedIndex, double(UE_SMALL_NUMBER)));
-		}
-		FTransform Placement;
+
 		// Source geometry already contains its seed scale. Bake reference scale into the bounds,
 		// so None preserves the realized dimensions instead of applying the seed scale twice.
-		FPCGUtilsFittingDetails PlacementFitting = Data->Fitting;
-		PCGUtilsFitting::ApplyPadding(TargetBounds, PlacementFitting.PaddingMin, PlacementFitting.PaddingMax);
-		PlacementFitting.PaddingMin = PlacementFitting.PaddingMax = FVector::ZeroVector;
+		PCGUtilsFitting::ApplyPadding(TargetBounds,
+		                              Data->bOverridePaddingMin ? Fitting.PaddingMin : FVector::ZeroVector,
+		                              Data->bOverridePaddingMax ? Fitting.PaddingMax : FVector::ZeroVector);
 		TargetBounds =
 		    TargetBounds.TransformBy(FTransform(FQuat::Identity, FVector::ZeroVector, TargetFrame.GetScale3D()));
 		TargetFrame.SetScale3D(FVector::OneVector);
+		if (!Fitting.Orientation.GetRotation().IsIdentity())
+			Fitting.Orientation.RemapTarget(TargetFrame, TargetBounds);
+		FPCGUtilsFittingDetails PlacementFitting = Fitting;
+		PlacementFitting.Orientation = FPCGUtilsFittingOrientation();
+		PlacementFitting.PaddingMin = PlacementFitting.PaddingMax = FVector::ZeroVector;
+		if (!Data->bOverrideScaleToFit)
+			PlacementFitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;
+
+		// The pivot the result reports; without one, the fitting target it was built against.
+		FTransform SourceFrame = Output.bHasBuilderFrame ? Output.BuilderFrame : Input.GetFittingTransform();
+		SourceFrame.SetScale3D(FVector::OneVector);
+		// Aligned: measured in its own frame, so it lands on the target frame. Otherwise measured along the target's
+		// axes, so an untouched axis maps to itself.
+		const FTransform Measurement = bAlign ? SourceFrame : TargetFrame;
+		FBox SourceBounds;
+		if (!Measure(Output, Measurement, SourceBounds, Ctx, Input.SeedIndex, TEXT("Source")))
+			return false;
+		static const TCHAR *AxisNames[3] = {TEXT("X"), TEXT("Y"), TEXT("Z")};
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			const double Size = SourceBounds.GetSize()[Axis];
+			if (Size <= UE_SMALL_NUMBER && bScaledAxis[Axis])
+				return Error(Ctx, FString::Printf(TEXT("Source bounds size on %s is %g at seed %d; overriding Scale To "
+				                                       "Fit requires a size greater than %g on that axis."),
+				                                  AxisNames[Axis], Size, Input.SeedIndex, double(UE_SMALL_NUMBER)));
+		}
+		FTransform Placement;
 		PlacementFitting.ComputeLocalTransform(TargetFrame, TargetBounds, SourceBounds, Placement);
+		if (!bAlign)
+		{
+			// An axis rescaled here but not justified scales about the result's own pivot rather than the target's.
+			const FVector Pivot = Measurement.InverseTransformPosition(SourceFrame.GetLocation());
+			const FVector Landed = TargetFrame.InverseTransformPosition(Placement.TransformPosition(Pivot));
+			FVector Correction = FVector::ZeroVector;
+			for (int32 Axis = 0; Axis < 3; ++Axis)
+				if (bScaledAxis[Axis] && !bJustified[Axis])
+					Correction[Axis] = Pivot[Axis] - Landed[Axis];
+			Placement.AddToTranslation(TargetFrame.GetRotation().RotateVector(Correction));
+		}
 		if (Placement.ContainsNaN())
 			return Error(Ctx, FString::Printf(
 			                      TEXT("Refit produced a non-finite placement at seed %d; source bounds size is %s."),
@@ -143,10 +215,16 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 		Output.MeshData->GetMutableDynamicMesh()->EditMesh(
 		    [&](UE::Geometry::FDynamicMesh3 &Mesh)
 		    {
-			    MeshTransforms::ApplyTransform(Mesh, UE::Geometry::FTransformSRT3d(SourceFrame.Inverse()), true);
+			    MeshTransforms::ApplyTransform(Mesh, UE::Geometry::FTransformSRT3d(Measurement.Inverse()), true);
 			    MeshTransforms::ApplyTransform(Mesh, UE::Geometry::FTransformSRT3d(Placement), true);
 		    });
-		Output.SetBuilderFrame(Placement);
+		if (bAlign)
+			Output.SetBuilderFrame(Placement);
+		else
+			// The pivot travels with the geometry: where its origin landed, turned by the placement's extra rotation.
+			Output.SetBuilderFrame(FTransform(
+			    Placement.GetRotation() * TargetFrame.GetRotation().Inverse() * SourceFrame.GetRotation(),
+			    Placement.TransformPosition(Measurement.InverseTransformPosition(SourceFrame.GetLocation()))));
 		return true;
 	}
 
@@ -168,14 +246,82 @@ void UPCGDynMeshRefitBuilderData::AddToCrc(FArchiveCrc32 &Ar, bool bFullDataCrc)
 	uint32 SourceCrc = Source ? Source->GetOrComputeCrc(true).GetValue() : 0;
 	uint32 TargetCrc = Target ? Target->GetOrComputeCrc(true).GetValue() : 0;
 	bool Retarget = bRetarget, UseFrame = bUseTargetFrame;
-	Ar << SourceCrc << TargetCrc << Retarget << UseFrame;
+	bool OverrideScale = bOverrideScaleToFit, OverridePadMin = bOverridePaddingMin, OverridePadMax = bOverridePaddingMax,
+	     Align = bAlignToTargetFrame;
+	Ar << SourceCrc << TargetCrc << Retarget << UseFrame << OverrideScale << OverridePadMin << OverridePadMax << Align;
+	// The Justification axis switches (the per-axis overrides) are part of the struct.
 	FPCGUtilsFittingDetails Copy = Fitting;
 	FPCGUtilsFittingDetails::StaticStruct()->SerializeItem(Ar, &Copy, nullptr);
 }
 UPCGDynMeshRefitBuilderSettings::UPCGDynMeshRefitBuilderSettings()
 {
+	// The default of the legacy whole fitting, which older saves are read against. Keep it.
 	Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;
+	// Nothing is overridden by default, including every Justify axis.
+	Justification.bDoJustifyX = Justification.bDoJustifyY = Justification.bDoJustifyZ = false;
 }
+void UPCGDynMeshRefitBuilderSettings::Serialize(FArchive &Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	Super::Serialize(Ar);
+	// After the saved properties are read, so the saved whole fitting is there to copy. Only for real loads of saved
+	// data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+	    !Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+	    Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::RefitOptInOverrides)
+	{
+		ApplyLegacyWholeFitting();
+	}
+}
+void UPCGDynMeshRefitBuilderSettings::ApplyLegacyWholeFitting()
+{
+	if (bRetarget)
+		return; // Retarget reads only its Target settings, which did not change.
+	ScaleToFit = Fitting.ScaleToFit;
+	Justification = Fitting.Justification;
+	PaddingMin = Fitting.PaddingMin;
+	PaddingMax = Fitting.PaddingMax;
+	LocalTransform = Fitting.LocalTransform;
+	bOverrideScaleToFit = bOverridePaddingMin = bOverridePaddingMax = true;
+	// An older Refit always read Target when something was connected, and used the seed when nothing was.
+	TargetMode = bUseTargetFrame ? EPCGUtilsRefitTarget::TargetBuilder : EPCGUtilsRefitTarget::TargetBuilderIncomingAxes;
+	bAlignToTargetFrame = true;
+}
+TConstArrayView<TPair<FName, FName>> UPCGDynMeshRefitBuilderSettings::GetLegacyOverridePinRenames()
+{
+	static const TArray<TPair<FName, FName>> Renames = []
+	{
+		TArray<TPair<FName, FName>> Result;
+		for (const TCHAR *Axis : {TEXT("JustifyX"), TEXT("JustifyY"), TEXT("JustifyZ")})
+			for (const TCHAR *Member : {TEXT("From"), TEXT("FromValue"), TEXT("To"), TEXT("ToValue")})
+			{
+				const FString Path = FString::Printf(TEXT("Justification/%s/%s"), Axis, Member);
+				Result.Emplace(FName(TEXT("Fitting/") + Path), FName(Path));
+			}
+		return Result;
+	}();
+	return Renames;
+}
+#if WITH_EDITOR
+void UPCGDynMeshRefitBuilderSettings::ApplyDeprecationBeforeUpdatePins(UPCGNode *InOutNode,
+                                                                       TArray<TObjectPtr<UPCGPin>> &InputPins,
+                                                                       TArray<TObjectPtr<UPCGPin>> &OutputPins)
+{
+	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
+	if (!InOutNode)
+		return;
+	// Renaming a pin the node does not have is a no-op, so this is safe on every load.
+	for (const TPair<FName, FName> &Rename : GetLegacyOverridePinRenames())
+		InOutNode->RenameInputPin(Rename.Key, Rename.Value);
+}
+EPCGChangeType UPCGDynMeshRefitBuilderSettings::GetChangeTypeForProperty(const FName &InPropertyName) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
+	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRefitBuilderSettings, TargetMode))
+		ChangeType |= EPCGChangeType::Structural;
+	return ChangeType;
+}
+#endif
 void UPCGDynMeshRefitBuilderSettings::PostLoad()
 {
 	Super::PostLoad();
@@ -192,7 +338,8 @@ TArray<FPCGPinProperties> UPCGDynMeshRefitBuilderSettings::InputPinProperties() 
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace_GetRef(TEXT("Builder"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false)
 	    .SetRequiredPin();
-	Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false);
+	if (UsesTargetPin())
+		Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false);
 	return Pins;
 }
 UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCGContext *Context,
@@ -208,7 +355,7 @@ UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCG
 		    Context, FString::Printf(TEXT("Builder input contains %d recipes; exactly 1 is required."), Sources.Num()));
 		return nullptr;
 	}
-	if (!Context->InputData.GetInputsByPin(TEXT("Target")).IsEmpty())
+	if (UsesTargetPin() && !Context->InputData.GetInputsByPin(TEXT("Target")).IsEmpty())
 	{
 		if (!PCGUtilsDynMeshFactories::GetInputFactories(Context, TEXT("Target"), Targets,
 		                                                 PCGUtilsDynMeshFactories::GetBuilderFactoryTypes()))
@@ -225,10 +372,20 @@ UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCG
 	UPCGDynMeshRefitBuilderData *Result = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshRefitBuilderData>(Context);
 	Result->Source = Sources[0];
 	Result->Target = Targets.IsEmpty() ? nullptr : Targets[0];
+	// Every value comes from the settings above; the saved whole fitting is only the source of the load-time copy.
 	Result->Fitting = Fitting;
+	Result->Fitting.ScaleToFit = ScaleToFit;
+	Result->Fitting.Justification = Justification;
+	Result->Fitting.PaddingMin = PaddingMin;
+	Result->Fitting.PaddingMax = PaddingMax;
 	Result->Fitting.Orientation = Orientation;
+	Result->Fitting.LocalTransform = LocalTransform;
+	Result->bOverrideScaleToFit = bOverrideScaleToFit;
+	Result->bOverridePaddingMin = bOverridePaddingMin;
+	Result->bOverridePaddingMax = bOverridePaddingMax;
+	Result->bAlignToTargetFrame = bAlignToTargetFrame;
 	Result->bRetarget = bRetarget;
-	Result->bUseTargetFrame = bUseTargetFrame;
+	Result->bUseTargetFrame = bRetarget ? bUseTargetFrame : TargetMode == EPCGUtilsRefitTarget::TargetBuilder;
 	if (bRetarget)
 	{
 		Result->Fitting.Orientation = TargetOrientation;

@@ -13,7 +13,9 @@
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -88,12 +90,147 @@ namespace
 		}
 	}
 
+	/** The Copy Transform Orientation that moves along the same axes as Space, so a Constant Offset in Space moves into it unchanged. */
+	EPCGUtilsDynMeshTransformOrientation ArrayOrientationForSpace(EPCGUtilsDynMeshTransformSpace Space)
+	{
+		switch (Space)
+		{
+		case EPCGUtilsDynMeshTransformSpace::World: return EPCGUtilsDynMeshTransformOrientation::World;
+		case EPCGUtilsDynMeshTransformSpace::BuilderLocal: return EPCGUtilsDynMeshTransformOrientation::BuilderLocal;
+		case EPCGUtilsDynMeshTransformSpace::DynMeshLocal:
+		case EPCGUtilsDynMeshTransformSpace::ActorLocal:
+		default: return EPCGUtilsDynMeshTransformOrientation::ActorLocal;
+		}
+	}
+
+	/**
+	 * True when the Orientation's axes are Space's axes in every mode (Builder Local falls back to unturned axes in both),
+	 * so an Offset along Orientation is the same vector as a Constant Offset in Space and can be added to it before the
+	 * step is taken into the mesh, exactly as Constant Offset always was.
+	 */
+	bool ArrayOrientationMatchesSpace(EPCGUtilsDynMeshTransformOrientation Orientation, EPCGUtilsDynMeshTransformSpace Space)
+	{
+		return Orientation == ArrayOrientationForSpace(Space);
+	}
+
+	FVector ArrayMaskedOffset(const FPCGUtilsDynMeshInlineTransform& Transform)
+	{
+		return Transform.bEnabled ? Transform.GetMaskedOffset() : FVector::ZeroVector;
+	}
+
+	/** Disabled, or its masked Rotation is zero and masked Scale one: copies only move. */
+	bool ArrayTransformOnlyMoves(const FPCGUtilsDynMeshInlineTransform& Transform)
+	{
+		return !Transform.bEnabled ||
+			(Transform.GetMaskedRotation().IsZero() && Transform.GetMaskedScale().Equals(FVector::OneVector, 0.0));
+	}
+
+	FPCGUtilsDynMeshTransformFrames MakeArrayTransformFrames(
+		const FPCGUtilsDynMeshProcessInvocation& Invocation,
+		const FPCGUtilsDynMeshInlineTransform& Transform)
+	{
+		FPCGUtilsDynMeshTransformFrames Frames;
+		Frames.bHasBuilderFrame = Invocation.bHasBuilderFrame;
+		Frames.BuilderFrame = Invocation.BuilderFrame;
+		// Only resolved when used: it warns when the mesh has no target actor.
+		if (!Transform.IsIdentity() && (Transform.Pivot == EPCGUtilsDynMeshTransformPivot::WorldOrigin ||
+			Transform.Orientation == EPCGUtilsDynMeshTransformOrientation::World))
+		{
+			Frames.ActorTransform = ResolveArrayActorTransform(Invocation);
+		}
+		return Frames;
+	}
+
+	FPCGUtilsDynMeshTransformTarget ArrayWholeMeshTarget(const UE::Geometry::FDynamicMesh3& Mesh)
+	{
+		FPCGUtilsDynMeshTransformTarget Target;
+		Target.Vertices.Reserve(Mesh.VertexCount());
+		for (const int32 VertexID : Mesh.VertexIndicesItr()) { Target.Vertices.Add(VertexID); }
+		Target.Triangles.Reserve(Mesh.TriangleCount());
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Target.Triangles.Add(TriangleID); }
+		return Target;
+	}
+
+	/**
+	 * Copy Transform's Offset as a vector in mesh coordinates, through the shared inline transform resolver: a positions-only
+	 * copy of the source is moved by the Offset alone (no turn or scale, so the pivot cancels) and the first vertex's
+	 * displacement is read back. Individual Normals uses the whole source's normal here, as Normal does.
+	 */
+	FVector ArrayOffsetInMesh(
+		const UE::Geometry::FDynamicMesh3& Source,
+		const FPCGUtilsDynMeshInlineTransform& Transform,
+		const FPCGUtilsDynMeshTransformFrames& Frames,
+		FString& OutNote)
+	{
+		if (ArrayMaskedOffset(Transform).IsZero()) { return FVector::ZeroVector; }
+		FPCGUtilsDynMeshInlineTransform MoveOnly = Transform;
+		MoveOnly.Rotation = FRotator::ZeroRotator;
+		MoveOnly.Scale = FVector::OneVector;
+		if (MoveOnly.Orientation == EPCGUtilsDynMeshTransformOrientation::IndividualNormals)
+		{
+			MoveOnly.Orientation = EPCGUtilsDynMeshTransformOrientation::Normal;
+		}
+		if (MoveOnly.Pivot == EPCGUtilsDynMeshTransformPivot::IndividualOrigins)
+		{
+			MoveOnly.Pivot = EPCGUtilsDynMeshTransformPivot::SelectionBounds;
+		}
+		UE::Geometry::FDynamicMesh3 Probe;
+		Probe.Copy(Source, false, false, false, false);
+		const FPCGUtilsDynMeshTransformTarget Target = ArrayWholeMeshTarget(Probe);
+		if (Target.Vertices.IsEmpty()) { return FVector::ZeroVector; }
+		const FVector Before(Probe.GetVertex(Target.Vertices[0]));
+		PCGUtilsDynMeshInlineTransforms::Apply(Probe, Target, MoveOnly, Frames, 1.0, &OutNote);
+		return FVector(Probe.GetVertex(Target.Vertices[0])) - Before;
+	}
+
+	/**
+	 * Count mode with a Copy Transform that turns, scales, or moves islands apart: each copy is made from the previous one
+	 * by the shared inline transform (pivot and orientation resolved on that copy), then moved by StepMesh (Relative and
+	 * legacy Constant Offset, already in mesh coordinates), and appended. Vertex IDs never change, so one target serves
+	 * every copy.
+	 */
+	void AppendCumulativeArrayCopies(
+		const FPCGUtilsDynMeshProcessInvocation& Invocation,
+		const FPCGUtilsDynMeshArrayOperation& Operation,
+		const UE::Geometry::FDynamicMesh3& SourceMesh,
+		const FVector& StepMesh,
+		UDynamicMesh* TargetMesh,
+		FString& OutNote)
+	{
+		UDynamicMesh* Current = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Invocation.Context);
+		Current->SetMesh(SourceMesh);
+		const FPCGUtilsDynMeshTransformTarget Target = ArrayWholeMeshTarget(SourceMesh);
+		const FPCGUtilsDynMeshTransformFrames Frames = MakeArrayTransformFrames(Invocation, Operation.CopyTransform);
+		const FVector Scale = Operation.CopyTransform.GetMaskedScale();
+		const bool bMirrors = Operation.CopyTransform.bEnabled && Scale.X * Scale.Y * Scale.Z < 0.0;
+		for (int32 CopyIndex = 1; CopyIndex < Operation.Count; ++CopyIndex)
+		{
+			Current->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh)
+			{
+				PCGUtilsDynMeshInlineTransforms::Apply(Mesh, Target, Operation.CopyTransform, Frames, 1.0, &OutNote);
+				if (bMirrors)
+				{
+					// The normals Apply recomputed follow the mirrored winding (inward); flipping both points the copy outward.
+					Mesh.ReverseOrientation(true);
+				}
+				if (!StepMesh.IsZero())
+				{
+					for (const int32 VertexID : Target.Vertices)
+					{
+						Mesh.SetVertex(VertexID, Mesh.GetVertex(VertexID) + FVector3d(StepMesh));
+					}
+				}
+			}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
+			UGeometryScriptLibrary_MeshBasicEditFunctions::AppendMeshTransformed(
+				TargetMesh, Current, { FTransform::Identity }, FTransform::Identity);
+		}
+	}
+
 	bool AddBoundsTransforms(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		const FPCGUtilsDynMeshArrayOperation& Operation,
 		const UE::Geometry::FDynamicMesh3& SourceMesh,
-		const FTransform& ArrayFrame,
-		const FVector& ArrayStep,
+		const FVector& StepMesh,
 		TArray<FTransform>& OutTransforms)
 	{
 		const FTransform ActorTransform = ResolveArrayActorTransform(Invocation);
@@ -114,12 +251,11 @@ namespace
 			}
 		}
 
-		const FVector StepMesh = ArrayFrame.TransformVector(ArrayStep);
 		const FVector StepBounds = BoundsFrame.InverseTransformVector(StepMesh);
 		if (StepBounds.IsNearlyZero())
 		{
 			PCGLog::LogErrorOnGraph(
-				LOCTEXT("ZeroBoundsOffset", "DynMesh Array Bounds mode requires Relative Offset plus Constant Offset to produce a non-zero translation."),
+				LOCTEXT("ZeroBoundsOffset", "DynMesh Array Bounds mode requires a non-zero step: Relative Offset plus Copy Transform Offset (plus the legacy Constant Offset) add up to zero."),
 				Invocation.Context);
 			return false;
 		}
@@ -202,8 +338,9 @@ FText UPCGDynMeshArraySettings::GetDefaultNodeTitle() const
 FText UPCGDynMeshArraySettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("NodeTooltip",
-		"Duplicates a DynMesh using Blender-style constant/relative offsets, point transforms, spline frames, or "
-		"as many copies as fit in an oriented point bound. Supports immediate DynMesh and deferred Builder pipelines.");
+		"Duplicates a DynMesh: a count of copies, each moved, turned and scaled from the one before (Relative Offset and "
+		"Copy Transform), copies at point transforms or spline frames, or as many copies as fit in an oriented point bound. "
+		"Supports immediate DynMesh and deferred Builder pipelines.");
 }
 
 FString UPCGDynMeshArraySettings::GetAdditionalTitleInformation() const
@@ -211,6 +348,51 @@ FString UPCGDynMeshArraySettings::GetAdditionalTitleInformation() const
 	return UEnum::GetDisplayValueAsText(Mode).ToString();
 }
 #endif
+
+UPCGDynMeshArraySettings::UPCGDynMeshArraySettings()
+{
+	// On, and identity, so Offset, Rotation and Scale are editable straight away; an identity transform changes nothing.
+	CopyTransform.bEnabled = true;
+	// Each copy's own bounding-box centre: shrinking copies stay concentric (see the CopyTransform tooltip).
+	CopyTransform.Pivot = EPCGUtilsDynMeshTransformPivot::SelectionBounds;
+	CopyTransform.PivotAnchor = FVector(0.5);
+	// The same default frame as Space, so Offset turns with the seed as Relative Offset does.
+	CopyTransform.Orientation = EPCGUtilsDynMeshTransformOrientation::BuilderLocal;
+}
+
+void UPCGDynMeshArraySettings::PostLoad()
+{
+	Super::PostLoad();
+	if (HasAnyFlags(RF_ClassDefaultObject) ||
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) >= FPCGUtilsCustomVersion::ArrayInlineTransform)
+	{
+		return;
+	}
+	// The node is the settings' outer; its pins are serialized before any object in the package is post-loaded.
+	const UPCGNode* Node = Cast<UPCGNode>(GetOuter());
+	const bool bOffsetWired = Node && Node->IsInputPinConnected(GET_MEMBER_NAME_CHECKED(UPCGDynMeshArraySettings, ConstantOffset));
+	const bool bSpaceWired = Node && Node->IsInputPinConnected(GET_MEMBER_NAME_CHECKED(UPCGDynMeshArraySettings, Space));
+	ApplyLegacyConstantOffsetLoad(bOffsetWired, bSpaceWired);
+}
+
+bool UPCGDynMeshArraySettings::ApplyLegacyConstantOffsetLoad(bool bConstantOffsetOverrideWired, bool bSpaceOverrideWired)
+{
+	// Nothing to move; and an Offset that is already set was authored after this version (an older package can still
+	// post-load a node pasted into it), so it is left alone with its own Orientation.
+	if (bConstantOffsetOverrideWired || bSpaceOverrideWired || ConstantOffset.IsZero() || !CopyTransform.Offset.IsZero())
+	{
+		return false;
+	}
+	// Copy Transform did not exist before this version, so it holds its defaults: enabled, Offset zero, all axes on. The
+	// Orientation that moves along Space's axes makes the Offset the same vector the Constant Offset was.
+	CopyTransform.bEnabled = true;
+	CopyTransform.OffsetAxes = static_cast<int32>(
+		EPCGUtilsElementAxisFlags::X | EPCGUtilsElementAxisFlags::Y | EPCGUtilsElementAxisFlags::Z);
+	CopyTransform.Orientation = ArrayOrientationForSpace(Space);
+	CopyTransform.Offset = ConstantOffset;
+	ConstantOffset = FVector::ZeroVector;
+	return true;
+}
 
 bool UPCGDynMeshArraySettings::GetRequiredSelectionDomain(
 	UE::Geometry::EGeometryElementType& OutElementType) const
@@ -262,6 +444,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshArraySettings::Cre
 	Operation->Count = Count;
 	Operation->ConstantOffset = ConstantOffset;
 	Operation->RelativeOffset = RelativeOffset;
+	Operation->CopyTransform = CopyTransform;
 	Operation->Space = Space;
 	Operation->bKeepOriginal = bKeepOriginal;
 	Operation->SplineSpacing = SplineSpacing;
@@ -276,6 +459,33 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshArraySettings::Cre
 			LOCTEXT("InvalidMaxCopies", "DynMesh Array requires Max Copies to be at least 1."), InContext);
 		Operation->bIsValid = false;
 		return Operation;
+	}
+
+	if ((Mode == EPCGUtilsDynMeshArrayMode::Count || Mode == EPCGUtilsDynMeshArrayMode::FitBounds) && CopyTransform.bEnabled)
+	{
+		struct FNamedVector { const TCHAR* Name; FVector Value; };
+		const FNamedVector Checked[] = {
+			{ TEXT("Offset"), CopyTransform.Offset },
+			{ TEXT("Rotation"), CopyTransform.Rotation.Euler() },
+			{ TEXT("Scale"), CopyTransform.Scale },
+			{ TEXT("Pivot Anchor"), CopyTransform.PivotAnchor } };
+		for (const FNamedVector& Entry : Checked)
+		{
+			if (Entry.Value.ContainsNaN())
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("NonFiniteCopyTransform", "DynMesh Array Copy Transform {0} must be finite; received {1}."),
+					FText::FromString(Entry.Name), FText::FromString(Entry.Value.ToString())), InContext);
+				Operation->bIsValid = false;
+				return Operation;
+			}
+		}
+		if (Mode == EPCGUtilsDynMeshArrayMode::FitBounds && !ArrayTransformOnlyMoves(CopyTransform))
+		{
+			PCGLog::LogWarningOnGraph(
+				LOCTEXT("FitBoundsIgnoresTurnScale", "DynMesh Array Fit Bounds mode steps by Copy Transform Offset only; its Rotation and Scale are ignored. Use Count mode to turn or scale copies."),
+				InContext);
+		}
 	}
 
 	if (Mode == EPCGUtilsDynMeshArrayMode::Count)
@@ -464,14 +674,48 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 	TemplateMesh->SetMesh(*SourceMesh);
 	const FTransform ArrayFrame = ResolveArraySpaceFrame(Invocation, Space, *SourceMesh);
 	const FBox ArrayBounds = ComputeBoundsInFrame(*SourceMesh, ArrayFrame);
+	// The legacy step: Relative Offset and Constant Offset, both in Space.
 	const FVector Step = ConstantOffset + RelativeOffset * ArrayBounds.GetSize();
+	const FVector Offset = ArrayMaskedOffset(CopyTransform);
+	// An Offset along Space's own axes (or none) joins the Space step and goes through the same closed form as before, so
+	// nodes whose Constant Offset moved into Copy Transform on load give the same mesh. Otherwise it is resolved into mesh
+	// coordinates by the shared inline transform and added there.
+	const bool bOffsetInSpace = Offset.IsZero() || ArrayOrientationMatchesSpace(CopyTransform.Orientation, Space);
+	FString TransformNote;
+	auto StepInMesh = [&]() -> FVector
+	{
+		return bOffsetInSpace
+			? ArrayFrame.TransformVector(Step + Offset)
+			: ArrayFrame.TransformVector(Step) + ArrayOffsetInMesh(
+				*SourceMesh, CopyTransform, MakeArrayTransformFrames(Invocation, CopyTransform), TransformNote);
+	};
 	TArray<FTransform> CopyTransforms;
 	bool bResetToPlacements = false;
+	bool bAppendedCumulative = false;
 
 	switch (Mode)
 	{
 	case EPCGUtilsDynMeshArrayMode::Count:
-		AddCountTransforms(Count, Step, ArrayFrame, CopyTransforms);
+		if (!ArrayTransformOnlyMoves(CopyTransform) ||
+			(CopyTransform.Orientation == EPCGUtilsDynMeshTransformOrientation::IndividualNormals && !Offset.IsZero()))
+		{
+			// Turns, scales, or moves islands apart: built copy by copy from the previous one.
+			AppendCumulativeArrayCopies(Invocation, *this, *SourceMesh, ArrayFrame.TransformVector(Step), TargetMesh, TransformNote);
+			bAppendedCumulative = true;
+		}
+		else if (bOffsetInSpace)
+		{
+			AddCountTransforms(Count, Step + Offset, ArrayFrame, CopyTransforms);
+		}
+		else
+		{
+			const FVector StepMesh = StepInMesh();
+			CopyTransforms.Reserve(FMath::Max(0, Count - 1));
+			for (int32 CopyIndex = 1; CopyIndex < Count; ++CopyIndex)
+			{
+				CopyTransforms.Add(FTransform(StepMesh * CopyIndex));
+			}
+		}
 		break;
 
 	case EPCGUtilsDynMeshArrayMode::Points:
@@ -512,7 +756,7 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 	case EPCGUtilsDynMeshArrayMode::FitBounds:
 		bResetToPlacements = true;
 		if (!Bounds.bIsSet || !AddBoundsTransforms(
-			Invocation, *this, *SourceMesh, ArrayFrame, Step, CopyTransforms))
+			Invocation, *this, *SourceMesh, StepInMesh(), CopyTransforms))
 		{
 			OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
 			return FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle);
@@ -524,10 +768,16 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 	{
 		TargetMesh->Reset();
 	}
-	if (!CopyTransforms.IsEmpty())
+	if (!bAppendedCumulative && !CopyTransforms.IsEmpty())
 	{
 		UGeometryScriptLibrary_MeshBasicEditFunctions::AppendMeshTransformed(
 			TargetMesh, TemplateMesh, CopyTransforms, FTransform::Identity);
+	}
+	if (!TransformNote.IsEmpty())
+	{
+		PCGLog::LogWarningOnGraph(FText::Format(
+			LOCTEXT("CopyTransformNote", "DynMesh Array Copy Transform: {0}."), FText::FromString(TransformNote)),
+			Invocation.Context);
 	}
 
 	if (!FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle))

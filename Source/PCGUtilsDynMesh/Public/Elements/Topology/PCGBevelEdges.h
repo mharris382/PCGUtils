@@ -67,11 +67,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Clamping", meta=(PCG_Overridable, EditCondition="bClampOverlap", EditConditionHides))
 	FPCGUtilsInputShorthandDoubleAbs MinimumBevelDistance;
 
-	/** Restrict the incoming edge selection to edges passing a comparison of their adjacent face normals.
-	 * Boundary edges and degenerate faces are excluded while enabled. Off preserves the incoming selection.
+	/** Restrict the incoming edge selection to edges passing a comparison of their adjacent face normals, so flat
+	 * triangulation edges are not beveled. Boundary edges and degenerate faces are excluded while enabled. Off preserves
+	 * the incoming selection. On by default since 2026-12-11; nodes saved before then load with it off.
+	 * Runs as a Select | By Face Angle Selector ANDed with the incoming selection and the Selector pin.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
-	bool bFilterByFaceAngle = false;
+	bool bFilterByFaceAngle = true;
 
 	/** Same normal-agreement comparison and visual preview as Select By Normal, applied between adjacent faces.
 	 * Default Less or Equal at 45 degrees with Unsigned Comparison keeps unsigned normal differences of at least
@@ -186,6 +188,15 @@ public:
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
 	virtual bool SupportsInlineTransform() const override { return true; }
 
+	/** Filter By Face Angle, as a Select | By Face Angle Selector built from Face Normal Comparison. */
+	virtual bool CreateInlineSelectors(FPCGContext* InContext,
+		TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& OutSelectors) const override;
+
+	//~Begin UObject interface
+	/** Nodes saved before FPCGUtilsCustomVersion::BevelFaceAngleFilterOnByDefault load with Filter By Face Angle off. */
+	virtual void Serialize(FArchive& Ar) override;
+	//~End UObject interface
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* InContext) const override;
 	virtual FName GetMainInputPinLabel() const override;
@@ -211,9 +222,8 @@ public:
 	double MinimumBevelDistance = 0.001;
 	bool bClampOverlap = true;
 	EPCGUtilsDynMeshAmountClampMode ClampMode = EPCGUtilsDynMeshAmountClampMode::Regional;
-	bool bFilterByFaceAngle = false;
-	FPCGUtilsDotComparison FaceAngleComparison;
-	double FaceAngleThresholdDot = 1.0;
+	// Filter By Face Angle is not here: it is the node's inline Selector, so the selection this operation receives is
+	// already filtered (UPCGBevelEdgesSettings::CreateInlineSelectors).
 	bool bFilterByEdgeLength = false;
 	/** Per-input source of the factor; in @Data mode Execute resolves it into MinimumEdgeLengthFactor on a local copy. */
 	FPCGUtilsInputShorthandDoubleAbs MinimumEdgeLengthFactorInput;

@@ -6,6 +6,7 @@
 // different set as a Builder than on the realised mesh.
 
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 
@@ -1661,6 +1662,169 @@ bool FPCGUtilsBuilderParityIterationsCrcTest::RunTest(const FString&)
 	};
 	const uint32 BevelBase = BevelCrc();
 	TestEqual(TEXT("Bevel: an unchanged rebuild has the same CRC"), BevelCrc(), BevelBase);
+	return true;
+}
+
+// The designer's 2026-12-11 column (PCGUtils Example Project, ColumnBuilder): Builder | Cylinder unioned with a
+// Builder | Torus, cut in half and mirrored. Each leaf has its own fitting, so the two are placed separately per seed.
+namespace PCGUtilsDynMeshBuilderParityTests
+{
+	const UPCGUtilsDynMeshBuilderFactoryData* ColumnCylinder()
+	{
+		UPCGCylinderBuilderSettings* Cylinder = NewObject<UPCGCylinderBuilderSettings>();
+		Cylinder->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Individual;
+		Cylinder->Fitting.ScaleToFit.ScaleToFitX = EPCGUtilsScaleToFit::Fill;
+		Cylinder->Fitting.ScaleToFit.ScaleToFitY = EPCGUtilsScaleToFit::Fill;
+		Cylinder->Fitting.ScaleToFit.ScaleToFitZ = EPCGUtilsScaleToFit::Fill;
+		Cylinder->Fitting.PaddingMin = FVector(10.0, 10.0, 20.0);
+		Cylinder->Fitting.PaddingMax = FVector(10.0, 10.0, 20.0);
+		return Cast<UPCGUtilsDynMeshBuilderFactoryData>(Cylinder->CreateFactory(nullptr));
+	}
+
+	const UPCGUtilsDynMeshBuilderFactoryData* ColumnTorus()
+	{
+		UPCGTorusBuilderSettings* Torus = NewObject<UPCGTorusBuilderSettings>();
+		Torus->MajorRadius = 55.f;
+		Torus->MinorRadius = 5.5f;
+		Torus->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Individual;
+		Torus->Fitting.ScaleToFit.ScaleToFitX = EPCGUtilsScaleToFit::Fill;
+		Torus->Fitting.ScaleToFit.ScaleToFitY = EPCGUtilsScaleToFit::Fill;
+		Torus->Fitting.Justification.JustifyZ.From = EPCGUtilsJustifyFrom::Min;
+		Torus->Fitting.PaddingMin = FVector(5.0, 5.0, 20.0);
+		Torus->Fitting.PaddingMax = FVector(5.0, 5.0, 20.0);
+		return Cast<UPCGUtilsDynMeshBuilderFactoryData>(Torus->CreateFactory(nullptr));
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderParityColumnTest,
+	"PCGUtils.DynMesh.BuilderParity.Column.CylinderTorusCutMirror", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderParityColumnTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshBuilderParityTests;
+	auto Chain = [](bool bBoolean, bool bCut, bool bMirror)
+	{
+		TArray<FStep> Steps;
+		if (bBoolean)
+		{
+			UPCGDynMeshBooleanSettings* Boolean = NewObject<UPCGDynMeshBooleanSettings>();
+			Boolean->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+			Steps.Add(BooleanStep(Boolean, ColumnTorus()));
+		}
+		if (bCut)
+		{
+			UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>();
+			Cut->TransformMode = EPCGUtilsPlaneTransformMode::BoundsRelative;
+			Steps.Add(MakeStep(Cut));
+		}
+		if (bMirror)
+		{
+			UPCGDynMeshMirrorSettings* Mirror = NewObject<UPCGDynMeshMirrorSettings>();
+			Mirror->PlanePlacement = EPCGUtilsPlaneTransformMode::BoundsRelative;
+			Mirror->PlaneAnchor = EPCGUtilsJustifyFrom::Max;
+			Steps.Add(MakeStep(Mirror));
+		}
+		return Steps;
+	};
+	// Unrotated and turned seeds. The third default seed (non-uniform scale with a turn on every axis) is left out: there
+	// Mirror in Builder Local uses the Builder's rigid frame, which a realised mesh no longer has, so the two runs
+	// differ by design of that space (see Docs/PCGUtilsDynMesh.md, Mirror).
+	FOptions Options;
+	Options.SeedBounds = FBox(FVector(-50.0, -50.0, -150.0), FVector(50.0, 50.0, 150.0));
+	const TArray<FTransform> AllSeeds = DefaultSeeds();
+	Options.SeedTransforms = { AllSeeds[0], AllSeeds[1] };
+	struct FCase { const TCHAR* Name; bool bBoolean, bCut, bMirror; };
+	for (const FCase& Case : { FCase{ TEXT("cylinder only"), false, false, false }, FCase{ TEXT("boolean"), true, false, false },
+		FCase{ TEXT("boolean, cut"), true, true, false }, FCase{ TEXT("boolean, cut, mirror"), true, true, true },
+		FCase{ TEXT("cut, mirror"), false, true, true } })
+	{
+		const FReport Report = Run(ColumnCylinder(), Chain(Case.bBoolean, Case.bCut, Case.bMirror), Options);
+		FString Counts;
+		for (const FSeedResult& Seed : Report.Seeds) { Counts += FString::Printf(TEXT(" %d/%d"), Seed.BuilderTriangles, Seed.ImmediateTriangles); }
+		AddInfo(FString::Printf(TEXT("COLUMN %s: triangles (builder/realised first)%s; %s"), Case.Name, *Counts, *Report.Summary()));
+		for (const FString& Note : Report.Notes) { AddInfo(FString::Printf(TEXT("COLUMN note: %s"), *Note)); }
+		TestTrue(FString::Printf(TEXT("%s: same mesh as a Builder and realised first"), Case.Name), Report.Matches());
+
+		FOptions NoSeeds;
+		NoSeeds.bNoSeeds = true;
+		const FReport Authored = Run(ColumnCylinder(), Chain(Case.bBoolean, Case.bCut, Case.bMirror), NoSeeds);
+		AddInfo(FString::Printf(TEXT("COLUMN %s, no seeds: triangles %d/%d; %s"), Case.Name,
+			Authored.Seeds.Num() ? Authored.Seeds[0].BuilderTriangles : -1, Authored.Seeds.Num() ? Authored.Seeds[0].ImmediateTriangles : -1, *Authored.Summary()));
+		TestTrue(FString::Printf(TEXT("%s, No Seeds: same mesh as a Builder and realised first"), Case.Name), Authored.Matches());
+	}
+	return true;
+}
+
+// Seed Scale on Realize Builders (2026-12-11): Apply To Bounds fits the scaled box and leaves the mesh unscaled, Scale
+// Mesh fits the unscaled bounds and scales the result (the behaviour before).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsBuilderRealizeSeedScaleTest,
+	"PCGUtils.DynMesh.Builder.Realize.SeedScale", PCGUtilsDynMeshBuilderParityTests::Flags)
+bool FPCGUtilsBuilderRealizeSeedScaleTest::RunTest(const FString&)
+{
+	// A box filling its seed, inset 10 cm on every side.
+	UPCGBoxBuilderSettings* Box = NewObject<UPCGBoxBuilderSettings>();
+	Box->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Uniform;
+	Box->Fitting.ScaleToFit.ScaleToFit = EPCGUtilsScaleToFit::Fill;
+	Box->Fitting.PaddingMin = Box->Fitting.PaddingMax = FVector(10.0);
+	const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Box->CreateFactory(nullptr));
+	if (!TestNotNull(TEXT("Box Builder"), Builder)) { return false; }
+
+	auto Realize = [&](const FVector& Scale, TOptional<EPCGUtilsDynMeshSeedScaleHandling> SeedScale) -> FBox
+	{
+		UPCGPointArrayData* Seeds = NewObject<UPCGPointArrayData>();
+		Seeds->SetNumPoints(1, /*bInitializeValues=*/false);
+		Seeds->AllocateProperties(EPCGPointNativeProperties::All);
+		FPCGPointValueRanges Ranges(Seeds, false);
+		FPCGPoint Point{};
+		Point.Transform = FTransform(FQuat::Identity, FVector(1000.0, 0.0, 0.0), Scale);
+		Point.SetLocalBounds(FBox(FVector(-50.0), FVector(50.0)));
+		Ranges.SetFromPoint(0, Point);
+
+		FPCGContext Context;
+		FPCGTaggedData& SeedInput = Context.InputData.TaggedData.Emplace_GetRef();
+		SeedInput.Pin = PCGDynMeshRealizeBuildersConstants::SeedsPin;
+		SeedInput.Data = Seeds;
+		FPCGTaggedData& BuilderInput = Context.InputData.TaggedData.Emplace_GetRef();
+		BuilderInput.Pin = PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin;
+		BuilderInput.Data = Builder;
+		if (SeedScale.IsSet())
+		{
+			PCGUtilsDynMeshBuilderRealization::Realize(&Context, /*bConvertSeedsToLocalSpace=*/false,
+				EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Seed Scale test")), nullptr, SeedScale.GetValue());
+		}
+		else
+		{
+			// The call older code makes, with no Seed Scale argument.
+			PCGUtilsDynMeshBuilderRealization::Realize(&Context, /*bConvertSeedsToLocalSpace=*/false,
+				EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Seed Scale test")));
+		}
+		const UPCGDynamicMeshData* Mesh = Context.OutputData.TaggedData.IsEmpty() ? nullptr : Cast<UPCGDynamicMeshData>(Context.OutputData.TaggedData[0].Data);
+		if (!Mesh || !Mesh->GetDynamicMesh()) { return FBox(ForceInit); }
+		const UE::Geometry::FAxisAlignedBox3d Bounds = Mesh->GetDynamicMesh()->GetMeshRef().GetBounds(true);
+		return FBox(FVector(Bounds.Min), FVector(Bounds.Max));
+	};
+	auto Near = [](const FBox& Box, const FVector& Min, const FVector& Max) { return Box.IsValid && Box.Min.Equals(Min, 1e-2) && Box.Max.Equals(Max, 1e-2); };
+
+	const FVector Scale(3.0, 1.0, 2.0);
+	// Apply To Bounds: the seed box is 300 x 100 x 200, and the 10 cm inset stays 10 cm on every axis.
+	const FBox ToBounds = Realize(Scale, EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds);
+	TestTrue(FString::Printf(TEXT("Apply To Bounds: box is the scaled seed inset by 10 cm (got %s)"), *ToBounds.ToString()),
+		Near(ToBounds, FVector(1000.0 - 140.0, -40.0, -90.0), FVector(1000.0 + 140.0, 40.0, 90.0)));
+	// Scale Mesh: the box fits the unscaled seed inset by 10 cm (80 cm), then the seed's scale stretches it, inset included.
+	const FBox ScaledMesh = Realize(Scale, EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh);
+	TestTrue(FString::Printf(TEXT("Scale Mesh: box is the 80 cm fit scaled by the seed (got %s)"), *ScaledMesh.ToString()),
+		Near(ScaledMesh, FVector(1000.0 - 120.0, -40.0, -80.0), FVector(1000.0 + 120.0, 40.0, 80.0)));
+	const FBox Legacy = Realize(Scale, {});
+	TestTrue(TEXT("A caller that passes no Seed Scale keeps Scale Mesh"), Near(Legacy, ScaledMesh.Min, ScaledMesh.Max));
+	// A negative scale keeps a valid box (and no longer mirrors).
+	const FBox Negative = Realize(FVector(-3.0, 1.0, 2.0), EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds);
+	TestTrue(FString::Printf(TEXT("Apply To Bounds with a negative X scale gives the same box (got %s)"), *Negative.ToString()), Near(Negative, ToBounds.Min, ToBounds.Max));
+	// An unscaled seed is the same either way.
+	const FBox UnscaledA = Realize(FVector::OneVector, EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds);
+	const FBox UnscaledB = Realize(FVector::OneVector, EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh);
+	TestTrue(TEXT("Unscaled seed: both modes agree"), Near(UnscaledA, UnscaledB.Min, UnscaledB.Max));
+
+	TestTrue(TEXT("New Realize Builders nodes default to Apply To Bounds"),
+		NewObject<UPCGDynMeshRealizeBuildersSettings>()->SeedScale == EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds);
 	return true;
 }
 

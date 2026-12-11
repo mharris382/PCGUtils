@@ -5,6 +5,7 @@
 // GC | Apply Points By Bone.
 
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_AUTOMATION_TESTS
 

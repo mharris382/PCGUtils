@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 // These tests cover the snapshot Selection Outputs (element IDs routed by mesh identity), which since 2026-12-07 only
 // nodes saved before then with Output Selectors on keep (Snapshot Selection Outputs (Legacy)). New nodes use the

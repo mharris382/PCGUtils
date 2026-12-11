@@ -1,5 +1,6 @@
 // Copyright Max Harris
 #include "Elements/PCGGeometryCollectionDataflow.h"
+#include "UObject/Package.h"
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "PCGContext.h"

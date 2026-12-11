@@ -120,6 +120,36 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		BuilderScaleToFitOffByDefault,
 
+		/**
+		 * Builder | Refit overrides only the fitting settings ticked on it (2026-12-11). Refit nodes saved before this
+		 * replaced the whole fitting, so they load with every override on.
+		 */
+		RefitOptInOverrides,
+
+		/**
+		 * DynMesh | Array places copies with the shared inline transform (move, rotate, scale) (2026-12-11). Nodes saved
+		 * before this carry their offset settings over unchanged.
+		 */
+		ArrayInlineTransform,
+
+		/**
+		 * DynMesh | To GC: Split Islands became one top-level toggle with its other settings grouped under it
+		 * (2026-12-11). Nodes saved before this keep their saved values.
+		 */
+		GCSplitIslandsToggle,
+
+		/**
+		 * DynMesh | Bevel Edges: Filter By Face Angle is on by default (2026-12-11). Nodes saved before this never wrote
+		 * the old default (off), so they load with it off.
+		 */
+		BevelFaceAngleFilterOnByDefault,
+
+		/**
+		 * DynMesh | Realize Builders applies each seed's scale to its bounds by default (2026-12-11). Nodes saved before
+		 * this keep scaling the built mesh by the seed's scale.
+		 */
+		RealizeBuildersScaleToBounds,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

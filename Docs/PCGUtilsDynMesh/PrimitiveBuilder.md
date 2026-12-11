@@ -365,7 +365,9 @@ deliver the win described above.
 ## Realised without seeds (2026-12-08)
 
 `DynMesh | Realize Builders` in `No Seeds` mode, `DynMesh | To Points` and `DynMesh | Apply Points By Vertex ID` on a
-Builder, and the editor Builder preview all build a Builder as authored, with no seed point. In that case a leaf
+Builder, and the editor Builder preview in its As Authored mode all build a Builder as authored, with no seed point.
+(Since 2026-12-11 the editor preview builds on a preview seed by default, so fitting applies there; see Debugging
+selections and Builders in `PCGUtilsDynMesh.md`.) In that case a leaf
 (every primitive, Star, Static Mesh) does the following:
 
 - It is placed at `Origin * Local Transform`. Origin is the identity for Actor Local, or the world origin in

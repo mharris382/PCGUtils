@@ -37,11 +37,11 @@ namespace PCGUtilsDynMeshDisplay
 	};
 
 	/**
-	 * Builds Builder once as authored, exactly as Realize Builders in No Seeds mode with Space Actor Local does
-	 * (PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext), and keeps the active selection Realize Builders
-	 * drops. Leaves keep their authored size; only a Refit or Retarget with no Target fits, to the fallback box
-	 * (GetAuthoredFallbackBounds). Never crashes on a broken
-	 * Builder: a failure comes back as bBuilt false with the reason in Messages.
+	 * Builds Builder once for display, as the Builder Preview project setting says (UPCGUtilsDynMeshSettings):
+	 * Fitted To Preview Seed (default) builds it for one unrotated seed at the origin with Builder Preview Seed Size as
+	 * its bounds, exactly as Realize Builders does with Convert Seeds To Local Space off; As Authored builds it with no
+	 * seed, exactly as Realize Builders in No Seeds mode, Actor Local, does. Keeps the active selection Realize Builders
+	 * drops. Never crashes on a broken Builder: a failure comes back as bBuilt false with the reason in Messages.
 	 */
 	FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
 

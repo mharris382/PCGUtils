@@ -5,8 +5,11 @@
 #include "Utils/PCGLogErrors.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "Operations/MeshBevel.h"
+#include "Elements/Selections/PCGDynMeshFaceAngleSelection.h"
 #include "Geometry/PCGUtilsDynMeshFaceAngles.h"
 #include "Geometry/PCGUtilsDynMeshBevelClamp.h"
+#include "Helpers/PCGUtilsParallelInputs.h"
+#include "PCGUtilsCustomVersion.h"
 
 #define LOCTEXT_NAMESPACE "PCGBevelEdges"
 
@@ -106,7 +109,7 @@ FText UPCGBevelEdgesSettings::GetDefaultNodeTitle() const
 
 FText UPCGBevelEdgesSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Bevels a DynMesh edge selection, or every edge when a bare mesh is supplied. Clamp Overlap reduces excessive distances at individual endpoints in Per Vertex mode by default, keeping full width elsewhere; Minimum Bevel Distance controls when unusable incident edges are omitted and the remaining selection rebuilt. Selection Island and Whole Mesh offer uniform amounts. Filter By Face Angle optionally removes edges that fail an adjacent-face normal comparison; the default threshold keeps unsigned face-normal differences of at least 45 degrees. Filter By Edge Length optionally removes runs of edges shorter than a factor of the bevel distance before Clamp Overlap, so they cannot shrink the bevel elsewhere. Distance and angle thresholds can be constants or per-mesh @Data values. Newly created bevel faces become the result selection. Can assign a named result PolyGroup and emit a reusable Selector on Result. Builder inputs require constant distance, enabled minimum distance, length factor and angle thresholds. Point Fillet and Edge Fillet outputs separate the corner patches from the edge strips.");
+	return LOCTEXT("Tooltip", "Bevels a DynMesh edge selection, or every edge when a bare mesh is supplied (every creased edge while Filter By Face Angle is on).Clamp Overlap reduces excessive distances at individual endpoints in Per Vertex mode by default, keeping full width elsewhere; Minimum Bevel Distance controls when unusable incident edges are omitted and the remaining selection rebuilt. Selection Island and Whole Mesh offer uniform amounts. Filter By Face Angle (on by default) removes edges that fail an adjacent-face normal comparison, so flat triangulation edges are left alone; the default threshold keeps unsigned face-normal differences of at least 45 degrees. Filter By Edge Length optionally removes runs of edges shorter than a factor of the bevel distance before Clamp Overlap, so they cannot shrink the bevel elsewhere. Distance and angle thresholds can be constants or per-mesh @Data values. Newly created bevel faces become the result selection. Can assign a named result PolyGroup and emit a reusable Selector on Result. Builder inputs require constant distance, enabled minimum distance, length factor and angle thresholds. Point Fillet and Edge Fillet outputs separate the corner patches from the edge strips.");
 }
 
 EPCGChangeType UPCGBevelEdgesSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
@@ -138,6 +141,38 @@ FText UPCGBevelEdgesSettings::GetBuilderInputRejectionReason() const
 	if (bFilterByFaceAngle && FaceAngleComparison.ThresholdInput == EPCGUtilsPointInputValueType::Attribute)
 	{ return LOCTEXT("AngleBuilderRejected", "Bevel Edges reads the Face Normal Comparison threshold from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or use a constant angle threshold."); }
 	return LOCTEXT("BuilderRejected", "Bevel Edges reads Bevel Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Bevel Distance to Constant.");
+}
+
+void UPCGBevelEdgesSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Filter By Face Angle became on by default. A node saved before then never wrote the old default (off), so it is put
+	// back here, before the saved properties are read; a value the node did save (on) then overrides it. Only for real
+	// loads of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BevelFaceAngleFilterOnByDefault)
+	{
+		bFilterByFaceAngle = false;
+	}
+	Super::Serialize(Ar);
+}
+
+bool UPCGBevelEdgesSettings::CreateInlineSelectors(FPCGContext* InContext,
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& OutSelectors) const
+{
+	if (!bFilterByFaceAngle) { return true; }
+	// The same predicate as a Select | By Face Angle node with this comparison and its other settings at their defaults:
+	// Fold Any, no Invert, Selection Domain Auto (edges natively, which is Bevel's required domain, so no conversion).
+	UPCGDynMeshFaceAngleSelectionFactoryData* FaceAngle = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshFaceAngleSelectionFactoryData>(InContext);
+	FaceAngle->Comparison = FaceAngleComparison;
+	FaceAngle->Fold = EPCGUtilsDynMeshEdgeFold::Any;
+	// Usually removes most of a mesh's edges (every flat triangulation edge), so it goes before inline Selectors that
+	// keep more.
+	FaceAngle->Priority = 1;
+	if (!FaceAngle->Prepare(InContext)) { return false; }
+	OutSelectors.Add(FaceAngle);
+	return true;
 }
 
 FName UPCGBevelEdgesSettings::GetMainInputPinLabel() const
@@ -174,8 +209,6 @@ TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGBevelEdgesSettings::CreateTopo
 	Operation->MinimumBevelDistance = MinimumBevelDistance.Constant;
 	Operation->bClampOverlap = bClampOverlap;
 	Operation->ClampMode = ClampMode;
-	Operation->bFilterByFaceAngle = bFilterByFaceAngle;
-	Operation->FaceAngleComparison = FaceAngleComparison;
 	Operation->bFilterByEdgeLength = bFilterByEdgeLength;
 	Operation->MinimumEdgeLengthFactorInput = MinimumEdgeLengthFactor;
 	Operation->MinimumEdgeLengthFactor = MinimumEdgeLengthFactor.Constant;
@@ -231,15 +264,6 @@ bool FPCGUtilsDynMeshBevelEdgesOperation::Execute(const FPCGUtilsDynMeshProcessI
 		if (Resolved.MinimumBevelDistance < 0.0)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MinimumNegative", "Bevel Edges input {0}: Minimum Bevel Distance ({1}) must be zero or greater."), FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Resolved.MinimumBevelDistance)), Invocation.Context); return false;
-		}
-	}
-	if (bFilterByFaceAngle)
-	{
-		FText Error;
-		if (!PCGUtilsDynMeshFaceAngles::ResolveComparison(FaceAngleComparison, Source, Resolved.FaceAngleThresholdDot, Error))
-		{
-			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("AngleThresholdError", "Bevel Edges input {0}: {1}"), FText::AsNumber(Invocation.InputIndex), Error), Invocation.Context);
-			return false;
 		}
 	}
 	if (bFilterByEdgeLength)
@@ -337,11 +361,7 @@ bool FPCGUtilsDynMeshBevelEdgesOperation::ApplyBevel(UE::Geometry::FDynamicMesh3
 	{
 		for (int32 ID : Mesh.EdgeIndicesItr()) { Edges.Add(ID); }
 	}
-	if (bFilterByFaceAngle)
-	{
-		Edges.RemoveAll([this, &Mesh](int32 EdgeID)
-		{ return !PCGUtilsDynMeshFaceAngles::TestEdge(Mesh, EdgeID, FaceAngleComparison, FaceAngleThresholdDot); });
-	}
+	// Filter By Face Angle already ran: it is the node's inline Selector, so Selection holds only passing edges.
 	if (Edges.IsEmpty() || BevelDistance == 0.0f) { return true; }
 	// Vertex Scale: one distance per endpoint, evaluated on the mesh before it changes.
 	TMap<int32, double> VertexDistances;

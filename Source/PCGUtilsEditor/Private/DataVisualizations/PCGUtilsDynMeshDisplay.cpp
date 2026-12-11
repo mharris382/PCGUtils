@@ -24,12 +24,53 @@
 #include "Misc/OutputDeviceRedirector.h"
 #include "PCGContext.h"
 #include "PCGParamData.h"
+#include "Settings/PCGUtilsDynMeshSettings.h"
 #include "UDynamicMesh.h"
 #include "UObject/UnrealType.h"
 #include "VectorUtil.h"
 
 namespace PCGUtilsDynMeshDisplay
 {
+	bool IsBuilderPreviewAuthored()
+	{
+		return GetDefault<UPCGUtilsDynMeshSettings>()->BuilderPreviewMode == EPCGUtilsDynMeshBuilderPreviewMode::AsAuthored;
+	}
+
+	FVector GetBuilderPreviewSeedSize()
+	{
+		// The settings clamp each axis above 0; a hand-edited ini could still hold less.
+		return GetDefault<UPCGUtilsDynMeshSettings>()->BuilderPreviewSeedSize.ComponentMax(FVector(0.01));
+	}
+
+	FString DescribeBuilderPreview()
+	{
+		if (IsBuilderPreviewAuthored())
+		{
+			return TEXT("as authored, at the origin");
+		}
+		const FVector Size = GetBuilderPreviewSeedSize();
+		return FString::Printf(TEXT("fitted to a %s x %s x %s cm preview seed at the origin"),
+			*FString::SanitizeFloat(Size.X, 0), *FString::SanitizeFloat(Size.Y, 0), *FString::SanitizeFloat(Size.Z, 0));
+	}
+
+	FPCGUtilsDynMeshBuildContext MakeBuilderPreviewContext(FPCGContext* Context)
+	{
+		if (IsBuilderPreviewAuthored())
+		{
+			// Exactly what Realize Builders (No Seeds, Actor Local) builds: leaves at their authored size, unfitted.
+			return PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext(
+				Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal, FText::FromString(TEXT("Builder preview")));
+		}
+		// Exactly what Realize Builders builds for one unrotated seed at the origin with these bounds (Convert Seeds To
+		// Local Space off): every leaf's Scale To Fit, Justification and Padding apply, as they will on a real seed.
+		FPCGUtilsDynMeshBuildContext BuildContext;
+		BuildContext.Context = Context;
+		const FVector HalfSize = GetBuilderPreviewSeedSize() * 0.5;
+		BuildContext.SeedLocalBounds = FBox(-HalfSize, HalfSize);
+		BuildContext.SeedIndex = 0;
+		return BuildContext;
+	}
+
 	using namespace UE::Geometry;
 
 	namespace
@@ -413,7 +454,9 @@ namespace PCGUtilsDynMeshDisplay
 			Display.Kind = TEXT("DynMesh Builder");
 			Display.AddSummary(TEXT("Kind"), Display.Kind);
 			Display.AddSummary(TEXT("Chain"), Truncate(DescribeBuilderChain(Builder)));
-			Display.AddSummary(TEXT("Preview Seed"), TEXT("One seed at the origin, unrotated, bounds -50 to 50 (a 1 m cube), Convert Seeds To Local Space off"));
+			Display.AddSummary(TEXT("Preview"), IsBuilderPreviewAuthored()
+				? TEXT("As authored, no seed: Scale To Fit, Justification and Padding are ignored (Project Settings > PCG Utils DynMesh > Builder Preview)")
+				: TEXT("One unrotated seed at the origin with the Builder Preview Seed Size as its bounds (Project Settings > PCG Utils DynMesh)"));
 			const FBuilderPreview Preview = BuildBuilderPreview(Builder);
 			if (!Preview.bBuilt)
 			{
@@ -431,13 +474,13 @@ namespace PCGUtilsDynMeshDisplay
 			if (Selection)
 			{
 				Display.AddSummary(TEXT("Active Selection"), FString::Printf(TEXT("%d %s"), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower()));
-				Display.StatusLine = FString::Printf(TEXT("Builder preview (as authored, at the origin): %d triangles, active selection %d %s (orange)."),
-					Mesh.TriangleCount(), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower());
+				Display.StatusLine = FString::Printf(TEXT("Builder preview (%s): %d triangles, active selection %d %s (orange)."),
+					*DescribeBuilderPreview(), Mesh.TriangleCount(), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower());
 			}
 			else
 			{
 				Display.AddSummary(TEXT("Active Selection"), TEXT("None"));
-				Display.StatusLine = FString::Printf(TEXT("Builder preview (as authored, at the origin): %d triangles. Downstream data is unchanged."), Mesh.TriangleCount());
+				Display.StatusLine = FString::Printf(TEXT("Builder preview (%s): %d triangles. Downstream data is unchanged."), *DescribeBuilderPreview(), Mesh.TriangleCount());
 			}
 		}
 
@@ -530,7 +573,7 @@ namespace PCGUtilsDynMeshDisplay
 			const FString What = Region && !Region->OutputLabel.IsNone() ? FString::Printf(TEXT("Bound Selector '%s'"), *Region->OutputLabel.ToString()) : FString(TEXT("Bound Selector"));
 			Display.StatusLine = FString::Printf(TEXT("%s: %d %s selected (orange) on %d mesh%s%s%s."), *What,
 				Selected, *ElementTypeName(ShownType).ToLower(), Drawn, Drawn == 1 ? TEXT("") : TEXT("es"),
-				bFromBuilder ? TEXT(" (Builder preview, as authored at the origin)") : TEXT(""),
+				bFromBuilder ? *FString::Printf(TEXT(" (Builder preview, %s)"), *DescribeBuilderPreview()) : TEXT(""),
 				Bound->BoundTargets.Num() > Drawn ? *FString::Printf(TEXT("; %d more not drawn"), Bound->BoundTargets.Num() - Drawn) : TEXT(""));
 		}
 
@@ -637,7 +680,7 @@ namespace PCGUtilsDynMeshDisplay
 				CountSelected(Display, ShownType), *ElementTypeName(ShownType).ToLower(),
 				ShownType == EGeometryElementType::Face ? TEXT("orange") : TEXT("yellow"),
 				Drawn, Drawn == 1 ? TEXT("") : TEXT("es"),
-				bBuiltOneBuilder && !bDrewRealised ? TEXT(" (Builder preview, as authored at the origin)") : TEXT(""),
+				bBuiltOneBuilder && !bDrewRealised ? *FString::Printf(TEXT(" (Builder preview, %s)"), *DescribeBuilderPreview()) : TEXT(""),
 				Targets.Num() > Drawn ? *FString::Printf(TEXT("; %d more not drawn"), Targets.Num() - Drawn) : TEXT(""));
 		}
 
@@ -663,15 +706,11 @@ namespace PCGUtilsDynMeshDisplay
 
 		FCaptureLog Capture;
 		FPCGContext Context;
-		// Exactly what Realize Builders (No Seeds, Actor Local) builds: the Builder as authored, its origin at the
-		// origin, leaves at their authored size. Only a Refit or Retarget with no Target still fits, to the fallback box.
 		bool bBuilt = false;
 		FPCGUtilsDynMeshBuildResult Result;
 		if (const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Builder->CreateOperation(&Context))
 		{
-			const FPCGUtilsDynMeshBuildContext BuildContext = PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext(
-				&Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal, FText::FromString(TEXT("Builder preview")));
-			bBuilt = Operation->Build(BuildContext, Result) && Result.IsValid();
+			bBuilt = Operation->Build(MakeBuilderPreviewContext(&Context), Result) && Result.IsValid();
 		}
 		else
 		{
@@ -684,7 +723,7 @@ namespace PCGUtilsDynMeshDisplay
 		{
 			if (Preview.Messages.IsEmpty())
 			{
-				Preview.Messages.Add(Dynamic ? TEXT("The Builder built an empty mesh as authored.") : TEXT("The Builder produced no mesh as authored."));
+				Preview.Messages.Add(Dynamic ? TEXT("The Builder built an empty mesh for the preview.") : TEXT("The Builder produced no mesh for the preview."));
 			}
 			Preview.Messages.Append(Logged);
 			return Preview;

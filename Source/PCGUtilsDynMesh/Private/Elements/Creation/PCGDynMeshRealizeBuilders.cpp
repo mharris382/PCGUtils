@@ -16,6 +16,7 @@
 #include "Metadata/PCGMetadataDomain.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -69,7 +70,8 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 	bool bConvertSeedsToLocalSpace,
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode,
 	const FText& NodeNameForMessages,
-	const FSeedBuilderFilter& SeedBuilderFilter)
+	const FSeedBuilderFilter& SeedBuilderFilter,
+	EPCGUtilsDynMeshSeedScaleHandling SeedScale)
 {
 	TArray<TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData>> Factories;
 	if (!PCGUtilsDynMeshFactories::GetInputFactories(
@@ -191,10 +193,22 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 		{
 			FPCGUtilsDynMeshBuildContext BuildContext;
 			BuildContext.Context = Context;
+			FTransform PointTransform = TransformRange[PointIndex];
+			FBox PointBounds(BoundsMinRange[PointIndex], BoundsMaxRange[PointIndex]);
+			if (SeedScale == EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds)
+			{
+				// The point's own scale, before any conversion to the actor's space, exactly as an Apply Scale To Bounds
+				// node in front of this one would do it. Built from both corners so a negative scale keeps a valid box.
+				const FVector Scale = PointTransform.GetScale3D();
+				const FVector ScaledA = PointBounds.Min * Scale;
+				const FVector ScaledB = PointBounds.Max * Scale;
+				PointBounds = FBox(ScaledA.ComponentMin(ScaledB), ScaledA.ComponentMax(ScaledB));
+				PointTransform.SetScale3D(FVector::OneVector);
+			}
 			BuildContext.SeedTransform = bConvertSeedsToLocalSpace
-				? TransformRange[PointIndex].GetRelativeTransform(ActorTransform)
-				: TransformRange[PointIndex];
-			BuildContext.SeedLocalBounds = FBox(BoundsMinRange[PointIndex], BoundsMaxRange[PointIndex]);
+				? PointTransform.GetRelativeTransform(ActorTransform)
+				: PointTransform;
+			BuildContext.SeedLocalBounds = PointBounds;
 			BuildContext.SeedData = SeedPointData;
 			BuildContext.SeedIndex = PointIndex;
 
@@ -495,6 +509,21 @@ FText UPCGDynMeshRealizeBuildersSettings::GetNodeTooltipText() const
 }
 #endif
 
+void UPCGDynMeshRealizeBuildersSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Seed Scale is new and defaults to Apply To Bounds. A node saved before it existed scaled the built mesh, and has
+	// no saved value to say so, so that is set here before the saved properties are read. Only for real loads of saved
+	// data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::RealizeBuildersScaleToBounds)
+	{
+		SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh;
+	}
+	Super::Serialize(Ar);
+}
+
 FString UPCGDynMeshRealizeBuildersSettings::GetAdditionalTitleInformation() const
 {
 	if (Mode != EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
@@ -546,7 +575,7 @@ bool FPCGDynMeshRealizeBuildersElement::ExecuteInternal(FPCGContext* Context) co
 	}
 	return PCGUtilsDynMeshBuilderRealization::Realize(
 		Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
-		LOCTEXT("NodeName", "Realize Builders"));
+		LOCTEXT("NodeName", "Realize Builders"), nullptr, Settings->SeedScale);
 }
 
 #undef LOCTEXT_NAMESPACE

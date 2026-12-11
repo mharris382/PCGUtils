@@ -84,6 +84,37 @@ public:
 	virtual bool AllowPartialSelectionDomainInclusion() const { return true; }
 
 	/**
+	 * Inline Selectors (2026-12-11): filters a node exposes as its own settings (Bevel Edges' Filter By Face Angle) but
+	 * implements as ordinary Selectors, so the node's operation never sees them. Override to append this execution's
+	 * inline Selectors to OutSelectors, built from the node's settings now (they are PCG overrides by then). Allocate with
+	 * PCGUtilsAsyncObjects::NewObject(InContext) and Prepare them here. Called on the game thread, once per execution by
+	 * the base executor, and once per input by the Settings overload of FPCGUtilsDynMeshProcessFunctions::ResolveInput
+	 * (own-loop executors and FPCGUtilsMeshTargetFunctions::CreateTarget). Default: none, at no cost.
+	 *
+	 * How they apply, on every path (immediate, the Settings ResolveInput, CreateTarget and deferred Builders):
+	 *   - Each is ANDed with the incoming Selection data and with the Selector pin: an element is processed only when it
+	 *     passes all of them. The effective selection keeps the order of the incoming selection / pin Selector result,
+	 *     so adding an inline Selector never reorders the elements an operation receives.
+	 *   - They are evaluated in the same effective domain as the pin Selector: GetRequiredSelectionDomain(), otherwise
+	 *     Selection Factory Evaluation Domain; with neither a required domain nor a pin Selector, an incoming selection
+	 *     keeps its own domain and they are evaluated in that.
+	 *   - A node that returns one has a selection even for a bare mesh with nothing on the pin, so its operation receives
+	 *     the inline result instead of "no selection" (whole mesh). An empty result means no work, never the whole mesh.
+	 *   - They do not satisfy Require Selection: that still asks for Selection data or a Selector on the pin.
+	 *   - Several are applied highest Priority first (equal priorities in the order returned). Each is still tested on
+	 *     every element today, so Priority only sets the order; it never changes the result.
+	 *   - The Selected output still binds only the pin Selector. A deferred Builder captures them (kept alive, folded into
+	 *     its cache identity), so nothing reads this node's settings at realisation.
+	 *   - A Selector that cannot be evaluated skips the input with an error, as a failing pin Selector does.
+	 * Return false, after logging exactly why, to fail this execution (no input is processed).
+	 */
+	virtual bool CreateInlineSelectors(FPCGContext* InContext,
+		TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& OutSelectors) const
+	{
+		return true;
+	}
+
+	/**
 	 * Creates the reusable geometry algorithm this node describes, capturing everything it needs from these
 	 * settings *now*. Returning non-null is what makes a process usable in both execution modes: the immediate
 	 * executor runs the operation against realized data, and the deferred path stores the very same operation
@@ -442,16 +473,22 @@ public:
 
 	/**
 	 * Reusable layer: validates the selection requirement, converts selection domains, evaluates the supplied
-	 * Selector, intersects it with any incoming materialized selection, and materializes the resolved selection.
+	 * Selector, intersects it with any incoming materialized selection, then keeps only the elements that also pass
+	 * every InlineSelector (UPCGUtilsDynMeshProcessBaseSettings::CreateInlineSelectors, highest Priority first, in the
+	 * same domain), and materializes the resolved selection. Inline Selectors never satisfy the selection requirement.
 	 * Inspects no pins.
 	 */
 	static FPCGUtilsDynMeshResolvedInput ResolveInput(
 		const UPCGData* InputData,
 		const UPCGUtilsDynMeshSelectionFactoryData* Selector,
 		const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
-		FPCGContext* Context);
+		FPCGContext* Context,
+		TConstArrayView<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors = {});
 
-	/** Convenience for immediate execution: resolves the Selector from the node's pin, then the input. */
+	/**
+	 * Convenience for immediate execution: resolves the Selector from the node's pin and the node's inline Selectors
+	 * (CreateInlineSelectors), then the input.
+	 */
 	static FPCGUtilsDynMeshResolvedInput ResolveInput(
 		const UPCGData* InputData, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FPCGContext* Context);
 
@@ -501,6 +538,8 @@ protected:
 	 * Builder and extra dependencies (kept alive and folded into its cache identity). For executors that pair each
 	 * Builder with its own operation (Apply Points By Vertex ID pairs each with its own point set). Returns null, after
 	 * logging, when preparation fails.
+	 * InlineSelectors: the node's inline Selectors for this execution, captured on the decorator. Null (the default)
+	 * asks Settings->CreateInlineSelectors here, so a caller that does not gather them still honours them.
 	 */
 	static class UPCGUtilsDynMeshProcessBuilderFactoryData* CreateDeferredBuilder(
 		FPCGContext* Context,
@@ -509,7 +548,8 @@ protected:
 		const UPCGUtilsDynMeshSelectionFactoryData* Selector,
 		const TSharedPtr<const FPCGUtilsDynMeshProcessOperation>& Operation,
 		const UPCGUtilsDynMeshBuilderFactoryData* ReferenceBuilder,
-		TConstArrayView<const UPCGData*> Dependencies);
+		TConstArrayView<const UPCGData*> Dependencies,
+		const TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>* InlineSelectors = nullptr);
 
 private:
 	/**
@@ -519,5 +559,6 @@ private:
 	int32 EmitDeferredBuilders(
 		FPCGContext* Context,
 		const UPCGUtilsDynMeshProcessBaseSettings* Settings,
-		const UPCGUtilsDynMeshSelectionFactoryData* Selector) const;
+		const UPCGUtilsDynMeshSelectionFactoryData* Selector,
+		const TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& InlineSelectors) const;
 };

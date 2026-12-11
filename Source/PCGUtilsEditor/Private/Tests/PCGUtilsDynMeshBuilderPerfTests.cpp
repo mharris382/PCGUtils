@@ -71,6 +71,8 @@ namespace PCGUtilsDynMeshBuilderPerfTests
 	{
 		UPCGBevelEdgesSettings* Settings = NewObject<UPCGBevelEdgesSettings>();
 		Settings->BevelDistance.Constant = Distance;
+		// Off, as before it became on by default (2026-12-11), so the measured work is unchanged.
+		Settings->bFilterByFaceAngle = false;
 		FPCGDataCollection Input;
 		FPCGTaggedData& Main = Input.TaggedData.Emplace_GetRef();
 		Main.Data = Leaf;
@@ -159,6 +161,8 @@ namespace PCGUtilsDynMeshBuilderPerfTests
 		UPCGBevelEdgesSettings* Settings = NewObject<UPCGBevelEdgesSettings>();
 		Settings->BevelDistance.Constant = Distance;
 		Settings->bClampOverlap = bClampOverlap;
+		// Off, as before it became on by default (2026-12-11): the clamp acts on the flat cap edges the up Selector picks.
+		Settings->bFilterByFaceAngle = false;
 		FName MainPin = PCGPinConstants::DefaultInputLabel;
 		for (const FPCGPinProperties& Pin : Settings->AllInputPinProperties())
 		{

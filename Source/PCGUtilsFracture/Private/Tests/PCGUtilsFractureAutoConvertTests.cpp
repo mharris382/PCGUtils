@@ -175,14 +175,77 @@ bool FPCGUtilsFractureSplitIslandsStructTest::RunTest(const FString&)
 	TestEqual(TEXT("both sit in Settings, with no Split Islands sub-category"), Toggle->GetMetaData(TEXT("Category")), FString(TEXT("Settings")));
 	TestEqual(TEXT("the row too"), Row->GetMetaData(TEXT("Category")), FString(TEXT("Settings")));
 
-	// The island options stay overridable from the graph, under their old labels, so saved override wires keep working.
+	// The island options stay overridable from the graph under exactly their old labels (a struct member's override label
+	// is its authored name unless it clashes), so a saved edge on one of those override pins still finds its pin.
 	const UPCGDynMeshToGeometryCollectionSettings* Settings = NewObject<UPCGDynMeshToGeometryCollectionSettings>(GetTransientPackage());
 	TArray<FString> Labels;
 	for (const FPCGSettingsOverridableParam& Param : Settings->OverridableParams()) { Labels.Add(Param.Label.ToString()); }
-	for (const TCHAR* Expected : { TEXT("bSplitIslands"), TEXT("bConnectIslandsByVertexOverlap"), TEXT("ConnectVerticesThreshold"), TEXT("VertexToSurfaceBridgeDistance") })
+	const FString AllLabels = FString::Join(Labels, TEXT(", "));
+	struct FExpected { const TCHAR* Label; const TCHAR* Path; };
+	for (const FExpected& Expected : {
+		FExpected{ TEXT("bSplitIslands"), TEXT("bSplitIslands") },
+		FExpected{ TEXT("bConnectIslandsByVertexOverlap"), TEXT("SplitIslands/bConnectIslandsByVertexOverlap") },
+		FExpected{ TEXT("ConnectVerticesThreshold"), TEXT("SplitIslands/ConnectVerticesThreshold") },
+		FExpected{ TEXT("VertexToSurfaceBridgeDistance"), TEXT("SplitIslands/VertexToSurfaceBridgeDistance") } })
 	{
-		TestTrue(FString::Printf(TEXT("'%s' is overridable (labels: %s)"), Expected, *FString::Join(Labels, TEXT(", "))),
-			Labels.ContainsByPredicate([Expected](const FString& Label) { return Label.Contains(FString(Expected).RightChop(Expected[0] == TCHAR('b') ? 1 : 0)); }));
+		const FPCGSettingsOverridableParam* Param = Settings->OverridableParams().FindByPredicate(
+			[&Expected](const FPCGSettingsOverridableParam& P) { return P.Label == FName(Expected.Label); });
+		if (TestNotNull(FString::Printf(TEXT("override label '%s' exists (labels: %s)"), Expected.Label, *AllLabels), Param))
+		{
+			TestEqual(FString::Printf(TEXT("'%s' overrides the right property"), Expected.Label),
+				// FPCGSettingsOverridableParam::GetPropertyPath is not exported; join the names it joins.
+				FString::JoinBy(Param->PropertiesNames, TEXT("/"), [](const FName Name) { return Name.ToString(); }), FString(Expected.Path));
+		}
+	}
+	TestFalse(TEXT("the struct itself is not one opaque override"), Labels.Contains(TEXT("SplitIslands")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsFractureSplitIslandsMigrationTest, "PCGUtils.Fracture.AutoConvert.SplitIslandsMigration",
+	PCGUtilsFractureAutoConvertTests::Flags)
+bool FPCGUtilsFractureSplitIslandsMigrationTest::RunTest(const FString&)
+{
+	// The deprecated members are private and their runtime names drop the _DEPRECATED suffix, which is also what lets
+	// an old save's tags (bConnectIslandsByVertexOverlap, ...) load into them.
+	const UClass* Class = UPCGDynMeshToGeometryCollectionSettings::StaticClass();
+	const FBoolProperty* OldOverlap = CastField<FBoolProperty>(Class->FindPropertyByName(TEXT("bConnectIslandsByVertexOverlap")));
+	const FFloatProperty* OldThreshold = CastField<FFloatProperty>(Class->FindPropertyByName(TEXT("ConnectVerticesThreshold")));
+	const FFloatProperty* OldBridge = CastField<FFloatProperty>(Class->FindPropertyByName(TEXT("VertexToSurfaceBridgeDistance")));
+	UTEST_NOT_NULL(TEXT("old bConnectIslandsByVertexOverlap tag still has a property to load into"), OldOverlap);
+	UTEST_NOT_NULL(TEXT("old ConnectVerticesThreshold tag still has a property to load into"), OldThreshold);
+	UTEST_NOT_NULL(TEXT("old VertexToSurfaceBridgeDistance tag still has a property to load into"), OldBridge);
+	TestTrue(TEXT("old properties are deprecated (loaded, never saved)"),
+		OldOverlap->HasAnyPropertyFlags(CPF_Deprecated) && OldThreshold->HasAnyPropertyFlags(CPF_Deprecated) && OldBridge->HasAnyPropertyFlags(CPF_Deprecated));
+
+	// An old node: every option saved at a non-default value.
+	{
+		UPCGDynMeshToGeometryCollectionSettings* Settings = NewObject<UPCGDynMeshToGeometryCollectionSettings>(GetTransientPackage());
+		OldOverlap->SetPropertyValue_InContainer(Settings, true);
+		OldThreshold->SetPropertyValue_InContainer(Settings, 0.5f);
+		OldBridge->SetPropertyValue_InContainer(Settings, 2.0f);
+		Settings->MigrateDeprecatedSplitIslandsSettings();
+		TestTrue(TEXT("overlap copied into the struct"), Settings->SplitIslands.bConnectIslandsByVertexOverlap);
+		TestEqual(TEXT("threshold copied into the struct"), Settings->SplitIslands.ConnectVerticesThreshold, 0.5f);
+		TestEqual(TEXT("bridge distance copied into the struct"), Settings->SplitIslands.VertexToSurfaceBridgeDistance, 2.0f);
+		TestFalse(TEXT("old overlap cleared"), OldOverlap->GetPropertyValue_InContainer(Settings));
+		TestEqual(TEXT("old threshold reset"), OldThreshold->GetPropertyValue_InContainer(Settings), 0.001f);
+		TestEqual(TEXT("old bridge distance reset"), OldBridge->GetPropertyValue_InContainer(Settings), 0.0f);
+
+		// Running it again (a second load) changes nothing.
+		Settings->MigrateDeprecatedSplitIslandsSettings();
+		TestEqual(TEXT("second run keeps the threshold"), Settings->SplitIslands.ConnectVerticesThreshold, 0.5f);
+	}
+
+	// A node saved after the struct landed but before the version: values live in the struct, old members hold defaults.
+	{
+		UPCGDynMeshToGeometryCollectionSettings* Settings = NewObject<UPCGDynMeshToGeometryCollectionSettings>(GetTransientPackage());
+		Settings->SplitIslands.bConnectIslandsByVertexOverlap = true;
+		Settings->SplitIslands.ConnectVerticesThreshold = 0.25f;
+		Settings->SplitIslands.VertexToSurfaceBridgeDistance = 3.0f;
+		Settings->MigrateDeprecatedSplitIslandsSettings();
+		TestTrue(TEXT("struct overlap kept"), Settings->SplitIslands.bConnectIslandsByVertexOverlap);
+		TestEqual(TEXT("struct threshold kept"), Settings->SplitIslands.ConnectVerticesThreshold, 0.25f);
+		TestEqual(TEXT("struct bridge distance kept"), Settings->SplitIslands.VertexToSurfaceBridgeDistance, 3.0f);
 	}
 	return true;
 }

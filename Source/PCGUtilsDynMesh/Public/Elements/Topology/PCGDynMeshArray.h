@@ -9,6 +9,7 @@
 
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Types/PCGUtilsDynMeshInlineTransform.h"
 #include "PCGDynMeshArray.generated.h"
 
 namespace PCGDynMeshArrayConstants
@@ -21,7 +22,7 @@ namespace PCGDynMeshArrayConstants
 UENUM()
 enum class EPCGUtilsDynMeshArrayMode : uint8
 {
-	/** Blender-style fixed count using Relative Offset and Constant Offset. Count includes the source copy. */
+	/** Blender-style fixed count using Relative Offset and the cumulative Copy Transform. Count includes the source copy. */
 	Count,
 	/** Adds one copy at every supplied point transform, like an object-offset placement list. */
 	Points,
@@ -54,6 +55,20 @@ class PCGUTILSDYNMESH_API UPCGDynMeshArraySettings : public UPCGUtilsDynMeshProc
 
 
 public:
+	UPCGDynMeshArraySettings();
+
+	virtual void PostLoad() override;
+
+	/**
+	 * Load fix for nodes saved before FPCGUtilsCustomVersion::ArrayInlineTransform. Their Constant Offset (a translation
+	 * in Space) moves into Copy Transform's Offset with the Orientation matching Space, so the mesh is the same, and
+	 * Constant Offset is cleared. Skipped when Constant Offset is zero or Copy Transform's Offset is already set (authored
+	 * since, eg a node pasted into an older package), and when the node's Constant Offset or Space override pin is wired: an override of
+	 * Constant Offset replaced the saved value, and an overridden Space would no longer match the Orientation, so such
+	 * nodes keep using Constant Offset, which still works. Public for tests. Returns true when anything changed.
+	 */
+	bool ApplyLegacyConstantOffsetLoad(bool bConstantOffsetOverrideWired, bool bSpaceOverrideWired);
+
 	/** Adds, removes or reconnects mesh elements: the DynMesh operation count goes up by one. */
 	virtual bool ChangesMeshTopology() const override { return true; }
 
@@ -74,17 +89,49 @@ public:
 		meta=(PCG_Overridable, ClampMin="1", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count", EditConditionHides))
 	int32 Count = 2;
 
-	/** Translation per copy in Unreal units, expressed in Space. Combined with Relative Offset. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
-	FVector ConstantOffset = FVector::ZeroVector;
-
-	/** Translation per copy as a component-wise multiple of the source bounds size, matching Blender Relative Offset. */
+	/**
+	 * Translation per copy as a component-wise multiple of the source's bounds size measured in Space, matching Blender
+	 * Relative Offset. Always measured on the source, so it stays the same step when Copy Transform scales the copies.
+	 * Added to Copy Transform's Offset.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	FVector RelativeOffset = FVector(1.0, 0.0, 0.0);
 
-	/** Coordinate frame for Count/Bounds offsets and for the source pivot used by Point/Spline placement. */
+	/**
+	 * Move, turn and scale applied once per copy, cumulatively: copy k (copy 0 is the unchanged source) is copy k - 1
+	 * scaled, then turned, about Pivot along Orientation, then moved by Offset along Orientation, then moved by Relative
+	 * Offset. So everything compounds: with Scale 0.8 the second copy is 0.8 of the first, which is 0.8 of the source, and
+	 * a Rotation of 15 turns each copy 15 more than the one before.
+	 *
+	 * Pivot defaults to Selection Bounds at anchor 0.5: the centre of each copy's own bounding box (the transform runs on
+	 * that copy alone, so Median Point, Selection Bounds, DynMesh Bounds and Individual Origins all measure the copy being
+	 * made, never the whole result). An upward Offset with a Scale below 1 therefore gives concentric, shrinking copies
+	 * stacked along the axis, evenly spaced. Anchor (0.5, 0.5, 0) scales each copy about its own bottom instead. A fixed
+	 * pivot (Builder Local Origin, Actor Local Origin, World Origin) gives Blender's Object Offset spiral, where the spacing
+	 * shrinks and turns too. Orientation defaults to Builder Local, as Space does.
+	 *
+	 * Fit Bounds mode uses only Offset (with Relative Offset) for its step; Rotation and Scale are ignored there with a
+	 * warning. A copy that turns or scales has its normals recomputed; tangents are not updated. A negative Scale product
+	 * mirrors the copy and keeps its faces pointing outward.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
+	FPCGUtilsDynMeshInlineTransform CopyTransform;
+
+	/**
+	 * Legacy translation per copy in Unreal units, expressed in Space, added to Relative Offset and Copy Transform's Offset.
+	 * Use Copy Transform's Offset instead. Nodes saved before Copy Transform existed have this value moved there when they
+	 * load, unless its override pin (ConstantOffset) is wired; it keeps working so such overrides still apply.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
+		meta=(PCG_Overridable, DisplayName="Constant Offset (Legacy)", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
+	FVector ConstantOffset = FVector::ZeroVector;
+
+	/**
+	 * Coordinate frame for Relative Offset (and the legacy Constant Offset) in Count and Fit Bounds, and for the source
+	 * pivot used by Point and Spline placement. Copy Transform has its own Orientation and Pivot.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshTransformSpace Space = EPCGUtilsDynMeshTransformSpace::BuilderLocal;
 
@@ -147,6 +194,8 @@ public:
 	int32 Count = 2;
 	FVector ConstantOffset = FVector::ZeroVector;
 	FVector RelativeOffset = FVector(1.0, 0.0, 0.0);
+	/** Count and Fit Bounds: the per-copy transform (see UPCGDynMeshArraySettings::CopyTransform). Disabled = identity. */
+	FPCGUtilsDynMeshInlineTransform CopyTransform;
 	EPCGUtilsDynMeshTransformSpace Space = EPCGUtilsDynMeshTransformSpace::BuilderLocal;
 	bool bKeepOriginal = false;
 	double SplineSpacing = 100.0;

@@ -53,6 +53,24 @@ enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 	NoSeeds UMETA(DisplayName="No Seeds")
 };
 
+/** What DynMesh | Realize Builders does with a seed point's scale. */
+UENUM()
+enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
+{
+	/**
+	 * The seed's scale is multiplied into its Bounds Min and Bounds Max and the seed is then treated as unscaled, as
+	 * the Apply Scale To Bounds node does. Builders fit the box the seed shows in the level, and sizes such as a
+	 * padding or a bevel stay in cm. A negative scale no longer mirrors the result.
+	 */
+	ApplyToBounds UMETA(DisplayName="Apply To Bounds"),
+
+	/**
+	 * Builders fit the seed's unscaled bounds and the built mesh is then scaled by the seed's scale, so padding,
+	 * bevels and anything else sized in cm stretch with it. The behaviour before 2026-12-11.
+	 */
+	ScaleMesh UMETA(DisplayName="Scale Mesh")
+};
+
 /**
  * The materialization point of the Builder pipeline: evaluates every connected Builder expression once per
  * seed point and emits the resulting geometry as DynMesh data.
@@ -116,6 +134,18 @@ public:
 	bool bConvertSeedsToLocalSpace = true;
 
 	/**
+	 * What a seed point's scale does. Apply To Bounds (the default) fits the Builders to the scaled box and leaves the
+	 * mesh unscaled, so no Apply Scale To Bounds node is needed in front of this one. Scale Mesh fits the unscaled
+	 * bounds and scales the built mesh, which is what nodes saved before 2026-12-11 keep doing.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints", EditConditionHides))
+	EPCGUtilsDynMeshSeedScaleHandling SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds;
+
+	/** Nodes saved before Seed Scale existed load as Scale Mesh, which is what they did. */
+	virtual void Serialize(FArchive& Ar) override;
+
+	/**
 	 * How the evaluated Builders are split across output DynMesh data.
 	 *
 	 * Per Seed (the default) gives one shape per seed, which is what lets downstream nodes treat each result
@@ -173,7 +203,8 @@ namespace PCGUtilsDynMeshBuilderRealization
 		bool bConvertSeedsToLocalSpace,
 		EPCGUtilsDynMeshBuilderOutputMode OutputMode,
 		const FText& NodeNameForMessages,
-		const FSeedBuilderFilter& SeedBuilderFilter = nullptr);
+		const FSeedBuilderFilter& SeedBuilderFilter = nullptr,
+		EPCGUtilsDynMeshSeedScaleHandling SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh);
 
 	/**
 	 * No Seeds mode: reads the Builders pin off Context and writes each Builder, realised as authored in Space, to the

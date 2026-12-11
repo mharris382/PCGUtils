@@ -269,9 +269,16 @@ Connect the DynMesh. Defaults are correct:
   separate DynMeshes, feed them separately instead; that is cheaper and more predictable. Since 2026-12-10 it is
   one row: the checkbox on the row header is the toggle (`bSplitIslands`, an inline edit condition), and
   expanding the row shows what counts as connected (`FPCGUtilsGCSplitIslandsSettings`: Connect Islands By Vertex
-  Overlap, Connect Vertices Threshold, Vertex To Surface Bridge Distance). All four stay overridable under their
-  old labels. Older saves keep their values: the old top-level properties are `_DEPRECATED` members that
-  `PostLoad` copies into the struct.
+  Overlap, Connect Vertices Threshold, Vertex To Surface Bridge Distance), so the collapsed row already shows
+  whether the node splits. All four stay overridable with exactly their old pin labels (`bSplitIslands`,
+  `bConnectIslandsByVertexOverlap`, `ConnectVerticesThreshold`, `VertexToSurfaceBridgeDistance`): PCG labels a
+  struct member's override by its own property name, so saved override edges keep their pins and no pin rename
+  is needed. Older saves keep their values: the old top-level properties are `_DEPRECATED` members (their saved
+  tags still load into them), and for nodes saved before `FPCGUtilsCustomVersion::GCSplitIslandsToggle`
+  `PostLoad` copies every non-default one into the struct (`MigrateDeprecatedSplitIslandsSettings`). The node's
+  `Serialize` registers the PCGUtils custom version so newer saves skip this. Behaviour is unchanged. Tests:
+  `PCGUtils.Fracture.AutoConvert.SplitIslandsRow` (row metadata and override labels) and
+  `PCGUtils.Fracture.AutoConvert.SplitIslandsMigration`.
 
 The node always adds a cluster root above the geometry, so the geometry bones are always prunable.
 

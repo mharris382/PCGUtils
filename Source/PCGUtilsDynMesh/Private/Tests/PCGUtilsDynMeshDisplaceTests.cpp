@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS && WITH_EDITOR
 

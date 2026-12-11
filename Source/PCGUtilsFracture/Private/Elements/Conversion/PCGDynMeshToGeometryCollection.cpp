@@ -15,6 +15,7 @@
 #include "Materials/MaterialInterface.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "PCGUtilsFracture.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -135,11 +136,29 @@ FText UPCGDynMeshToGeometryCollectionSettings::GetNodeTooltipText() const
 }
 #endif
 
+void UPCGDynMeshToGeometryCollectionSettings::Serialize(FArchive& Ar)
+{
+	// Registers the version on save, so PostLoad can tell a node saved before the Split Islands row from one saved after.
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	Super::Serialize(Ar);
+}
+
 void UPCGDynMeshToGeometryCollectionSettings::PostLoad()
 {
 	Super::PostLoad();
+	if (!HasAnyFlags(RF_ClassDefaultObject)
+		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GCSplitIslandsToggle)
+	{
+		MigrateDeprecatedSplitIslandsSettings();
+	}
+}
+
+void UPCGDynMeshToGeometryCollectionSettings::MigrateDeprecatedSplitIslandsSettings()
+{
 	// Saves from before 2026-12-10 hold the island options as top-level properties (now the _DEPRECATED members, matched
-	// by name). Only a value that was saved differs from its default, so copy those and leave the rest as they are.
+	// by name). Only a value that was saved differs from its default, so copy those and leave the rest as they are. The
+	// check also protects nodes saved between the struct landing (2026-12-10) and the version (2026-12-11): they carry
+	// their values in SplitIslands and nothing in the deprecated members, so nothing is overwritten.
 	const FPCGUtilsGCSplitIslandsSettings Defaults;
 	if (bConnectIslandsByVertexOverlap_DEPRECATED != Defaults.bConnectIslandsByVertexOverlap)
 	{

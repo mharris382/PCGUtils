@@ -40,6 +40,11 @@
 #include "PCGParamData.h"
 #include "PCGSettings.h"
 #include "PCGUtilsEditorStyle.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilders.h"
+#include "Elements/Topology/PCGDynMeshBoolean.h"
+#include "Elements/PCGUtilsDynMeshOperandProcessBase.h"
+#include "Settings/PCGUtilsDynMeshSettings.h"
+#include "Tests/PCGUtilsDynMeshBuilderParity.h"
 #include "Styling/SlateStyle.h"
 #include "Styling/SlateStyleRegistry.h"
 #include "UDynamicMesh.h"
@@ -112,6 +117,57 @@ namespace PCGUtilsDynMeshVisualizationTests
 		PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(&Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal,
 			EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Visualization test")));
 		return Context.OutputData.TaggedData.IsEmpty() ? nullptr : Cast<UPCGDynamicMeshData>(Context.OutputData.TaggedData[0].Data);
+	}
+
+	/** Realize Builders exactly as the node runs it on one unrotated seed at the origin (Per Seed, no target actor). */
+	const UPCGDynamicMeshData* RealizeOnSeed(const UPCGUtilsDynMeshBuilderFactoryData* Builder, const FBox& SeedBounds)
+	{
+		UPCGPointArrayData* Seeds = NewObject<UPCGPointArrayData>();
+		Seeds->SetNumPoints(1, /*bInitializeValues=*/false);
+		Seeds->AllocateProperties(EPCGPointNativeProperties::All);
+		FPCGPointValueRanges Ranges(Seeds, false);
+		FPCGPoint Point{};
+		Point.SetLocalBounds(SeedBounds);
+		Ranges.SetFromPoint(0, Point);
+
+		FPCGContext Context;
+		FPCGTaggedData& SeedInput = Context.InputData.TaggedData.Emplace_GetRef();
+		SeedInput.Pin = PCGDynMeshRealizeBuildersConstants::SeedsPin;
+		SeedInput.Data = Seeds;
+		FPCGTaggedData& BuilderInput = Context.InputData.TaggedData.Emplace_GetRef();
+		BuilderInput.Pin = PCGUtilsDynMeshBuilderFactoryConstants::BuildersInputPin;
+		BuilderInput.Data = Builder;
+		PCGUtilsDynMeshBuilderRealization::Realize(&Context, /*bConvertSeedsToLocalSpace=*/false,
+			EPCGUtilsDynMeshBuilderOutputMode::PerSeed, FText::FromString(TEXT("Visualization test")));
+		return Context.OutputData.TaggedData.IsEmpty() ? nullptr : Cast<UPCGDynamicMeshData>(Context.OutputData.TaggedData[0].Data);
+	}
+
+	/** Sets the Builder Preview project settings for one scope and puts them back. */
+	struct FScopedBuilderPreviewMode
+	{
+		FScopedBuilderPreviewMode(EPCGUtilsDynMeshBuilderPreviewMode Mode, const FVector& SeedSize = FVector(100.0))
+			: Settings(GetMutableDefault<UPCGUtilsDynMeshSettings>()), OldMode(Settings->BuilderPreviewMode), OldSize(Settings->BuilderPreviewSeedSize)
+		{
+			Settings->BuilderPreviewMode = Mode;
+			Settings->BuilderPreviewSeedSize = SeedSize;
+		}
+		~FScopedBuilderPreviewMode()
+		{
+			Settings->BuilderPreviewMode = OldMode;
+			Settings->BuilderPreviewSeedSize = OldSize;
+		}
+		UPCGUtilsDynMeshSettings* Settings;
+		EPCGUtilsDynMeshBuilderPreviewMode OldMode;
+		FVector OldSize;
+	};
+
+	/** Same triangles at the same positions, whatever their IDs (Realize Builders appends per seed, which compacts IDs). */
+	bool SameGeometry(const FDynamicMesh3& A, const FDynamicMesh3& B, FString& OutWhy)
+	{
+		TArray<FString> Differences;
+		const bool bSame = PCGUtilsDynMeshBuilderParity::CompareMeshes(A, B, 1e-3, Differences);
+		OutWhy = FString::Join(Differences, TEXT("; "));
+		return bSame;
 	}
 
 	int32 CountTrianglesColoured(const FDynamicMesh3& Mesh, const FLinearColor& Color)
@@ -264,6 +320,9 @@ bool FPCGUtilsDynMeshVisualizationBuilderPreviewTest::RunTest(const FString&)
 	if (!TestNotNull(TEXT("Box -> Realize Selection gives a Builder"), Builder)) { return false; }
 	const uint32 CrcBefore = Builder->GetOrComputeCrc(true).GetValue();
 
+	// This part covers the As Authored preview mode; the default (Fitted To Preview Seed) is covered by
+	// PCGUtils.DynMesh.Visualization.BuilderPreviewSeed.
+	const FScopedBuilderPreviewMode AuthoredMode(EPCGUtilsDynMeshBuilderPreviewMode::AsAuthored);
 	const FBuilderPreview Preview = BuildBuilderPreview(Builder);
 	if (!TestTrue(TEXT("The preview builds"), Preview.bBuilt)) { return false; }
 	const UPCGDynamicMeshData* Realised = RealizeAsAuthored(Builder);
@@ -316,6 +375,77 @@ bool FPCGUtilsDynMeshVisualizationBuilderPreviewTest::RunTest(const FString&)
 			TestTrue(TEXT("Preview bounds = No Seeds realised bounds"),
 				FVector(PreviewBounds.Min).Equals(FVector(RealisedBounds.Min), 1e-3) && FVector(PreviewBounds.Max).Equals(FVector(RealisedBounds.Max), 1e-3));
 		}
+	}
+	return true;
+}
+
+// The designer's 2026-12-11 report (PCGUtils Example Project, ColumnBuilder): a Cylinder unioned with a Torus looked
+// different in the preview than on the seeds, because the preview built every leaf as authored and so ignored the
+// fitting that places the two relative to each other. The default preview now builds on a seed.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshVisualizationBuilderPreviewSeedTest,
+	"PCGUtils.DynMesh.Visualization.BuilderPreviewSeed", PCGUtilsDynMeshVisualizationTests::Flags)
+bool FPCGUtilsDynMeshVisualizationBuilderPreviewSeedTest::RunTest(const FString&)
+{
+	using namespace PCGUtilsDynMeshVisualizationTests;
+	using namespace PCGUtilsDynMeshDisplay;
+
+	// Cylinder filling the seed with padding, Torus filling X and Y of a slightly wider box and sitting at the bottom.
+	UPCGCylinderBuilderSettings* Cylinder = NewObject<UPCGCylinderBuilderSettings>();
+	Cylinder->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Individual;
+	Cylinder->Fitting.ScaleToFit.ScaleToFitX = Cylinder->Fitting.ScaleToFit.ScaleToFitY = Cylinder->Fitting.ScaleToFit.ScaleToFitZ = EPCGUtilsScaleToFit::Fill;
+	Cylinder->Fitting.PaddingMin = Cylinder->Fitting.PaddingMax = FVector(15.0, 15.0, 25.0);
+	UPCGTorusBuilderSettings* Torus = NewObject<UPCGTorusBuilderSettings>();
+	Torus->MajorRadius = 61.6f;
+	Torus->MinorRadius = 5.5f;
+	Torus->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Individual;
+	Torus->Fitting.ScaleToFit.ScaleToFitX = Torus->Fitting.ScaleToFit.ScaleToFitY = EPCGUtilsScaleToFit::Fill;
+	Torus->Fitting.Justification.JustifyZ.From = EPCGUtilsJustifyFrom::Min;
+	Torus->Fitting.PaddingMin = Torus->Fitting.PaddingMax = FVector(3.4, 3.4, 25.0);
+
+	PCGUtilsDynMeshBuilderParity::FStep Union;
+	UPCGDynMeshBooleanSettings* Boolean = NewObject<UPCGDynMeshBooleanSettings>();
+	Boolean->BooleanOperation = EGeometryScriptBooleanOperation::Union;
+	Union.Settings = Boolean;
+	FPCGTaggedData& Operand = Union.ExtraBuilderInputs.Emplace_GetRef();
+	Operand.Data = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Torus->CreateFactory(nullptr));
+	Operand.Pin = PCGUtilsDynMeshOperandProcessConstants::OperandPin;
+	const UPCGUtilsDynMeshBuilderFactoryData* Column = PCGUtilsDynMeshBuilderParity::BuildChain(
+		Cast<UPCGUtilsDynMeshBuilderFactoryData>(Cylinder->CreateFactory(nullptr)), { Union });
+	if (!TestNotNull(TEXT("Cylinder union Torus gives a Builder"), Column)) { return false; }
+
+	const FVector SeedSize(200.0, 200.0, 400.0);
+	const FBox SeedBounds(-SeedSize * 0.5, SeedSize * 0.5);
+	const UPCGDynamicMeshData* OnSeed = RealizeOnSeed(Column, SeedBounds);
+	const UPCGDynamicMeshData* Authored = RealizeAsAuthored(Column);
+	if (!TestNotNull(TEXT("Realize Builders builds the column on a seed"), OnSeed) || !TestNotNull(TEXT("No Seeds builds the column"), Authored)) { return false; }
+	const FDynamicMesh3& SeedMesh = OnSeed->GetDynamicMesh()->GetMeshRef();
+	const FDynamicMesh3& AuthoredMesh = Authored->GetDynamicMesh()->GetMeshRef();
+	TestFalse(TEXT("The column on a seed is not the column as authored (the two Builders fit differently)"),
+		FVector(SeedMesh.GetBounds(true).Max).Equals(FVector(AuthoredMesh.GetBounds(true).Max), 1.0));
+
+	{
+		const FScopedBuilderPreviewMode SeedMode(EPCGUtilsDynMeshBuilderPreviewMode::PreviewSeed, SeedSize);
+		const FBuilderPreview Preview = BuildBuilderPreview(Column);
+		if (TestTrue(TEXT("Preview Seed: the preview builds"), Preview.bBuilt))
+		{
+			FString Why;
+			const bool bSame = SameGeometry(Preview.MeshData->GetDynamicMesh()->GetMeshRef(), SeedMesh, Why);
+			TestTrue(FString::Printf(TEXT("Preview Seed: the preview is the mesh Realize Builders makes on a seed of that size (%s)"), *Why), bSame);
+		}
+		const FDisplay Display = BuildDisplay(Column);
+		TestTrue(FString::Printf(TEXT("Preview Seed: the status line names the seed size (got '%s')"), *Display.StatusLine),
+			Display.StatusLine.Contains(TEXT("fitted to a 200 x 200 x 400 cm preview seed at the origin")));
+	}
+	{
+		const FScopedBuilderPreviewMode AuthoredMode(EPCGUtilsDynMeshBuilderPreviewMode::AsAuthored);
+		const FBuilderPreview Preview = BuildBuilderPreview(Column);
+		if (TestTrue(TEXT("As Authored: the preview builds"), Preview.bBuilt))
+		{
+			FString Why;
+			const bool bSame = SameGeometry(Preview.MeshData->GetDynamicMesh()->GetMeshRef(), AuthoredMesh, Why);
+			TestTrue(FString::Printf(TEXT("As Authored: the preview is the mesh No Seeds makes (%s)"), *Why), bSame);
+		}
+		TestTrue(TEXT("As Authored: the status line says so"), BuildDisplay(Column).StatusLine.Contains(TEXT("as authored, at the origin")));
 	}
 	return true;
 }

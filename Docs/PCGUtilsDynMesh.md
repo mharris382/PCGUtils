@@ -54,6 +54,41 @@ An operation with a native vertex, edge, or face domain overrides `GetRequiredSe
 selections and selectors are converted centrally using Geometry Script-compatible inclusive conversion. Override
 `AllowPartialSelectionDomainInclusion()` only when full incident-element inclusion is required.
 
+### Inline Selectors (for node authors, 2026-12-11)
+
+Some nodes are better with a filter of their own in the details panel: Bevel Edges' Filter By Face Angle is the first.
+Do not write that filter into the operation. Build it as an ordinary Selector and return it from
+`UPCGUtilsDynMeshProcessBaseSettings::CreateInlineSelectors(Context, OutSelectors)`; the base applies it everywhere
+the Selector pin applies, and the operation only ever sees the already-filtered selection.
+
+```cpp
+bool UMyNodeSettings::CreateInlineSelectors(FPCGContext* InContext,
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>>& OutSelectors) const
+{
+	if (!bMyFilter) { return true; }
+	auto* Filter = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshFaceAngleSelectionFactoryData>(InContext);
+	Filter->Comparison = MyComparison;
+	Filter->Priority = 1; // removes most elements, so it goes first
+	if (!Filter->Prepare(InContext)) { return false; }
+	OutSelectors.Add(Filter);
+	return true;
+}
+```
+
+| Rule | What the base does |
+|---|---|
+| Combining | Each inline Selector is ANDed with the incoming Selection data and the Selector pin. The selection keeps the order of the incoming selection or pin result, so an operation that walks its elements in order sees the same order it would without the filter. |
+| Domain | The same effective domain as the pin Selector: `GetRequiredSelectionDomain()`, else Selector Evaluation Domain. With neither a required domain nor a pin Selector, incoming Selection data keeps its own domain and the inline Selectors are evaluated in that. |
+| Bare mesh, empty pin | Still a selection: the operation gets the inline result, not "no selection". An empty result means no work, never the whole mesh. |
+| Require Selection | Not satisfied by inline Selectors; it still needs Selection data or a Selector on the pin. |
+| Several | Highest Priority first, equal priorities in the order returned. Each is still tested on every element, so Priority only sets the order today; it never changes the result. |
+| Paths | The default executor, the `ResolveInput(InputData, Settings, Context)` overload (own-loop executors), `FPCGUtilsMeshTargetFunctions::CreateTarget(..., Settings)`, and deferred Builders, which capture them on the decorator (`InlineSelectors`, kept alive, in the cache identity; nothing is added for a node with none). `CreateDeferredBuilder` gathers them itself unless the caller passes them. The explicit-Selector `ResolveInput` overload takes them as a last argument, empty by default, so callers that do not pass them (the operand base, its Builder, Paint Vertex Color) ignore them. |
+| Outputs | The Selected output still binds only the pin Selector. Output Selection Data in Preserve mode hands on the filtered selection. |
+| Errors | A Selector that cannot be evaluated logs its own error, then the base adds that one of the node's own filters skipped the input. `CreateInlineSelectors` returning false fails the whole execution. |
+
+Called on the game thread, once per execution by the default executor and once per input by the `Settings` overload,
+with the node's settings after PCG overrides. Coverage: `PCGUtils.DynMesh.BevelInlineSelector.*`.
+
 ## Geometry Script API shapes
 
 | Geometry Script shape | PCGUtilsDynMesh execution |
@@ -192,7 +227,8 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   `Interior Vertices` (Keep Faces and By Vertex ID) chooses whether vertices inside the rim stay (inset) or follow
   the rim's average move (extrude).
 - **DynMesh | Bevel Edges** now reports the newly created bevel faces through the same base, replacing invalidated edge IDs.
-  Its existing bare-mesh behavior (bevel every edge) is retained. It now supports result Selection data and a
+  On a bare mesh it bevels every edge that passes Filter By Face Angle (every edge with the filter off, as nodes saved
+  before 2026-12-11 load). It now supports result Selection data and a
   reusable Selector on its **Result** pin. `Bevel Distance` is a non-negative input shorthand (default attribute
   `BevelDistance`); a negative `@Data` value is an error, not clamped. `Vertex Scale` (off by default, 2026-12-10)
   gives each edge endpoint its own distance through the amount-clamp library; an endpoint at weight 0 has its edges
@@ -226,18 +262,31 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   normals/UVs. A real native Inset regression exercises the shared library.
   **Inset Faces does not yet expose Clamp Overlap**; its future adapter
   must honor the library's stable-topology/affine-motion contract, especially when projection or relaxation is on.
-- **Filter By Face Angle** on Bevel Edges optionally narrows its incoming edges using the geometric normals of
+- **Filter By Face Angle** on Bevel Edges narrows its incoming edges using the geometric normals of
   each edge's two adjacent faces. **Face Normal Comparison** and its visual preview appear only when enabled.
   It uses the same normal-agreement control as **Select | By Normal**: the default **Degrees / Less or Equal /
   45 / Unsigned Comparison** keeps unsigned normal differences of at least 45 degrees (raw face turns from
   45 to 135 degrees). Opposite normals count as aligned. Flat triangulation edges
   are excluded. Boundary edges and edges incident to a degenerate face have no usable face pair and are excluded.
   An explicit selection that the comparison empties does no work; the filter never selects other edges instead.
-  The filter defaults off to preserve existing graphs. Constant thresholds also work in deferred Builder chains.
+  **On by default since 2026-12-11.** A new Bevel node no longer bevels the flat diagonals that split each quad: a
+  default Bevel on a box still bevels its 12 edges (they turn 90 degrees), but on a 12-sided cylinder it now bevels
+  only the two cap rims, because the 30 degree turns between side faces fail the 45 degree comparison. Lower the
+  threshold or turn the filter off to bevel those too. **Old graphs do not change:** a node saved before then loads
+  with the filter off, as it was saved (`FPCGUtilsCustomVersion::BevelFaceAngleFilterOnByDefault`); a node that had
+  it ticked keeps it ticked. Constant thresholds also work in deferred Builder chains.
   Attribute mode reads a required numeric `@Data` threshold per realized mesh (default `@Data.FaceAngleThreshold`);
   missing or invalid values are errors, with no constant fallback. Realize Builders first for attribute thresholds.
   **Select | By Face Angle** exposes the same predicate independently in Selector and materialized Selection modes,
   with normal automatic conversion from native edges to vertex or face domains.
+  **The filter is that Selector (2026-12-11).** Bevel builds a By Face Angle Selector from Face Normal Comparison
+  (Fold Any) and hands it to the process base as an inline Selector (see "Inline Selectors" under Unified process
+  contract), which ANDs it with the incoming selection and the Selector pin before the bevel runs. The bevel
+  operation has no filter code of its own any more. Every result is the same as before, element for element
+  (`PCGUtils.DynMesh.BevelInlineSelector.*` compares the two). One thing reads differently: a missing or invalid
+  `@Data` threshold now reports the Selector's error (`Select By Face Angle: Face Normal Comparison threshold ...`)
+  followed by "one of the node's own filters ... could not be evaluated", without the input number the old
+  `Bevel Edges input N:` prefix gave. The input is still skipped and the other inputs still run.
 - **Filter By Edge Length** (2026-12-10, off by default) removes selected edges too short to take the requested bevel,
   before Clamp Overlap runs. Without it, a few short edges in the selection make the clamp shrink the bevel at their
   corners in Per Vertex mode, and across their whole island or mesh in Selection Island / Whole Mesh mode. Length is
@@ -253,7 +302,8 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   length mode: the threshold is about whether an edge can hold this bevel, so it follows the distance (and @Data or
   Vertex Scale changes to it), where a fixed length would go stale whenever the distance changes.
 
-Extrude and Inset enable **Require Selection** by default; Bevel leaves it off for compatibility. All three accept
+Extrude and Inset enable **Require Selection** by default; Bevel leaves it off for compatibility (its Filter By Face
+Angle does not count as a selection for Require Selection). All three accept
 DynMesh, Selection and Builder inputs and the optional Selector. The shared resolver converts input selection
 domains and intersects incoming Selection data with an explicit Selector. Empty effective selections are no-ops.
 Geometry Script group options remain available on Extrude/Inset; shared result grouping takes precedence for the
@@ -427,11 +477,48 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   and the head on `Mirror Object`, Plane Placement Bounds Relative, Bounds Reference Mirror Object, Space Builder Local,
   Plane Axis X, Plane Anchor Center, Apply Plane Cut off: the ear is copied to the head's -X side, and stays there as the
   head or ear size changes. Put both on one Realize Builders node to get the head and both ears per seed.
-- **DynMesh | Array** supports four placement modes. **Count** combines Blender-style Constant and Relative
-  offsets; **Points** places copies at point transforms; **Spline** samples tangent-oriented frames along a PCG
-  spline; and **Fit Bounds** fills one oriented point bound. **Fit Bounds Perfectly** retains the copy count that
-  fits at the requested step, then expands that step so the last copy reaches the opposite usable bound exactly.
-  Point, spline, and bound inputs are snapshotted by value, so deferred Builders do not retain PCG data objects.
+- **DynMesh | Array** supports four placement modes. **Count** combines Blender-style **Relative Offset** with a
+  cumulative **Copy Transform**; **Points** places copies at point transforms; **Spline** samples tangent-oriented
+  frames along a PCG spline; and **Fit Bounds** fills one oriented point bound. **Fit Bounds Perfectly** retains the
+  copy count that fits at the requested step, then expands that step so the last copy reaches the opposite usable bound
+  exactly. Point, spline, and bound inputs are snapshotted by value, so deferred Builders do not retain PCG data objects.
+  - **Copy Transform** (2026-12-11) is the shared [Inline Transform](#inline-transform-2026-12-08) (Offset, Rotation,
+    Scale with axis flags, Pivot, Orientation) and replaces the old absolute Constant Offset. It is applied once per
+    copy, **cumulatively**: copy k (copy 0 is the unchanged source) is copy k - 1 scaled, then turned, about Pivot along
+    Orientation, then moved by Offset along Orientation, then moved by Relative Offset. Translation, rotation and scale
+    all compound: with Scale 0.8 the second copy is 0.8 of the first, which is 0.8 of the source; Rotation Yaw 15 turns
+    each copy 15 degrees more than the one before.
+  - **Pivot default: Selection Bounds, anchor 0.5**, the centre of each copy's own bounding box. The transform runs on
+    the copy being made alone, so Median Point, Selection Bounds, DynMesh Bounds and Individual Origins all measure that
+    copy, never the whole result. An upward Offset (or Relative Offset Z 1) with Scale below 1 therefore gives
+    concentric, shrinking copies stacked along the axis, evenly spaced; anchor (0.5, 0.5, 0) scales each copy about its
+    own bottom instead. A fixed pivot (Builder Local Origin, Actor Local Origin, World Origin) gives Blender's Object
+    Offset: the spacing shrinks and turns too, so a turning array spirals. **Orientation default: Builder Local**, the
+    same frame as Space, so Offset turns with the seed as Relative Offset does. Copy Transform is on by default with
+    identity values, and an identity transform gives exactly the mesh the node gave before.
+  - **Relative Offset** is still measured on the source's bounds in Space, so it is the same step for every copy even
+    when Copy Transform shrinks them. It is added to Copy Transform's Offset as Constant Offset was.
+  - A copy that turns or scales is built from the previous copy by `PCGUtilsDynMeshInlineTransforms::Apply` (exact for
+    non-uniform scale in a turned frame), so its normals are recomputed; tangents are not updated. A negative Scale
+    product mirrors the copy and its faces are flipped to keep pointing outward. A copy that only moves is placed with
+    one transform per copy, as before.
+  - **Fit Bounds** steps by Offset plus Relative Offset only; Rotation and Scale are ignored there with a graph warning.
+  - A non-finite Offset, Rotation, Scale or Pivot Anchor is an error naming the field.
+  - **Example: a stack of rings.** `Builder | Torus` into DynMesh | Array, Count 4, Relative Offset (0, 0, 1), Copy
+    Transform Scale 0.8 (and Rotation Yaw 20 to turn each ring). Each ring is 0.8 of the one below, centred on the
+    same axis.
+  - **Saved graphs.** Nodes saved before `FPCGUtilsCustomVersion::ArrayInlineTransform` have their Constant Offset
+    moved into Copy Transform's Offset on load, with the Orientation that matches their Space (World to World, Builder
+    Local to Builder Local, Actor Local and DynMesh Local to Actor Local), and the mesh is unchanged. Constant Offset
+    stays as an advanced, still-working property, **Constant Offset (Legacy)**, in Space, added to the step. A node
+    whose `ConstantOffset` or `Space` override pin is wired is not moved (an override replaced the saved value), so the
+    old override keeps feeding the same value.
+  - Copy Transform's fields are overridable (`PCG_Overridable` on the struct gives each field its own pin: Offset,
+    Rotation, Scale, Pivot, ...). They are captured into the deferred Builder operation and are part of its CRC.
+  - Builder parity holds for unrotated seeds (tested with Space DynMesh Local and Orientation Actor Local). With a turned
+    seed, a Builder Local Space, Orientation or Pivot differs on realised data by design (it has no Builder frame), as
+    for Mirror.
+  - Coverage: `PCGUtils.DynMesh.Array.CopyTransform.*`.
 
 Both operations preserve mesh overlays, PolyGroups, material IDs, weight layers, and the DynMesh material list.
 Their topology changes invalidate an incoming active selection. Builder Local falls back to the DynMesh bounds
@@ -1466,7 +1553,7 @@ What each kind shows:
 | Data | Shown |
 |---|---|
 | DynMesh Selection | Its mesh, the selection highlighted. |
-| Builder | One preview build on a fixed seed: at the origin, unrotated, bounds -50 to 50 (a 1 m cube), as Realize Builders with Convert Seeds To Local Space off. Its active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
+| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Realize Builders builds it with Convert Seeds To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Realize Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
 | Selector (Bound) | A topology node's **Result** pin, or any process node's **Selected** pin (`Docs/PCGUtilsSelectors.md`, "The Selected output"). Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
 | Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
 | Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
@@ -2168,6 +2255,26 @@ is false inside a Refit/Retarget fitting scope. `Realize()` (and so `DynMeshEx |
 **Editor preview.** The Builder preview (A / D, see [Debugging selections and Builders](#debugging-selections-and-builders))
 now builds exactly what Realize Builders in No Seeds mode, Actor Local, builds. Its status line says "as authored, at
 the origin". This replaces the fixed-seed row in that table: leaves are no longer fitted into a 1 m cube.
+
+**Changed 2026-12-11.** Building as authored ignores every leaf's Scale To Fit, Justification and Padding. A shape made
+from two Builders that fit differently (a Cylinder unioned with a Torus that sits at the bottom of the seed) therefore
+looked different in the preview than on its seeds. The preview now builds on a preview seed by default, and As
+Authored is a project setting (**Builder Preview**, with **Builder Preview Seed Size**, under Project Settings >
+Plugins > PCG Utils DynMesh). Set the seed size to the size of the seeds the graph is realised on to see the same
+proportions. The preview still cannot know the real seeds: it shows one seed of that size.
+
+### Realize Builders: Seed Scale (2026-12-11)
+
+**Seed Scale** (Seed Points mode) says what a seed point's scale does.
+
+| Seed Scale | What happens |
+| --- | --- |
+| Apply To Bounds (default) | The seed's scale is multiplied into its Bounds Min and Bounds Max, and the seed is then treated as unscaled. This is what an Apply Scale To Bounds node in front of Realize Builders did, so that node is no longer needed. Builders fit the box the seed shows in the level, and anything sized in cm (padding, a bevel, an inset) keeps its size. A negative scale no longer mirrors the result. |
+| Scale Mesh | Builders fit the seed's unscaled bounds, and the built mesh is then scaled by the seed's scale, so padding and bevels stretch with it. This was the only behaviour before. |
+
+Realize Builders nodes saved before this setting existed load as Scale Mesh and give the same result as before. For an
+unscaled seed the two are the same. Code that calls `PCGUtilsDynMeshBuilderRealization::Realize` without the new
+argument keeps Scale Mesh.
 
 ### DynMesh | To Points takes a Builder
 

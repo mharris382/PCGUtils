@@ -87,7 +87,8 @@ Leave these defaults unchanged:
 - **Split Islands:** off.
 
 Enable **Split Islands** only when one source mesh contains several disconnected shells that should start as
-separate pieces.
+separate pieces. It is the checkbox at the front of the Split Islands row; expand the row to set what counts as
+connected (vertex overlap, its threshold, and a bridge distance between nearby surfaces).
 
 ### 4. Create the fracture pattern
 

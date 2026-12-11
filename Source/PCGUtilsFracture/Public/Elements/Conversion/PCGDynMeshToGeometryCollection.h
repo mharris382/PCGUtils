@@ -78,8 +78,15 @@ public:
 	FPCGUtilsGCSplitIslandsSettings SplitIslands;
 
 	//~Begin UObject interface
+	virtual void Serialize(FArchive& Ar) override;
 	virtual void PostLoad() override;
 	//~End UObject interface
+
+	/**
+	 * Moves island options saved as the old top-level properties into SplitIslands. PostLoad calls it for nodes saved
+	 * before FPCGUtilsCustomVersion::GCSplitIslandsToggle; public so tests can run it without an old archive.
+	 */
+	void MigrateDeprecatedSplitIslandsSettings();
 
 	/**
 	 * Name of the Bones-domain order guard attribute (Integer64, each bone's id) this node's GC data carries and every
@@ -92,11 +99,12 @@ public:
 
 private:
 	// Before 2026-12-10 these were top-level settings in a Split Islands category; PostLoad moves them into SplitIslands.
-	UPROPERTY()
+	// Loaded by name (the _DEPRECATED suffix is stripped when matching saved tags) and never saved again.
+	UPROPERTY(meta=(DeprecatedProperty))
 	bool bConnectIslandsByVertexOverlap_DEPRECATED = false;
-	UPROPERTY()
+	UPROPERTY(meta=(DeprecatedProperty))
 	float ConnectVerticesThreshold_DEPRECATED = 0.001f;
-	UPROPERTY()
+	UPROPERTY(meta=(DeprecatedProperty))
 	float VertexToSurfaceBridgeDistance_DEPRECATED = 0.0f;
 
 protected:

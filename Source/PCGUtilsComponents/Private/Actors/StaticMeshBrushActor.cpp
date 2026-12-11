@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Actors/StaticMeshBrushActor.h"
+#include "UObject/Package.h"
 
 #include "Components/StaticMeshBrushComponent.h"
 #include "Engine/StaticMesh.h"
