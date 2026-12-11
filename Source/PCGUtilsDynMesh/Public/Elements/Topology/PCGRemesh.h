@@ -8,7 +8,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGRemesh.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGRemeshMode : uint8
 {
 	/** Wraps UGeometryScriptLibrary_RemeshingFunctions::ApplyUniformRemesh. */

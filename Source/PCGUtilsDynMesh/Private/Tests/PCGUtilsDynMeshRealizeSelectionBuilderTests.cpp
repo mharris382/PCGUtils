@@ -60,8 +60,8 @@ namespace PCGUtilsDynMeshRealizeSelectionBuilderTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.DotConstant = Dot;
 		Factory->bInvertSelection = bInvert;
 		return Factory;

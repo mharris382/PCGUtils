@@ -21,7 +21,7 @@ namespace PCGGeometryCollectionSelectionFromDynMeshConstants
 }
 
 /** How a piece's per-element results combine into one answer for its bone. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionMeshPredicateAggregation : uint8
 {
 	/** The bone is selected if at least one eligible element passes. */

@@ -33,7 +33,7 @@ namespace
 			}
 
 			FVector ResolvedDirection = Factory->TraceDirection;
-			if (Factory->DirectionSpace == EPCGDynMeshSelfOcclusionDirectionSpace::World)
+			if (Factory->DirectionSpace == EPCGUtilsDynMeshSpace::World)
 			{
 				const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
 					Context, InSelectionContext.MeshData, /*bConvertToLocalSpace=*/true);

@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Elements/Deform/PCGTransformDynMesh.h"
 #include "Elements/Query/PCGDynMeshProjectPoints.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
@@ -14,7 +14,7 @@
 #include "PCGDynMeshMirror.generated.h"
 
 /** Which geometry's bounds place a Bounds Relative mirror plane when a Selection or Selector narrows the mirror. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshMirrorBoundsSource : uint8
 {
 	/** The triangles being mirrored: the selected region, or the whole mesh when nothing narrows it. */
@@ -24,7 +24,7 @@ enum class EPCGUtilsDynMeshMirrorBoundsSource : uint8
 };
 
 /** What a Bounds Relative mirror plane is measured from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshMirrorBoundsReference : uint8
 {
 	/** The geometry being mirrored (see Bounds Source). */

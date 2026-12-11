@@ -7,7 +7,7 @@
 #include "PCGSwizzleBounds.generated.h"
 
 /** Which pair of local axes Swizzle Bounds exchanges. The third axis is the one the frame turns about. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSwizzleAxes : uint8
 {
 	XY UMETA(DisplayName="X <> Y", ToolTip="Exchange local X and Y. The frame turns 90 degrees about local Z."),
@@ -16,7 +16,7 @@ enum class EPCGUtilsSwizzleAxes : uint8
 };
 
 /** What Swizzle Bounds keeps fixed besides the world-space box (which never moves). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSwizzlePivot : uint8
 {
 	PointLocation UMETA(DisplayName="Point Location", ToolTip="The point's world location stays put. An off-center bounds offset turns with the axes, e.g. a local center of (5,0,0) becomes (0,-5,0) for X <> Y."),

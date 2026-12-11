@@ -1,9 +1,12 @@
 // Copyright Max Harris
 
-// The Selected output and the Result-on-by-default change (2026-12-09). Every DynMesh process with a Selector input
-// offers Selected: the Selector it used, bound to the data it used it on. New nodes get Selected and (topology nodes)
-// Result on; nodes saved before FPCGUtilsCustomVersion::SelectorOutputsOnByDefault load with both off unless they saved
-// Result on. An unwired Result writes no layer, and wiring it changes the node's cache identity.
+// The Selected output and the Result defaults. Every DynMesh process with a Selector input offers Selected: the Selector
+// it used, bound to the data it used it on. Defaults: 2026-12-09 turned Selected and Result on for new nodes; 2026-12-10
+// turned Selected off again everywhere and Result off on Subdivide (whose result is not a new region), leaving Result on
+// for the topology nodes that make one (Extrude, Inset, Bevel, Extrude To Paths, Fill Holes). Nodes saved before
+// SelectorOutputsOnByDefault load with both off unless they saved Result on; nodes saved from then up to
+// SelectorOutputsMeaningfulDefaults load with both on unless they saved them off. An unwired Result writes no layer, and
+// wiring it changes the node's cache identity.
 
 #include "Misc/AutomationTest.h"
 
@@ -20,6 +23,7 @@
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
 #include "Elements/Topology/PCGDynMeshExtrude.h"
 #include "Elements/Topology/PCGDynMeshInset.h"
+#include "Elements/Topology/PCGDynMeshSubdivide.h"
 #include "Elements/Topology/PCGSeparateSelection.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
@@ -48,8 +52,8 @@ namespace PCGUtilsDynMeshSelectedOutputTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = FVector::UpVector;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.DotConstant = 0.9;
 		return Factory;
 	}
@@ -153,21 +157,32 @@ bool FPCGUtilsDynMeshSelectedOutputPinsTest::RunTest(const FString&)
 			TestTrue(Name + TEXT(": still has its own Selected pin"), HasPin(Outputs, PCGUtilsDynMeshProcessConstants::SelectedOutputPin));
 			continue;
 		}
-		TestEqual(Name + TEXT(": Selected shown exactly when there is a Selector input"), bHasSelected, bHasSelectorInput);
-		TestTrue(Name + TEXT(": new nodes have Selected on"), Settings->SelectedOutput.bEnabled);
-		if (bHasSelected)
-		{
-			++Offered;
-			TestEqual(Name + TEXT(": Selected is the last pin"), Outputs.Last().Label, PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
-		}
+		// New nodes: Selected off, so no pin (2026-12-10).
+		TestFalse(Name + TEXT(": new nodes have Selected off"), Settings->SelectedOutput.bEnabled);
+		TestFalse(Name + TEXT(": and show no Selected pin"), bHasSelected);
 		if (const UPCGUtilsDynMeshTopologyProcessBaseSettings* Topology = Cast<UPCGUtilsDynMeshTopologyProcessBaseSettings>(Settings))
 		{
-			TestTrue(Name + TEXT(": new topology nodes have Result on"), Topology->bOutputResultSelector);
-			TestTrue(Name + TEXT(": and show the Result pin"), HasPin(Outputs, PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin));
+			const bool bMeaningfulResult = !Class->IsChildOf(UPCGDynMeshSubdivideSettings::StaticClass());
+			TestEqual(Name + TEXT(": Result on by default exactly when the result is a new region"), Topology->bOutputResultSelector, bMeaningfulResult);
+			TestEqual(Name + TEXT(": Result pin shown exactly then"), HasPin(Outputs, PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin), bMeaningfulResult);
 		}
-		// Off: no pin.
-		Settings->SelectedOutput.bEnabled = false;
-		TestFalse(Name + TEXT(": no Selected pin when off"), HasPin(static_cast<const UPCGSettings*>(Settings)->AllOutputPinProperties(), PCGUtilsDynMeshProcessConstants::SelectedOutputPin, &BoundType));
+		// No new node shows more than one bound Selector output.
+		int32 BoundPins = 0;
+		for (const FPCGPinProperties& Pin : Outputs)
+		{
+			BoundPins += Pin.AllowedTypes == FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId() ? 1 : 0;
+		}
+		TestTrue(Name + FString::Printf(TEXT(": at most one bound Selector pin by default (has %d)"), BoundPins), BoundPins <= 1);
+		// On: the pin exactly when there is a Selector input, last.
+		Settings->SelectedOutput.bEnabled = true;
+		const TArray<FPCGPinProperties> OnOutputs = static_cast<const UPCGSettings*>(Settings)->AllOutputPinProperties();
+		const bool bHasSelectedOn = HasPin(OnOutputs, PCGUtilsDynMeshProcessConstants::SelectedOutputPin, &BoundType);
+		TestEqual(Name + TEXT(": Selected shown, when on, exactly when there is a Selector input"), bHasSelectedOn, bHasSelectorInput);
+		if (bHasSelectedOn)
+		{
+			++Offered;
+			TestEqual(Name + TEXT(": Selected is the last pin"), OnOutputs.Last().Label, PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
+		}
 	}
 	AddInfo(FString::Printf(TEXT("%d process node classes checked, %d offer Selected."), Checked, Offered));
 	TestTrue(TEXT("Many process nodes offer Selected"), Offered > 20);
@@ -185,6 +200,7 @@ bool FPCGUtilsDynMeshSelectedOutputBindsTest::RunTest(const FString&)
 
 	// A non-topology node: Set Sharp Edges on the top face's edges.
 	UPCGDynMeshEdgeSeamsSettings* Seams = NewObject<UPCGDynMeshEdgeSeamsSettings>();
+	Seams->SelectedOutput.bEnabled = true;
 	Seams->SelectedOutput.Tag = TEXT("TopFace");
 	const FPCGDataCollection Output = SelectedRun(Seams, Box, Up);
 	const TArray<FPCGTaggedData> Selected = Output.GetInputsByPin(PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
@@ -211,6 +227,7 @@ bool FPCGUtilsDynMeshSelectedOutputBindsTest::RunTest(const FString&)
 	// A node that copies its input's tagged data into its output and relabels its main input (Sample: "Mesh"). With
 	// Selected it has two output pins, so the base routes the copied data to its one data pin; Selected binds to the mesh.
 	UPCGDynMeshSampleSettings* Sample = NewObject<UPCGDynMeshSampleSettings>();
+	Sample->SelectedOutput.bEnabled = true;
 	const FPCGDataCollection Sampled = SelectedRun(Sample, Box, Up, nullptr, TEXT("Mesh"));
 	TestTrue(TEXT("Sample: every output is on a declared pin"), Sampled.TaggedData.FindByPredicate([](const FPCGTaggedData& Data)
 	{
@@ -227,6 +244,7 @@ bool FPCGUtilsDynMeshSelectedOutputBindsTest::RunTest(const FString&)
 	// A Builder input: bound to the Builder.
 	const UPCGUtilsDynMeshBuilderFactoryData* BoxBuilder = SelectedBoxBuilder();
 	UPCGDynMeshInsetSettings* Inset = NewObject<UPCGDynMeshInsetSettings>();
+	Inset->SelectedOutput.bEnabled = true;
 	const FPCGDataCollection Deferred = SelectedRun(Inset, BoxBuilder, Up);
 	const TArray<FPCGTaggedData> DeferredSelected = Deferred.GetInputsByPin(PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
 	if (TestEqual(TEXT("Builder input: one Selected"), DeferredSelected.Num(), 1))
@@ -248,6 +266,7 @@ bool FPCGUtilsDynMeshSelectedOutputParityTest::RunTest(const FString&)
 	{
 		TArray<FStep> Steps;
 		FStep& A = Steps.AddDefaulted_GetRef();
+		First->SelectedOutput.bEnabled = true;
 		A.Settings = First;
 		A.Selector = SelectedUp();
 		FStep& B = Steps.AddDefaulted_GetRef();
@@ -271,16 +290,19 @@ bool FPCGUtilsDynMeshSelectedOutputLegacyTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshSelectedOutputTests;
 	const int32 Old = FPCGUtilsCustomVersion::SelectorOutputsOnByDefault - 1;
+	const int32 Window = FPCGUtilsCustomVersion::SelectorOutputsOnByDefault; // saved while both were on by default
 	const int32 Latest = FPCGUtilsCustomVersion::LatestVersion;
 	const FName Selected = PCGUtilsDynMeshProcessConstants::SelectedOutputPin;
 	const FName Result = PCGUtilsDynMeshTopologyProcessConstants::ResultSelectorPin;
 
-	// A new node: both on, both pins.
+	// A new node: Selected off, Result on (Extrude makes a new region).
 	UPCGDynMeshExtrudeSettings* Fresh = NewObject<UPCGDynMeshExtrudeSettings>();
-	TestTrue(TEXT("New: Selected on"), Fresh->SelectedOutput.bEnabled);
+	TestFalse(TEXT("New: Selected off"), Fresh->SelectedOutput.bEnabled);
 	TestTrue(TEXT("New: Result on"), Fresh->bOutputResultSelector);
 
-	// Saved before the change with the old defaults (Result off, no Selected): neither was written, so they load off.
+	// Saved before 2026-12-09 with the old defaults (Result off, no Selected): neither was written, so they load off.
+	UPCGDynMeshExtrudeSettings* AllOff = NewObject<UPCGDynMeshExtrudeSettings>();
+	AllOff->bOutputResultSelector = false;
 	const UPCGDynMeshExtrudeSettings* OldDefaults = SelectedLoadAs(Fresh, Old, /*bWriteEveryProperty=*/false);
 	TestFalse(TEXT("Old node: Selected loads off"), OldDefaults->SelectedOutput.bEnabled);
 	TestFalse(TEXT("Old node: Result loads off"), OldDefaults->bOutputResultSelector);
@@ -288,31 +310,43 @@ bool FPCGUtilsDynMeshSelectedOutputLegacyTest::RunTest(const FString&)
 	TestFalse(TEXT("Old node: no Selected pin"), HasPin(OldPins, Selected));
 	TestFalse(TEXT("Old node: no Result pin"), HasPin(OldPins, Result));
 
-	// Saved before the change with Result on: the saved value wins.
+	// Saved before 2026-12-09 with Result on: the saved value wins.
 	UPCGDynMeshExtrudeSettings* WithResult = NewObject<UPCGDynMeshExtrudeSettings>();
 	WithResult->bOutputResultSelector = true;
 	const UPCGDynMeshExtrudeSettings* OldWithResult = SelectedLoadAs(WithResult, Old, /*bWriteEveryProperty=*/true);
 	TestTrue(TEXT("Old node that saved Result on keeps it"), OldWithResult->bOutputResultSelector);
 
-	// Saved after the change: defaults stay on, explicit offs stay off.
-	TestTrue(TEXT("Current node: Selected stays on"), SelectedLoadAs(Fresh, Latest, false)->SelectedOutput.bEnabled);
+	// Saved in the on-by-default window with its defaults: neither was written, so both load on and the pins stay.
+	const UPCGDynMeshExtrudeSettings* WindowDefaults = SelectedLoadAs(Fresh, Window, /*bWriteEveryProperty=*/false);
+	TestTrue(TEXT("Window node: Selected loads on"), WindowDefaults->SelectedOutput.bEnabled);
+	TestTrue(TEXT("Window node: Result loads on"), WindowDefaults->bOutputResultSelector);
+	UPCGDynMeshSubdivideSettings* WindowSubdivide = NewObject<UPCGDynMeshSubdivideSettings>();
+	TestFalse(TEXT("New Subdivide: Result off"), WindowSubdivide->bOutputResultSelector);
+	TestTrue(TEXT("Window Subdivide: Result loads on"), SelectedLoadAs(WindowSubdivide, Window, false)->bOutputResultSelector);
+	TestFalse(TEXT("Current Subdivide: Result stays off"), SelectedLoadAs(WindowSubdivide, Latest, false)->bOutputResultSelector);
+	// Saved in the window with both turned off: written, so they stay off.
+	const UPCGDynMeshExtrudeSettings* WindowOff = SelectedLoadAs(AllOff, Window, /*bWriteEveryProperty=*/true);
+	TestFalse(TEXT("Window node turned off: Selected stays off"), WindowOff->SelectedOutput.bEnabled);
+	TestFalse(TEXT("Window node turned off: Result stays off"), WindowOff->bOutputResultSelector);
+
+	// Saved now: defaults stay as they are, explicit choices stay.
+	TestFalse(TEXT("Current node: Selected stays off"), SelectedLoadAs(Fresh, Latest, false)->SelectedOutput.bEnabled);
 	TestTrue(TEXT("Current node: Result stays on"), SelectedLoadAs(Fresh, Latest, false)->bOutputResultSelector);
-	UPCGDynMeshExtrudeSettings* TurnedOff = NewObject<UPCGDynMeshExtrudeSettings>();
-	TurnedOff->SelectedOutput.bEnabled = false;
-	TurnedOff->bOutputResultSelector = false;
-	const UPCGDynMeshExtrudeSettings* LoadedOff = SelectedLoadAs(TurnedOff, Latest, false);
-	TestFalse(TEXT("Current node turned off: Selected stays off"), LoadedOff->SelectedOutput.bEnabled);
-	TestFalse(TEXT("Current node turned off: Result stays off"), LoadedOff->bOutputResultSelector);
+	UPCGDynMeshExtrudeSettings* TurnedOn = NewObject<UPCGDynMeshExtrudeSettings>();
+	TurnedOn->SelectedOutput.bEnabled = true;
+	TestTrue(TEXT("Current node turned on: Selected stays on"), SelectedLoadAs(TurnedOn, Latest, false)->SelectedOutput.bEnabled);
+	TestFalse(TEXT("Current node turned off: Result stays off"), SelectedLoadAs(AllOff, Latest, false)->bOutputResultSelector);
 
 	// Duplicating (copy / paste, Duplicate) carries current values, never the legacy defaults.
-	const UPCGDynMeshExtrudeSettings* Duplicate = DuplicateObject(Fresh, GetTransientPackage());
+	const UPCGDynMeshExtrudeSettings* Duplicate = DuplicateObject(TurnedOn, GetTransientPackage());
 	TestTrue(TEXT("Duplicate keeps Selected on"), Duplicate->SelectedOutput.bEnabled);
 	TestTrue(TEXT("Duplicate keeps Result on"), Duplicate->bOutputResultSelector);
 
 	// A non-topology node.
 	UPCGDynMeshEdgeSeamsSettings* Seams = NewObject<UPCGDynMeshEdgeSeamsSettings>();
 	TestFalse(TEXT("Old Set Sharp Edges: Selected loads off"), SelectedLoadAs(Seams, Old, false)->SelectedOutput.bEnabled);
-	TestTrue(TEXT("Current Set Sharp Edges: Selected stays on"), SelectedLoadAs(Seams, Latest, false)->SelectedOutput.bEnabled);
+	TestTrue(TEXT("Window Set Sharp Edges: Selected loads on"), SelectedLoadAs(Seams, Window, false)->SelectedOutput.bEnabled);
+	TestFalse(TEXT("Current Set Sharp Edges: Selected stays off"), SelectedLoadAs(Seams, Latest, false)->SelectedOutput.bEnabled);
 	return true;
 }
 

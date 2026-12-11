@@ -11,7 +11,7 @@
 #include "PCGVoxelPackPoints.generated.h"
 
 /** Where a point's settle amount (0 = stays where it was, 1 = fully in its cell) comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSettleSource : uint8
 {
 	/** The same amount for every point. */
@@ -58,7 +58,7 @@ struct PCGUTILSVOXEL_API FPCGVoxelSettleAmount
 };
 
 /** What the Grid's cells are to the loose points. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPackGridCells : uint8
 {
 	/**
@@ -71,7 +71,7 @@ enum class EPCGVoxelPackGridCells : uint8
 };
 
 /** What happens to a point that finds no free cell within Max Radius. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelUnpackedPoints : uint8
 {
 	/** It stays where it is, with Packed = false. */
@@ -81,7 +81,7 @@ enum class EPCGVoxelUnpackedPoints : uint8
 };
 
 /** What happens to a point that collides with an earlier one everywhere along its path, from its start to its cell. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelUnresolvedOverlap : uint8
 {
 	/** It is removed from the output. */
@@ -93,7 +93,7 @@ enum class EPCGVoxelUnresolvedOverlap : uint8
 };
 
 /** Which loose points move first. An earlier point takes the nearer cell and can block the path of a later one. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPackOrder : uint8
 {
 	/**
@@ -108,7 +108,7 @@ enum class EPCGVoxelPackOrder : uint8
 };
 
 /** How loose points that carry a span are packed. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelInChunks : uint8
 {
 	/** A point with a span claims a free box of that many cells, all at once. */
@@ -118,7 +118,7 @@ enum class EPCGVoxelInChunks : uint8
 };
 
 /** How the Unfilled Cells output writes grid chunks. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelChunkOutput : uint8
 {
 	/** One point per unfilled cell. */

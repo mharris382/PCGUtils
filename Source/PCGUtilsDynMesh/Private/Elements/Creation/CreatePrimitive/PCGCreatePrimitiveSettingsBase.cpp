@@ -8,7 +8,7 @@ void UPCGCreatePrimitiveBoxSettings::AppendPrimitive(UDynamicMesh* TargetMesh, c
 
 void UPCGCreatePrimitiveSphereSettings::AppendPrimitive(UDynamicMesh* TargetMesh, const FTransform& Transform) const
 {
-	if (Topology == EPCGCreatePrimitiveSphereTopology::LatLong)
+	if (Topology == EPCGUtilsSphereTopology::LatLong)
 	{
 		UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSphereLatLong(
 			TargetMesh, PrimitiveOptions, Transform, Radius, StepsPhi, StepsTheta, Origin);

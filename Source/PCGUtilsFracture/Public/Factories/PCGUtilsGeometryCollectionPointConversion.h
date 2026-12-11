@@ -11,7 +11,7 @@ struct FPCGContext;
 struct FPCGUtilsGeometryCollectionSelectionEvaluationContext;
 
 /** What stands for a Geometry Collection bone (a piece). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsGeometryCollectionBonePoints : uint8
 {
 	/** One point at the centre of the piece's bounds, with no bounds. */

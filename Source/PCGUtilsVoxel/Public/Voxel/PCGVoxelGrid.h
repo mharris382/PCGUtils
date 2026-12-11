@@ -11,7 +11,7 @@ class UPCGBasePointData;
 struct FPCGContext;
 
 /** Which neighbours join cells into one component (island). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelConnectivity : uint8
 {
 	/** Cells sharing a face (6 neighbours). */
@@ -23,7 +23,7 @@ enum class EPCGVoxelConnectivity : uint8
 };
 
 /** Grid axes, as flags. */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGVoxelAxes : uint8
 {
 	None = 0 UMETA(Hidden),
@@ -35,7 +35,7 @@ enum class EPCGVoxelAxes : uint8
 ENUM_CLASS_FLAGS(EPCGVoxelAxes);
 
 /** Grid directions, each sign of each axis on its own (a bitmask). */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGVoxelDirections : uint8
 {
 	None = 0 UMETA(Hidden),
@@ -69,7 +69,20 @@ namespace PCGVoxel
 	}
 }
 
+/**
+ * The space a voxel setting (a written direction, a transform) is given in. The owning setting's tooltip says what is
+ * measured in it.
+ */
 UENUM(BlueprintType)
+enum class EPCGVoxelSpace : uint8
+{
+	/** Along the voxel set's own grid axes (+X is the grid's X), whatever the grid transform's rotation. */
+	Grid,
+	/** World axes and world positions: grid directions are rotated by the grid transform. */
+	World,
+};
+
+UENUM()
 enum class EPCGVoxelMissingGridTransform : uint8
 {
 	/** The grid origin is world 0, unrotated. This is how the Volume Sampler samples. */
@@ -79,7 +92,7 @@ enum class EPCGVoxelMissingGridTransform : uint8
 };
 
 /** What to do with a point whose centre is further from the nearest cell centre than Grid Tolerance. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffGridPoints : uint8
 {
 	/** The input fails with an error naming the point. */
@@ -92,7 +105,7 @@ enum class EPCGVoxelOffGridPoints : uint8
  * What to do when two points cover the same cell. Occupancy is all a voxel grid stores, so a shared cell is still
  * just a filled cell; this only decides which point the cell reads its values from, and what happens to the others.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelDuplicateCells : uint8
 {
 	/** The input fails with an error naming both points and the cell. Only for graphs that must never overlap. */

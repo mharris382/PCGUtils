@@ -23,6 +23,11 @@ public:
 	virtual void ShutdownModule() override;
 
 private:
+	/** DynMesh -> GC and Builder -> DynMesh (for Builder -> GC chains) automatic conversion nodes. */
+	void RegisterConversions();
+	void UnregisterConversions();
+	TArray<uint64> ConversionHandles;
+
 #if WITH_EDITOR
 	void RegisterPinColors();
 	void OnModulesChanged(FName ModuleName, EModuleChangeReason ChangeReason);

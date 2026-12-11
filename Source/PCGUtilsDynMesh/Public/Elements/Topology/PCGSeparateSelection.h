@@ -8,7 +8,7 @@
 #include "PCGSeparateSelection.generated.h"
 
 /** Which GeometryScript mesh-edit operation to delegate the split to, mirroring Delete Mesh Selection's Delete Mode. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshSeparationMode : uint8
 {
 	/** Splits along exactly the selected/unselected triangles. Vertices shared across the split are duplicated onto both outputs. */

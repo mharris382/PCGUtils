@@ -36,7 +36,7 @@ namespace
 			default: ReferenceDirection = Factory->CustomDirection; break;
 			}
 
-			if (Factory->Space == EPCGDynMeshDirectionSpace::World)
+			if (Factory->Space == EPCGUtilsDynMeshSpace::World)
 			{
 				const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
 					Context, InSelectionContext.MeshData, /*bConvertToLocalSpace=*/true);

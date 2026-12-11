@@ -3,6 +3,7 @@
 #include "Elements/Painters/PCGDynMeshAxisGradientPainter.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
+#include "Details/PCGUtilsInputShorthands.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "PCGContext.h"
 #include "Serialization/ArchiveCrc32.h"
@@ -211,6 +212,26 @@ namespace PCGUtilsAxisGradientBounds
 		OutOffset = Fraction * (AxisSpan - Unit);
 		return Unit;
 	}
+
+	double FarthestCornerDistance(const FBox& Box, const FVector& Origin, const FVector& Axis, EPCGUtilsGradientShape Shape)
+	{
+		if (!Box.IsValid || Shape == EPCGUtilsGradientShape::Linear)
+		{
+			return 0.0;
+		}
+		// Distance to the origin (or to a line) is convex, so its maximum over the box is at a corner.
+		double Farthest = 0.0;
+		for (int32 Corner = 0; Corner < 8; ++Corner)
+		{
+			const FVector Point((Corner & 1) ? Box.Max.X : Box.Min.X, (Corner & 2) ? Box.Max.Y : Box.Min.Y, (Corner & 4) ? Box.Max.Z : Box.Min.Z);
+			const FVector Delta = Point - Origin;
+			const double Distance = Shape == EPCGUtilsGradientShape::Radial
+				? Delta.Size()
+				: (Delta - Axis * FVector::DotProduct(Delta, Axis)).Size();
+			Farthest = FMath::Max(Farthest, Distance);
+		}
+		return Farthest;
+	}
 }
 
 namespace
@@ -225,18 +246,27 @@ namespace
 
 		virtual bool Initialize(const FPCGUtilsDynMeshPainterEvaluationContext& InPainterContext) override
 		{
-			if (!FPCGUtilsDynMeshPainterOperation::Initialize(InPainterContext) || !Factory ||
-				Factory->Axis.IsNearlyZero() ||
-				FMath::IsNearlyEqual(Factory->StartDistance, Factory->EndDistance))
+			if (!FPCGUtilsDynMeshPainterOperation::Initialize(InPainterContext) || !Factory)
+			{
+				return false;
+			}
+			const EPCGUtilsGradientShape Shape = Factory->Shape;
+			if (Shape != EPCGUtilsGradientShape::Radial && Factory->Axis.IsNearlyZero())
+			{
+				return false;
+			}
+			if (Shape == EPCGUtilsGradientShape::Linear
+				? FMath::IsNearlyEqual(Factory->StartDistance, Factory->EndDistance)
+				: !(Factory->Radius > Factory->InnerRadius))
 			{
 				return false;
 			}
 			// The absolute gradient; Prepare replaces the origin and range when they come from the mesh's bounds.
-			bWorld = Factory->CoordinateSpace == EPCGUtilsDynMeshPainterCoordinateSpace::World;
+			bWorld = Factory->CoordinateSpace == EPCGUtilsDynMeshSpace::World;
 			Axis = Factory->Axis.GetSafeNormal();
 			Origin = Factory->Origin;
-			Start = Factory->StartDistance;
-			End = Factory->EndDistance;
+			Start = Shape == EPCGUtilsGradientShape::Linear ? Factory->StartDistance : Factory->InnerRadius;
+			End = Shape == EPCGUtilsGradientShape::Linear ? Factory->EndDistance : Factory->Radius;
 			return true;
 		}
 
@@ -264,12 +294,16 @@ namespace
 			if (Factory->bDistancesRelativeToBounds)
 			{
 				// A flat mesh along the axis has no span; the floor turns the gradient into a step instead of a NaN.
-				const double AxisSpan = PCGUtilsAxisGradientBounds::Measure(Bounds, Origin, Axis);
+				// Radial and Cylindrical fill to the farthest corner instead of along the axis.
+				const bool bLinear = Factory->Shape == EPCGUtilsGradientShape::Linear;
+				const double FillLength = bLinear
+					? PCGUtilsAxisGradientBounds::Measure(Bounds, Origin, Axis)
+					: PCGUtilsAxisGradientBounds::FarthestCornerDistance(Bounds, Origin, Axis, Factory->Shape);
 				double Offset = 0.0;
-				const double Span = FMath::Max(PCGUtilsAxisGradientBounds::FitUnit(Bounds, AxisSpan, Factory->RangeFit,
+				const double Span = FMath::Max(PCGUtilsAxisGradientBounds::FitUnit(Bounds, FillLength, Factory->RangeFit,
 					Factory->RangeJustify, Offset), UE_DOUBLE_KINDA_SMALL_NUMBER);
-				Start = Offset + Factory->StartDistance * Span;
-				End = Offset + Factory->EndDistance * Span;
+				Start = Offset + (bLinear ? Factory->StartDistance : Factory->InnerRadius) * Span;
+				End = Offset + (bLinear ? Factory->EndDistance : Factory->Radius) * Span;
 			}
 			return true;
 		}
@@ -283,13 +317,24 @@ namespace
 			const FPCGUtilsDynMeshPainterSample& Sample) const override
 		{
 			const FVector& Position = bWorld ? Sample.WorldPosition : Sample.LocalPosition;
-			const double Projection = FVector::DotProduct(Position - Origin, Axis);
-			float Value = FMath::Clamp(static_cast<float>((Projection - Start) / (End - Start)), 0.0f, 1.0f);
-			Value = (Factory->bInvert ? 1.0f - Value : Value);
-			if (Factory->Curve)
+			const FVector Delta = Position - Origin;
+			double Measured = 0.0;
+			switch (Factory->Shape)
 			{
-				Value = Factory->Curve->GetFloatValue(Value);
+			case EPCGUtilsGradientShape::Radial:
+				Measured = Delta.Size();
+				break;
+			case EPCGUtilsGradientShape::Cylindrical:
+				Measured = (Delta - Axis * FVector::DotProduct(Delta, Axis)).Size();
+				break;
+			case EPCGUtilsGradientShape::Linear:
+			default:
+				Measured = FVector::DotProduct(Delta, Axis);
+				break;
 			}
+			float Value = FMath::Clamp(static_cast<float>((Measured - Start) / (End - Start)), 0.0f, 1.0f);
+			Value = (Factory->bInvert ? 1.0f - Value : Value);
+			Value = Factory->Remap.Evaluate(Value);
 			Value = FMath::Lerp(Factory->GradientStart, Factory->GradientEnd, Value);
 			return FPCGUtilsDynMeshPainterValue::MakeScalar(Value);
 		}
@@ -345,9 +390,22 @@ void UPCGDynMeshAxisGradientPainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 	bool bRelativeValue = bDistancesRelativeToBounds;
 	uint8 SpaceValue = static_cast<uint8>(CoordinateSpace);
 	uint8 OriginModeValue = static_cast<uint8>(OriginMode);
-	FString CurvePath = Curve ? Curve->GetPathName() : FString();
+	// The old Curve asset path slot: empty (as for no curve before) while Remap is Linear, so default graphs keep their key.
+	const bool bRemapped = Remap.Falloff != EPCGUtilsFalloff::Linear;
+	FString CurvePath = bRemapped ? FString(TEXT("PCGUtilsCurveControls")) : FString();
 	Ar << OriginValue << AxisValue << StartValue << EndValue << GradientStartValue << GradientEndValue;
 	Ar << bInvertValue << bRelativeValue << SpaceValue << OriginModeValue << CurvePath;
+	if (bRemapped)
+	{
+		Remap.AddToCrc(Ar);
+	}
+	if (Shape != EPCGUtilsGradientShape::Linear)
+	{
+		uint8 ShapeValue = static_cast<uint8>(Shape);
+		float RadiusValue = Radius;
+		float InnerRadiusValue = InnerRadius;
+		Ar << ShapeValue << RadiusValue << InnerRadiusValue;
+	}
 
 	if (bDistancesRelativeToBounds && (RangeFit != EPCGUtilsScaleToFit::Fill || RangeJustify != EPCGUtilsJustifyTo::Min))
 	{
@@ -375,17 +433,75 @@ UPCGDynMeshAxisGradientPainterProviderSettings::UPCGDynMeshAxisGradientPainterPr
 }
 
 #if WITH_EDITOR
+namespace PCGUtilsAxisGradientPresets
+{
+	// Palette entries of the one gradient class. Indices are saved in placed nodes' preconfiguration: append only.
+	// 0 was the duplicate "Painter | Axis Gradient" entry (withdrawn 2026-12-10; "axis" stays a keyword). A node placed
+	// from it applies as Linear, the default case below.
+	constexpr int32 AxisGradientPreset = 0;
+	constexpr int32 LinearGradientPreset = 1;
+	constexpr int32 RadialGradientPreset = 2;
+	constexpr int32 CylindricalGradientPreset = 3;
+}
+
 FText UPCGDynMeshAxisGradientPainterProviderSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("Title", "Painter | Axis Gradient");
+	switch (Shape)
+	{
+	case EPCGUtilsGradientShape::Radial: return LOCTEXT("RadialTitle", "Painter | Radial Gradient");
+	case EPCGUtilsGradientShape::Cylindrical: return LOCTEXT("CylindricalTitle", "Painter | Cylindrical Gradient");
+	case EPCGUtilsGradientShape::Linear:
+	default: return LOCTEXT("Title", "Painter | Linear Gradient");
+	}
+}
+
+TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshAxisGradientPainterProviderSettings::GetPreconfiguredInfo() const
+{
+	using namespace PCGUtilsAxisGradientPresets;
+	return {
+		{ LinearGradientPreset, LOCTEXT("LinearPresetLabel", "Painter | Linear Gradient"),
+			LOCTEXT("LinearPresetTooltip", "A gradient along an axis: 0 at Start Distance, 1 at End Distance.") },
+		{ RadialGradientPreset, LOCTEXT("RadialPresetLabel", "Painter | Radial Gradient"),
+			LOCTEXT("RadialPresetTooltip", "A spherical gradient: 0 at Inner Radius from the origin, 1 at Radius.") },
+		{ CylindricalGradientPreset, LOCTEXT("CylindricalPresetLabel", "Painter | Cylindrical Gradient"),
+			LOCTEXT("CylindricalPresetTooltip", "A cylindrical gradient: 0 at Inner Radius from the line through the origin along Axis, 1 at Radius.") },
+	};
+}
+
+void UPCGDynMeshAxisGradientPainterProviderSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
+{
+	using namespace PCGUtilsAxisGradientPresets;
+	Super::ApplyPreconfiguredSettings(PreconfiguredInfo);
+	switch (PreconfiguredInfo.PreconfiguredIndex)
+	{
+	case RadialGradientPreset: Shape = EPCGUtilsGradientShape::Radial; break;
+	case CylindricalGradientPreset: Shape = EPCGUtilsGradientShape::Cylindrical; break;
+	default: Shape = EPCGUtilsGradientShape::Linear; break;
+	}
+}
+
+TArray<FPCGSettingsOverridableParam> UPCGDynMeshAxisGradientPainterProviderSettings::GatherOverridableParams() const
+{
+	TArray<FPCGSettingsOverridableParam> Params = Super::GatherOverridableParams();
+	PCGUtilsInputShorthands::ApplyOverrideLabels(Params);
+	return Params;
+}
+
+void UPCGDynMeshAxisGradientPainterProviderSettings::GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings,
+	TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const
+{
+	Super::GetStaticTrackedKeys(OutKeysToSettings, OutVisitedGraphs);
+	PCGUtilsCurveControls::AddStaticTrackedKeys(this, Curve,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, Curve), OutKeysToSettings);
 }
 
 FText UPCGDynMeshAxisGradientPainterProviderSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
-		"Creates a reusable linear scalar gradient projected along an axis in DynMesh-local or world space. The origin can "
-		"sit on the mesh's bounding box (Bounds Relative), and Start/End can be fractions of the distance the axis runs "
-		"through the box from the origin, so a bottom-to-top gradient needs no Bounds From Mesh or math nodes.");
+		"Creates a reusable scalar gradient in DynMesh-local or world space: Linear along an axis (Start to End Distance), "
+		"Radial from the origin or Cylindrical from the line through it along the axis (Inner Radius to Radius). The origin "
+		"can sit on the mesh's bounding box (Bounds Relative), and the distances can be fractions of the box, so a "
+		"bottom-to-top or centre-out gradient needs no Bounds From Mesh or math nodes. Remap reshapes the 0..1 result.");
 }
 #endif
 
@@ -402,18 +518,38 @@ const FPCGDataTypeBaseId& UPCGDynMeshAxisGradientPainterProviderSettings::GetFac
 UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::CreateFactory(
 	FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory) const
 {
-	if (Axis.IsNearlyZero())
+	const FText NodeLabel = Shape == EPCGUtilsGradientShape::Radial ? LOCTEXT("RadialLabel", "Painter | Radial Gradient")
+		: Shape == EPCGUtilsGradientShape::Cylindrical ? LOCTEXT("CylindricalLabel", "Painter | Cylindrical Gradient")
+		: LOCTEXT("AxisLabel", "Axis Gradient Painter");
+	if (Shape != EPCGUtilsGradientShape::Radial && Axis.IsNearlyZero())
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("ZeroAxis", "Axis Gradient Painter: Axis is {0}; expected a non-zero direction."),
-			FText::FromString(Axis.ToString())), InContext);
+			LOCTEXT("ZeroAxis", "{0}: Axis is {1}; expected a non-zero direction."),
+			NodeLabel, FText::FromString(Axis.ToString())), InContext);
 		return nullptr;
 	}
-	if (FMath::IsNearlyEqual(StartDistance, EndDistance))
+	if (Shape != EPCGUtilsGradientShape::Linear && !(Radius > InnerRadius))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(
+			LOCTEXT("RadiusNotAboveInner", "{0}: Radius is {1} and Inner Radius is {2}; Radius must be greater than Inner Radius."),
+			NodeLabel, FText::AsNumber(Radius), FText::AsNumber(InnerRadius)), InContext);
+		return nullptr;
+	}
+	if (Shape == EPCGUtilsGradientShape::Linear && FMath::IsNearlyEqual(StartDistance, EndDistance))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("InvalidRange", "Axis Gradient Painter: Start Distance and End Distance are both {0}; expected different values."),
 			FText::AsNumber(StartDistance)), InContext);
+		return nullptr;
+	}
+
+	FPCGUtilsCurveControlsResolved ResolvedRemap;
+	FText RemapError;
+	if (!PCGUtilsCurveControls::ResolveForExecution(InContext, Curve,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, Curve), ResolvedRemap, RemapError,
+		FText::Format(LOCTEXT("RemapLabel", "{0}: Remap"), NodeLabel)))
+	{
+		PCGLog::LogErrorOnGraph(RemapError, InContext);
 		return nullptr;
 	}
 
@@ -430,6 +566,9 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 	Factory->OriginAlignment = OriginAlignment;
 	Factory->Origin = Origin;
 	Factory->Axis = Axis.GetSafeNormal();
+	Factory->Shape = Shape;
+	Factory->Radius = Radius;
+	Factory->InnerRadius = InnerRadius;
 	Factory->bDistancesRelativeToBounds = bDistancesRelativeToBounds;
 	Factory->RangeFit = RangeFit;
 	Factory->RangeJustify = RangeJustify;
@@ -439,7 +578,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 	Factory->CoordinateSpace = CoordinateSpace;
 	Factory->GradientStart = GradientStart;
 	Factory->GradientEnd = GradientEnd;
-	Factory->Curve = Curve.Get();
+	Factory->Remap = MoveTemp(ResolvedRemap);
 	return Super::CreateFactory(InContext, Factory);
 }
 

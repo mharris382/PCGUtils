@@ -47,15 +47,15 @@ namespace
 	{
 		FVertexConnectedComponents Components(InMesh.MaxVertexID());
 		Components.ConnectTriangles(InMesh);
-		if (Settings->bConnectIslandsByVertexOverlap)
+		if (Settings->SplitIslands.bConnectIslandsByVertexOverlap)
 		{
-			Components.ConnectCloseVertices(InMesh, Settings->ConnectVerticesThreshold, 2);
+			Components.ConnectCloseVertices(InMesh, Settings->SplitIslands.ConnectVerticesThreshold, 2);
 		}
-		if (Settings->VertexToSurfaceBridgeDistance > 0.0f)
+		if (Settings->SplitIslands.VertexToSurfaceBridgeDistance > 0.0f)
 		{
 			TMeshAABBTree3<FDynamicMesh3> Spatial(&InMesh);
 			Components.ConnectVerticesToNearestDifferentComponent(
-				Spatial, static_cast<double>(Settings->VertexToSurfaceBridgeDistance));
+				Spatial, static_cast<double>(Settings->SplitIslands.VertexToSurfaceBridgeDistance));
 		}
 		FDynamicMeshEditor::SplitMesh(&InMesh, OutMeshes, false, [&Components, &InMesh](int32 TID)
 		{
@@ -134,6 +134,29 @@ FText UPCGDynMeshToGeometryCollectionSettings::GetNodeTooltipText() const
 		"DynMesh's own local space with no re-pivoting. No asset, actor or component is created.");
 }
 #endif
+
+void UPCGDynMeshToGeometryCollectionSettings::PostLoad()
+{
+	Super::PostLoad();
+	// Saves from before 2026-12-10 hold the island options as top-level properties (now the _DEPRECATED members, matched
+	// by name). Only a value that was saved differs from its default, so copy those and leave the rest as they are.
+	const FPCGUtilsGCSplitIslandsSettings Defaults;
+	if (bConnectIslandsByVertexOverlap_DEPRECATED != Defaults.bConnectIslandsByVertexOverlap)
+	{
+		SplitIslands.bConnectIslandsByVertexOverlap = bConnectIslandsByVertexOverlap_DEPRECATED;
+		bConnectIslandsByVertexOverlap_DEPRECATED = Defaults.bConnectIslandsByVertexOverlap;
+	}
+	if (ConnectVerticesThreshold_DEPRECATED != Defaults.ConnectVerticesThreshold)
+	{
+		SplitIslands.ConnectVerticesThreshold = ConnectVerticesThreshold_DEPRECATED;
+		ConnectVerticesThreshold_DEPRECATED = Defaults.ConnectVerticesThreshold;
+	}
+	if (VertexToSurfaceBridgeDistance_DEPRECATED != Defaults.VertexToSurfaceBridgeDistance)
+	{
+		SplitIslands.VertexToSurfaceBridgeDistance = VertexToSurfaceBridgeDistance_DEPRECATED;
+		VertexToSurfaceBridgeDistance_DEPRECATED = Defaults.VertexToSurfaceBridgeDistance;
+	}
+}
 
 TArray<FPCGPinProperties> UPCGDynMeshToGeometryCollectionSettings::InputPinProperties() const
 {

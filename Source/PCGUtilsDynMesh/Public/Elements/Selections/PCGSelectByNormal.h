@@ -6,7 +6,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGSelectByNormal.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshNormalSelectionElementType : uint8
 {
 	Triangle,

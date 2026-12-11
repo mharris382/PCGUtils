@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGPathNeighborAttributes.h"
 #include "PCGElement.h"
@@ -12,7 +13,7 @@
 #include "PCGPathOffset.generated.h"
 
 /** How the offset outline turns a convex corner. Concave corners always meet where the two offset edges cross. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPathOffsetJoin : uint8
 {
 	/** Extend both edges until they meet, up to Mitre Limit; a sharper corner is squared off. */
@@ -27,7 +28,7 @@ enum class EPCGUtilsPathOffsetJoin : uint8
 };
 
 /** Which plane each path is offset in. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPathOffsetPlane : uint8
 {
 	/** The plane square to Plane Normal. Points keep their height along it, so a path on a hill is offset in plan. */
@@ -37,7 +38,7 @@ enum class EPCGUtilsPathOffsetPlane : uint8
 };
 
 /** What an open path becomes. Closed paths are always offset as one-sided outlines (inset or outset). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPathOffsetOpenMode : uint8
 {
 	/** A parallel open path at Distance to the side of travel (positive right, negative left). */
@@ -47,7 +48,7 @@ enum class EPCGUtilsPathOffsetOpenMode : uint8
 };
 
 /** The ends of an open path's outline. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPathOffsetOutlineEnds : uint8
 {
 	/** Cut square at the end points. */
@@ -56,22 +57,6 @@ enum class EPCGUtilsPathOffsetOutlineEnds : uint8
 	Square,
 	/** Half circles round the end points. */
 	Round
-};
-
-/** How output points get attributes and point properties from the source path. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPathOffsetInheritance : uint8
-{
-	/**
-	 * Each output point maps to the nearest place on the source path: attributes that allow interpolation and the
-	 * density, colour, bounds, steepness, scale and rotation are blended between the two source points either side,
-	 * everything else comes from the nearer of them.
-	 */
-	Interpolate,
-	/** Everything comes from the nearest source point. */
-	Nearest,
-	/** Points get default attribute values and default point properties. @Data and tags are still kept. */
-	None
 };
 
 /**
@@ -166,9 +151,15 @@ public:
 
 	// ── Output ────────────────────────────────────────────────────────────────
 
-	/** How output points take attributes and point properties from the source path. */
+	/**
+	 * How output points take attributes and point properties from the source path. Interpolate: each output point
+	 * maps to the nearest place on the source path; attributes that allow interpolation and the density, colour,
+	 * bounds, steepness, scale and rotation are blended between the two source points either side, everything else
+	 * comes from the nearer of them. Nearest: everything comes from the nearest source point. None: points get
+	 * default attribute values and default point properties; @Data and tags are still kept.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
-	EPCGUtilsPathOffsetInheritance Inheritance = EPCGUtilsPathOffsetInheritance::Interpolate;
+	EPCGUtilsAttributeInheritance Inheritance = EPCGUtilsAttributeInheritance::Interpolate;
 
 	/** Write which piece of its input each output path is (an input can split into several). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))

@@ -26,14 +26,14 @@ namespace PCGDynMeshProjectUVsFromBounds
 		OutV = Axis == 2 ? 1 : 2;
 	}
 
-	int32 AxisIndex(EPCGUtilsDynMeshProjectionAxis Axis)
+	int32 AxisIndex(EPCGUtilsAxis Axis)
 	{
-		return Axis == EPCGUtilsDynMeshProjectionAxis::X ? 0 : Axis == EPCGUtilsDynMeshProjectionAxis::Y ? 1 : 2;
+		return Axis == EPCGUtilsAxis::X ? 0 : Axis == EPCGUtilsAxis::Y ? 1 : 2;
 	}
 
-	FTransform SpaceTransform(FPCGContext* Context, const UPCGDynamicMeshData* MeshData, EPCGUtilsDynMeshProjectionSpace Space)
+	FTransform SpaceTransform(FPCGContext* Context, const UPCGDynamicMeshData* MeshData, EPCGUtilsDynMeshSpace Space)
 	{
-		return Space == EPCGUtilsDynMeshProjectionSpace::World
+		return Space == EPCGUtilsDynMeshSpace::World
 			? PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, /*bConvertToLocalSpace=*/true)
 			: FTransform::Identity;
 	}
@@ -61,7 +61,7 @@ FString UPCGDynMeshProjectUVsFromBoundsSettings::GetAdditionalTitleInformation()
 		return FString::Printf(TEXT("Box, %s"), *Bounds);
 	}
 	return FString::Printf(TEXT("Planar %s, %s"),
-		*StaticEnum<EPCGUtilsDynMeshProjectionAxis>()->GetDisplayNameTextByValue(static_cast<int64>(Axis)).ToString(), *Bounds);
+		*StaticEnum<EPCGUtilsAxis>()->GetDisplayNameTextByValue(static_cast<int64>(Axis)).ToString(), *Bounds);
 }
 #endif
 
@@ -145,7 +145,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshProjectUVsFromBoun
 }
 
 FBox FPCGUtilsDynMeshProjectUVsFromBoundsOperation::FinalBox(FBox Box, double Padding, bool bSquare,
-	EPCGUtilsDynMeshBoundsProjection Projection, EPCGUtilsDynMeshProjectionAxis Axis)
+	EPCGUtilsDynMeshBoundsProjection Projection, EPCGUtilsAxis Axis)
 {
 	Box = Box.ExpandBy(FMath::Max(Padding, 0.0));
 	if (bSquare)

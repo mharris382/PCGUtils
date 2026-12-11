@@ -254,13 +254,21 @@ bool FPCGUtilsDynMeshSubdivideSelectiveTest::RunTest(const FString&)
 		TestEqual(*FString::Printf(TEXT("Level %d: the outer boundary is unchanged"), Level), CountSubdivideBoundaryEdges(Out), CountSubdivideBoundaryEdges(In));
 	}
 
-	// The other methods refuse a selection that cuts through the surface, with the shared-edge count.
+	// The other methods, given a selection that cuts through the surface, warn with the shared-edge count and subdivide it
+	// with Selective: the same mesh Selective makes, closed (2026-12-10; they refused it before).
+	const TArray<FPCGTaggedData> SelectiveOutputs = RunSubdivide(MakeSubdivideSettings(EPCGUtilsDynMeshSubdivideMethod::Selective, 1), Selection);
+	UTEST_EQUAL(TEXT("Selective level 1: one output"), SelectiveOutputs.Num(), 1);
+	const int32 SelectiveCount = SubdivideMeshOf(SelectiveOutputs[0].Data).TriangleCount();
 	for (const EPCGUtilsDynMeshSubdivideMethod Method : { EPCGUtilsDynMeshSubdivideMethod::Uniform, EPCGUtilsDynMeshSubdivideMethod::PN,
 		EPCGUtilsDynMeshSubdivideMethod::Loop })
 	{
-		AddExpectedError(TEXT("of their edges are shared with unselected faces, where the split would leave a crack"), EAutomationExpectedErrorFlags::Contains, 1, false);
-		TestEqual(*FString::Printf(TEXT("%s with a partial selection: refused"), *UEnum::GetDisplayValueAsText(Method).ToString()),
-			RunSubdivide(MakeSubdivideSettings(Method, 1), Selection).Num(), 0);
+		const FString Name = UEnum::GetDisplayValueAsText(Method).ToString();
+		AddExpectedMessage(TEXT("edges of the selection are shared with unselected faces"), ELogVerbosity::Warning, EAutomationExpectedMessageFlags::Contains, 1, false);
+		const TArray<FPCGTaggedData> Outputs = RunSubdivide(MakeSubdivideSettings(Method, 1), Selection);
+		if (!TestEqual(*FString::Printf(TEXT("%s with a cutting selection: still one output"), *Name), Outputs.Num(), 1)) { continue; }
+		const FDynamicMesh3& Out = SubdivideMeshOf(Outputs[0].Data);
+		TestEqual(*FString::Printf(TEXT("%s with a cutting selection: subdivided as Selective"), *Name), Out.TriangleCount(), SelectiveCount);
+		TestEqual(*FString::Printf(TEXT("%s with a cutting selection: no crack"), *Name), CountInteriorBoundaryEdges(Out), 0);
 	}
 	return true;
 }

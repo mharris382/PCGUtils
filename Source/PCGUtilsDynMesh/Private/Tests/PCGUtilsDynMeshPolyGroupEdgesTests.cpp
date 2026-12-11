@@ -70,8 +70,8 @@ namespace PCGUtilsDynMeshPolyGroupEdgesTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = FVector::UpVector;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.DotConstant = 0.9;
 		return Factory;
 	}
@@ -659,7 +659,7 @@ bool FPCGDynMeshPolyGroupEdgesSurveyTest::RunTest(const FString&)
 
 	auto Sphere = [] { return NewObject<UPCGSphereBuilderSettings>(); };
 	UPCGSphereBuilderSettings* BoxSphere = Sphere();
-	BoxSphere->Topology = EPCGCreatePrimitiveSphereTopology::Box;
+	BoxSphere->Topology = EPCGUtilsSphereTopology::Box;
 	UPCGStarBuilderSettings* OldStar = NewObject<UPCGStarBuilderSettings>();
 	OldStar->ApplyStarWallGroupLegacyLoadDefaults();
 	const TPair<FString, UPCGPrimitiveBuilderProviderSettingsBase*> Primitives[] = {

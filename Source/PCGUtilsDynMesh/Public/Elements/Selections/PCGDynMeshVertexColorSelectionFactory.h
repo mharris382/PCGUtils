@@ -4,12 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Elements/Selections/PCGUtilsDynMeshSelectionSource.h"
-#include "Factories/PCGUtilsDynMeshSelectionComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 
 #include "PCGDynMeshVertexColorSelectionFactory.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshVertexColorSelectionMode : uint8
 {
 	Channel UMETA(DisplayName="Color Channel"),
@@ -40,7 +40,7 @@ public:
 	EPCGUtilsDynMeshVertexColorChannel Channel = EPCGUtilsDynMeshVertexColorChannel::Red;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshDistanceComparison Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrGreater;
 
 	UPROPERTY()
 	double ChannelValue = 0.5;
@@ -90,14 +90,14 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel", EditConditionHides))
-	EPCGUtilsDynMeshDistanceComparison Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrGreater;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, UIMin="0.0", UIMax="1.0",
 		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel", EditConditionHides))
 	double ChannelValue = 0.5;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0",
-		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel && (Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyEqual || Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual)", EditConditionHides))
+		EditCondition="SelectionMode==EPCGUtilsDynMeshVertexColorSelectionMode::Channel && (Comparison==EPCGUtilsComparison::NearlyEqual || Comparison==EPCGUtilsComparison::NearlyNotEqual)", EditConditionHides))
 	double Tolerance = 0.001;
 
 	/** RGBA reference color used by Linear Color Distance mode. */

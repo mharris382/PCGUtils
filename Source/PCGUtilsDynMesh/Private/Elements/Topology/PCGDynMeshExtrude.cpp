@@ -24,8 +24,7 @@ namespace
 		EPCGUtilsDynMeshExtrudeDirection ExtrudeDirection = EPCGUtilsDynMeshExtrudeDirection::FixedDirection;
 		double MaxCornerStretch = 4.0;
 		EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
-		/** Resolved on the game thread; evaluated per input in Execute. */
-		PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved VertexScale;
+		// Vertex Scale is resolved by the process base into the inherited VertexScale; evaluated per input in Execute.
 		/** Only set on the per-invocation copy: this input's values, by vertex ID of the mesh before extrusion. */
 		TSharedPtr<const PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues> VertexValues;
 		/**
@@ -82,8 +81,7 @@ namespace
 				}
 				TSharedPtr<PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues> Values =
 					MakeShared<PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues>();
-				if (!PCGUtilsDynMeshVertexScale::EvaluateForInput(VertexScale, Invocation.Context, Invocation.MeshData, *Mesh,
-					Invocation.InputIndex, Invocation.InputCount, &Vertices, *Values))
+				if (!EvaluateVertexScale(Invocation, *Mesh, &Vertices, *Values))
 				{
 					return false;
 				}
@@ -233,30 +231,19 @@ EPCGChangeType UPCGDynMeshExtrudeSettings::GetChangeTypeForProperty(FPropertyCha
 		// Switching Distance between Constant and @Data decides whether the main pin accepts Builders.
 		ChangeType |= EPCGChangeType::Structural;
 	}
-	if (PCGUtilsDynMeshVertexScale::IsPinChange(PropertyChangedEvent, GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeSettings, VertexScale)))
-	{
-		// Adds or removes the Painter pin.
-		ChangeType |= EPCGChangeType::Structural;
-	}
 	return ChangeType;
 }
 #endif
 
 FText UPCGDynMeshExtrudeSettings::GetBuilderInputRejectionReason() const
 {
-	if (PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale))
+	// The Vertex Scale Painter reason (from the base) ranks first, as it always did on this node.
+	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
+	if (!VertexScaleReason.IsEmpty())
 	{
-		return PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason();
+		return VertexScaleReason;
 	}
 	return LOCTEXT("BuilderRejected", "Extrude Faces reads Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Distance to Constant.");
-}
-
-TArray<FPCGPinProperties> UPCGDynMeshExtrudeSettings::InputPinProperties() const
-{
-	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
-	// Optional, so after the Selector.
-	PCGUtilsDynMeshVertexScale::AddPainterPin(Pins, VertexScale);
-	return Pins;
 }
 
 void UPCGDynMeshExtrudeSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
@@ -274,11 +261,7 @@ void UPCGDynMeshExtrudeSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelec
 TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshExtrudeSettings::CreateTopologyOperation(FPCGContext* Context) const
 {
 	auto Operation = MakeShared<FExtrudeOperation>();
-	// Painter pin read and external curve loaded here, on the game thread; Execute only evaluates.
-	if (!PCGUtilsDynMeshVertexScale::Resolve(Context, VertexScale, Operation->VertexScale))
-	{
-		return nullptr;
-	}
+	// Vertex Scale (Painter pin, external curve) is resolved by the process base right after this, on the game thread.
 	Operation->Distance = Distance;
 	Operation->Options.Distance = static_cast<float>(Distance.Constant);
 	Operation->ExtrudeDirection = ExtrudeDirection;

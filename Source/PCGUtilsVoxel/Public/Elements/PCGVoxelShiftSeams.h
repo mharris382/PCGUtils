@@ -11,7 +11,7 @@
 #include "PCGVoxelShiftSeams.generated.h"
 
 /** Where each seam's shift comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSeamShiftSource : uint8
 {
 	/** An independent random value per seam, from the node seed. */
@@ -21,7 +21,7 @@ enum class EPCGVoxelSeamShiftSource : uint8
 };
 
 /** What limits how far one seam can move. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSeamLimit : uint8
 {
 	/**

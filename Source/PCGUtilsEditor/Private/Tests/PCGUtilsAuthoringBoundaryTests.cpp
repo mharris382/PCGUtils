@@ -293,7 +293,8 @@ bool FPCGUtilsAuthoringRedirectsTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	TestTrue(FString::Printf(TEXT("Found the moved types (%d)"), NumTypes), NumTypes >= 42);
+	// 41 since the 2026-12-10 cleanup moved EPCGUtilsModifierAxis on to PCGUtilsCore.EPCGUtilsAxis (checked below).
+	TestTrue(FString::Printf(TEXT("Found the moved types (%d)"), NumTypes), NumTypes >= 41);
 
 	// Blueprint calls to the bounds helpers that moved off UPCGUtilsHelpers.
 	for (const TCHAR* Function : {TEXT("ComputePathBoundingBox"), TEXT("ComputeActorPCGBoundingBox"), TEXT("ComputePCGComponentBounds")})
@@ -306,6 +307,207 @@ bool FPCGUtilsAuthoringRedirectsTest::RunTest(const FString& Parameters)
 		const UClass* Helpers = FindObject<UClass>(nullptr, TEXT("/Script/PCGUtilsComponents.PCGUtilsComponentHelpers"));
 		TestTrue(FString::Printf(TEXT("UPCGUtilsComponentHelpers::%s exists"), Function),
 			Helpers && Helpers->FindFunctionByName(Function) != nullptr);
+	}
+
+	// The pre-release type cleanup (2026-12-10): every moved, merged or renamed type redirects from each old script path
+	// to a type that exists, and every old enum value name a saved graph can hold resolves to the intended new value.
+	{
+		struct FTypeRedirect
+		{
+			ECoreRedirectFlags Flags;
+			const TCHAR* Old;
+			const TCHAR* New;
+		};
+		const ECoreRedirectFlags E = ECoreRedirectFlags::Type_Enum;
+		const ECoreRedirectFlags S = ECoreRedirectFlags::Type_Struct;
+		const FTypeRedirect TypeRedirects[] = {
+			// (A) Fitting details moved to PCGUtilsCore.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsAxisOrder"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxisOrder")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsMakeRotAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsMakeRotAxis")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsPlaneTransformMode"), TEXT("/Script/PCGUtilsCore.EPCGUtilsPlaneTransformMode")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsFitMode"), TEXT("/Script/PCGUtilsCore.EPCGUtilsFitMode")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsScaleToFit"), TEXT("/Script/PCGUtilsCore.EPCGUtilsScaleToFit")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsJustifyFrom"), TEXT("/Script/PCGUtilsCore.EPCGUtilsJustifyFrom")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsJustifyTo"), TEXT("/Script/PCGUtilsCore.EPCGUtilsJustifyTo")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsFittingOrientation"), TEXT("/Script/PCGUtilsCore.PCGUtilsFittingOrientation")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsScaleToFitDetails"), TEXT("/Script/PCGUtilsCore.PCGUtilsScaleToFitDetails")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsSingleJustifyDetails"), TEXT("/Script/PCGUtilsCore.PCGUtilsSingleJustifyDetails")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsJustificationDetails"), TEXT("/Script/PCGUtilsCore.PCGUtilsJustificationDetails")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsFittingDetails"), TEXT("/Script/PCGUtilsCore.PCGUtilsFittingDetails")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsBoundsRelativeTransformDetails"), TEXT("/Script/PCGUtilsCore.PCGUtilsBoundsRelativeTransformDetails")},
+			// (B) Comparison vocabulary.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshDistanceComparison"), TEXT("/Script/PCGUtilsCore.EPCGUtilsComparison")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshAngularDomain"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAngularDomain")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshInputValueType"), TEXT("/Script/PCGUtilsCore.EPCGUtilsPointInputValueType")},
+			{S, TEXT("/Script/PCGUtilsDynMesh.PCGUtilsDynMeshDotComparison"), TEXT("/Script/PCGUtilsCore.PCGUtilsDotComparison")},
+			// (C) Attribute inheritance.
+			{E, TEXT("/Script/PCGUtils.EPCGUtilsPathOffsetInheritance"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGDynMeshPlanarBooleanInheritance"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshRoutePathInheritance"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance")},
+			// (D) DynMesh space.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGDynMeshDirectionSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGDynMeshSelfOcclusionDirectionSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshDisplaceSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshProjectionSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			{E, TEXT("/Script/PCGUtilsPainter.EPCGUtilsDynMeshPainterCoordinateSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshPainterCoordinateSpace"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace")},
+			// (E) Voxel space.
+			{E, TEXT("/Script/PCGUtilsVoxel.EPCGVoxelDirectionSpace"), TEXT("/Script/PCGUtilsVoxel.EPCGVoxelSpace")},
+			{E, TEXT("/Script/PCGUtilsVoxel.EPCGVoxelTransformSpace"), TEXT("/Script/PCGUtilsVoxel.EPCGVoxelSpace")},
+			// (F) Selection element type.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshProcessSelectionEvaluationDomain"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGDynMeshBoundsSelectionElementType"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType")},
+			// (G) Axis.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshDisplaceAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshExtrudeAlongPathAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshProjectionAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			{E, TEXT("/Script/PCGUtilsModifiers.EPCGUtilsModifierAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			{E, TEXT("/Script/PCGUtils.EPCGUtilsModifierAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			{E, TEXT("/Script/PCGUtilsVoxel.EPCGVoxelSliceAxis"), TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis")},
+			// (H) Path closed mode.
+			{E, TEXT("/Script/PCGUtils.EPCGUtilsPathClosedMode"), TEXT("/Script/PCGUtilsCore.EPCGUtilsPathClosedMode")},
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsLoftClosure"), TEXT("/Script/PCGUtilsCore.EPCGUtilsPathClosedMode")},
+			// (I) Metadata domain.
+			{E, TEXT("/Script/PCGUtils.EPCGMetadataDomainTarget"), TEXT("/Script/PCGUtilsCore.EPCGUtilsMetadataDomain")},
+			{E, TEXT("/Script/PCGUtils.EPCGUtilsPointMetadataDomain"), TEXT("/Script/PCGUtilsCore.EPCGUtilsMetadataDomain")},
+			// (J) Sphere topology.
+			{E, TEXT("/Script/PCGUtilsDynMesh.EPCGCreatePrimitiveSphereTopology"), TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsSphereTopology")},
+			// (K) Legacy Apply Points To Dynamic Mesh types.
+			{E, TEXT("/Script/PCGUtils.EApplyPointsVertexColorMode"), TEXT("/Script/PCGUtils.EPCGUtilsApplyPointsVertexColorMode")},
+			{S, TEXT("/Script/PCGUtils.ApplyPointsVertexColorComponentMapping"), TEXT("/Script/PCGUtils.PCGUtilsApplyPointsVertexColorComponentMapping")},
+			{S, TEXT("/Script/PCGUtils.ApplyPointsUVChannelMapping"), TEXT("/Script/PCGUtils.PCGUtilsApplyPointsUVChannelMapping")},
+		};
+		for (const FTypeRedirect& Redirect : TypeRedirects)
+		{
+			const FCoreRedirectObjectName Redirected = FCoreRedirects::GetRedirectedName(Redirect.Flags, FCoreRedirectObjectName(Redirect.Old));
+			TestEqual(FString::Printf(TEXT("%s redirects to %s"), Redirect.Old, Redirect.New), Redirected.ToString(), FString(Redirect.New));
+			const UObject* NewType = Redirect.Flags == E
+				? static_cast<const UObject*>(FindObject<UEnum>(nullptr, Redirect.New))
+				: static_cast<const UObject*>(FindObject<UScriptStruct>(nullptr, Redirect.New));
+			TestNotNull(FString::Printf(TEXT("%s exists"), Redirect.New), NewType);
+		}
+
+		// Every old enum value name (as a saved enum property stores it) loads as the intended value of the new enum.
+		struct FValueCase
+		{
+			const TCHAR* NewEnum;
+			const TCHAR* OldValue;
+			const TCHAR* NewValue;
+		};
+		const FValueCase ValueCases[] = {
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsComparison"), TEXT("EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual"), TEXT("NearlyNotEqual")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAngularDomain"), TEXT("EPCGUtilsDynMeshAngularDomain::Degrees"), TEXT("Degrees")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsPointInputValueType"), TEXT("EPCGUtilsDynMeshInputValueType::Constant"), TEXT("Constant")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsPointInputValueType"), TEXT("EPCGUtilsDynMeshInputValueType::Attribute"), TEXT("Attribute")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsPathOffsetInheritance::Interpolate"), TEXT("Interpolate")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsPathOffsetInheritance::Nearest"), TEXT("Nearest")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsPathOffsetInheritance::None"), TEXT("None")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGDynMeshPlanarBooleanInheritance::Nearest"), TEXT("Nearest")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGDynMeshPlanarBooleanInheritance::None"), TEXT("None")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsDynMeshRoutePathInheritance::Interpolate"), TEXT("Interpolate")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsDynMeshRoutePathInheritance::NearestSourcePoint"), TEXT("Nearest")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAttributeInheritance"), TEXT("EPCGUtilsDynMeshRoutePathInheritance::None"), TEXT("None")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGDynMeshDirectionSpace::MeshLocal"), TEXT("MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGDynMeshDirectionSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGDynMeshSelfOcclusionDirectionSpace::MeshLocal"), TEXT("MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGDynMeshSelfOcclusionDirectionSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshDisplaceSpace::Mesh"), TEXT("MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshDisplaceSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshProjectionSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshProjectionSpace::Mesh"), TEXT("MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshPainterCoordinateSpace::Local"), TEXT("MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSpace"), TEXT("EPCGUtilsDynMeshPainterCoordinateSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsVoxel.EPCGVoxelSpace"), TEXT("EPCGVoxelDirectionSpace::Grid"), TEXT("Grid")},
+			{TEXT("/Script/PCGUtilsVoxel.EPCGVoxelSpace"), TEXT("EPCGVoxelTransformSpace::World"), TEXT("World")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType"), TEXT("EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Edge"), TEXT("Edge")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType"), TEXT("EPCGDynMeshBoundsSelectionElementType::Vertex"), TEXT("Vertex")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType"), TEXT("EPCGDynMeshBoundsSelectionElementType::Edge"), TEXT("Edge")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshSelectionElementType"), TEXT("EPCGDynMeshBoundsSelectionElementType::Triangle"), TEXT("Triangle")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis"), TEXT("EPCGUtilsDynMeshProjectionAxis::X"), TEXT("X")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis"), TEXT("EPCGUtilsModifierAxis::Y"), TEXT("Y")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsAxis"), TEXT("EPCGVoxelSliceAxis::Z"), TEXT("Z")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsPathClosedMode"), TEXT("EPCGUtilsLoftClosure::FromAttribute"), TEXT("FromAttribute")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsPathClosedMode"), TEXT("EPCGUtilsLoftClosure::Closed"), TEXT("Closed")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsMetadataDomain"), TEXT("EPCGMetadataDomainTarget::Any"), TEXT("Any")},
+			{TEXT("/Script/PCGUtilsCore.EPCGUtilsMetadataDomain"), TEXT("EPCGUtilsPointMetadataDomain::Elements"), TEXT("Elements")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsSphereTopology"), TEXT("EPCGCreatePrimitiveSphereTopology::Box"), TEXT("Box")},
+			{TEXT("/Script/PCGUtils.EPCGUtilsApplyPointsVertexColorMode"), TEXT("EApplyPointsVertexColorMode::ComponentWise"), TEXT("ComponentWise")},
+		};
+		for (const FValueCase& Case : ValueCases)
+		{
+			const UEnum* Enum = FindObject<UEnum>(nullptr, Case.NewEnum);
+			if (!TestNotNull(FString::Printf(TEXT("%s exists"), Case.NewEnum), Enum))
+			{
+				continue;
+			}
+			const int64 Expected = Enum->GetValueByNameString(Case.NewValue);
+			TestNotEqual(FString::Printf(TEXT("%s has a value %s"), Case.NewEnum, Case.NewValue), Expected, static_cast<int64>(INDEX_NONE));
+			TestEqual(FString::Printf(TEXT("Saved '%s' loads as %s"), Case.OldValue, Case.NewValue),
+				Enum->GetValueByNameString(Case.OldValue), Expected);
+		}
+
+		// The value renames are recorded on the redirect from the old enum.
+		struct FValueRedirect
+		{
+			const TCHAR* OldEnum;
+			const TCHAR* OldValue;
+			const TCHAR* NewValue;
+		};
+		const FValueRedirect ValueRedirects[] = {
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshRoutePathInheritance"), TEXT("EPCGUtilsDynMeshRoutePathInheritance::NearestSourcePoint"), TEXT("EPCGUtilsAttributeInheritance::Nearest")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshDisplaceSpace"), TEXT("EPCGUtilsDynMeshDisplaceSpace::Mesh"), TEXT("EPCGUtilsDynMeshSpace::MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshProjectionSpace"), TEXT("EPCGUtilsDynMeshProjectionSpace::Mesh"), TEXT("EPCGUtilsDynMeshSpace::MeshLocal")},
+			{TEXT("/Script/PCGUtilsPainter.EPCGUtilsDynMeshPainterCoordinateSpace"), TEXT("EPCGUtilsDynMeshPainterCoordinateSpace::Local"), TEXT("EPCGUtilsDynMeshSpace::MeshLocal")},
+			{TEXT("/Script/PCGUtilsDynMesh.EPCGUtilsDynMeshPainterCoordinateSpace"), TEXT("EPCGUtilsDynMeshPainterCoordinateSpace::Local"), TEXT("EPCGUtilsDynMeshSpace::MeshLocal")},
+		};
+		for (const FValueRedirect& Redirect : ValueRedirects)
+		{
+			const TMap<FString, FString>* Values = FCoreRedirects::GetValueRedirects(E, FCoreRedirectObjectName(Redirect.OldEnum));
+			if (TestNotNull(FString::Printf(TEXT("%s has value redirects"), Redirect.OldEnum), Values))
+			{
+				const FString* NewValue = Values->Find(Redirect.OldValue);
+				TestTrue(FString::Printf(TEXT("%s -> %s (got %s)"), Redirect.OldValue, Redirect.NewValue, NewValue ? **NewValue : TEXT("nothing")),
+					NewValue && *NewValue == Redirect.NewValue);
+			}
+		}
+
+		// The old Assign Material node is gone; saved nodes load as DynMesh | Set Material, which took over its two options.
+		TestNull(TEXT("The old Assign Material class no longer exists"),
+			FindObject<UClass>(nullptr, TEXT("/Script/PCGUtils.PCGAssignMaterialToDynMeshSettings")));
+		TestEqual(TEXT("Assign Material redirects to DynMesh | Set Material"),
+			FCoreRedirects::GetRedirectedName(ECoreRedirectFlags::Type_Class,
+				FCoreRedirectObjectName(TEXT("/Script/PCGUtils.PCGAssignMaterialToDynMeshSettings"))).ToString(),
+			FString(TEXT("/Script/PCGUtilsDynMesh.PCGMaterialSettings")));
+		if (const UClass* SetMaterial = FindObject<UClass>(nullptr, TEXT("/Script/PCGUtilsDynMesh.PCGMaterialSettings")))
+		{
+			for (const TCHAR* Name : { TEXT("Material"), TEXT("MaterialSlot"), TEXT("bAssignToAllTriangles") })
+			{
+				TestNotNull(FString::Printf(TEXT("DynMesh | Set Material has the old node's %s"), Name),
+					FindFProperty<FProperty>(SetMaterial, Name));
+			}
+		}
+		else
+		{
+			AddError(TEXT("/Script/PCGUtilsDynMesh.PCGMaterialSettings was not found"));
+		}
+
+		// (K) The legacy Apply Points To Dynamic Mesh node is kept (saved graphs still use it) but hidden from the palette.
+		const UClass* LegacyApplyPoints = FindObject<UClass>(nullptr, TEXT("/Script/PCGUtils.PCGApplyPointsToDynamicMeshSettings"));
+		if (TestNotNull(TEXT("The legacy Apply Points To Dynamic Mesh class still exists"), LegacyApplyPoints))
+		{
+			const FBoolProperty* Expose = FindFProperty<FBoolProperty>(LegacyApplyPoints, TEXT("bExposeToLibrary"));
+			if (TestNotNull(TEXT("UPCGSettings has bExposeToLibrary"), Expose))
+			{
+				TestFalse(TEXT("The legacy Apply Points To Dynamic Mesh node is hidden from the palette"),
+					Expose->GetPropertyValue_InContainer(LegacyApplyPoints->GetDefaultObject()));
+			}
+			TestTrue(TEXT("The legacy Apply Points To Dynamic Mesh node carries the DEPRECATED keyword"),
+				LegacyApplyPoints->GetMetaData(TEXT("Keywords")).Contains(TEXT("DEPRECATED")));
+			TestEqual(TEXT("The legacy class is not redirected away"),
+				FCoreRedirects::GetRedirectedName(ECoreRedirectFlags::Type_Class,
+					FCoreRedirectObjectName(TEXT("/Script/PCGUtils.PCGApplyPointsToDynamicMeshSettings"))).ToString(),
+				FString(TEXT("/Script/PCGUtils.PCGApplyPointsToDynamicMeshSettings")));
+		}
 	}
 	return true;
 }

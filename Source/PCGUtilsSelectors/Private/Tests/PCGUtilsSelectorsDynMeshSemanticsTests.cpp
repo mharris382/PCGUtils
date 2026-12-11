@@ -161,11 +161,11 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 	}
 
 	UPCGDynMeshNormalSelectionFactoryData* Normal(const FVector& Direction, double Dot,
-		EPCGUtilsDynMeshDistanceComparison Compare = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, bool bInvert = false, int32 Priority = 0)
+		EPCGUtilsComparison Compare = EPCGUtilsComparison::EqualOrGreater, bool bInvert = false, int32 Priority = 0)
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
 		Factory->Comparison.Comparison = Compare;
 		Factory->Comparison.bUnsignedComparison = false;
 		Factory->Comparison.DotConstant = Dot;
@@ -370,11 +370,11 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 		return Settings;
 	}
 
-	UPCGDynMeshNormalSelectionFactoryProviderSettings* MakeNormalNode(double Dot, EPCGUtilsDynMeshDistanceComparison Compare, bool bInvert)
+	UPCGDynMeshNormalSelectionFactoryProviderSettings* MakeNormalNode(double Dot, EPCGUtilsComparison Compare, bool bInvert)
 	{
 		UPCGDynMeshNormalSelectionFactoryProviderSettings* Settings = NewObject<UPCGDynMeshNormalSelectionFactoryProviderSettings>();
 		Settings->ReferenceDirection = FVector(0, 0, 1);
-		Settings->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Settings->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
 		Settings->Comparison.Comparison = Compare;
 		Settings->Comparison.bUnsignedComparison = false;
 		Settings->Comparison.DotConstant = Dot;
@@ -424,8 +424,8 @@ bool FPCGDynMeshSelectorCacheIdentityTest::RunTest(const FString&)
 	// selectors must therefore differ in that Crc, or the node they feed returns its old, cached result.
 	auto Crc = [](const UPCGData* Data) { return Data->GetOrComputeCrc(/*bFullDataCrc=*/false).GetValue(); };
 
-	const UPCGDynMeshNormalSelectionFactoryData* Plain = Normal(FVector::UpVector, -0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller);
-	const UPCGDynMeshNormalSelectionFactoryData* Inverted = Normal(FVector::UpVector, -0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, true);
+	const UPCGDynMeshNormalSelectionFactoryData* Plain = Normal(FVector::UpVector, -0.347201, EPCGUtilsComparison::EqualOrSmaller);
+	const UPCGDynMeshNormalSelectionFactoryData* Inverted = Normal(FVector::UpVector, -0.347201, EPCGUtilsComparison::EqualOrSmaller, true);
 	TestNotEqual(TEXT("A By Normal selector with Invert Selection on has another cache Crc than the same selector with it off"), Crc(Inverted), Crc(Plain));
 	TestNotEqual(TEXT("A By Normal selector with another threshold has another cache Crc"), Crc(Normal(FVector::UpVector, 0.779199)), Crc(Plain));
 
@@ -469,7 +469,7 @@ bool FPCGDynMeshSelectorInvertTest::RunTest(const FString&)
 
 	struct FCase { FString Name; TFunction<UPCGUtilsDynMeshSelectionFactoryData*(bool)> Make; };
 	const TArray<FCase> Cases = {
-		{ TEXT("By Normal (face native)"), [](bool b) { return Normal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, b); } },
+		{ TEXT("By Normal (face native)"), [](bool b) { return Normal(FVector::UpVector, 0.9, EPCGUtilsComparison::EqualOrGreater, b); } },
 		{ TEXT("In Bounds (any domain)"), [](bool b) { return InBox(FBox(FVector(0, -60, -60), FVector(60, 60, 60)), b); } },
 		{ TEXT("By Face Angle (edge native)"), [](bool b) { return Creases(b); } },
 		{ TEXT("AND group"), [](bool b) { return Group(EPCGUtilsCompoundSelectorMode::And, { Normal(FVector::UpVector, 0.9), InBox(FBox(FVector(0, -60, -60), FVector(60, 60, 60))) }, b); } },
@@ -508,7 +508,7 @@ bool FPCGDynMeshSelectorLogicTest::RunTest(const FString&)
 		const FDynamicMesh3& Mesh = MeshOf(Data);
 		const FString MeshName = Mesh.TriangleCount() == 12 ? TEXT("box") : TEXT("cylinder");
 		// Three operands, one per native domain: faces (By Normal), any domain (In Bounds), edges (By Face Angle).
-		auto A = [](bool bInvert = false, int32 Priority = 0) { return Normal(FVector::UpVector, 0.5, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, bInvert, Priority); };
+		auto A = [](bool bInvert = false, int32 Priority = 0) { return Normal(FVector::UpVector, 0.5, EPCGUtilsComparison::EqualOrGreater, bInvert, Priority); };
 		auto B = [](bool bInvert = false, int32 Priority = 0) { return InBox(FBox(FVector(0, -200, -200), FVector(200, 200, 200)), bInvert, Priority); };
 		auto C = [](bool bInvert = false, int32 Priority = 0) { return Creases(bInvert, Priority); };
 
@@ -593,9 +593,9 @@ bool FPCGDynMeshSelectorDesignerStairsTest::RunTest(const FString&)
 
 	// Screenshot 14:13:39: A = Greater or Equal 0.779199, B = Less or Equal -0.347201, both against (0,0,1).
 	auto NodeSelector = [](UPCGSettings* Settings) { return FirstOutput<UPCGUtilsDynMeshSelectionFactoryData>(RunNode(Settings, {})); };
-	const UPCGUtilsDynMeshSelectionFactoryData* A = NodeSelector(MakeNormalNode(0.779199, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, false));
-	const UPCGUtilsDynMeshSelectionFactoryData* B = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, false));
-	const UPCGUtilsDynMeshSelectionFactoryData* BInverted = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, true));
+	const UPCGUtilsDynMeshSelectionFactoryData* A = NodeSelector(MakeNormalNode(0.779199, EPCGUtilsComparison::EqualOrGreater, false));
+	const UPCGUtilsDynMeshSelectionFactoryData* B = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsComparison::EqualOrSmaller, false));
+	const UPCGUtilsDynMeshSelectionFactoryData* BInverted = NodeSelector(MakeNormalNode(-0.347201, EPCGUtilsComparison::EqualOrSmaller, true));
 	if (!TestNotNull(TEXT("Selector A"), A) || !TestNotNull(TEXT("Selector B"), B) || !TestNotNull(TEXT("Selector !B"), BInverted)) { return false; }
 	UPCGDynMeshCompoundSelectorSettings* AndNode = NewObject<UPCGDynMeshCompoundSelectorSettings>();
 	AndNode->Mode = EMode::And;
@@ -701,7 +701,7 @@ bool FPCGDynMeshSelectorBuilderSweepTest::RunTest(const FString&)
 	}
 	{
 		UPCGEdgeDirectionFactoryData* Direction = NewObject<UPCGEdgeDirectionFactoryData>();
-		Direction->Space = EPCGDynMeshDirectionSpace::World;
+		Direction->Space = EPCGUtilsDynMeshSpace::World;
 		Cases.Add({ TEXT("Edge Direction (world Z, perpendicular)"), Direction });
 	}
 	{
@@ -851,13 +851,13 @@ bool FPCGDynMeshSelectorMatrixTest::RunTest(const FString&)
 	Cases.Add({ TEXT("By Distance"), [Points] { auto* F = NewObject<UPCGDynMeshDistanceSelectionFactoryData>(); F->TargetPointData.Add(Points); F->bConvertTargetsToLocalSpace = false; F->DistanceThreshold = 60.0; return F; } });
 	Cases.Add({ TEXT("Inside Mesh"), [Volume] { auto* F = NewObject<UPCGDynMeshInsideMeshSelectionFactoryData>(); F->VolumeMeshes.Add(Volume); return F; } });
 	Cases.Add({ TEXT("By Face Angle"), [] { return Creases(); } });
-	Cases.Add({ TEXT("Edge Direction"), [] { auto* F = NewObject<UPCGEdgeDirectionFactoryData>(); F->Space = EPCGDynMeshDirectionSpace::MeshLocal; return F; } });
+	Cases.Add({ TEXT("Edge Direction"), [] { auto* F = NewObject<UPCGEdgeDirectionFactoryData>(); F->Space = EPCGUtilsDynMeshSpace::MeshLocal; return F; } });
 	Cases.Add({ TEXT("Sharp Edge"), [] { return NewObject<UPCGSharpEdgeSelectionFactoryData>(); } });
 	Cases.Add({ TEXT("Interior Faces"), [] { return NewObject<UPCGSelectInteriorFacesFactoryData>(); } });
 	Cases.Add({ TEXT("Triangles"), [] { return NewObject<UPCGSelectDynamicMeshTrianglesFactoryData>(); } });
 	Cases.Add({ TEXT("By Polygroup"), [] { return NewObject<UPCGDynMeshPolygroupSelectionFactoryData>(); } });
 	Cases.Add({ TEXT("Mesh Issues"), [] { return NewObject<UPCGDynMeshIssuesSelectionFactoryData>(); } });
-	Cases.Add({ TEXT("Self Occlusion"), [] { auto* F = NewObject<UPCGSelectSelfOcclusionFactoryData>(); F->DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::MeshLocal; return F; } });
+	Cases.Add({ TEXT("Self Occlusion"), [] { auto* F = NewObject<UPCGSelectSelfOcclusionFactoryData>(); F->DirectionSpace = EPCGUtilsDynMeshSpace::MeshLocal; return F; } });
 	Cases.Add({ TEXT("Constant All"), [] { return NewObject<UPCGDynMeshConstantSelectionFactoryData>(); } });
 	Cases.Add({ TEXT("Expand"), [] { auto* F = NewObject<UPCGDynMeshExpandContractSelectionFactoryData>(); F->SeedFactory = Normal(FVector::UpVector, 0.9); return F; } });
 	Cases.Add({ TEXT("Contract"), [] { auto* F = NewObject<UPCGDynMeshExpandContractSelectionFactoryData>(); F->SeedFactory = Normal(FVector::UpVector, -2.0); F->bContract = true; return F; } });
@@ -910,7 +910,7 @@ namespace PCGUtilsDynMeshSelectorSemanticsTests
 {
 	UPCGDynMeshNormalSelectionFactoryData* NormalIn(EPCGUtilsDynMeshSelectorDomain Domain, const FVector& Direction, double Dot, bool bInvert = false)
 	{
-		UPCGDynMeshNormalSelectionFactoryData* Factory = Normal(Direction, Dot, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, bInvert);
+		UPCGDynMeshNormalSelectionFactoryData* Factory = Normal(Direction, Dot, EPCGUtilsComparison::EqualOrGreater, bInvert);
 		Factory->SelectionDomain = Domain;
 		return Factory;
 	}
@@ -1078,7 +1078,7 @@ bool FPCGDynMeshSelectorStairsNosingTest::RunTest(const FString&)
 	const FDynamicMesh3& Mesh = MeshOf(Realized);
 
 	// The stairs rise along +X: a riser faces -X, a tread faces +Z, so a nosing edge's normal is (-1,0,1)/sqrt(2).
-	UPCGDynMeshNormalSelectionFactoryProviderSettings* EdgeNormalNode = MakeNormalNode(0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, false);
+	UPCGDynMeshNormalSelectionFactoryProviderSettings* EdgeNormalNode = MakeNormalNode(0.9, EPCGUtilsComparison::EqualOrGreater, false);
 	EdgeNormalNode->ReferenceDirection = FVector(-1, 0, 1);
 	EdgeNormalNode->SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Edges;
 	UPCGDynMeshFaceAngleSelectionSettings* RidgeNode = NewObject<UPCGDynMeshFaceAngleSelectionSettings>();

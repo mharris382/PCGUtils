@@ -34,7 +34,7 @@ struct FPCGContext;
  * one exception is the plugin's conversion registry: a spatial Selector dropped on a DynMesh, GC or Voxel compound
  * pin gets the matching Selector | To node inserted, exactly as on any other selector pin of that family.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsCompoundSelectorMode : uint8
 {
 	/** Selected when every input selects it. */

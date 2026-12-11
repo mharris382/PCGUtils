@@ -4,13 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "PCGSettings.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "GeometryScript/GeometryScriptTypes.h"
 
 #include "PCGPaintPoints.generated.h"
 
 /** Where Point | Paint writes the Painter result. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintPointsOutput : uint8
 {
 	/** The point's $Color property, limited to Write Channels; the other channels keep their base color. */
@@ -20,7 +20,7 @@ enum class EPCGPaintPointsOutput : uint8
 };
 
 /** Type of the attribute Point | Paint writes in Attribute mode. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintPointsAttributeType : uint8
 {
 	/** float. A scalar Painter writes its value; a color Painter writes the channel chosen by Float Channel. */
@@ -44,7 +44,7 @@ enum class EPCGPaintPointsFloatChannel : uint8
 };
 
 /** Starting $Color of each point before the Painter changes its Write Channels. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintPointsBaseColor : uint8
 {
 	/** The point's own $Color. */
@@ -54,7 +54,7 @@ enum class EPCGPaintPointsBaseColor : uint8
 };
 
 /** Where on each point the Painter is sampled. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintPointsSamplePosition : uint8
 {
 	/** The point's own position (its pivot). */

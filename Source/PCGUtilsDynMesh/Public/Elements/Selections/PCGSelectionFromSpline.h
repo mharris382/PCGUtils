@@ -11,7 +11,7 @@ namespace PCGSelectionFromSplineConstants
 	inline const FName SplineInputPin = TEXT("Spline");
 }
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSplineSelectionCapMode : uint8
 {
 	/** Vertices near an open spline's endpoints are selected in a rounded/hemispherical cap - simply "within Radius of the centerline". */

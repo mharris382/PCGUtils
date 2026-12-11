@@ -8,7 +8,7 @@
 #include "PCGDeleteDynamicMeshSelection.generated.h"
 
 /** Which GeometryScript mesh-edit operation to delegate the deletion to. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDeleteDynamicMeshSelectionMode : uint8
 {
 	/** Deletes exactly the selected triangles (UGeometryScriptLibrary_MeshBasicEditFunctions::DeleteSelectedTrianglesFromMesh). Vertices still used by other, unselected triangles are left intact. */

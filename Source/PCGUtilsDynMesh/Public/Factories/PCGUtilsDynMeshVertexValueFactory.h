@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 
 #include "PCGUtilsDynMeshVertexValueFactory.generated.h"
@@ -23,6 +24,8 @@ struct FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo : public FPCGUtilsDynMeshF
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSDYNMESH_API);
+	// Other plugins register conversions into vertex value pins (PCGEx noise -> PainterEx | Noise, in PCGUtilsPCGExInterop).
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSDYNMESH_API);
 };
 
 /** Everything a vertex value source is bound to for one mesh. The mesh must stay alive and unmodified until the evaluator is destroyed. */

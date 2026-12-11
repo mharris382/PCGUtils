@@ -295,7 +295,7 @@ bool FPCGUtilsDynMeshExtrudeAlongPathMismatchNodeTest::RunTest(const FString&)
 	using namespace PCGUtilsDynMeshExtrudeAlongPathTests;
 	// A cone's base and tip rings differ, so the seam between two copies cannot match one to one.
 	UPCGDynMeshExtrudeAlongPathSettings* Settings = MakeSettings(EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh);
-	Settings->ForwardAxis = EPCGUtilsDynMeshExtrudeAlongPathAxis::Z;
+	Settings->ForwardAxis = EPCGUtilsAxis::Z;
 	AddExpectedMessage(TEXT("were merged by nearest position"), EAutomationExpectedErrorFlags::Contains, 1, /*bIsRegex=*/false);
 	const FPCGDataCollection Output = RunExtrude(Settings, {
 		{PCGDynMeshExtrudeAlongPathConstants::PathsPin, MakePoints({FVector(0, 0, 0), FVector(100, 0, 0), FVector(200, 0, 0)})},

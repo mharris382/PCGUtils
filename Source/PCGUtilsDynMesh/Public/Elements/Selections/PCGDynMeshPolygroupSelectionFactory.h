@@ -7,7 +7,7 @@
 
 #include "PCGDynMeshPolygroupSelectionFactory.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPolygroupSelectionMode : uint8
 {
 	GroupIDs UMETA(DisplayName="Group IDs"),

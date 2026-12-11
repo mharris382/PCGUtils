@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Elements/Selections/PCGDynMeshBoundsSelectionTypes.h"
 #include "Elements/Selections/PCGUtilsDynMeshSelectionSource.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
@@ -42,7 +42,7 @@ public:
 	FPCGAttributePropertyInputSelector NormalDirectionAttribute;
 
 	UPROPERTY()
-	FPCGUtilsDynMeshDotComparison NormalComparison;
+	FPCGUtilsDotComparison NormalComparison;
 
 	UPROPERTY()
 	EPCGDynMeshBoundsNormalOverlapMode NormalOverlapMode = EPCGDynMeshBoundsNormalOverlapMode::Any;
@@ -105,7 +105,7 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal",
 		meta=(PCG_Overridable, EditCondition="bCompareNormal", EditConditionHides))
-	FPCGUtilsDynMeshDotComparison NormalComparison;
+	FPCGUtilsDotComparison NormalComparison;
 
 	/** Whether an element lying in several points' bounds must pass the normal comparison for any or for all of them. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Normal",

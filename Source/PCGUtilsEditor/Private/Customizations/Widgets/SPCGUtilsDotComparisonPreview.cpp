@@ -1,6 +1,6 @@
 // Copyright 2026 Timothé Lapetite and contributors
 // Released under the MIT license https://opensource.org/license/MIT/
-// Adapted for PCGUtils (renamed, and compared through PCGUtilsDynMeshSelectionComparison) by Max Harris.
+// Adapted for PCGUtils (renamed, and compared through PCGUtilsComparison) by Max Harris.
 
 #include "Customizations/Widgets/SPCGUtilsDotComparisonPreview.h"
 
@@ -41,14 +41,14 @@ FVector2D SPCGUtilsDotComparisonPreview::AngleToScreen(const FVector2D& Center, 
 }
 
 bool SPCGUtilsDotComparisonPreview::Evaluate(
-	const EPCGUtilsDynMeshDistanceComparison Op,
+	const EPCGUtilsComparison Op,
 	const double InputDot,
 	const double InComparisonThreshold,
 	const double InComparisonTolerance,
 	const bool bInUnsigned)
 {
 	const double InputRemapped = bInUnsigned ? FMath::Abs(InputDot) : (1.0 + InputDot) * 0.5;
-	return PCGUtilsDynMeshSelectionComparison::Compare(InputRemapped, InComparisonThreshold, InComparisonTolerance, Op);
+	return PCGUtilsComparison::Compare(InputRemapped, InComparisonThreshold, InComparisonTolerance, Op);
 }
 
 void SPCGUtilsDotComparisonPreview::DrawArcFan(
@@ -182,7 +182,7 @@ int32 SPCGUtilsDotComparisonPreview::OnPaint(
 	bool bParentEnabled) const
 {
 	// Read current attribute values
-	const EPCGUtilsDynMeshDistanceComparison CurrentComparison = Comparison.Get();
+	const EPCGUtilsComparison CurrentComparison = Comparison.Get();
 	const bool bCurrentUnsigned = bUnsigned.Get();
 	const double CurrentThreshold = ComparisonThreshold.Get();
 	const double CurrentTolerance = ComparisonTolerance.Get();
@@ -225,7 +225,7 @@ int32 SPCGUtilsDotComparisonPreview::OnPaint(
 
 	// --- Normal mode: batch pass/fail triangles ---
 
-	const bool bHasTolerance = (CurrentComparison == EPCGUtilsDynMeshDistanceComparison::NearlyEqual || CurrentComparison == EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual);
+	const bool bHasTolerance = (CurrentComparison == EPCGUtilsComparison::NearlyEqual || CurrentComparison == EPCGUtilsComparison::NearlyNotEqual);
 
 	{
 		const FSlateRenderTransform& RT = AllottedGeometry.GetAccumulatedRenderTransform();

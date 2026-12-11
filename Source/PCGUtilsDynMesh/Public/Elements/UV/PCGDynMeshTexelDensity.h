@@ -9,7 +9,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshTexelDensity.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTexelDensityMode : uint8
 {
 	EachIsland UMETA(DisplayName="Each Island", ToolTip="Scale every island on its own to the target density, about its own centre. Islands may then overlap; pack afterwards if they must not."),

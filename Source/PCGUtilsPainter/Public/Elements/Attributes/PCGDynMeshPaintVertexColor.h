@@ -13,7 +13,7 @@ class UPCGUtilsDynMeshSelectionFactoryData;
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshPaintVertexColor.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPainterBaseColorMode : uint8
 {
 	Existing UMETA(DisplayName="Existing Vertex Color"),

@@ -19,6 +19,15 @@ using namespace UE::Geometry;
 // Settings
 // ─────────────────────────────────────────────────────────────────────────────
 
+UPCGApplyPointsToDynamicMeshSettings::UPCGApplyPointsToDynamicMeshSettings(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	// Superseded by DynMesh | Apply Points By Vertex ID and kept only so existing graphs keep working.
+#if WITH_EDITORONLY_DATA
+	bExposeToLibrary = false;
+#endif
+}
+
 TArray<FPCGPinProperties> UPCGApplyPointsToDynamicMeshSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Props;
@@ -274,7 +283,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
         FDynamicMeshColorOverlay* ColorOverlay =
             PCGUtilsDynMeshAttributeHelpers::EnsurePrimaryColorOverlay(*RawMesh);
 
-        if (Settings->VertexColorMode == EApplyPointsVertexColorMode::FullOverwrite)
+        if (Settings->VertexColorMode == EPCGUtilsApplyPointsVertexColorMode::FullOverwrite)
         {
             // Read the native $Color property — one FVector4f per point
             PointIdx = 0;
@@ -288,7 +297,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
         }
         else // ComponentWise
         {
-            const FApplyPointsVertexColorComponentMapping& CM = Settings->ComponentColorMapping;
+            const FPCGUtilsApplyPointsVertexColorComponentMapping& CM = Settings->ComponentColorMapping;
 
             // Build per-channel float accessors
             TUniquePtr<const IPCGAttributeAccessor> RAccessor, GAccessor, BAccessor, AAccessor;
@@ -334,7 +343,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
 
     // ── UV Channels ───────────────────────────────────────────────────────────
 
-    for (const FApplyPointsUVChannelMapping& UVMap : Settings->UVChannelMappings)
+    for (const FPCGUtilsApplyPointsUVChannelMapping& UVMap : Settings->UVChannelMappings)
     {
         const int32 UVIdx = UVMap.UVChannelIndex;
         if (UVIdx < 0)

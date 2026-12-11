@@ -42,7 +42,7 @@ bool FPCGUtilsDistancePainterDefaultsTest::RunTest(const FString&)
 	TestEqual(TEXT("In range blends from 1"), Settings->ValueAtMinRadius, 1.0f);
 	TestEqual(TEXT("In range blends to 0"), Settings->ValueAtMaxRadius, 0.0f);
 	TestEqual(TEXT("Out of range defaults to 0"), Settings->OutOfRangeValue, 0.0f);
-	TestEqual(TEXT("Default curve is the identity at 0.25"), Settings->FalloffCurve.GetRichCurveConst()->Eval(0.25f), 0.25f, 1e-5f);
+	TestEqual(TEXT("Default curve is the identity at 0.25"), Settings->Falloff.Curve.LocalCurve.GetRichCurveConst()->Eval(0.25f), 0.25f, 1e-5f);
 	return true;
 }
 
@@ -90,14 +90,14 @@ bool FPCGUtilsDistancePainterShapesTest::RunTest(const FString&)
 	const FVector Off(60, 80, 0);
 
 	TestEqual(TEXT("Euclidean"), FDistanceField(*Factory).DistanceTo(0, Off), 100.0, 1e-9);
-	Factory->Type = EPCGUtilsPainterDistanceMetric::Manhattan;
+	Factory->Type = EPCGUtilsDistanceMetric::Manhattan;
 	TestEqual(TEXT("Manhattan"), FDistanceField(*Factory).DistanceTo(0, Off), 140.0, 1e-9);
-	Factory->Type = EPCGUtilsPainterDistanceMetric::Chebyshev;
+	Factory->Type = EPCGUtilsDistanceMetric::Chebyshev;
 	TestEqual(TEXT("Chebyshev"), FDistanceField(*Factory).DistanceTo(0, Off), 80.0, 1e-9);
-	Factory->Type = EPCGUtilsPainterDistanceMetric::Euclidean;
+	Factory->Type = EPCGUtilsDistanceMetric::Euclidean;
 
 	// Sphere: radius is the length of the scaled extents, sqrt(300) here.
-	Factory->Target = EPCGUtilsPainterDistanceShape::SphereBounds;
+	Factory->Target = EPCGUtilsDistanceShape::SphereBounds;
 	const double SphereRadius = FMath::Sqrt(300.0);
 	TestEqual(TEXT("Sphere: outside"), FDistanceField(*Factory).DistanceTo(0, FVector(100, 0, 0)), 100.0 - SphereRadius, 1e-9);
 	TestEqual(TEXT("Sphere: inside is 0 with Overlap Is Zero"), FDistanceField(*Factory).DistanceTo(0, FVector(5, 0, 0)), 0.0, 1e-9);
@@ -106,7 +106,7 @@ bool FPCGUtilsDistancePainterShapesTest::RunTest(const FString&)
 
 	// Box: oriented and scaled. Local extents 10 x 20 x 5, scaled 2x, yawed 90 degrees: local +X points to world +Y.
 	Factory->Points = {MakePoint(FVector(500, 0, 0), FVector(10, 20, 5), FRotator(0, 90, 0), FVector(2))};
-	Factory->Target = EPCGUtilsPainterDistanceShape::BoxBounds;
+	Factory->Target = EPCGUtilsDistanceShape::BoxBounds;
 	TestEqual(TEXT("Box: inside is 0"), FDistanceField(*Factory).DistanceTo(0, FVector(500, 15, 3)), 0.0, 1e-6);
 	TestEqual(TEXT("Box: off the rotated +X face"), FDistanceField(*Factory).DistanceTo(0, FVector(500, 50, 0)), 30.0, 1e-6);
 	TestEqual(TEXT("Box: off the rotated Y face"), FDistanceField(*Factory).DistanceTo(0, FVector(400, 0, 0)), 60.0, 1e-6);
@@ -122,22 +122,22 @@ bool FPCGUtilsDistancePainterBlendTest::RunTest(const FString&)
 	UPCGDynMeshDistancePainterFactoryData* Factory = MakeFactory({MakePoint(FVector(0, 0, 0)), MakePoint(FVector(100, 0, 0))});
 	Factory->bClampValue = false;
 	const FVector Vertex(40, 0, 0);
-	auto Check = [&](EPCGUtilsPainterDistanceBlend Blend, float Expected, const TCHAR* What)
+	auto Check = [&](EPCGUtilsBlendOperator Blend, float Expected, const TCHAR* What)
 	{
 		Factory->Blend = Blend;
 		TestEqual(What, FDistanceField(*Factory).Evaluate(Vertex), Expected, 1e-5f);
 	};
-	Check(EPCGUtilsPainterDistanceBlend::Nearest, 0.8f, TEXT("Nearest"));
-	Check(EPCGUtilsPainterDistanceBlend::Max, 0.8f, TEXT("Max"));
-	Check(EPCGUtilsPainterDistanceBlend::Min, 0.7f, TEXT("Min"));
-	Check(EPCGUtilsPainterDistanceBlend::Average, 0.75f, TEXT("Average"));
-	Check(EPCGUtilsPainterDistanceBlend::Add, 1.5f, TEXT("Add"));
-	Check(EPCGUtilsPainterDistanceBlend::Multiply, 0.56f, TEXT("Multiply"));
+	Check(EPCGUtilsBlendOperator::Nearest, 0.8f, TEXT("Nearest"));
+	Check(EPCGUtilsBlendOperator::Max, 0.8f, TEXT("Max"));
+	Check(EPCGUtilsBlendOperator::Min, 0.7f, TEXT("Min"));
+	Check(EPCGUtilsBlendOperator::Average, 0.75f, TEXT("Average"));
+	Check(EPCGUtilsBlendOperator::Add, 1.5f, TEXT("Add"));
+	Check(EPCGUtilsBlendOperator::Multiply, 0.56f, TEXT("Multiply"));
 	Factory->bClampValue = true;
-	Check(EPCGUtilsPainterDistanceBlend::Add, 1.0f, TEXT("Add, clamped"));
+	Check(EPCGUtilsBlendOperator::Add, 1.0f, TEXT("Add, clamped"));
 
 	// Nearest takes the nearest point's value even when another point's is larger.
-	Factory->Blend = EPCGUtilsPainterDistanceBlend::Nearest;
+	Factory->Blend = EPCGUtilsBlendOperator::Nearest;
 	Factory->ValueAtMinRadius = 0.0f;
 	Factory->ValueAtMaxRadius = 1.0f;
 	TestEqual(TEXT("Nearest with a ring takes the nearer point"), FDistanceField(*Factory).Evaluate(Vertex), 0.2f, 1e-5f);
@@ -147,20 +147,20 @@ bool FPCGUtilsDistancePainterBlendTest::RunTest(const FString&)
 	// Falloffs at t = 0.5 (distance 100 of 200) from a single point.
 	Factory->Points = {MakePoint(FVector::ZeroVector)};
 	const FVector Half(100, 0, 0);
-	Factory->Falloff = EPCGUtilsPainterDistanceFalloff::Smooth;
+	Factory->Falloff.Falloff = EPCGUtilsFalloff::Smooth;
 	TestEqual(TEXT("Smooth at half"), FDistanceField(*Factory).Evaluate(Half), 0.5f, 1e-5f);
-	Factory->Falloff = EPCGUtilsPainterDistanceFalloff::Power;
-	Factory->Exponent = 2.0f;
+	Factory->Falloff.Falloff = EPCGUtilsFalloff::Power;
+	Factory->Falloff.Exponent = 2.0f;
 	TestEqual(TEXT("Power 2 at half"), FDistanceField(*Factory).Evaluate(Half), 0.75f, 1e-5f);
-	Factory->Falloff = EPCGUtilsPainterDistanceFalloff::Exponential;
-	Factory->Steepness = 4.0f;
+	Factory->Falloff.Falloff = EPCGUtilsFalloff::Exponential;
+	Factory->Falloff.Steepness = 4.0f;
 	TestEqual(TEXT("Exponential 4 at half"), FDistanceField(*Factory).Evaluate(Half),
 		static_cast<float>(1.0 - (1.0 - FMath::Exp(-2.0)) / (1.0 - FMath::Exp(-4.0))), 1e-5f);
 	TestEqual(TEXT("Exponential reaches the end value at Max Radius"), FDistanceField(*Factory).Evaluate(FVector(200, 0, 0)), 0.0f, 1e-5f);
-	Factory->Falloff = EPCGUtilsPainterDistanceFalloff::Curve;
-	Factory->Curve.Reset();
-	Factory->Curve.AddKey(0.0f, 0.0f);
-	Factory->Curve.AddKey(0.5f, 1.0f);
+	Factory->Falloff.Falloff = EPCGUtilsFalloff::Curve;
+	Factory->Falloff.Curve.Reset();
+	Factory->Falloff.Curve.AddKey(0.0f, 0.0f);
+	Factory->Falloff.Curve.AddKey(0.5f, 1.0f);
 	TestEqual(TEXT("Curve: blend 0.5 at t 0.25"), FDistanceField(*Factory).Evaluate(FVector(50, 0, 0)), 0.5f, 1e-5f);
 	TestEqual(TEXT("Curve: blend 1 from t 0.5"), FDistanceField(*Factory).Evaluate(Half), 0.0f, 1e-5f);
 	return true;
@@ -193,17 +193,17 @@ bool FPCGUtilsDistancePainterGridTest::RunTest(const FString&)
 		Samples.Add(FVector(Random.FRandRange(-2300, 2300), Random.FRandRange(-2300, 2300), Random.FRandRange(-500, 500)));
 	}
 
-	const EPCGUtilsPainterDistanceBlend Blends[] = {EPCGUtilsPainterDistanceBlend::Nearest, EPCGUtilsPainterDistanceBlend::Add, EPCGUtilsPainterDistanceBlend::Min};
+	const EPCGUtilsBlendOperator Blends[] = {EPCGUtilsBlendOperator::Nearest, EPCGUtilsBlendOperator::Add, EPCGUtilsBlendOperator::Min};
 	int32 Mismatches = 0;
 	int32 InRange = 0;
 	for (int32 Shape = 0; Shape < 3; ++Shape)
 	{
 		for (int32 Metric = 0; Metric < 3; ++Metric)
 		{
-			for (const EPCGUtilsPainterDistanceBlend Blend : Blends)
+			for (const EPCGUtilsBlendOperator Blend : Blends)
 			{
-				Factory->Target = static_cast<EPCGUtilsPainterDistanceShape>(Shape);
-				Factory->Type = static_cast<EPCGUtilsPainterDistanceMetric>(Metric);
+				Factory->Target = static_cast<EPCGUtilsDistanceShape>(Shape);
+				Factory->Type = static_cast<EPCGUtilsDistanceMetric>(Metric);
 				Factory->Blend = Blend;
 				Factory->InsideMinRadius = Metric == 1 ? EPCGUtilsPainterDistanceInsideMin::OutOfRange : EPCGUtilsPainterDistanceInsideMin::SolidCore;
 				const FDistanceField Field(*Factory);

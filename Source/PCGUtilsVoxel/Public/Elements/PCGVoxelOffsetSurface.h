@@ -12,7 +12,7 @@
 #include "PCGVoxelOffsetSurface.generated.h"
 
 /** What Amount is measured in. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetUnits : uint8
 {
 	/** Cells: 1 is one cell width along each axis (so a non-cubic cell moves further along its longer axes). */
@@ -22,7 +22,7 @@ enum class EPCGVoxelOffsetUnits : uint8
 };
 
 /** What a negative Amount of a cell or more does to the cells it takes away. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetRemovedCells : uint8
 {
 	/** The outer cells are deleted; the cells behind them become the surface with their own values. */
@@ -35,7 +35,7 @@ enum class EPCGVoxelOffsetRemovedCells : uint8
 };
 
 /** Where a cell added by a positive Amount of a cell or more gets its values from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetAddedValues : uint8
 {
 	/** Everything from the input cell that grew into it: the surface grows as if its cells were copied outward. */
@@ -45,7 +45,7 @@ enum class EPCGVoxelOffsetAddedValues : uint8
 };
 
 /** What Min Thickness does with a run of cells a shrink would leave too thin. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetThinResult : uint8
 {
 	/** Shrink less: the run's end faces stop where the run is Min Thickness (or not at all, if it is thinner than that). */

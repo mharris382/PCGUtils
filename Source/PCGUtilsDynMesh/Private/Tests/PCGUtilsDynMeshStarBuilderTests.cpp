@@ -270,9 +270,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsStarBuilderFittingTest, "PCGUtils.DynM
 bool FPCGUtilsStarBuilderFittingTest::RunTest(const FString&)
 {
 	using namespace PCGUtilsDynMeshStarBuilderTests;
-	// The default Fitting: uniform scale by the smallest fill ratio, centred in the seed's -50..50 box. The star is
+	// Uniform Min: uniform scale by the smallest fill ratio, centred in the seed's -50..50 box. The star is
 	// widest along Y (2 x 50 sin 72 = 95.1), so Y fills exactly 100.
 	UPCGStarBuilderSettings* Star = NewObject<UPCGStarBuilderSettings>();
+	TestTrue(TEXT("A new Builder has Scale To Fit off"), Star->Fitting.ScaleToFit.ScaleToFitMode == EPCGUtilsFitMode::None);
+	Star->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Uniform;
 	UDynamicMesh* Object = Realize(*this, Star);
 	if (!TestNotNull(TEXT("Realised"), Object)) { return false; }
 	const FBox B = Bounds(*Object->GetMeshPtr());

@@ -5,6 +5,7 @@
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
 #include "GeometryScript/MeshModelingFunctions.h"
+#include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
 
 #include "PCGDynMeshInset.generated.h"
 
@@ -70,6 +71,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UVScale = 1.0f;
 
+	/**
+	 * Varies Distance per vertex: each inner vertex moves the fraction (Distance combined with its source vertex's value
+	 * by Apply Mode) / Distance of the way from where it started to where the uniform inset put it (Multiply: the value).
+	 * The inset runs at the full Distance and each inner vertex is then moved back toward its source along that chord.
+	 * Weight 0 leaves the vertex on its source: the zero-width ring there is welded shut, so the result has no degenerate
+	 * faces (an area whose weld fails is skipped, with a warning). Weights outside 0..1 extrapolate along the chord and can
+	 * fold faces. Only the selected faces' vertices are evaluated. Off by default. A Painter source refuses Builders. See
+	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
@@ -99,9 +112,12 @@ public:
 		return true;
 	}
 
-	/** A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes. */
-	virtual bool SupportsDeferredBuilderProcessing() const override { return Distance.IsConstant(); }
+	/** A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes; a Vertex Scale Painter is refused by the base. */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return Distance.IsConstant() && Super::SupportsDeferredBuilderProcessing(); }
 	virtual FText GetBuilderInputRejectionReason() const override;
+
+	/** Opts in to per-vertex Distance: the base adds the Painter pin, refuses Builders and resolves it. */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
 
 	virtual void PostLoad() override;
 

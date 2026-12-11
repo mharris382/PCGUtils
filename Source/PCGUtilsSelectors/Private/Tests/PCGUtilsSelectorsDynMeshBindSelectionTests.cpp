@@ -73,8 +73,8 @@ namespace PCGUtilsDynMeshBindSelectionTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.bUnsignedComparison = false;
 		Factory->Comparison.DotConstant = Dot;
 		Factory->SelectionDomain = Domain;

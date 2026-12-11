@@ -11,7 +11,7 @@
 class UPCGUtilsDynMeshSelectionFactoryData;
 
 /** Where a Selection Painter Switch branch takes its value from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPainterBranchSource : uint8
 {
 	/** A fixed scalar. */

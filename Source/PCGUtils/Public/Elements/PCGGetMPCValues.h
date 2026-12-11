@@ -13,7 +13,7 @@ class UMaterialParameterCollection;
 class UPCGParamData;
 
 /** Where Get MPC Values reads parameter values from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsMPCValueSource : uint8
 {
 	/** The default values saved in the collection asset. */
@@ -26,7 +26,7 @@ enum class EPCGUtilsMPCValueSource : uint8
 };
 
 /** How a vector parameter is written. Scalar parameters always write a double. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsMPCVectorOutput : uint8
 {
 	Vector4 UMETA(ToolTip="All four channels as a Vector4 (X=R, Y=G, Z=B, W=A)."),

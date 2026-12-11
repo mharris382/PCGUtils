@@ -74,8 +74,8 @@ bool FPCGGetOverrideGraphSetsElement::ExecuteInternal(FPCGContext* InContext) co
 
 	TSet<FSoftObjectPath> UniqueOverridePaths;
 	TArray<FSoftObjectPath> UniqueOverridePathsInOrder;
-	const bool bCheckDataDomain = Settings->TargetDomain != EPCGMetadataDomainTarget::Elements;
-	const bool bCheckElementsDomain = Settings->TargetDomain != EPCGMetadataDomainTarget::Data;
+	const bool bCheckDataDomain = Settings->TargetDomain != EPCGUtilsMetadataDomain::Elements;
+	const bool bCheckElementsDomain = Settings->TargetDomain != EPCGUtilsMetadataDomain::Data;
 
 	auto AddOverridePath = [&UniqueOverridePaths, &UniqueOverridePathsInOrder](
 		const FSoftObjectPath& OverridePath)

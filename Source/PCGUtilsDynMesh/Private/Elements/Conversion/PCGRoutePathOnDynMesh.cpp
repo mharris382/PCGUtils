@@ -314,12 +314,12 @@ bool FPCGRoutePathOnDynMeshElement::ExecuteInternal(FPCGContext* Context) const
 
 			// The routed path is this guide path, mutated onto the surface: it is initialized from the guide path so
 			// its attributes survive, and RoutedSources says which guide points every routed point inherits from.
-			if (Settings->MetadataInheritance != EPCGUtilsDynMeshRoutePathInheritance::None)
+			if (Settings->MetadataInheritance != EPCGUtilsAttributeInheritance::None)
 			{
 				OutputOptions.Inheritance.SourceData = GuideData;
 				OutputOptions.Inheritance.PointSources = RoutedSources;
 				OutputOptions.Inheritance.bInterpolate =
-					(Settings->MetadataInheritance == EPCGUtilsDynMeshRoutePathInheritance::Interpolate);
+					(Settings->MetadataInheritance == EPCGUtilsAttributeInheritance::Interpolate);
 			}
 
 			UPCGPointArrayData* OutputData =

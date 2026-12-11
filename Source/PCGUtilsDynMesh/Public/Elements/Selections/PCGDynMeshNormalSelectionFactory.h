@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 
 #include "PCGDynMeshNormalSelectionFactory.generated.h"
 
@@ -23,7 +23,7 @@ public:
 	FVector ReferenceDirection = FVector::UpVector;
 
 	UPROPERTY()
-	FPCGUtilsDynMeshDotComparison Comparison;
+	FPCGUtilsDotComparison Comparison;
 
 protected:
 	virtual UE::Geometry::EGeometryElementType GetNativeElementTypeInternal() const override
@@ -72,7 +72,7 @@ public:
 	 * it must be a Data-domain attribute (@Data.Name).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	FPCGUtilsDynMeshDotComparison Comparison;
+	FPCGUtilsDotComparison Comparison;
 
 	/** The threshold this node had before Comparison existed. Moved into Comparison when the node is loaded. */
 	UPROPERTY(meta=(DeprecatedProperty, DeprecationMessage="Use Comparison."))

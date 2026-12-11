@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilderTypes.h"
 #include "Elements/Creation/CreatePrimitive/PCGCreatePrimitiveSettingsBase.h"
 #include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilderFactory.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
@@ -80,26 +81,26 @@ public:
 
 	/** LatLong is the classic latitude/longitude sphere; Box projects a subdivided cube. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
-	EPCGCreatePrimitiveSphereTopology Topology = EPCGCreatePrimitiveSphereTopology::LatLong;
+	EPCGUtilsSphereTopology Topology = EPCGUtilsSphereTopology::LatLong;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "2",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::LatLong", EditConditionHides))
 	int32 StepsPhi = 10;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "3",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::LatLong", EditConditionHides))
 	int32 StepsTheta = 16;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsX = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsY = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable, ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsZ = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))

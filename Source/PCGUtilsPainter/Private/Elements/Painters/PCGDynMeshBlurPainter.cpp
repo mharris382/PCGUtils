@@ -18,20 +18,15 @@
 
 namespace
 {
-	double FalloffWeight(EPCGUtilsPainterBlurFalloff Falloff, double DistanceSq, double RadiusSq)
+	/** A neighbour's weight at DistanceSq. Hard counts every vertex in the (inclusive) ball fully. */
+	double BlurFalloffWeight(const FPCGUtilsCurveControlsResolved& Falloff, double DistanceSq, double RadiusSq)
 	{
-		const double TSq = RadiusSq > 0.0 ? DistanceSq / RadiusSq : 0.0;
-		switch (Falloff)
+		if (Falloff.Falloff == EPCGUtilsFalloff::Hard)
 		{
-		case EPCGUtilsPainterBlurFalloff::Uniform:
 			return 1.0;
-		case EPCGUtilsPainterBlurFalloff::Linear:
-			return FMath::Max(0.0, 1.0 - FMath::Sqrt(TSq));
-		case EPCGUtilsPainterBlurFalloff::Gaussian:
-		default:
-			// Radius = 3 sigma: exp(-d^2 / (2 sigma^2)) with sigma = R / 3.
-			return FMath::Exp(-4.5 * TSq);
 		}
+		const double TSq = RadiusSq > 0.0 ? DistanceSq / RadiusSq : 0.0;
+		return Falloff.EvaluateComplement(FMath::Sqrt(TSq));
 	}
 
 	class FBlurPainterOperation final : public FPCGUtilsPainterDecoratorOperation
@@ -97,7 +92,7 @@ namespace
 
 			// The connected Painter's field, sampled once per vertex exactly as the paint traversal samples it.
 			const FPCGUtilsPainterSampleBuilder SampleBuilder(Mesh, InPainterContext.LocalToWorld);
-			const bool bWorld = Factory->Space == EPCGUtilsDynMeshPainterCoordinateSpace::World;
+			const bool bWorld = Factory->Space == EPCGUtilsDynMeshSpace::World;
 			TArray<FVector3d> Positions;
 			Positions.SetNumZeroed(Mesh.MaxVertexID());
 			TArray<FPCGUtilsDynMeshPainterValue> SourceValues;
@@ -143,7 +138,7 @@ namespace
 
 			const bool bScalar = SourceOperation->GetOutputType() == EPCGUtilsDynMeshPainterValueType::Scalar;
 			const double RadiusSq = Radius * Radius;
-			const EPCGUtilsPainterBlurFalloff Falloff = Factory->Falloff;
+			const FPCGUtilsCurveControlsResolved& Falloff = Factory->Falloff;
 
 			Blurred.SetNum(Mesh.MaxVertexID());
 			ParallelFor(VertexIDs.Num(), [&](int32 Index)
@@ -163,7 +158,7 @@ namespace
 					[&Positions, &Center](const int32& Other) { return FVector3d::DistSquared(Positions[Other], Center); },
 					[&](int32 Other, double DistanceSq)
 					{
-						const double Weight = FalloffWeight(Falloff, DistanceSq, RadiusSq);
+						const double Weight = BlurFalloffWeight(Falloff, DistanceSq, RadiusSq);
 						if (Weight <= 0.0)
 						{
 							return true;
@@ -255,10 +250,9 @@ void UPCGDynMeshBlurPainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDa
 		return;
 	}
 	PCGUtilsPainterShorthands::AddToCrc(Ar, Radius, Radius.Constant);
-	uint8 FalloffValue = static_cast<uint8>(Falloff);
+	Falloff.AddToCrc(Ar);
 	uint8 SpaceValue = static_cast<uint8>(Space);
 	bool bIslands = bKeepIslandsSeparate;
-	Ar << FalloffValue;
 	Ar << SpaceValue;
 	Ar << bIslands;
 }
@@ -293,11 +287,29 @@ TArray<FPCGSettingsOverridableParam> UPCGDynMeshBlurPainterProviderSettings::Gat
 	PCGUtilsInputShorthands::ApplyOverrideLabels(Params);
 	return Params;
 }
+
+void UPCGDynMeshBlurPainterProviderSettings::GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings,
+	TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const
+{
+	Super::GetStaticTrackedKeys(OutKeysToSettings, OutVisitedGraphs);
+	PCGUtilsCurveControls::AddStaticTrackedKeys(this, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshBlurPainterProviderSettings, Falloff), OutKeysToSettings);
+}
 #endif
 
 UPCGUtilsDynMeshFactoryData* UPCGDynMeshBlurPainterProviderSettings::CreateFactory(
 	FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory) const
 {
+	FPCGUtilsCurveControlsResolved ResolvedFalloff;
+	FText FalloffError;
+	if (!PCGUtilsCurveControls::ResolveForExecution(InContext, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshBlurPainterProviderSettings, Falloff), ResolvedFalloff, FalloffError,
+		LOCTEXT("FalloffLabel", "Painter | Blur: Falloff")))
+	{
+		PCGLog::LogErrorOnGraph(FalloffError, InContext);
+		return nullptr;
+	}
+
 	UPCGDynMeshBlurPainterFactoryData* Factory = InFactory
 		? Cast<UPCGDynMeshBlurPainterFactoryData>(InFactory)
 		: PCGUtilsAsyncObjects::NewObject<UPCGDynMeshBlurPainterFactoryData>(InContext);
@@ -307,7 +319,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshBlurPainterProviderSettings::CreateFacto
 	}
 
 	Factory->Radius = Radius;
-	Factory->Falloff = Falloff;
+	Factory->Falloff = MoveTemp(ResolvedFalloff);
 	Factory->Space = Space;
 	Factory->bKeepIslandsSeparate = bKeepIslandsSeparate;
 	return Super::CreateFactory(InContext, Factory);

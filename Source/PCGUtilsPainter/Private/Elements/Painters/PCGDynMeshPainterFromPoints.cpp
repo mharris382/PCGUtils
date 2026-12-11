@@ -4,6 +4,7 @@
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGBasePointData.h"
+#include "Details/PCGUtilsInputShorthands.h"
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
 #include "Metadata/Accessors/PCGAttributeAccessorHelpers.h"
 #include "Metadata/Accessors/PCGAttributeAccessorKeys.h"
@@ -39,7 +40,7 @@ namespace
 		virtual FPCGUtilsDynMeshPainterValue Evaluate(
 			const FPCGUtilsDynMeshPainterSample& Sample) const override
 		{
-			float Result = Factory->Reduction == EPCGUtilsDynMeshPainterPointReduction::Multiply
+			float Result = Factory->Reduction == EPCGUtilsBlendOperator::Multiply
 				? 1.0f : 0.0f;
 			bool bHasContribution = false;
 
@@ -73,22 +74,11 @@ namespace
 					: FMath::Clamp(
 						(NormalizedDistance - Point.InnerRadiusFraction) /
 						(1.0f - Point.InnerRadiusFraction), 0.0f, 1.0f);
+				// Hard: full weight everywhere inside the brush, its edge included, and no power.
 				float Weight = 1.0f;
-				switch (Factory->Falloff)
+				if (Factory->Falloff.Falloff != EPCGUtilsFalloff::Hard)
 				{
-				case EPCGUtilsDynMeshPainterFalloff::Linear:
-					Weight = 1.0f - FalloffDistance;
-					break;
-				case EPCGUtilsDynMeshPainterFalloff::Smooth:
-					Weight = 1.0f - FMath::SmoothStep(0.0f, 1.0f, FalloffDistance);
-					break;
-				case EPCGUtilsDynMeshPainterFalloff::Hard:
-				default:
-					break;
-				}
-				if (Factory->Falloff != EPCGUtilsDynMeshPainterFalloff::Hard)
-				{
-					Weight = FMath::Pow(FMath::Clamp(Weight, 0.0f, 1.0f), Point.FalloffPower);
+					Weight = FMath::Pow(FMath::Clamp(Factory->Falloff.EvaluateComplement(FalloffDistance), 0.0f, 1.0f), Point.FalloffPower);
 				}
 
 				const float Contribution = Point.Value * Weight;
@@ -101,16 +91,16 @@ namespace
 
 				switch (Factory->Reduction)
 				{
-				case EPCGUtilsDynMeshPainterPointReduction::Min:
+				case EPCGUtilsBlendOperator::Min:
 					Result = FMath::Min(Result, Contribution);
 					break;
-				case EPCGUtilsDynMeshPainterPointReduction::Add:
+				case EPCGUtilsBlendOperator::Add:
 					Result += Contribution;
 					break;
-				case EPCGUtilsDynMeshPainterPointReduction::Multiply:
+				case EPCGUtilsBlendOperator::Multiply:
 					Result *= Contribution;
 					break;
-				case EPCGUtilsDynMeshPainterPointReduction::Max:
+				case EPCGUtilsBlendOperator::Max:
 				default:
 					Result = FMath::Max(Result, Contribution);
 					break;
@@ -145,14 +135,13 @@ void UPCGDynMeshPainterFromPointsFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 	}
 
 	uint8 RadiusSourceValue = static_cast<uint8>(RadiusSource);
-	uint8 FalloffValue = static_cast<uint8>(Falloff);
 	uint8 ReductionValue = static_cast<uint8>(Reduction);
 	bool bInnerRadiusValue = bUseInnerRadius;
 	bool bPowerAttributeValue = bUseFalloffPowerAttribute;
 	float ConstantPowerValue = ConstantFalloffPower;
 	bool bClampValueCrc = bClampValue;
 	Ar << RadiusSourceValue;
-	Ar << FalloffValue;
+	Falloff.AddToCrc(Ar);
 	Ar << ReductionValue;
 	Ar << bInnerRadiusValue;
 	Ar << bPowerAttributeValue;
@@ -187,6 +176,21 @@ FString UPCGDynMeshPainterFromPointsProviderSettings::GetAdditionalTitleInformat
 {
 	return ValueSelector.ToString();
 }
+
+TArray<FPCGSettingsOverridableParam> UPCGDynMeshPainterFromPointsProviderSettings::GatherOverridableParams() const
+{
+	TArray<FPCGSettingsOverridableParam> Params = Super::GatherOverridableParams();
+	PCGUtilsInputShorthands::ApplyOverrideLabels(Params);
+	return Params;
+}
+
+void UPCGDynMeshPainterFromPointsProviderSettings::GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings,
+	TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const
+{
+	Super::GetStaticTrackedKeys(OutKeysToSettings, OutVisitedGraphs);
+	PCGUtilsCurveControls::AddStaticTrackedKeys(this, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPainterFromPointsProviderSettings, Falloff), OutKeysToSettings);
+}
 #endif
 
 FName UPCGDynMeshPainterFromPointsProviderSettings::GetMainOutputPin() const
@@ -209,6 +213,25 @@ TArray<FPCGPinProperties> UPCGDynMeshPainterFromPointsProviderSettings::InputPin
 UPCGUtilsDynMeshFactoryData* UPCGDynMeshPainterFromPointsProviderSettings::CreateFactory(
 	FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory) const
 {
+	if (Reduction == EPCGUtilsBlendOperator::Nearest || Reduction == EPCGUtilsBlendOperator::Average)
+	{
+		// The panel offers only the four below; an override pin can still deliver the others.
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("UnsupportedReduction",
+			"Painter | Bounds Brush: Reduction is {0}; expected Max, Min, Add or Multiply."),
+			StaticEnum<EPCGUtilsBlendOperator>()->GetDisplayNameTextByValue(static_cast<int64>(Reduction))), InContext);
+		return nullptr;
+	}
+
+	FPCGUtilsCurveControlsResolved ResolvedFalloff;
+	FText FalloffError;
+	if (!PCGUtilsCurveControls::ResolveForExecution(InContext, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshPainterFromPointsProviderSettings, Falloff), ResolvedFalloff, FalloffError,
+		LOCTEXT("FalloffLabel", "Painter | Bounds Brush: Falloff")))
+	{
+		PCGLog::LogErrorOnGraph(FalloffError, InContext);
+		return nullptr;
+	}
+
 	TArray<FPCGUtilsDynMeshPreparedPaintPoint> PreparedPoints;
 	bool bSawPointData = false;
 	for (const FPCGTaggedData& Input : InContext->InputData.GetInputsByPin(PointsPin))
@@ -264,7 +287,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshPainterFromPointsProviderSettings::Creat
 
 		TUniquePtr<const IPCGAttributeAccessor> PowerAccessor;
 		TUniquePtr<const IPCGAttributeAccessorKeys> PowerKeys;
-		if (Falloff != EPCGUtilsDynMeshPainterFalloff::Hard && bUseFalloffPowerAttribute &&
+		if (UsesFalloffPower() && bUseFalloffPowerAttribute &&
 			!CreateReader(FalloffPowerSelector, PowerAccessor, PowerKeys))
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
@@ -343,7 +366,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshPainterFromPointsProviderSettings::Creat
 				InnerRadius / OuterReferenceRadius, 0.0f, 1.0f);
 
 			Point.FalloffPower = ConstantFalloffPower;
-			if (Falloff != EPCGUtilsDynMeshPainterFalloff::Hard && bUseFalloffPowerAttribute &&
+			if (UsesFalloffPower() && bUseFalloffPowerAttribute &&
 				!PowerAccessor->Get<float>(Point.FalloffPower, PointIndex, *PowerKeys,
 					EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible))
 			{
@@ -381,7 +404,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshPainterFromPointsProviderSettings::Creat
 	Factory->bUseFalloffPowerAttribute = bUseFalloffPowerAttribute;
 	Factory->FalloffPowerSelector = FalloffPowerSelector;
 	Factory->ConstantFalloffPower = ConstantFalloffPower;
-	Factory->Falloff = Falloff;
+	Factory->Falloff = MoveTemp(ResolvedFalloff);
 	Factory->Reduction = Reduction;
 	Factory->bClampValue = bClampValue;
 	return Super::CreateFactory(InContext, Factory);

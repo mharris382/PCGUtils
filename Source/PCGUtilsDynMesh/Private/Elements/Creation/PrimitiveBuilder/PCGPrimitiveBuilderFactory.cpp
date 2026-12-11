@@ -7,6 +7,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/Creation/CreatePrimitive/PCGCreatePrimitiveSettingsBase.h"
 #include "PCGContext.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -160,6 +161,21 @@ void UPCGPrimitiveBuilderFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullData
 	}
 
 	AddFittingToCrc(Ar, Fitting);
+}
+
+void UPCGPrimitiveBuilderProviderSettingsBase::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Scale To Fit became None by default. A node saved before then never wrote the old default (Uniform), so it is put
+	// back here, before the saved properties are read; a mode the node did save then overrides it. Only for real loads
+	// of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BuilderScaleToFitOffByDefault)
+	{
+		Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Uniform;
+	}
+	Super::Serialize(Ar);
 }
 
 FName UPCGPrimitiveBuilderProviderSettingsBase::GetMainOutputPin() const

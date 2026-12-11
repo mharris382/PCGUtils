@@ -18,7 +18,7 @@ namespace PCGGeometryCollectionSelectionLogicConstants
 }
 
 /** How two GC selections combine. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionSelectionLogicMode : uint8
 {
 	/** In A and in B. */

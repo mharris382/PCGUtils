@@ -18,7 +18,7 @@ namespace PCGGeometryCollectionProjectBonesConstants
 }
 
 /** Which bones a projection moves, and therefore what counts as one rigid unit. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionProjectionResolution : uint8
 {
 	/**

@@ -3,25 +3,29 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/PCGUtilsDynMeshSpace.h"
 #include "Factories/PCGUtilsDynMeshFactoryProvider.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 #include "Curves/CurveFloat.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsCurveControls.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "PCGDynMeshAxisGradientPainter.generated.h"
 
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshPainterCoordinateSpace : uint8
-{
-	Local UMETA(DisplayName="DynMesh Local"),
-	World UMETA(DisplayName="World")
-};
-
 /** Where the Axis Gradient origin comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsAxisGradientOriginMode : uint8
 {
 	Absolute UMETA(DisplayName="Absolute", ToolTip="Origin is a position in the gradient's coordinate space."),
 	BoundsRelative UMETA(DisplayName="Bounds Relative", ToolTip="Origin Alignment picks a point of the mesh's bounding box on each axis; Origin is added to it as an offset.")
+};
+
+/** The shape of the gradient painter's field: what distance from the origin it measures. */
+UENUM()
+enum class EPCGUtilsGradientShape : uint8
+{
+	Linear UMETA(DisplayName="Linear", ToolTip="Distance along Axis from the origin (a plane sweep). Uses Start and End Distance."),
+	Radial UMETA(DisplayName="Radial", ToolTip="Straight-line distance from the origin (a sphere). Uses Inner Radius and Radius; Axis is not used."),
+	Cylindrical UMETA(DisplayName="Cylindrical", ToolTip="Distance from the infinite line through the origin along Axis (a cylinder). Uses Inner Radius and Radius.")
 };
 
 namespace PCGUtilsAxisGradientBounds
@@ -54,6 +58,12 @@ namespace PCGUtilsAxisGradientBounds
 	 */
 	PCGUTILSPAINTER_API double FitUnit(const FBox& Box, double AxisSpan, EPCGUtilsScaleToFit Fit, EPCGUtilsJustifyTo Justify,
 		double& OutOffset);
+
+	/**
+	 * The Fill length of a Radial or Cylindrical gradient: the largest distance from Origin (Radial) or from the line
+	 * through Origin along unit Axis (Cylindrical) to any corner of Box. 0 for an invalid box or for Linear.
+	 */
+	PCGUTILSPAINTER_API double FarthestCornerDistance(const FBox& Box, const FVector& Origin, const FVector& Axis, EPCGUtilsGradientShape Shape);
 }
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters")
@@ -74,6 +84,17 @@ public:
 
 	UPROPERTY()
 	FVector Axis = FVector::UpVector;
+
+	UPROPERTY()
+	EPCGUtilsGradientShape Shape = EPCGUtilsGradientShape::Linear;
+
+	/** Radial and Cylindrical: distance at which the gradient is 1 (a multiple of the fit length with bDistancesRelativeToBounds). */
+	UPROPERTY()
+	float Radius = 100.0f;
+
+	/** Radial and Cylindrical: distance at which the gradient is 0. */
+	UPROPERTY()
+	float InnerRadius = 0.0f;
 
 	UPROPERTY()
 	bool bDistancesRelativeToBounds = false;
@@ -98,15 +119,16 @@ public:
 	UPROPERTY()
 	float GradientEnd = 1.0f;
 	
+	/** The remap applied to the 0..1 gradient after Invert, resolved (curve copied). Linear leaves it unchanged. */
 	UPROPERTY()
-	TObjectPtr<UCurveFloat> Curve;
-	
+	FPCGUtilsCurveControlsResolved Remap;
+
 	UPROPERTY()
 	bool bInvert = false;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshPainterCoordinateSpace CoordinateSpace =
-		EPCGUtilsDynMeshPainterCoordinateSpace::Local;
+	EPCGUtilsDynMeshSpace CoordinateSpace =
+		EPCGUtilsDynMeshSpace::MeshLocal;
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshPainterOperation> CreateOperationInternal() const override;
@@ -114,10 +136,13 @@ protected:
 };
 
 /**
- * Creates a clamped linear scalar gradient projected along an axis. The origin can be absolute or placed on the
- * mesh's bounding box, and Start/End can be fractions of how far the axis runs through the box from the origin.
+ * Creates a clamped scalar gradient: Linear along an axis, Radial from a point, or Cylindrical from a line. The origin
+ * can be absolute or placed on the mesh's bounding box, and the distances can be fractions of the box.
+ *
+ * Three palette entries, one class: Painter | Linear Gradient (Shape Linear; "axis" is a search keyword),
+ * Painter | Radial Gradient and Painter | Cylindrical Gradient. The node title follows Shape.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters", meta=(Keywords="DynMesh Painter axis gradient ramp linear height"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters", meta=(Keywords="DynMesh Painter axis gradient ramp linear height radial sphere spherical cylindrical cylinder distance"))
 class PCGUTILSPAINTER_API UPCGDynMeshAxisGradientPainterProviderSettings
 	: public UPCGUtilsDynMeshFactoryProviderSettings
 {
@@ -128,13 +153,29 @@ public:
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshAxisGradientPainter"); }
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
+	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
+	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
+	/** Plain override labels for the remap curve asset (Curve, as before it became Curve Controls). */
+	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+	virtual void GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings, TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const override;
+	virtual bool CanDynamicallyTrackKeys() const override { return true; }
 #endif
 
 	UPCGDynMeshAxisGradientPainterProviderSettings();
 
+	/**
+	 * Linear (default): distance along Axis, between Start and End Distance. Radial: distance from the origin, between
+	 * Inner Radius and Radius. Cylindrical: distance from the line through the origin along Axis, between Inner Radius
+	 * and Radius. Everything else (space, origin, remap, invert) is shared.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPainterCoordinateSpace CoordinateSpace =
-		EPCGUtilsDynMeshPainterCoordinateSpace::Local;
+	EPCGUtilsGradientShape Shape = EPCGUtilsGradientShape::Linear;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshSpace CoordinateSpace =
+		EPCGUtilsDynMeshSpace::MeshLocal;
 
 	/** Absolute: Origin is a position. Bounds Relative: Origin Alignment places it on the mesh's bounding box. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
@@ -153,14 +194,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FVector Origin = FVector::ZeroVector;
 
-	/** Direction the gradient runs. Normalized. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	/** Linear: direction the gradient runs. Cylindrical: direction of the line it measures from. Normalized. Not used by Radial. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Shape != EPCGUtilsGradientShape::Radial", EditConditionHides))
 	FVector Axis = FVector::UpVector;
 
 	/**
-	 * Start and End become multiples of the span: the distance a ray from the origin along Axis travels before it
-	 * leaves the mesh's bounding box through the far side. Origin at the bottom with Axis up: 0 = bottom, 1 = top.
-	 * An origin whose line misses the box measures along the nearest parallel line that touches it.
+	 * The distances become multiples of a length of the mesh's bounding box. Linear: Start and End are multiples of the
+	 * span, the distance a ray from the origin along Axis travels before it leaves the box through the far side (origin
+	 * at the bottom with Axis up: 0 = bottom, 1 = top; an origin whose line misses the box measures along the nearest
+	 * parallel line that touches it). Radial and Cylindrical: Inner Radius and Radius are multiples of the largest
+	 * distance from the origin (Radial) or from the axis line (Cylindrical) to a corner of the box, so 1 reaches the
+	 * farthest corner. Range Fit can pick another length.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	bool bDistancesRelativeToBounds = false;
@@ -186,13 +231,31 @@ public:
 			EditCondition="bDistancesRelativeToBounds && RangeFit != EPCGUtilsScaleToFit::Fill && RangeFit != EPCGUtilsScaleToFit::None", EditConditionHides))
 	EPCGUtilsJustifyTo RangeJustify = EPCGUtilsJustifyTo::Min;
 
-	/** Distance along Axis where the gradient is 0 (a multiple of the span when Distances Relative To Bounds is on). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
+	/** Linear: distance along Axis where the gradient is 0 (a multiple of the span when Distances Relative To Bounds is on). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear", EditConditionHides))
 	float StartDistance = 0.0f;
 
-	/** Distance along Axis where the gradient is 1 (a multiple of the span when Distances Relative To Bounds is on). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
+	/** Linear: distance along Axis where the gradient is 1 (a multiple of the span when Distances Relative To Bounds is on). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear", EditConditionHides))
 	float EndDistance = 100.0f;
+
+	/**
+	 * Radial and Cylindrical: distance from the origin (or the axis line) at which the gradient is 0. Default 0, the
+	 * centre. A multiple of the fit length when Distances Relative To Bounds is on. Must be less than Radius.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear", EditConditionHides))
+	float InnerRadius = 0.0f;
+
+	/**
+	 * Radial and Cylindrical: distance from the origin (or the axis line) at which the gradient reaches 1. A multiple of
+	 * the fit length when Distances Relative To Bounds is on. Must be greater than Inner Radius.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear", EditConditionHides))
+	float Radius = 100.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	float GradientStart = 0.0f;
@@ -200,8 +263,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	float GradientEnd = 1.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
-	TSoftObjectPtr<UCurveFloat> Curve;
+	/**
+	 * Shapes the 0..1 gradient (after Invert, before Gradient Start/End): Linear (default) leaves it unchanged; Smooth,
+	 * Power, Exponential, Gaussian, Hard or Curve reshape it. Curve reads a curve drawn here or a Curve Float asset. Override
+	 * pins: Falloff, Exponent, Steepness and Curve (a Curve Float asset path, which selects that curve, as the old Curve
+	 * pin did). An older graph that set a curve asset loads with Falloff Curve and that asset.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable, DisplayName="Remap"))
+	FPCGUtilsCurveControls Curve;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	bool bInvert = false;

@@ -11,7 +11,7 @@
 #include "PCGNiagaraWriteUserParameters.generated.h"
 
 /** The Niagara type a scalar user parameter is written as. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGNiagaraUserParameterType : uint8
 {
 	Auto UMETA(ToolTip="From the source attribute's type: double/float -> Float, int -> Int32, bool -> Bool, Vector2 -> Vector2, Vector -> Vector3, Vector4 -> Vector4, Quat/Rotator -> Quat, Transform -> Matrix. A soft object path is written as whatever object type the user parameter has (Texture, Static Mesh, Material, Render Target or Object). Auto also writes a Vector4 attribute into a LinearColor parameter."),
@@ -32,7 +32,7 @@ enum class EPCGNiagaraUserParameterType : uint8
 };
 
 /** The element type of an array user parameter: one per Niagara array data interface. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGNiagaraArrayType : uint8
 {
 	Float UMETA(ToolTip="Float Array. Source read as double."),
@@ -49,7 +49,7 @@ enum class EPCGNiagaraArrayType : uint8
 };
 
 /** Which tagged data an array set reads when several match its tag. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGNiagaraArraySetMatch : uint8
 {
 	First UMETA(ToolTip="Only the first matching data on the Arrays pin is read; a warning gives the count when more than one matched."),

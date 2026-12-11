@@ -18,7 +18,7 @@ struct FPropertyChangedEvent;
  * Where a per-vertex value is read from. (The enum and struct keep their original "Vertex Scale" names so nodes saved
  * before the Painter source and the apply modes existed still load.)
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshVertexScaleSource : uint8
 {
 	/** One channel of the mesh's primary vertex colours (the colour overlay Paint Vertex Color writes). */
@@ -31,7 +31,7 @@ enum class EPCGUtilsDynMeshVertexScaleSource : uint8
 };
 
 /** Colour channel read as the value: a vertex colour channel, or the channel taken from a Painter's colour result. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshVertexScaleChannel : uint8
 {
 	Red UMETA(DisplayName="R"),
@@ -41,7 +41,7 @@ enum class EPCGUtilsDynMeshVertexScaleChannel : uint8
 };
 
 /** How a vertex's value combines with the node's amount (the per-mesh constant or @Data value). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshVertexScaleApplyMode : uint8
 {
 	/** Amount x Value. A value of 1 keeps the amount, 0 removes it, 0.5 halves it. */

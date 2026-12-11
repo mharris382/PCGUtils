@@ -30,7 +30,7 @@
  */
 
 /** One signed grid direction. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPatternDirection : uint8
 {
 	PosX UMETA(DisplayName="+X"),
@@ -42,7 +42,7 @@ enum class EPCGVoxelPatternDirection : uint8
 };
 
 /** What a probed cell must be. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelProbeState : uint8
 {
 	/** The cell must be empty. */
@@ -64,7 +64,7 @@ enum class EPCGVoxelProbeState : uint8
 };
 
 /** What a pattern does with the cells of its boxes. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPatternOperation : uint8
 {
 	/** The boxes cover filled cells: those cells become the pattern's chunks. Every cell of every box must be filled and not claimed yet. */

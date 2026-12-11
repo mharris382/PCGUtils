@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "GeometryScript/MeshBooleanFunctions.h"
 

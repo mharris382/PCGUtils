@@ -7,7 +7,7 @@
 #include "PCGDynMeshPolyGroupEdgesSelection.generated.h"
 
 /** Which PolyGroup borders Select | PolyGroup Edges keeps. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPolyGroupEdgeFilter : uint8
 {
 	AllBorders UMETA(DisplayName="All Borders", ToolTip="Every edge whose two faces are in different PolyGroups (and open boundary edges, if included)."),

@@ -12,7 +12,7 @@ namespace PCGDynMeshExtrudeToPathsConstants
 }
 
 /** How the rim of the selected faces is matched to the paths. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeToPathsMatching : uint8
 {
 	/**
@@ -29,7 +29,7 @@ enum class EPCGUtilsDynMeshExtrudeToPathsMatching : uint8
 };
 
 /** What becomes of the selected faces in By Shape matching. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeToPathsInnerFaces : uint8
 {
 	/**
@@ -45,7 +45,7 @@ enum class EPCGUtilsDynMeshExtrudeToPathsInnerFaces : uint8
 };
 
 /** What the vertices inside the selected faces do when their rim is moved to the paths. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeToPathsInterior : uint8
 {
 	/** They stay where they are. Right for an inset, where the rim moves within the surface. */

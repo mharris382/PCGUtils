@@ -3,26 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "PCGSettings.h"
 #include "PCGElement.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
 #include "PCGPathNeighborAttributes.generated.h"
 
-/** Whether each input path loops back on itself, which decides what the first and last points read. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPathClosedMode : uint8
-{
-	/** Read the Data-domain bool named by Closed Attribute Name. A path without that attribute is open (the PCGEx convention). */
-	FromAttribute UMETA(DisplayName = "From Attribute"),
-	/** Treat every input as open: reads past either end follow End Mode. */
-	Open,
-	/** Treat every input as closed: reads past either end wrap around. */
-	Closed
-};
-
 /** What an open path's end points read when the neighbor they ask for does not exist. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPathNeighborEndMode : uint8
 {
 	/** Read the nearest point that exists. With Offset +1 or -1 that is the point itself. */
@@ -111,7 +100,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (TitleProperty = "{OutputAttributeName} ({Offset})"))
 	TArray<FPCGUtilsPathNeighborAttributeEntry> Attributes = { FPCGUtilsPathNeighborAttributeEntry() };
 
-	/** How to tell whether a path is closed. Closed paths wrap around; open ones follow End Mode at their ends. */
+	/**
+	 * How to tell whether a path is closed. Closed paths wrap around: reads past either end continue from the other
+	 * end. Open paths follow End Mode at their ends. From Attribute reads Closed Attribute Name.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = Settings, meta = (PCG_Overridable))
 	EPCGUtilsPathClosedMode ClosedMode = EPCGUtilsPathClosedMode::FromAttribute;
 

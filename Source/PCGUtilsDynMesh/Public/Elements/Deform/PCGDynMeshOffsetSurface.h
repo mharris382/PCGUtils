@@ -14,7 +14,7 @@
  * Mesh directions, each sign of each axis on its own (a bitmask). The same flag names and bit values as the voxel
  * module's EPCGVoxelDirections, declared here because PCGUtilsDynMesh does not depend on PCGUtilsVoxel.
  */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGUtilsDynMeshOffsetDirections : uint8
 {
 	None = 0 UMETA(Hidden),
@@ -29,7 +29,7 @@ enum class EPCGUtilsDynMeshOffsetDirections : uint8
 ENUM_CLASS_FLAGS(EPCGUtilsDynMeshOffsetDirections);
 
 /** Which way each vertex moves. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshOffsetMode : uint8
 {
 	/**

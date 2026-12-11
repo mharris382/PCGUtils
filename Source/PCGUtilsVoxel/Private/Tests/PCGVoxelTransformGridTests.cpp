@@ -147,7 +147,7 @@ bool FPCGVoxelTransformGridDataTest::RunTest(const FString&)
 	Settings->Rotation.Constant = FRotator(0.0, 180.0, 0.0);
 	Settings->Pivot = EPCGVoxelTransformPivot::Location;
 	Settings->PivotLocation.Input = EPCGUtilsInputValueType::Attribute;
-	Settings->Space = EPCGVoxelTransformSpace::World;
+	Settings->Space = EPCGVoxelSpace::World;
 	const TConstPCGValueRange<FTransform> TL = PointsOf(Transform(Settings, { A }))->GetConstTransformValueRange();
 	TestTrue(*FString::Printf(TEXT("Location pivot: cell 1 turns about the origin (got %s)"), *TL[1].GetLocation().ToString()),
 		TL[1].GetLocation().Equals(FVector(0.0, -100.0, 0.0), 1e-6));
@@ -169,7 +169,7 @@ bool FPCGVoxelTransformGridDataTest::RunTest(const FString&)
 	InGrid->Rotation.Constant = FRotator(0.0, 0.0, 37.0);
 	InGrid->Pivot = EPCGVoxelTransformPivot::Location;
 	UPCGVoxelTransformGridSettings* InWorld = MakeSettings();
-	InWorld->Space = EPCGVoxelTransformSpace::World;
+	InWorld->Space = EPCGVoxelSpace::World;
 	InWorld->Pivot = EPCGVoxelTransformPivot::Location;
 	InWorld->Rotation.Constant = (GridToWorld.GetRotation() * FRotator(0.0, 0.0, 37.0).Quaternion() * GridToWorld.GetRotation().Inverse()).Rotator();
 	const TConstPCGValueRange<FTransform> G1 = PointsOf(Transform(InGrid, { Turned }))->GetConstTransformValueRange();

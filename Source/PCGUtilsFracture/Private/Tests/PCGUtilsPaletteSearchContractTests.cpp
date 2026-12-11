@@ -443,10 +443,22 @@ bool FPCGUtilsPaletteSearchContractTest::RunTest(const FString&)
 		FString(TEXT("DynMesh | Path To Mesh")), FString(TEXT("DynMesh | Spline To Mesh")),
 		// One class, two entries (2026-12-09): Displace (texture) and Randomize (Source Random).
 		FString(TEXT("DynMesh | Displace")), FString(TEXT("DynMesh | Randomize")),
-		FString(TEXT("DynMesh | Subdivide"))})
+		FString(TEXT("DynMesh | Subdivide")),
+		// One class, three entries (2026-12-10): the gradient painter by Shape.
+		FString(TEXT("Painter | Linear Gradient")),
+		FString(TEXT("Painter | Radial Gradient")), FString(TEXT("Painter | Cylindrical Gradient"))})
 	{
 		TestTrue(*FString::Printf(TEXT("%s is exposed"), *Title), Entries.ContainsByPredicate([&Title](const FEntry& Entry) { return Entry.Label == Title; }));
 	}
+	// The gradient painter has one Linear entry: the duplicate Axis Gradient entry was withdrawn, "axis" still finds it.
+	TestFalse(TEXT("The duplicate 'Painter | Axis Gradient' entry is gone"),
+		Entries.ContainsByPredicate([](const FEntry& Entry) { return Entry.Label == TEXT("Painter | Axis Gradient"); }));
+	TestTrue(TEXT("'axis gradient' finds Painter | Linear Gradient"),
+		Entries.ContainsByPredicate([&](const FEntry& Entry)
+		{
+			return Entry.Label == TEXT("Painter | Linear Gradient") && Matches(Entry.SearchText, TEXT("axis gradient"));
+		}));
+
 	TestTrue(TEXT("DynMesh selections were found"), DynMeshSelectCount > 5);
 	TestTrue(TEXT("GC selections were found"), GCSelectCount > 5);
 	TestTrue(TEXT("Fracture elements were found"), FractureCount > 5);

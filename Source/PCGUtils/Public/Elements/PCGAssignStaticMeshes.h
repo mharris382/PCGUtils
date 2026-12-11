@@ -16,7 +16,7 @@ namespace PCGAssignStaticMeshesConstants
 }
 
 /** How a Meshes entry gets the label that pairs it with a target. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsAssignStaticMeshesMatchBy : uint8
 {
 	/** The entry's Mesh Label Attribute (read per entry, or once from @Data for the whole attribute set). */

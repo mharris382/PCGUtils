@@ -9,7 +9,7 @@
 class UPCGMetadata;
 class UPCGData;
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPathDataOutputMode : uint8
 {
 	PointData UMETA(DisplayName="Point Data"),

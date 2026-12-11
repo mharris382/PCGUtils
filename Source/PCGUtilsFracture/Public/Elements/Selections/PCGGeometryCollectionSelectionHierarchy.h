@@ -8,7 +8,7 @@
 #include "PCGGeometryCollectionSelectionHierarchy.generated.h"
 
 /** How a hierarchy decorator rewrites the selection it is given. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionHierarchyOperation : uint8
 {
 	/** The cluster containing each selected bone. Roots contribute nothing. */
@@ -43,7 +43,7 @@ enum class EPCGGeometryCollectionHierarchyOperation : uint8
 };
 
 /** Which bones a Parent operation keeps when only some of a cluster's children were selected. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionParentMode : uint8
 {
 	/** Select a cluster if any of its children was selected. Matches Fracture Mode's Parent button. */
@@ -54,7 +54,7 @@ enum class EPCGGeometryCollectionParentMode : uint8
 };
 
 /** Which bones an Invert operation may produce. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionInvertDomain : uint8
 {
 	/** Every unselected transform, clusters and roots included. */

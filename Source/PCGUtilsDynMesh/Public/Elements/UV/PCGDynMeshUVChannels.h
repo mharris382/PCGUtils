@@ -8,7 +8,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshUVChannels.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshUVChannelOperation : uint8
 {
 	Copy UMETA(DisplayName="Copy From Layer", ToolTip="Copy Source Layer's UVs into UV Layer, seams included. A selection copies only its triangles."),

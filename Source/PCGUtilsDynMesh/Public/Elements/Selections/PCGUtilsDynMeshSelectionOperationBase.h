@@ -9,7 +9,7 @@
 
 class UPCGDynamicMeshSelectionData;
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshSelectionOperationMode : uint8
 {
 	Selection UMETA(DisplayName="Selection (Materialized)"),

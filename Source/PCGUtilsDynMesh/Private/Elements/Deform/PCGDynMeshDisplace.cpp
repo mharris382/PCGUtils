@@ -10,6 +10,7 @@
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Engine/Texture2D.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -88,6 +89,74 @@ namespace PCGDynMeshDisplaceInternal
 		return Count;
 	}
 
+	/**
+	 * Source Painter: the displacement value of each of VertexIDs from Painter, under Channel (Luminance combines R, G and
+	 * B as the texture path does). OutValues, OutHasValue and OutEvaluated (VertexIDs) are indexed by vertex ID. False (OutError set) when the
+	 * Painter cannot run on the mesh.
+	 */
+	bool EvaluateDisplacePainter(const UPCGUtilsDynMeshVertexValueFactoryData& Painter, const FPCGUtilsDynMeshProcessInvocation& Invocation,
+		const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>& VertexIDs, EPCGUtilsDynMeshDisplaceChannel Channel,
+		TArray<float>& OutValues, TArray<bool>& OutHasValue, TArray<bool>& OutEvaluated, FText& OutError)
+	{
+		OutValues.Init(0.0f, Mesh.MaxVertexID());
+		OutHasValue.Init(false, Mesh.MaxVertexID());
+		OutEvaluated.Init(false, Mesh.MaxVertexID());
+		for (const int32 VertexID : VertexIDs) { if (OutEvaluated.IsValidIndex(VertexID)) { OutEvaluated[VertexID] = true; } }
+		const TSharedPtr<IPCGUtilsDynMeshVertexValueEvaluator> Evaluator = Painter.CreateVertexValueEvaluator(Invocation.Context);
+		if (!Evaluator)
+		{
+			OutError = FText::Format(LOCTEXT("DisplacePainterNoEvaluator", "Painter: the connected {0} cannot give per-vertex values."),
+				FText::FromString(Painter.GetClass()->GetName()));
+			return false;
+		}
+		FPCGUtilsDynMeshVertexValueContext ValueContext;
+		ValueContext.Context = Invocation.Context;
+		ValueContext.MeshData = Invocation.MeshData;
+		ValueContext.Mesh = &Mesh;
+		ValueContext.DataSetIndex = Invocation.InputIndex;
+		ValueContext.DataSetCount = Invocation.InputCount;
+		if (Invocation.Context)
+		{
+			// DynMesh geometry is target-actor-local; Painters see world samples through this, as Vertex Scale's do.
+			ValueContext.LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Invocation.Context, Invocation.MeshData, true);
+		}
+		if (!Evaluator->Prepare(ValueContext))
+		{
+			OutError = LOCTEXT("DisplacePainterPrepareFailed", "Painter: the Painter could not run on this mesh (see the Painter's own error).");
+			return false;
+		}
+		const int32 Count = VertexIDs.Num();
+		TArray<float> Raw;
+		TArray<bool> Has;
+		Raw.SetNumUninitialized(Count);
+		Has.SetNumUninitialized(Count);
+		auto EvaluateChannel = [&](EPCGUtilsDynMeshVertexValueChannel ValueChannel, float Weight, bool bFirst)
+		{
+			Evaluator->Evaluate(VertexIDs, ValueChannel, Raw, Has);
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const int32 VertexID = VertexIDs[Index];
+				OutValues[VertexID] += Weight * Raw[Index];
+				OutHasValue[VertexID] = bFirst ? Has[Index] : (OutHasValue[VertexID] && Has[Index]);
+			}
+		};
+		switch (Channel)
+		{
+		case EPCGUtilsDynMeshDisplaceChannel::Luminance:
+			// The coefficients sum to 1, so a scalar Painter (which ignores the channel) gives its own value.
+			EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Red, 0.2126f, true);
+			EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Green, 0.7152f, false);
+			EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Blue, 0.0722f, false);
+			break;
+		case EPCGUtilsDynMeshDisplaceChannel::Green: EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Green, 1.0f, true); break;
+		case EPCGUtilsDynMeshDisplaceChannel::Blue: EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Blue, 1.0f, true); break;
+		case EPCGUtilsDynMeshDisplaceChannel::Alpha: EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Alpha, 1.0f, true); break;
+		case EPCGUtilsDynMeshDisplaceChannel::Red:
+		default: EvaluateChannel(EPCGUtilsDynMeshVertexValueChannel::Red, 1.0f, true); break;
+		}
+		return true;
+	}
+
 	/** Averages the elements of one overlay at a vertex. False when the vertex has none. */
 	template <typename OverlayType, typename ValueType>
 	bool AverageDisplaceVertexElements(const OverlayType& Overlay, int32 VertexID, TArray<int>& Scratch, ValueType& OutValue)
@@ -161,8 +230,8 @@ FText UPCGDynMeshDisplaceSettings::GetNodeTooltipText() const
 		"Moves vertices by a texture value: (value - Center) x Magnitude, along the vertex normal or a fixed direction, "
 		"scaled per axis by Axis Scale. Vertex Scale can vary Magnitude per vertex from a vertex colour channel or a Painter. The texture comes from the "
 		"Texture pin (one for all meshes, or one per mesh) or a texture asset, and is mapped by the mesh UVs, a triplanar "
-		"projection (like World Aligned Texture) or one planar projection. With a Selection or Selector, only selected "
-		"vertices move. Topology is kept.");
+		"projection (like World Aligned Texture) or one planar projection. Source Painter takes the value from a Painter on "
+		"the Painter pin instead of a texture. With a Selection or Selector, only selected vertices move. Topology is kept.");
 }
 
 EPCGChangeType UPCGDynMeshDisplaceSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
@@ -171,14 +240,10 @@ EPCGChangeType UPCGDynMeshDisplaceSettings::GetChangeTypeForProperty(FPropertyCh
 	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, TextureSource) ||
 		PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, DisplaceSource))
 	{
-		// Adds or removes the Texture pin.
+		// Adds or removes the Texture pin (and, for Source Painter, makes the Painter pin required).
 		ChangeType |= EPCGChangeType::Structural;
 	}
-	if (PCGUtilsDynMeshVertexScale::IsPinChange(PropertyChangedEvent, GET_MEMBER_NAME_CHECKED(UPCGDynMeshDisplaceSettings, VertexScale)))
-	{
-		// Adds or removes the Painter pin.
-		ChangeType |= EPCGChangeType::Structural;
-	}
+	// The base reports Vertex Scale Source changes (the optional Painter pin).
 	return ChangeType;
 }
 #endif
@@ -190,8 +255,7 @@ bool UPCGDynMeshDisplaceSettings::UseSeed() const
 
 bool UPCGDynMeshDisplaceSettings::SupportsDeferredBuilderProcessing() const
 {
-	return DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random && !UsesDataRange()
-		&& !PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale);
+	return DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Random && !UsesDataRange() && !UsesVertexScalePainter();
 }
 
 bool UPCGDynMeshDisplaceSettings::UsesDataRange() const
@@ -208,9 +272,16 @@ FText UPCGDynMeshDisplaceSettings::GetBuilderInputRejectionReason() const
 		return LOCTEXT("TextureBuilderRejected",
 			"Displace with Source Texture pairs textures with realized meshes by index, which a Builder chain has no notion of. Realize the Builder first, or set Source to Random.");
 	}
-	if (PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale))
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Painter)
 	{
-		return PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason();
+		return LOCTEXT("PainterSourceBuilderRejected",
+			"Displace with Source Painter reads the Painter on the node's Painter pin, and a Painter needs a realized mesh. Realize the Builder first.");
+	}
+	// The Vertex Scale Painter reason, from the base.
+	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
+	if (!VertexScaleReason.IsEmpty())
+	{
+		return VertexScaleReason;
 	}
 	return LOCTEXT("RangeBuilderRejected",
 		"Randomize reads its Min or Max from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set the range to Constant.");
@@ -222,6 +293,10 @@ FString UPCGDynMeshDisplaceSettings::GetAdditionalTitleInformation() const
 	{
 		// The title already says Randomize; nothing on the texture mapping applies.
 		return FString();
+	}
+	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Painter)
+	{
+		return TEXT("Painter");
 	}
 	switch (Mapping)
 	{
@@ -246,8 +321,22 @@ TArray<FPCGPinProperties> UPCGDynMeshDisplaceSettings::InputPinProperties() cons
 				"Texture 2D or render target data (Get Texture Data). One texture displaces every mesh; N textures pair with N meshes by index."));
 		Pins.Insert(MoveTemp(TexturePin), FMath::Min(1, Pins.Num()));
 	}
-	// Optional, so after the Selector.
-	PCGUtilsDynMeshVertexScale::AddPainterPin(Pins, VertexScale);
+	else if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Painter)
+	{
+		// A required dependency, so straight after the mutated input. One pin carries the Painter: the base's optional
+		// Vertex Scale pin of the same label (Vertex Scale Source Painter) is replaced, and an enabled Vertex Scale with a
+		// Painter source is an error when the node runs.
+		Pins.RemoveAll([](const FPCGPinProperties& Pin) { return Pin.Label == PCGUtilsDynMeshVertexScale::PainterPinLabel; });
+		FPCGPinProperties PainterPin(PCGUtilsDynMeshVertexScale::PainterPinLabel,
+			FPCGDataTypeIdentifier(FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo::AsId()),
+			/*bAllowMultipleConnections*/ false, /*bAllowMultipleData*/ false,
+			LOCTEXT("PainterSourcePinTooltip",
+				"One Painter giving each moved vertex its displacement value (Source is Painter), in place of a texture sample. "
+				"Evaluated only for the moved vertices and never written to the mesh. Every mesh uses this Painter, each as its own target."));
+		PainterPin.SetRequiredPin();
+		Pins.Insert(MoveTemp(PainterPin), FMath::Min(1, Pins.Num()));
+	}
+	// The optional Vertex Scale Painter pin is appended by the base.
 	return Pins;
 }
 
@@ -269,6 +358,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 
 	// Settings invariants, each on its own.
 	const bool bTexture = DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Texture;
+	const bool bPainterSource = DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Painter;
 	const bool bProjected = bTexture && Mapping != EPCGUtilsDynMeshDisplaceMapping::MeshUVs;
 	if (bProjected)
 	{
@@ -309,6 +399,18 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 			"Direction Mode is Per Axis, which needs Source Random; with Source Texture use Vertex Normal or Fixed Direction."), InContext);
 		return nullptr;
 	}
+	if (bPainterSource && DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis)
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("PerAxisNeedsRandomPainter",
+			"Direction Mode is Per Axis, which needs Source Random; with Source Painter use Vertex Normal or Fixed Direction."), InContext);
+		return nullptr;
+	}
+	if (bPainterSource && PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale))
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("PainterSourceAndVertexScalePainter",
+			"Vertex Scale Source is Painter while Source is Painter; the one Painter pin carries the displacement value. Set Vertex Scale Source to Vertex Color, turn Vertex Scale off, or combine the two Painters with Painter | Blend."), InContext);
+		return nullptr;
+	}
 	if (bLimitToTriangleSize && !(LimitFraction > 0.0))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BadLimitFraction",
@@ -319,17 +421,39 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 	const int32 MeshCount = CountDisplaceConcreteInputs(InContext, GetMainInputPinLabel());
 
 	TSharedPtr<FPCGUtilsDynMeshDisplaceOperation> Operation = MakeShared<FPCGUtilsDynMeshDisplaceOperation>();
+	// Vertex Scale (its Painter, its external curve) is resolved by the process base right after this, on the game thread.
 
-	// Painter pin read and external curve loaded here, on the game thread; Execute only evaluates.
-	if (!PCGUtilsDynMeshVertexScale::Resolve(InContext, VertexScale, Operation->VertexScale))
+	if (bPainterSource)
 	{
-		return nullptr;
+		// The source Painter is read here, on the game thread; Execute only evaluates it. Each invariant on its own.
+		const TArray<FPCGTaggedData> Painters = InContext->InputData.GetInputsByPin(PCGUtilsDynMeshVertexScale::PainterPinLabel);
+		if (Painters.IsEmpty())
+		{
+			PCGLog::LogErrorOnGraph(LOCTEXT("NoSourcePainter",
+				"Painter: Source is Painter but nothing is connected to the Painter pin. Connect a Painter, or set Source to Texture."), InContext);
+			return nullptr;
+		}
+		if (Painters.Num() > 1)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("TooManySourcePainters",
+				"Painter: the Painter pin has {0} inputs; Source Painter takes exactly one (combine several with Painter | Blend)."),
+				FText::AsNumber(Painters.Num())), InContext);
+			return nullptr;
+		}
+		Operation->ValuePainter = Cast<UPCGUtilsDynMeshVertexValueFactoryData>(Painters[0].Data);
+		if (!Operation->ValuePainter)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("SourceNotAPainter",
+				"Painter: the Painter pin received {0}, which is not a Painter."),
+				FText::FromString(Painters[0].Data ? Painters[0].Data->GetClass()->GetName() : TEXT("null data"))), InContext);
+			return nullptr;
+		}
 	}
 
 	// Textures are copied to CPU images here, on the game thread, once per node execution - never in Execute.
 	if (!bTexture)
 	{
-		// Random: no texture is read, and a Texture pin left over from an override is ignored.
+		// Random and Painter: no texture is read, and a Texture pin left over from an override is ignored.
 	}
 	else if (TextureSource == EPCGUtilsDynMeshDisplaceTextureSource::Pin)
 	{
@@ -404,7 +528,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshDisplaceSettings::
 	Operation->Projection.Sharpness = BlendSharpness;
 	Operation->PlanarAxis = PlanarAxis;
 	Operation->MeshToProjection = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		InContext, nullptr, ProjectionSpace == EPCGUtilsDynMeshDisplaceSpace::World);
+		InContext, nullptr, ProjectionSpace == EPCGUtilsDynMeshSpace::World);
 	Operation->DirectionMode = DirectionMode;
 	Operation->Direction = Direction.GetSafeNormal();
 	Operation->Magnitude = Magnitude;
@@ -444,10 +568,18 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 	OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Preserve;
 
 	const bool bRandomSource = SourceMode == EPCGUtilsDynMeshDisplaceSource::Random;
+	const bool bPainterSource = SourceMode == EPCGUtilsDynMeshDisplaceSource::Painter;
 	const bool bPerAxis = DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis;
 	const UPCGDynamicMeshData* SourceData = Invocation.SourceMeshData ? Invocation.SourceMeshData : Invocation.MeshData;
 	const FPCGUtilsTextureImage* ImagePtr = nullptr;
-	if (!bRandomSource)
+	if (bPainterSource && !ValuePainter)
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoPainterForInput",
+			"Painter (input {0}): Source is Painter but no Painter was read for this node."),
+			FText::AsNumber(Invocation.InputIndex)), Invocation.Context);
+		return false;
+	}
+	if (!bRandomSource && !bPainterSource)
 	{
 		const int32 ImageIndex = Images.Num() == 1 ? 0 : Invocation.InputIndex;
 		if (!Images.IsValidIndex(ImageIndex) || !Images[ImageIndex] || !Images[ImageIndex]->IsValid())
@@ -498,17 +630,33 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 		// Per-vertex Magnitude, evaluated for the moved vertices only (the selection, or every vertex), on the still
 		// unmoved working mesh. Unselected vertices are restored afterwards, so they never need a value.
 		PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues Scales;
-		if (VertexScale.IsEnabled())
+		// Source Painter: the displacement value per moved vertex, indexed by vertex ID.
+		TArray<float> PainterValues;
+		TArray<bool> PainterHasValue;
+		TArray<bool> PainterEvaluated;
+		if (VertexScale.IsEnabled() || bPainterSource)
 		{
 			const UE::Geometry::FDynamicMesh3& Unmoved = *Handle.GetTargetMesh()->GetMeshPtr();
-			TArray<int32> SelectedVertices;
+			TArray<int32> MovedVertices;
 			if (Handle.IsSelection())
 			{
-				Handle.GetSelection().ProcessByVertexID(Unmoved, [&SelectedVertices](int32 VertexID) { SelectedVertices.Add(VertexID); }, false);
+				Handle.GetSelection().ProcessByVertexID(Unmoved, [&MovedVertices](int32 VertexID) { MovedVertices.Add(VertexID); }, false);
 			}
-			if (!PCGUtilsDynMeshVertexScale::EvaluateForInput(VertexScale, Invocation.Context, Invocation.MeshData, Unmoved,
-				Invocation.InputIndex, Invocation.InputCount, Handle.IsSelection() ? &SelectedVertices : nullptr, Scales))
+			else
 			{
+				MovedVertices.Reserve(Unmoved.VertexCount());
+				for (const int32 VertexID : Unmoved.VertexIndicesItr()) { MovedVertices.Add(VertexID); }
+			}
+			if (!EvaluateVertexScale(Invocation, Unmoved, &MovedVertices, Scales))
+			{
+				return false;
+			}
+			FText PainterError;
+			if (bPainterSource && !EvaluateDisplacePainter(*ValuePainter, Invocation, Unmoved, MovedVertices, Channel,
+				PainterValues, PainterHasValue, PainterEvaluated, PainterError))
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PainterEvaluateFailed", "Input {0}: {1}"),
+					FText::AsNumber(Invocation.InputIndex), PainterError), Invocation.Context);
 				return false;
 			}
 		}
@@ -519,7 +667,7 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 		{
 			const FDynamicMeshAttributeSet* Attributes = Mesh.HasAttributes() ? Mesh.Attributes() : nullptr;
 			const FDynamicMeshUVOverlay* UVs = nullptr;
-			if (!bRandomSource && Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs)
+			if (!bRandomSource && !bPainterSource && Mapping == EPCGUtilsDynMeshDisplaceMapping::MeshUVs)
 			{
 				const int32 LayerCount = Attributes ? Attributes->NumUVLayers() : 0;
 				if (UVChannel >= LayerCount)
@@ -554,6 +702,7 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 			TArray<FVector3d> Offsets;
 			Offsets.Init(FVector3d::Zero(), Mesh.MaxVertexID());
 			int32 NoUVCount = 0;
+			int32 NoPainterValueCount = 0;
 			TArray<int> Scratch;
 			for (const int32 VertexID : Mesh.VertexIndicesItr())
 			{
@@ -602,6 +751,22 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 						ProjectedOffset = MoveDirection * (Random.FRandRange(DistanceMinValue, DistanceMaxValue) * Scale) * AxisScale;
 					}
 				}
+				else if (bPainterSource)
+				{
+					// The Painter's value in place of the texture sample, through the same Center and Magnitude path.
+					if (!PainterEvaluated.IsValidIndex(VertexID) || !PainterEvaluated[VertexID])
+					{
+						// Not moved (outside the selection): restored afterwards, so it needs no value.
+						continue;
+					}
+					if (!PainterHasValue[VertexID])
+					{
+						++NoPainterValueCount;
+						continue;
+					}
+					const double Amount = (static_cast<double>(PainterValues[VertexID]) - Center) * Scales.Apply(VertexID, MagnitudeValue);
+					ProjectedOffset = MoveDirection * Amount * AxisScale;
+				}
 				else
 				{
 					float Value = 0.0f;
@@ -649,6 +814,12 @@ bool FPCGUtilsDynMeshDisplaceOperation::Execute(const FPCGUtilsDynMeshProcessInv
 				}
 			}
 
+			if (NoPainterValueCount > 0)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("VerticesWithoutPainterValue",
+					"Painter (input {0}): the Painter gave {1} vertices no value under channel {2}; they were not moved."),
+					FText::AsNumber(Invocation.InputIndex), FText::AsNumber(NoPainterValueCount), UEnum::GetDisplayValueAsText(Channel)), Invocation.Context);
+			}
 			if (NoUVCount > 0)
 			{
 				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("VerticesWithoutUVs",

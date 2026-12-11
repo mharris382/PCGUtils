@@ -100,6 +100,26 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		GetStaticMeshDataMergeAll,
 
+		/**
+		 * Painter falloffs became FPCGUtilsCurveControls (2026-12-10). Painter | Distance's separate Exponent, Steepness
+		 * and Falloff Curve properties are copied into its Falloff struct in PostLoad for older saves. (The Falloff enum
+		 * itself, on every painter, and Axis Gradient's Curve asset convert in FPCGUtilsCurveControls::SerializeFromMismatchedTag.)
+		 */
+		CurveControls,
+
+		/**
+		 * DynMesh process nodes' Selected output became off by default, and so did Result on topology nodes whose result is
+		 * not a meaningful new region (Subdivide) (2026-12-10). Nodes saved from SelectorOutputsOnByDefault up to this
+		 * version never wrote the then-default "on", so they load with it on again and keep their pins.
+		 */
+		SelectorOutputsMeaningfulDefaults,
+
+		/**
+		 * Builders' Scale To Fit defaults to None (2026-12-10). Builder nodes saved before this never wrote the old default
+		 * Uniform, so they load with Uniform and keep fitting their seeds.
+		 */
+		BuilderScaleToFitOffByDefault,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

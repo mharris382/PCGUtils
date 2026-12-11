@@ -67,7 +67,7 @@ namespace PluginCustomizations
 		FPropertyEditorModule& PropEd = FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor");
 
 		PropEd.RegisterCustomPropertyTypeLayout("PCGOverrideGraph",FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FPCGOverrideGraphCustomization::MakeInstance));
-		PropEd.RegisterCustomPropertyTypeLayout("PCGUtilsDynMeshDotComparison", FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FPCGUtilsDotComparisonCustomization::MakeInstance));
+		PropEd.RegisterCustomPropertyTypeLayout("PCGUtilsDotComparison", FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FPCGUtilsDotComparisonCustomization::MakeInstance));
 		RegisteredInputShorthands = FPCGUtilsInputShorthandCustomization::RegisterAll(PropEd);
 		RegisteredVoxelRules = FPCGVoxelRuleCustomization::RegisterAll(PropEd);
 
@@ -100,7 +100,7 @@ namespace PluginCustomizations
 		{
 			FPropertyEditorModule& PropertyEditor = FModuleManager::GetModuleChecked<FPropertyEditorModule>("PropertyEditor");
 			PropertyEditor.UnregisterCustomPropertyTypeLayout("PCGOverrideGraph");
-			PropertyEditor.UnregisterCustomPropertyTypeLayout("PCGUtilsDynMeshDotComparison");
+			PropertyEditor.UnregisterCustomPropertyTypeLayout("PCGUtilsDotComparison");
 			for (const FName StructName : RegisteredInputShorthands)
 			{
 				PropertyEditor.UnregisterCustomPropertyTypeLayout(StructName);

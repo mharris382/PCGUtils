@@ -6,6 +6,8 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
+#include "PCGPin.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -20,6 +22,16 @@ FText UPCGMaterialSettings::GetDefaultNodeTitle() const
 FText UPCGMaterialSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip", "Assigns one material to a Dynamic Mesh, or only to a selection of it. With a selection, the selected triangles move to the slot that already holds the material, or to a new slot if none does; everything else is left as it was.");
+}
+
+void UPCGMaterialSettings::ApplyDeprecationBeforeUpdatePins(
+	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins)
+{
+	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
+	if (InOutNode)
+	{
+		InOutNode->RenameOutputPin(PCGPinConstants::DefaultInputLabel, GetMainOutputPinLabel());
+	}
 }
 #endif
 
@@ -36,6 +48,8 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGMaterialSettings::CreateP
 	TSharedPtr<FPCGUtilsDynMeshMaterialOperation> Operation = MakeShared<FPCGUtilsDynMeshMaterialOperation>();
 	Operation->AssignedMaterial = Material.LoadSynchronous();
 	Operation->DefaultMaterial = DefaultMaterial.LoadSynchronous();
+	Operation->MaterialSlot = FMath::Max(0, MaterialSlot);
+	Operation->bAssignToAllTriangles = bAssignToAllTriangles;
 	return Operation;
 }
 
@@ -77,11 +91,31 @@ bool FPCGUtilsDynMeshMaterialOperation::Execute(
 
 	if (!Invocation.SelectionData)
 	{
-		for (const int32 TriangleID : Mesh->TriangleIndicesItr())
+		if (bAssignToAllTriangles)
 		{
-			MaterialIDs->SetValue(TriangleID, 0);
+			for (const int32 TriangleID : Mesh->TriangleIndicesItr())
+			{
+				MaterialIDs->SetValue(TriangleID, MaterialSlot);
+			}
+			if (MaterialSlot == 0)
+			{
+				MeshData->SetMaterials({AssignedMaterial});
+				return true;
+			}
 		}
-		MeshData->SetMaterials({AssignedMaterial});
+
+		// A slot other than 0, or triangles left where they are: the other slots keep what they hold.
+		TArray<UMaterialInterface*> SlotMaterials;
+		for (UMaterialInterface* ExistingMaterial : MeshData->GetMaterials())
+		{
+			SlotMaterials.Add(ExistingMaterial);
+		}
+		if (SlotMaterials.Num() <= MaterialSlot)
+		{
+			SlotMaterials.SetNumZeroed(MaterialSlot + 1);
+		}
+		SlotMaterials[MaterialSlot] = AssignedMaterial;
+		MeshData->SetMaterials(SlotMaterials);
 		return true;
 	}
 

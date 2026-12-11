@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilderTypes.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "UObject/Object.h"
 
@@ -66,15 +67,6 @@ public:
 	virtual void AppendPrimitive(UDynamicMesh* TargetMesh, const FTransform& Transform) const override;
 };
 
-UENUM(BlueprintType)
-enum class EPCGCreatePrimitiveSphereTopology : uint8
-{
-	/** UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSphereLatLong. */
-	LatLong,
-	/** UGeometryScriptLibrary_MeshPrimitiveFunctions::AppendSphereBox. */
-	Box
-};
-
 UCLASS(DisplayName = "Sphere")
 class PCGUTILSDYNMESH_API UPCGCreatePrimitiveSphereSettings : public UPCGCreatePrimitiveSettingsBase
 {
@@ -83,29 +75,29 @@ class PCGUTILSDYNMESH_API UPCGCreatePrimitiveSphereSettings : public UPCGCreateP
 public:
 	/** Geometry Script exposes two sphere tessellations; LatLong is the classic latitude/longitude sphere, Box projects a subdivided cube. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere")
-	EPCGCreatePrimitiveSphereTopology Topology = EPCGCreatePrimitiveSphereTopology::LatLong;
+	EPCGUtilsSphereTopology Topology = EPCGUtilsSphereTopology::LatLong;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "0"))
 	float Radius = 50.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "2",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::LatLong", EditConditionHides))
 	int32 StepsPhi = 10;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "3",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::LatLong", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::LatLong", EditConditionHides))
 	int32 StepsTheta = 16;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsX = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsY = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere", meta = (ClampMin = "1",
-		EditCondition = "Topology==EPCGCreatePrimitiveSphereTopology::Box", EditConditionHides))
+		EditCondition = "Topology==EPCGUtilsSphereTopology::Box", EditConditionHides))
 	int32 StepsZ = 6;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Sphere")

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/PCGUtilsGeometryCollectionPieceMesh.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Data/Registry/PCGDataType.h"
 #include "PCGData.h"
 #include "Templates/SharedPointer.h"
@@ -20,6 +21,17 @@ struct FPCGGeometryCollectionDataTypeInfo : public FPCGDataTypeInfo
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSFRACTURE_API);
+
+	/** DynMesh (and, through Realize Builders, a Builder) dropped on a GC pin gets GC | From DynMesh inserted (2026-12-10). */
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSFRACTURE_API);
+
+	/**
+	 * GC dropped on a DynMesh pin gets GC | To DynMesh inserted (2026-12-10). Only on a pin that takes DynMesh alone: the
+	 * engine never converts into a pin that accepts several types (most PCGUtils DynMesh processes also take Selections
+	 * and Builders), so there it stays refused.
+	 */
+	PCGUTILSFRACTURE_API virtual bool SupportsConversionTo(const FPCGDataTypeIdentifier& ThisType, const FPCGDataTypeIdentifier& OutputType,
+		TSubclassOf<UPCGSettings>* OptionalOutConversionSettings = nullptr, FText* OptionalOutCompatibilityMessage = nullptr) const override;
 };
 
 /**

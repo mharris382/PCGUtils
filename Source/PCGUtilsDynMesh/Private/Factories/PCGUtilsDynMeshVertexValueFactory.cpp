@@ -3,3 +3,4 @@
 #include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo, UPCGUtilsDynMeshVertexValueFactoryData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsDynMeshVertexValueFactoryDataTypeInfo)

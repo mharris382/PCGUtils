@@ -52,24 +52,39 @@ void UPCGUtilsDynMeshProcessBaseSettings::Serialize(FArchive& Ar)
 	// Outputs that became on by default must load as they were saved. A node saved before then never wrote the old
 	// default (off), so it is put back here, before the saved properties are read; a value the node did save (Result
 	// on) then overrides it. Only for real loads of saved data: duplication and undo carry current values.
+	// Saves from the window when they were on by default (2026-12-09 to 2026-12-10) never wrote "on" either, so they get
+	// it back the same way now that the defaults are off again.
 	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
-		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
-		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::SelectorOutputsOnByDefault)
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject))
 	{
-		ApplySelectorOutputLegacyLoadDefaults();
+		const int32 Version = Ar.CustomVer(FPCGUtilsCustomVersion::GUID);
+		if (Version < FPCGUtilsCustomVersion::SelectorOutputsOnByDefault)
+		{
+			ApplySelectorOutputLegacyLoadDefaults();
+		}
+		else if (Version < FPCGUtilsCustomVersion::SelectorOutputsMeaningfulDefaults)
+		{
+			ApplySelectorOutputOnByDefaultLoadDefaults();
+		}
 	}
 	Super::Serialize(Ar);
 }
 
 UPCGUtilsDynMeshProcessBaseSettings::UPCGUtilsDynMeshProcessBaseSettings()
 {
-	// On for new nodes (2026-12-09); see ApplySelectorOutputLegacyLoadDefaults for saved ones.
-	SelectedOutput.bEnabled = true;
+	// Off for new nodes (2026-12-10): the Selected pin only means something once a Selector is wired, so it is asked for,
+	// not shown by default. Nodes saved while it was on by default keep it; see ApplySelectorOutputOnByDefaultLoadDefaults.
+	SelectedOutput.bEnabled = false;
 }
 
 void UPCGUtilsDynMeshProcessBaseSettings::ApplySelectorOutputLegacyLoadDefaults()
 {
 	SelectedOutput.bEnabled = false;
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::ApplySelectorOutputOnByDefaultLoadDefaults()
+{
+	SelectedOutput.bEnabled = true;
 }
 
 void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
@@ -113,7 +128,7 @@ void UPCGUtilsDynMeshProcessBaseSettings::ApplyBuilderSelectionLegacyLoadDefault
 	// handing its result faces to the next node (the Tidepool Box -> Bevel -> Smooth chain does), so it keeps doing
 	// that until someone unticks it. Only nodes that can sit in a Builder chain get the flag: on the rest it would
 	// change nothing and only add a row.
-	if (SupportsDeferredBuilderProcessing())
+	if (AcceptsBuilderInputs())
 	{
 		bLegacyBuilderSelectionHandoff = true;
 	}
@@ -338,7 +353,7 @@ void UPCGUtilsDynMeshProcessBaseSettings::EmitSelectorOutputs(FPCGContext* Conte
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetProcessDataTypes() const
 {
 	FPCGDataTypeIdentifier Types = MakeConcreteMeshTypes();
-	if (SupportsDeferredBuilderProcessing())
+	if (AcceptsBuilderInputs())
 	{
 		Types |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	}
@@ -354,7 +369,90 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::InputPinPropertie
 	Pins.Emplace(
 		PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin,
 		FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(), false, false);
+	// Optional, so after the Selector. A derived node that inserts its own required pins inserts them before this one
+	// (Displace's Texture goes at index 1); one that declares its own pin of the same label keeps it.
+	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
+	const bool bHasPainterPin = Pins.ContainsByPredicate([](const FPCGPinProperties& Pin)
+	{
+		return Pin.Label == PCGUtilsDynMeshVertexScale::PainterPinLabel;
+	});
+	if (VertexScaleModifier && !bHasPainterPin)
+	{
+		PCGUtilsDynMeshVertexScale::AddPainterPin(Pins, *VertexScaleModifier);
+	}
 	return Pins;
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::AcceptsBuilderInputs() const
+{
+	return SupportsDeferredBuilderProcessing() && !UsesVertexScalePainter();
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::HasVertexScalePainterPin() const
+{
+	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
+	return VertexScaleModifier && PCGUtilsDynMeshVertexScale::HasPainterPin(*VertexScaleModifier);
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::UsesVertexScalePainter() const
+{
+	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
+	return VertexScaleModifier && PCGUtilsDynMeshVertexScale::UsesPainter(*VertexScaleModifier);
+}
+
+FText UPCGUtilsDynMeshProcessBaseSettings::GetBuilderInputRejectionReason() const
+{
+	return UsesVertexScalePainter() ? PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason() : FText::GetEmpty();
+}
+
+TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshProcessBaseSettings::CreateResolvedProcessOperation(FPCGContext* InContext) const
+{
+	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = CreateProcessOperation(InContext);
+	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
+	if (!Operation || !VertexScaleModifier)
+	{
+		return Operation;
+	}
+	// The node's own settings errors are reported first (CreateProcessOperation ran), then the modifier's. Disabled
+	// always resolves.
+	PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved Resolved;
+	if (!PCGUtilsDynMeshVertexScale::Resolve(InContext, *VertexScaleModifier, Resolved))
+	{
+		return nullptr;
+	}
+	// The operation was made just now and nothing else holds it yet; this is its last write before it is shared.
+	const_cast<FPCGUtilsDynMeshProcessOperation*>(Operation.Get())->VertexScale = MoveTemp(Resolved);
+	return Operation;
+}
+
+#if WITH_EDITOR
+EPCGChangeType UPCGUtilsDynMeshProcessBaseSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
+	// Any member of the modifier's type on an opted-in node: its Source adds or removes the Painter pin, and Source or
+	// Enabled decide whether the main pin takes Builders.
+	const FStructProperty* Member = CastField<FStructProperty>(PropertyChangedEvent.MemberProperty);
+	if (GetVertexScaleModifier() && Member && Member->Struct == FPCGUtilsDynMeshVertexScaleModifier::StaticStruct() &&
+		(PCGUtilsDynMeshVertexScale::IsPinChange(PropertyChangedEvent, Member->GetFName()) ||
+		 PropertyChangedEvent.GetPropertyName() == GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshVertexScaleModifier, bEnabled)))
+	{
+		ChangeType |= EPCGChangeType::Structural;
+	}
+	return ChangeType;
+}
+#endif
+
+bool FPCGUtilsDynMeshProcessOperation::EvaluateVertexScale(const FPCGUtilsDynMeshProcessInvocation& Invocation,
+	const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>* VertexIDs,
+	PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues& OutValues) const
+{
+	if (!VertexScale.IsEnabled())
+	{
+		OutValues = PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues();
+		return true;
+	}
+	return PCGUtilsDynMeshVertexScale::EvaluateForInput(VertexScale, Invocation.Context, Invocation.MeshData, Mesh,
+		Invocation.InputIndex, Invocation.InputCount, VertexIDs, OutValues);
 }
 
 TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::OutputPinProperties() const
@@ -373,7 +471,7 @@ bool UPCGUtilsDynMeshProcessBaseSettings::HasDynamicPins() const
 	if (!Declared.IsEmpty()) { return true; }
 	// The concrete-output-type option needs the pins refreshed whenever a setting changes (Output Selection
 	// Data, or a shorthand switching to @Data and so refusing Builders), which is what dynamic pins give us.
-	return SupportsDeferredBuilderProcessing() || GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
+	return AcceptsBuilderInputs() || GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
 }
 
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID(const UPCGPin* InPin) const
@@ -391,7 +489,7 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 	// Only a migrated node narrows its pins by what is connected, so no unmigrated process can advertise a
 	// Builder its executor cannot honour. The concrete-type option is the exception: it only ever narrows to
 	// the type the immediate executor emits.
-	if (!InPin || !InPin->IsOutputPin() || (!SupportsDeferredBuilderProcessing() && !bShowConcrete))
+	if (!InPin || !InPin->IsOutputPin() || (!AcceptsBuilderInputs() && !bShowConcrete))
 	{
 		return Super::GetCurrentPinTypesID(InPin);
 	}
@@ -409,7 +507,7 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 	// A derived node that declared a different main output (points, say) is left alone.
 	const bool bCanShowConcrete = bShowConcrete && InPin->Properties.AllowedTypes.Intersects(ConcreteType);
 
-	if (!SupportsDeferredBuilderProcessing())
+	if (!AcceptsBuilderInputs())
 	{
 		// Not Super: with dynamic pins on, it would copy the input type onto this pin.
 		return bCanShowConcrete ? ConcreteType : InPin->Properties.AllowedTypes;
@@ -699,7 +797,7 @@ int32 FPCGUtilsDynMeshProcessBaseElement::EmitDeferredBuilders(
 			}
 
 			// Resolved once, while *this* node is executing - the whole point of the operation abstraction.
-			Operation = Settings->CreateProcessOperation(Context);
+			Operation = Settings->CreateResolvedProcessOperation(Context);
 			if (!Operation)
 			{
 				PCGLog::LogErrorOnGraph(
@@ -786,7 +884,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 	}
 
 	// Resolved once, while this node executes - never rediscovered per input, and never from another context.
-	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateProcessOperation(Context);
+	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateResolvedProcessOperation(Context);
 
 	// Inline property writes: validate the names once, not per input.
 	const FPCGUtilsDynMeshFreeProperties* FreeProperties = Settings->GetInlineFreeProperties();
@@ -800,7 +898,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		ComputedProperties = nullptr;
 	}
 
-	if (Settings->SupportsDeferredBuilderProcessing())
+	if (Settings->AcceptsBuilderInputs())
 	{
 		// Builder inputs are wrapped, never evaluated. Concrete inputs on the same pin still run immediately.
 		const int32 BuilderCount = EmitDeferredBuilders(Context, Settings, SelectionFactory);
@@ -843,7 +941,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 	{
 		if (Input.Data && Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>())
 		{
-			if (!Settings->SupportsDeferredBuilderProcessing())
+			if (!Settings->AcceptsBuilderInputs())
 			{
 				const FText Reason = Settings->GetBuilderInputRejectionReason();
 				PCGLog::LogErrorOnGraph(Reason.IsEmpty()

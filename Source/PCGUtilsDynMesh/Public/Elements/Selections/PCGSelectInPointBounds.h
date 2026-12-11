@@ -43,11 +43,11 @@ public:
 
 	/** Type of mesh element to select. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGDynMeshBoundsSelectionElementType ElementType = EPCGDynMeshBoundsSelectionElementType::Edge;
+	EPCGUtilsDynMeshSelectionElementType ElementType = EPCGUtilsDynMeshSelectionElementType::Edge;
 
 	/** How an element's vertices are tested against each point's oriented bounds. Vertices are always tested by exact position, so this is ignored for Vertex elements. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
-		EditCondition="ElementType!=EPCGDynMeshBoundsSelectionElementType::Vertex", EditConditionHides))
+		EditCondition="ElementType!=EPCGUtilsDynMeshSelectionElementType::Vertex", EditConditionHides))
 	EPCGDynMeshBoundsTestMode BoundsTestMode = EPCGDynMeshBoundsTestMode::ElementCenterInside;
 
 	/**

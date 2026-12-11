@@ -1,11 +1,11 @@
 // Copyright 2026 Timothé Lapetite and contributors
 // Released under the MIT license https://opensource.org/license/MIT/
-// Adapted for PCGUtils (renamed, and compared through PCGUtilsDynMeshSelectionComparison) by Max Harris.
+// Adapted for PCGUtils (renamed, and compared through PCGUtilsComparison) by Max Harris.
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Factories/PCGUtilsDynMeshSelectionComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "Widgets/SLeafWidget.h"
 
 /**
@@ -16,7 +16,7 @@ class SPCGUtilsDotComparisonPreview : public SLeafWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SPCGUtilsDotComparisonPreview)
-			: _Comparison(EPCGUtilsDynMeshDistanceComparison::EqualOrGreater)
+			: _Comparison(EPCGUtilsComparison::EqualOrGreater)
 			  , _bUnsigned(false)
 			  , _ComparisonThreshold(0.5)
 			  , _ComparisonTolerance(0.0)
@@ -24,7 +24,7 @@ public:
 		{
 		}
 
-		SLATE_ATTRIBUTE(EPCGUtilsDynMeshDistanceComparison, Comparison)
+		SLATE_ATTRIBUTE(EPCGUtilsComparison, Comparison)
 		SLATE_ATTRIBUTE(bool, bUnsigned)
 		SLATE_ATTRIBUTE(double, ComparisonThreshold)
 		SLATE_ATTRIBUTE(double, ComparisonTolerance)
@@ -45,7 +45,7 @@ public:
 		bool bParentEnabled) const override;
 
 private:
-	TAttribute<EPCGUtilsDynMeshDistanceComparison> Comparison;
+	TAttribute<EPCGUtilsComparison> Comparison;
 	TAttribute<bool> bUnsigned;
 	TAttribute<double> ComparisonThreshold;
 	TAttribute<double> ComparisonTolerance;
@@ -53,7 +53,7 @@ private:
 
 	/** Evaluate pass/fail for a given input dot product using the pre-computed comparison state. */
 	static bool Evaluate(
-		EPCGUtilsDynMeshDistanceComparison Op,
+		EPCGUtilsComparison Op,
 		double InputDot,
 		double InComparisonThreshold,
 		double InComparisonTolerance,

@@ -13,7 +13,7 @@ class UPCGSpatialData;
 class UPCGUtilsComponentModifier;
 
 /** The kinds of component data a modifier can change. */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGUtilsModifierTarget : uint8
 {
 	None   = 0 UMETA(Hidden),

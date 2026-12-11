@@ -117,7 +117,7 @@ namespace
 
 			if (Factory->SelectionMode == EPCGUtilsDynMeshVertexColorSelectionMode::Channel)
 			{
-				return PCGUtilsDynMeshSelectionComparison::Compare(
+				return PCGUtilsComparison::Compare(
 					GetChannel(Color, Factory->Channel), Factory->ChannelValue,
 					Tolerance, Factory->Comparison);
 			}
@@ -259,7 +259,7 @@ FString UPCGDynMeshVertexColorSelectionFactoryProviderSettings::GetAdditionalTit
 	if (SelectionMode == EPCGUtilsDynMeshVertexColorSelectionMode::Channel)
 	{
 		return FString::Printf(TEXT("%s %s %.3f"), GetChannelName(Channel),
-			PCGUtilsDynMeshSelectionComparison::GetOperator(Comparison), ChannelValue);
+			PCGUtilsComparison::GetOperator(Comparison), ChannelValue);
 	}
 	return FString::Printf(TEXT("RGBA Distance <= %.3f"), ColorDistanceThreshold);
 }

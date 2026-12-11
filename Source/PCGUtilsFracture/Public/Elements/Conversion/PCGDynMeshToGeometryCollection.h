@@ -14,6 +14,25 @@ namespace PCGDynMeshToGeometryCollectionConstants
 	inline const FName CollectionOutputPin = TEXT("GC");
 }
 
+/** What counts as one island when DynMesh To GC splits a mesh into one bone per connected component. */
+USTRUCT(BlueprintType)
+struct PCGUTILSFRACTURE_API FPCGUtilsGCSplitIslandsSettings
+{
+	GENERATED_BODY()
+
+	/** Treat coincident vertices as connected even when the topology does not join them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands")
+	bool bConnectIslandsByVertexOverlap = false;
+
+	/** Vertices closer than this are considered overlapping (with Connect Islands By Vertex Overlap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(Units="cm", ClampMin="0.0"))
+	float ConnectVerticesThreshold = 0.001f;
+
+	/** If > 0, bridge islands whose surfaces are within this vertex-to-triangle distance. 0 disables. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Split Islands", meta=(Units="cm", ClampMin="0.0"))
+	float VertexToSurfaceBridgeDistance = 0.0f;
+};
+
 /**
  * Builds a transient Geometry Collection from one or more DynMeshes so the Fracture backend can be used as a
  * procedural modelling step. No asset, actor or component is created.
@@ -47,25 +66,20 @@ public:
 
 	/**
 	 * Split each DynMesh into one bone per connected component. Useful when a mesh already contains separate
-	 * shells; prefer feeding separate DynMeshes when you already have them apart.
+	 * shells; prefer feeding separate DynMeshes when you already have them apart. Shown as the checkbox on the
+	 * Split Islands row; the row's options say what counts as connected.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bSplitIslands = false;
 
-	/** Treat coincident vertices as connected even when the topology does not join them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
-		meta=(PCG_Overridable, EditCondition="bSplitIslands"))
-	bool bConnectIslandsByVertexOverlap = false;
+	/** How islands are found when Split Islands is on (the row's checkbox). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="bSplitIslands", DisplayName="Split Islands"))
+	FPCGUtilsGCSplitIslandsSettings SplitIslands;
 
-	/** Vertices closer than this are considered overlapping. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
-		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
-	float ConnectVerticesThreshold = 0.001f;
-
-	/** If > 0, bridge islands whose surfaces are within this vertex-to-triangle distance. 0 disables. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
-		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
-	float VertexToSurfaceBridgeDistance = 0.0f;
+	//~Begin UObject interface
+	virtual void PostLoad() override;
+	//~End UObject interface
 
 	/**
 	 * Name of the Bones-domain order guard attribute (Integer64, each bone's id) this node's GC data carries and every
@@ -75,6 +89,15 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", AdvancedDisplay, meta=(PCG_Overridable))
 	FName BoneGuardAttributeName = TEXT("GC_BoneId");
+
+private:
+	// Before 2026-12-10 these were top-level settings in a Split Islands category; PostLoad moves them into SplitIslands.
+	UPROPERTY()
+	bool bConnectIslandsByVertexOverlap_DEPRECATED = false;
+	UPROPERTY()
+	float ConnectVerticesThreshold_DEPRECATED = 0.001f;
+	UPROPERTY()
+	float VertexToSurfaceBridgeDistance_DEPRECATED = 0.0f;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

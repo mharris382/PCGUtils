@@ -15,7 +15,7 @@ namespace PCGVoxelBooleanPins
 }
 
 /** What Voxel | Boolean does with the In cells and the Operand cells. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelBooleanOperation : uint8
 {
 	/** In's cells plus every Operand cell In does not have. */
@@ -69,7 +69,7 @@ protected:
 };
 
 /** Where a cell that Union adds gets its values from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelBooleanAddedValues : uint8
 {
 	/**

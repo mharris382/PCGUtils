@@ -3,22 +3,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/PCGVoxelSettingsBase.h"
 #include "PCGElement.h"
 
 #include "PCGVoxelSlice.generated.h"
 
-/** One grid axis. */
-UENUM(BlueprintType)
-enum class EPCGVoxelSliceAxis : uint8
-{
-	X,
-	Y,
-	Z,
-};
-
 /** Where slice boundaries are counted from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSliceStart : uint8
 {
 	/** The set's lowest cell along the axis: slice 0 is the bottom, indices count up from there. */
@@ -52,7 +44,7 @@ public:
 
 	/** The grid axis the slices are stacked along (each slice is a slab across it). Z (default) makes floors. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGVoxelSliceAxis Axis = EPCGVoxelSliceAxis::Z;
+	EPCGUtilsAxis Axis = EPCGUtilsAxis::Z;
 
 	/** How many cells thick each slice is along Axis. Must be at least 1. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))

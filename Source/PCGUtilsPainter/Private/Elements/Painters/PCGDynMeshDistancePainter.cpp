@@ -8,7 +8,9 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "PCGUtilsPainterDistanceField.h"
+#include "Details/PCGUtilsInputShorthands.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -23,20 +25,6 @@ namespace PCGUtilsPainterDistance
 
 	/** Grid coordinates are clamped so a far-away point cannot overflow an int32 cell index. */
 	constexpr double MaxCellCoordinate = 1 << 30;
-
-	double MetricLength(EPCGUtilsPainterDistanceMetric Metric, const FVector& Delta)
-	{
-		switch (Metric)
-		{
-		case EPCGUtilsPainterDistanceMetric::Manhattan:
-			return FMath::Abs(Delta.X) + FMath::Abs(Delta.Y) + FMath::Abs(Delta.Z);
-		case EPCGUtilsPainterDistanceMetric::Chebyshev:
-			return FMath::Max3(FMath::Abs(Delta.X), FMath::Abs(Delta.Y), FMath::Abs(Delta.Z));
-		case EPCGUtilsPainterDistanceMetric::Euclidean:
-		default:
-			return Delta.Size();
-		}
-	}
 
 	int32 ToCellCoordinate(double Value, double InvCellSize)
 	{
@@ -58,13 +46,13 @@ namespace PCGUtilsPainterDistance
 			Point.BoundsMax = Source.BoundsMin.ComponentMax(Source.BoundsMax);
 
 			FBox Shape(Point.Location, Point.Location);
-			if (Factory.Target == EPCGUtilsPainterDistanceShape::SphereBounds)
+			if (Factory.Target == EPCGUtilsDistanceShape::SphereBounds)
 			{
 				// PCGEx's sphere: centered on the point's location, radius = length of the scaled extents.
 				Point.SphereRadius = ((Point.BoundsMax - Point.BoundsMin) * 0.5 * Point.Transform.GetScale3D().GetAbs()).Size();
 				Shape = Shape.ExpandBy(Point.SphereRadius);
 			}
-			else if (Factory.Target == EPCGUtilsPainterDistanceShape::BoxBounds)
+			else if (Factory.Target == EPCGUtilsDistanceShape::BoxBounds)
 			{
 				Shape = FBox(Point.BoundsMin, Point.BoundsMax).TransformBy(Point.Transform);
 			}
@@ -132,7 +120,7 @@ namespace PCGUtilsPainterDistance
 		// Mirrors PCGEx's GetSpatializedCenter for the target, with the vertex as a Center source.
 		switch (Factory.Target)
 		{
-		case EPCGUtilsPainterDistanceShape::SphereBounds:
+		case EPCGUtilsDistanceShape::SphereBounds:
 		{
 			const FVector Surface = Point.Location + (WorldPosition - Point.Location).GetSafeNormal() * Point.SphereRadius;
 			const bool bOverlap = FVector::DotProduct(Point.Location - WorldPosition, Surface - WorldPosition) < 0.0;
@@ -140,17 +128,17 @@ namespace PCGUtilsPainterDistance
 			{
 				return 0.0;
 			}
-			return MetricLength(Factory.Type, Surface - WorldPosition);
+			return PCGUtilsDistance::MetricLength(Factory.Type, Surface - WorldPosition);
 		}
-		case EPCGUtilsPainterDistanceShape::BoxBounds:
+		case EPCGUtilsDistanceShape::BoxBounds:
 		{
 			const FVector Local = Point.Transform.InverseTransformPosition(WorldPosition);
 			const FVector Closest = Point.Transform.TransformPosition(Local.ComponentMax(Point.BoundsMin).ComponentMin(Point.BoundsMax));
-			return MetricLength(Factory.Type, Closest - WorldPosition);
+			return PCGUtilsDistance::MetricLength(Factory.Type, Closest - WorldPosition);
 		}
-		case EPCGUtilsPainterDistanceShape::Center:
+		case EPCGUtilsDistanceShape::Center:
 		default:
-			return MetricLength(Factory.Type, Point.Location - WorldPosition);
+			return PCGUtilsDistance::MetricLength(Factory.Type, Point.Location - WorldPosition);
 		}
 	}
 
@@ -158,28 +146,7 @@ namespace PCGUtilsPainterDistance
 	{
 		const double Span = Factory.MaxRadius - Factory.MinRadius;
 		const double T = Span > UE_DOUBLE_SMALL_NUMBER ? FMath::Clamp((Distance - Factory.MinRadius) / Span, 0.0, 1.0) : 0.0;
-		double Alpha = T;
-		switch (Factory.Falloff)
-		{
-		case EPCGUtilsPainterDistanceFalloff::Smooth:
-			Alpha = FMath::SmoothStep(0.0, 1.0, T);
-			break;
-		case EPCGUtilsPainterDistanceFalloff::Power:
-			Alpha = FMath::Pow(T, static_cast<double>(FMath::Max(Factory.Exponent, UE_KINDA_SMALL_NUMBER)));
-			break;
-		case EPCGUtilsPainterDistanceFalloff::Exponential:
-		{
-			const double K = Factory.Steepness;
-			Alpha = FMath::Abs(K) < 1e-4 ? T : (1.0 - FMath::Exp(-K * T)) / (1.0 - FMath::Exp(-K));
-			break;
-		}
-		case EPCGUtilsPainterDistanceFalloff::Curve:
-			Alpha = Factory.Curve.Eval(static_cast<float>(T));
-			break;
-		case EPCGUtilsPainterDistanceFalloff::Linear:
-		default:
-			break;
-		}
+		const double Alpha = Factory.Falloff.Evaluate(T);
 		return FMath::Lerp(static_cast<double>(Factory.ValueAtMinRadius), static_cast<double>(Factory.ValueAtMaxRadius), Alpha);
 	}
 
@@ -197,7 +164,7 @@ namespace PCGUtilsPainterDistance
 			return;
 		}
 
-		if (Factory.Blend == EPCGUtilsPainterDistanceBlend::Nearest)
+		if (Factory.Blend == EPCGUtilsBlendOperator::Nearest)
 		{
 			// Ties go to the lower input index, so the result does not depend on grid order.
 			if (Distance < InOut.NearestDistance || (Distance == InOut.NearestDistance && PointIndex < InOut.NearestIndex))
@@ -218,11 +185,11 @@ namespace PCGUtilsPainterDistance
 		{
 			switch (Factory.Blend)
 			{
-			case EPCGUtilsPainterDistanceBlend::Max: InOut.Value = FMath::Max(InOut.Value, Value); break;
-			case EPCGUtilsPainterDistanceBlend::Min: InOut.Value = FMath::Min(InOut.Value, Value); break;
-			case EPCGUtilsPainterDistanceBlend::Multiply: InOut.Value *= Value; break;
-			case EPCGUtilsPainterDistanceBlend::Average:
-			case EPCGUtilsPainterDistanceBlend::Add:
+			case EPCGUtilsBlendOperator::Max: InOut.Value = FMath::Max(InOut.Value, Value); break;
+			case EPCGUtilsBlendOperator::Min: InOut.Value = FMath::Min(InOut.Value, Value); break;
+			case EPCGUtilsBlendOperator::Multiply: InOut.Value *= Value; break;
+			case EPCGUtilsBlendOperator::Average:
+			case EPCGUtilsBlendOperator::Add:
 			default: InOut.Value += Value; break;
 			}
 		}
@@ -234,13 +201,13 @@ namespace PCGUtilsPainterDistance
 		double Result = Factory.OutOfRangeValue;
 		if (Accumulator.Count > 0)
 		{
-			if (Factory.Blend == EPCGUtilsPainterDistanceBlend::Nearest)
+			if (Factory.Blend == EPCGUtilsBlendOperator::Nearest)
 			{
 				Result = ValueAt(Accumulator.NearestDistance);
 			}
 			else
 			{
-				Result = Factory.Blend == EPCGUtilsPainterDistanceBlend::Average
+				Result = Factory.Blend == EPCGUtilsBlendOperator::Average
 					? Accumulator.Value / Accumulator.Count : Accumulator.Value;
 			}
 		}
@@ -341,21 +308,6 @@ namespace PCGUtilsPainterDistance
 		TArray<float> Values;
 		const UE::Geometry::FDynamicMesh3* PreparedMesh = nullptr;
 	};
-
-	void AddCurveToCrc(FArchiveCrc32& Ar, const FRichCurve& Curve)
-	{
-		int32 NumKeys = Curve.GetNumKeys();
-		uint8 PreInfinity = Curve.PreInfinityExtrap;
-		uint8 PostInfinity = Curve.PostInfinityExtrap;
-		float DefaultValue = Curve.GetDefaultValue();
-		Ar << NumKeys << PreInfinity << PostInfinity << DefaultValue;
-		for (const FRichCurveKey& Key : Curve.GetConstRefOfKeys())
-		{
-			float Time = Key.Time, Value = Key.Value, Arrive = Key.ArriveTangent, Leave = Key.LeaveTangent;
-			uint8 Interp = Key.InterpMode, Tangent = Key.TangentMode;
-			Ar << Time << Value << Arrive << Leave << Interp << Tangent;
-		}
-	}
 }
 
 TSharedPtr<FPCGUtilsDynMeshPainterOperation> UPCGDynMeshDistancePainterFactoryData::CreateOperationInternal() const
@@ -374,19 +326,14 @@ void UPCGDynMeshDistancePainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFu
 	uint8 TargetValue = static_cast<uint8>(Target);
 	uint8 TypeValue = static_cast<uint8>(Type);
 	uint8 InsideValue = static_cast<uint8>(InsideMinRadius);
-	uint8 FalloffValue = static_cast<uint8>(Falloff);
 	uint8 BlendValue = static_cast<uint8>(Blend);
 	bool bOverlapValue = bOverlapIsZero;
 	bool bClampValueCrc = bClampValue;
 	double MinRadiusValue = MinRadius, MaxRadiusValue = MaxRadius;
-	float ExponentValue = Exponent, SteepnessValue = Steepness;
 	float StartValue = ValueAtMinRadius, EndValue = ValueAtMaxRadius, OutValue = OutOfRangeValue;
-	Ar << TargetValue << TypeValue << InsideValue << FalloffValue << BlendValue << bOverlapValue << bClampValueCrc;
-	Ar << MinRadiusValue << MaxRadiusValue << ExponentValue << SteepnessValue << StartValue << EndValue << OutValue;
-	if (Falloff == EPCGUtilsPainterDistanceFalloff::Curve)
-	{
-		PCGUtilsPainterDistance::AddCurveToCrc(Ar, Curve);
-	}
+	Ar << TargetValue << TypeValue << InsideValue << BlendValue << bOverlapValue << bClampValueCrc;
+	Ar << MinRadiusValue << MaxRadiusValue << StartValue << EndValue << OutValue;
+	Falloff.AddToCrc(Ar);
 
 	int32 NumPoints = Points.Num();
 	Ar << NumPoints;
@@ -400,10 +347,42 @@ void UPCGDynMeshDistancePainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFu
 
 UPCGDynMeshDistancePainterProviderSettings::UPCGDynMeshDistancePainterProviderSettings()
 {
-	FRichCurve* Curve = FalloffCurve.GetRichCurve();
+#if WITH_EDITORONLY_DATA
+	// The old property's default, so an old save that never wrote it migrates to the same identity curve.
+	FRichCurve* Curve = FalloffCurve_DEPRECATED.GetRichCurve();
 	Curve->AddKey(0.0f, 0.0f);
 	Curve->AddKey(1.0f, 1.0f);
+#endif
 }
+
+void UPCGDynMeshDistancePainterProviderSettings::Serialize(FArchive& Ar)
+{
+	Super::Serialize(Ar);
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+}
+
+void UPCGDynMeshDistancePainterProviderSettings::PostLoad()
+{
+	Super::PostLoad();
+#if WITH_EDITORONLY_DATA
+	if (!HasAnyFlags(RF_ClassDefaultObject) &&
+		GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::CurveControls)
+	{
+		MigrateLegacyFalloffProperties();
+	}
+#endif
+}
+
+#if WITH_EDITORONLY_DATA
+void UPCGDynMeshDistancePainterProviderSettings::MigrateLegacyFalloffProperties()
+{
+	// Falloff (the old enum) already loaded into Falloff.Falloff through FPCGUtilsCurveControls::SerializeFromMismatchedTag.
+	Falloff.Exponent = Exponent_DEPRECATED;
+	Falloff.Steepness = Steepness_DEPRECATED;
+	// Keys into Local Curve; a set External Curve becomes Curve Asset with Use Local Curve off, so it evaluates as before.
+	Falloff.Curve = FPCGUtilsFloatCurveInput::FromLegacyRuntimeCurve(FalloffCurve_DEPRECATED);
+}
+#endif
 
 #if WITH_EDITOR
 FText UPCGDynMeshDistancePainterProviderSettings::GetDefaultNodeTitle() const
@@ -418,10 +397,25 @@ FText UPCGDynMeshDistancePainterProviderSettings::GetNodeTooltipText() const
 
 FString UPCGDynMeshDistancePainterProviderSettings::GetAdditionalTitleInformation() const
 {
-	const UEnum* BlendEnum = StaticEnum<EPCGUtilsPainterDistanceBlend>();
+	const UEnum* BlendEnum = StaticEnum<EPCGUtilsBlendOperator>();
 	return FString::Printf(TEXT("%s, %s to %s"),
 		*BlendEnum->GetDisplayNameTextByValue(static_cast<int64>(Blend)).ToString(),
 		*FString::SanitizeFloat(MinRadius, 0), *FString::SanitizeFloat(MaxRadius, 0));
+}
+
+TArray<FPCGSettingsOverridableParam> UPCGDynMeshDistancePainterProviderSettings::GatherOverridableParams() const
+{
+	TArray<FPCGSettingsOverridableParam> Params = Super::GatherOverridableParams();
+	PCGUtilsInputShorthands::ApplyOverrideLabels(Params);
+	return Params;
+}
+
+void UPCGDynMeshDistancePainterProviderSettings::GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings,
+	TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const
+{
+	Super::GetStaticTrackedKeys(OutKeysToSettings, OutVisitedGraphs);
+	PCGUtilsCurveControls::AddStaticTrackedKeys(this, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshDistancePainterProviderSettings, Falloff), OutKeysToSettings);
 }
 #endif
 
@@ -466,20 +460,13 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshDistancePainterProviderSettings::CreateF
 			FText::AsNumber(MinRadius), FText::AsNumber(MaxRadius)), InContext);
 		return nullptr;
 	}
-	if (Falloff == EPCGUtilsPainterDistanceFalloff::Power && Exponent <= 0.0f)
+	FPCGUtilsCurveControlsResolved ResolvedFalloff;
+	FText FalloffError;
+	if (!PCGUtilsCurveControls::ResolveForExecution(InContext, Falloff,
+		GET_MEMBER_NAME_CHECKED(UPCGDynMeshDistancePainterProviderSettings, Falloff), ResolvedFalloff, FalloffError,
+		LOCTEXT("FalloffLabel", "Painter | Distance: Falloff")))
 	{
-		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("BadExponent", "Painter | Distance: Exponent is {0}; Power falloff needs an Exponent above 0."),
-			FText::AsNumber(Exponent)), InContext);
-		return nullptr;
-	}
-	const FRichCurve* SourceCurve = FalloffCurve.GetRichCurveConst();
-	if (Falloff == EPCGUtilsPainterDistanceFalloff::Curve && (!SourceCurve || SourceCurve->GetNumKeys() == 0))
-	{
-		PCGLog::LogErrorOnGraph(FalloffCurve.ExternalCurve
-			? FText::Format(LOCTEXT("EmptyExternalCurve", "Painter | Distance: Falloff is Curve, but the external curve '{0}' has no keys."),
-				FText::FromString(FalloffCurve.ExternalCurve->GetPathName()))
-			: LOCTEXT("EmptyCurve", "Painter | Distance: Falloff is Curve, but Falloff Curve has no keys."), InContext);
+		PCGLog::LogErrorOnGraph(FalloffError, InContext);
 		return nullptr;
 	}
 
@@ -532,10 +519,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshDistancePainterProviderSettings::CreateF
 	Factory->MinRadius = MinRadius;
 	Factory->MaxRadius = MaxRadius;
 	Factory->InsideMinRadius = InsideMinRadius;
-	Factory->Falloff = Falloff;
-	Factory->Exponent = Exponent;
-	Factory->Steepness = Steepness;
-	Factory->Curve = SourceCurve ? *SourceCurve : FRichCurve();
+	Factory->Falloff = MoveTemp(ResolvedFalloff);
 	Factory->ValueAtMinRadius = ValueAtMinRadius;
 	Factory->ValueAtMaxRadius = ValueAtMaxRadius;
 	Factory->OutOfRangeValue = OutOfRangeValue;

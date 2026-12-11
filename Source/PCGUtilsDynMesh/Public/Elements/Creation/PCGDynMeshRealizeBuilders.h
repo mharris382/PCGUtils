@@ -23,7 +23,7 @@ namespace PCGDynMeshRealizeBuildersConstants
  * by Builder also removes the need to merge material arrays, since each output then holds exactly one
  * Builder's geometry and its material IDs already index that Builder's own array.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshBuilderOutputMode : uint8
 {
 	/** One DynMesh per seed point, with every connected Builder composed into it. */
@@ -40,7 +40,7 @@ enum class EPCGUtilsDynMeshBuilderOutputMode : uint8
 };
 
 /** Whether Realize Builders places its Builders on seed points or realises each Builder as authored. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 {
 	/** Every Builder is fitted to and placed at every point on the Seeds pin (the original behaviour). */
@@ -159,8 +159,8 @@ namespace PCGUtilsDynMeshBuilderRealization
 	 *
 	 * The default - no filter - is every Builder on every seed, which is what makes several Builders on
 	 * the pin compose one compound shape. A filter is what lets a caller pair specific Builders with
-	 * specific seeds instead; see `DynMeshEx | Realize Builders` in PCGUtilsPCGExDynMeshInterop, which
-	 * implements this with PCGEx match rules.
+	 * specific seeds instead. (`DynMeshEx | Realize Builders`, removed from PCGUtilsPCGExInterop on 2026-12-10,
+	 * implemented it with PCGEx match rules; it is in that plugin's git history.)
 	 *
 	 * Called synchronously from inside the seed loop, once per Builder per seed, in Builder pin order.
 	 */

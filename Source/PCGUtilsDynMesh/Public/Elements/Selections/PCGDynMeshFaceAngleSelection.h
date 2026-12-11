@@ -3,12 +3,12 @@
 #pragma once
 
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 
 #include "PCGDynMeshFaceAngleSelection.generated.h"
 
 /** Which way the surface folds across an edge, judged from outward face normals (consistent winding). */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshEdgeFold : uint8
 {
 	Any UMETA(DisplayName="Any", ToolTip="Ridges and valleys alike: only the angle comparison decides."),
@@ -24,7 +24,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshFaceAngleSelectionFactoryData : public UPCG
 public:
 	UPCGDynMeshFaceAngleSelectionFactoryData();
 	UPROPERTY()
-	FPCGUtilsDynMeshDotComparison Comparison;
+	FPCGUtilsDotComparison Comparison;
 	UPROPERTY()
 	EPCGUtilsDynMeshEdgeFold Fold = EPCGUtilsDynMeshEdgeFold::Any;
 protected:
@@ -51,7 +51,7 @@ public:
 	 * Attribute thresholds are required numeric @Data values on the mesh. Boundaries and degenerate faces are excluded.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	FPCGUtilsDynMeshDotComparison Comparison;
+	FPCGUtilsDotComparison Comparison;
 
 	/**
 	 * Keep only ridges (Convex) or only valleys (Concave), on top of the angle comparison. Needs consistently

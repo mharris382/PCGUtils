@@ -38,6 +38,21 @@ namespace PCGUtilsDynMeshAmountClamp
 	struct FOptions
 	{
 		double MinimumAmount = 0.001;
+		/**
+		 * Optional: the amount each source vertex asks for (per-vertex amounts, Vertex Scale). A vertex not in the map asks
+		 * for RequestedAmount, which must then be the largest requested amount. Every vertex's generated geometry moves by
+		 * its own amount (Point = Origin + Velocity x Amount[owner]). Island and Whole Mesh modes shrink their group's
+		 * amounts by one shared factor (the smallest Safe / Requested) instead of making them equal; Per Vertex mode
+		 * restores each endpoint toward its own request. Null: every vertex asks for RequestedAmount (the behaviour before
+		 * 2026-12-10, unchanged bit for bit).
+		 */
+		const TMap<int32, double>* RequestedVertexAmounts = nullptr;
+		/**
+		 * Compose the requested amounts without validating or reducing anything (Clamp Overlap off with per-vertex
+		 * amounts). Uniform requests still run the native operation. The affine-motion contract still applies; when the
+		 * samples break it the solve reports bCouldNotFindSafeAmount and returns Source.
+		 */
+		bool bComposeOnly = false;
 	};
 	/**
 	 * Evaluate receives a fresh Source copy and a positive amount. Two small evaluations measure trajectories;

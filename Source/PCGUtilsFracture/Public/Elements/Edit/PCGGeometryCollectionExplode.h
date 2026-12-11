@@ -15,7 +15,7 @@ namespace PCGGeometryCollectionExplodeConstants
 }
 
 /** Which bones are pushed outward by their own offset. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionExplodeLevel : uint8
 {
 	/** Every piece (leaf geometry) moves by its own offset; clusters stay where they are. */
@@ -35,7 +35,7 @@ enum class EPCGGeometryCollectionExplodeLevel : uint8
 };
 
 /** The point the pieces are pushed away from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionExplodeCenter : uint8
 {
 	/** The centre of the collection's bounds (all pieces, as currently placed). */

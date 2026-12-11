@@ -146,9 +146,9 @@ bool FPCGVoxelTransformGridElement::ExecuteInternal(FPCGContext* Context) const
 		}
 		else
 		{
-			P = Settings->Space == EPCGVoxelTransformSpace::World ? G.InverseTransformPositionNoScale(PivotLocation) : PivotLocation;
+			P = Settings->Space == EPCGVoxelSpace::World ? G.InverseTransformPositionNoScale(PivotLocation) : PivotLocation;
 		}
-		if (Settings->Space == EPCGVoxelTransformSpace::World)
+		if (Settings->Space == EPCGVoxelSpace::World)
 		{
 			R = GridRotation.Inverse() * R * GridRotation;
 			T = GridRotation.UnrotateVector(Translation);

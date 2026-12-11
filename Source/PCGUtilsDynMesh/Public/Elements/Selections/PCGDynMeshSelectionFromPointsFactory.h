@@ -12,7 +12,7 @@
 class UPCGBasePointData;
 
 /** Whether the integer values read from PCG points are Dynamic Mesh vertex IDs or triangle IDs. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshSelectionFromPointsIDMode : uint8
 {
 	VertexIDs UMETA(DisplayName="Vertex IDs"),

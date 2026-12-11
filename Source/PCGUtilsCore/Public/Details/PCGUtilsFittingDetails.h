@@ -6,7 +6,7 @@
 #include "CoreMinimal.h"
 #include "Serialization/ArchiveCrc32.h"
 
-#include "PCGUtilsPrimitiveFittingDetails.generated.h"
+#include "PCGUtilsFittingDetails.generated.h"
 
 UENUM(BlueprintType)
 enum class EPCGUtilsAxisOrder : uint8
@@ -35,7 +35,7 @@ enum class EPCGUtilsMakeRotAxis : uint8
 
 /** Axis controls ported from PCGEx. The resolved rotation and inverse-remapped bounds describe the same volume. */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsFittingOrientation
+struct PCGUTILSCORE_API FPCGUtilsFittingOrientation
 {
 	GENERATED_BODY()
 	/** Primitive X/Y/Z take these target axes in order. Odd permutations correct the unused axis sign. */
@@ -122,18 +122,18 @@ enum class EPCGUtilsJustifyTo : uint8
 namespace PCGUtilsFitting
 {
 	/** Applies Builder's independent min/max inset semantics and clamps each axis before the bounds invert. */
-	void ApplyPadding(FBox& InOutBounds, const FVector& PaddingMin, const FVector& PaddingMax);
+	PCGUTILSCORE_API void ApplyPadding(FBox& InOutBounds, const FVector& PaddingMin, const FVector& PaddingMax);
 
 	/**
 	 * Per-axis scale-to-fit factor resolution, shared by the uniform and per-axis-individual modes so the
 	 * math has a single source of truth. MinMaxFit packs the three uniform options: X = Min, Y = Max, Z = Avg.
 	 */
-	void ScaleToFitAxis(
+	PCGUTILSCORE_API void ScaleToFitAxis(
 		EPCGUtilsScaleToFit Fit, int32 Axis, const FVector& TargetScale, const FVector& TargetSize,
 		const FVector& CandidateSize, const FVector& MinMaxFit, FVector& OutScale);
 
 	/** Full three-axis scale-to-fit pass. No-op when Mode == None: OutScale is left untouched. */
-	void ScaleToFitAxes(
+	PCGUTILSCORE_API void ScaleToFitAxes(
 		EPCGUtilsFitMode Mode, EPCGUtilsScaleToFit UniformFit,
 		EPCGUtilsScaleToFit FitX, EPCGUtilsScaleToFit FitY, EPCGUtilsScaleToFit FitZ,
 		const FVector& TargetSize, const FVector& TargetScale, const FBox& InBounds, FVector& OutScale);
@@ -142,20 +142,20 @@ namespace PCGUtilsFitting
 	 * Per-axis justification translation. FromValue/ToValue are normalized positions (0 = bounds min,
 	 * 0.5 = center, 1 = bounds max), consumed only by the Custom modes (and by To == Same when From == Custom).
 	 */
-	void JustifyAxis(
+	PCGUTILSCORE_API void JustifyAxis(
 		EPCGUtilsJustifyFrom From, EPCGUtilsJustifyTo To, double FromValue, double ToValue, int32 Axis,
 		const FVector& InCenter, const FVector& InSize, const FVector& OutCenter, const FVector& OutSize,
 		FVector& OutTranslation);
 }
 
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsScaleToFitDetails
+struct PCGUTILSCORE_API FPCGUtilsScaleToFitDetails
 {
 	GENERATED_BODY()
 
-	/** How scaling is applied to fit within the seed's (padded) bounds. */
+	/** How scaling is applied to fit within the seed's (padded) bounds. None keeps the authored size. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
-	EPCGUtilsFitMode ScaleToFitMode = EPCGUtilsFitMode::Uniform;
+	EPCGUtilsFitMode ScaleToFitMode = EPCGUtilsFitMode::None;
 
 	/** Uniform scaling strategy. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
@@ -182,7 +182,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsScaleToFitDetails
 };
 
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsSingleJustifyDetails
+struct PCGUTILSCORE_API FPCGUtilsSingleJustifyDetails
 {
 	GENERATED_BODY()
 
@@ -208,7 +208,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsSingleJustifyDetails
 };
 
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsJustificationDetails
+struct PCGUTILSCORE_API FPCGUtilsJustificationDetails
 {
 	GENERATED_BODY()
 
@@ -247,12 +247,16 @@ struct PCGUTILSDYNMESH_API FPCGUtilsJustificationDetails
  * the seed's transform/bounds directly as parameters instead of through a PCGExData::FFacade lookup.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsFittingDetails
+struct PCGUTILSCORE_API FPCGUtilsFittingDetails
 {
 	GENERATED_BODY()
 
-	/** Reorients fitting axes while preserving the target volume. Padding uses target axes; fitting uses remapped axes. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Fitting", meta=(PCG_Overridable))
+	/**
+	 * Reorients fitting axes while preserving the target volume. Padding uses target axes; fitting uses remapped axes.
+	 * Not editable here: Builder | Refit and Builder | Retarget expose it as their own setting and write it in. Still
+	 * saved, so a Builder node that set it before the option was removed keeps its placement.
+	 */
+	UPROPERTY()
 	FPCGUtilsFittingOrientation Orientation;
 
 	/** How to scale the primitive to fit within the seed's bounds. */
@@ -304,7 +308,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsFittingDetails
  * as cutting planes, where scale-to-fit and candidate bounds have no meaning.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsBoundsRelativeTransformDetails
+struct PCGUTILSCORE_API FPCGUtilsBoundsRelativeTransformDetails
 {
 	GENERATED_BODY()
 

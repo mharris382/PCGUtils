@@ -18,7 +18,7 @@ namespace
 	class FNormalSelectionOperation final : public FPCGUtilsDynMeshSelectionOperation
 	{
 	public:
-		FNormalSelectionOperation(FVector InReferenceDirection, const FPCGUtilsDynMeshDotComparison& InComparison,
+		FNormalSelectionOperation(FVector InReferenceDirection, const FPCGUtilsDotComparison& InComparison,
 			bool bInAngleWeightedVertexNormals)
 			: ReferenceDirection(InReferenceDirection), Comparison(InComparison)
 			, bAngleWeightedVertexNormals(bInAngleWeightedVertexNormals)
@@ -119,7 +119,7 @@ namespace
 
 	private:
 		FVector ReferenceDirection;
-		FPCGUtilsDynMeshDotComparison Comparison;
+		FPCGUtilsDotComparison Comparison;
 		double ThresholdDot = 0.9;
 		const UE::Geometry::FDynamicMeshNormalOverlay* Normals = nullptr;
 		/** Selection Domain Vertices: geometric angle-weighted normal. Auto keeps the first normal-overlay element. */
@@ -166,10 +166,10 @@ void UPCGDynMeshNormalSelectionFactoryProviderSettings::PostLoad()
 	// own defaults are that same rule.
 	if (DotThreshold_DEPRECATED != UnsetLegacyDotThreshold)
 	{
-		Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Comparison.bUnsignedComparison = false;
-		Comparison.ThresholdInput = EPCGUtilsDynMeshInputValueType::Constant;
+		Comparison.ThresholdInput = EPCGUtilsPointInputValueType::Constant;
 		Comparison.DotConstant = FMath::Clamp(static_cast<double>(DotThreshold_DEPRECATED), -1.0, 1.0);
 		DotThreshold_DEPRECATED = UnsetLegacyDotThreshold;
 	}

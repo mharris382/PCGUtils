@@ -3,7 +3,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/PCGUtilsDynMeshSpace.h"
 #include "Details/PCGUtilsInputShorthands.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "Geometry/PCGUtilsTriplanarSampling.h"
@@ -13,10 +15,11 @@
 #include "PCGDynMeshDisplace.generated.h"
 
 class UTexture2D;
+class UPCGUtilsDynMeshVertexValueFactoryData;
 struct FPCGUtilsTextureImage;
 
 /** What gives each vertex its displacement value. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDisplaceSource : uint8
 {
 	/** A texture sample (the Texture settings and Mapping). Every node saved before Random existed loads as Texture. */
@@ -26,11 +29,18 @@ enum class EPCGUtilsDynMeshDisplaceSource : uint8
 	 * Ranges draw: a stream seeded by Seed and the vertex's rest position. Vertices at one position always get the same
 	 * offset, so split vertices on UV or normal seams move together. No texture is read.
 	 */
-	Random
+	Random,
+	/**
+	 * A Painter on the node's Painter pin gives each moved vertex its value in place of the texture sample, through the
+	 * same path: offset = (value - Center) x Magnitude x vertex scale, along the direction, then Axis Scale. Channel picks
+	 * the channel of a colour result (a scalar Painter ignores it). No texture or mapping is used and nothing is written to
+	 * the mesh. Added 2026-12-10.
+	 */
+	Painter
 };
 
 /** Where Displace takes its texture from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDisplaceTextureSource : uint8
 {
 	/** PCG texture data on the Texture pin (Get Texture Data, render target data). One texture for every mesh, or one per mesh. */
@@ -40,7 +50,7 @@ enum class EPCGUtilsDynMeshDisplaceTextureSource : uint8
 };
 
 /** How each vertex finds its place in the texture. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDisplaceMapping : uint8
 {
 	/** The mesh's own UVs (a UV channel), scaled and offset. A vertex on a UV seam averages its UVs' samples. */
@@ -51,25 +61,8 @@ enum class EPCGUtilsDynMeshDisplaceMapping : uint8
 	Planar
 };
 
-/** Axis a Planar projection looks along. */
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshDisplaceAxis : uint8
-{
-	X, Y, Z
-};
-
-/** Coordinate space the Triplanar and Planar projections, Fixed Direction and Axis Scale are measured in. */
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshDisplaceSpace : uint8
-{
-	/** The DynMesh's own coordinates (the module default: target-actor local). */
-	Mesh UMETA(DisplayName="Mesh"),
-	/** World coordinates through the PCG target actor's transform; the result is converted back to mesh space. */
-	World
-};
-
 /** Which texture value drives the displacement. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDisplaceChannel : uint8
 {
 	Red UMETA(DisplayName="R"),
@@ -81,7 +74,7 @@ enum class EPCGUtilsDynMeshDisplaceChannel : uint8
 };
 
 /** Which way a vertex moves. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDisplaceDirection : uint8
 {
 	/** Along the vertex normal (the average of its normal-overlay elements, or the geometric normal if the mesh has none). */
@@ -137,7 +130,8 @@ public:
 
 	/**
 	 * Texture: the value is a texture sample (the Texture and Mapping settings). Random: a random offset per vertex between
-	 * the Min and Max below (DynMesh | Randomize); the texture settings, Magnitude and the Texture pin go away.
+	 * the Min and Max below (DynMesh | Randomize); the texture settings, Magnitude and the Texture pin go away. Painter:
+	 * the value comes from a Painter on the required Painter pin (no Texture pin), through Channel, Center and Magnitude.
 	 * Nodes saved before this setting existed load as Texture.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Source"))
@@ -192,12 +186,15 @@ public:
 		meta=(PCG_Overridable, EditCondition="DisplaceSource==EPCGUtilsDynMeshDisplaceSource::Texture && TextureSource==EPCGUtilsDynMeshDisplaceTextureSource::Asset", EditConditionHides))
 	TSoftObjectPtr<UTexture2D> TextureAsset;
 
-	/** The texture value that drives the displacement: one channel, or the luminance of RGB. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Texture", meta=(PCG_Overridable, EditCondition="DisplaceSource==EPCGUtilsDynMeshDisplaceSource::Texture", EditConditionHides))
+	/**
+	 * The texture value that drives the displacement: one channel, or the luminance of RGB. With Source Painter, the
+	 * channel of the Painter's colour result (Luminance combines its R, G and B); a scalar Painter ignores it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Texture", meta=(PCG_Overridable, EditCondition="DisplaceSource!=EPCGUtilsDynMeshDisplaceSource::Random", EditConditionHides))
 	EPCGUtilsDynMeshDisplaceChannel Channel = EPCGUtilsDynMeshDisplaceChannel::Red;
 
-	/** The texture value that means no movement. Values above it push along the direction, values below pull back. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Texture", meta=(PCG_Overridable, EditCondition="DisplaceSource==EPCGUtilsDynMeshDisplaceSource::Texture", EditConditionHides))
+	/** The texture (or Painter) value that means no movement. Values above it push along the direction, values below pull back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Texture", meta=(PCG_Overridable, EditCondition="DisplaceSource!=EPCGUtilsDynMeshDisplaceSource::Random", EditConditionHides))
 	double Center = 0.5;
 
 	// --- Mapping ---
@@ -233,14 +230,14 @@ public:
 	/** The axis the Planar projection looks along: Z projects from above (UV = X, Y). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mapping",
 		meta=(PCG_Overridable, EditCondition="DisplaceSource==EPCGUtilsDynMeshDisplaceSource::Texture && Mapping==EPCGUtilsDynMeshDisplaceMapping::Planar", EditConditionHides))
-	EPCGUtilsDynMeshDisplaceAxis PlanarAxis = EPCGUtilsDynMeshDisplaceAxis::Z;
+	EPCGUtilsAxis PlanarAxis = EPCGUtilsAxis::Z;
 
 	/**
-	 * Space for the projections, Fixed Direction and Axis Scale. Mesh: the DynMesh's own coordinates. World: through
+	 * Space for the projections, Fixed Direction and Axis Scale. DynMesh Local: the DynMesh's own coordinates. World: through
 	 * the PCG target actor's transform (a warning, and mesh space, if there is none); Magnitude is then in world units.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mapping", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshDisplaceSpace ProjectionSpace = EPCGUtilsDynMeshDisplaceSpace::Mesh;
+	EPCGUtilsDynMeshSpace ProjectionSpace = EPCGUtilsDynMeshSpace::MeshLocal;
 
 	// --- Displacement ---
 
@@ -258,14 +255,14 @@ public:
 
 	/**
 	 * Distance for a texture value one above Center (a full 0..1 texture with Center 0.5 moves -Magnitude/2..+Magnitude/2).
-	 * Negative inverts. Source Texture only: Source Random takes its amounts from its Min/Max range.
+	 * Negative inverts. Source Texture and Painter: Source Random takes its amounts from its Min/Max range.
 	 *
 	 * @Data mode reads one number (Integer32, Integer64, Float or Double) per input from that input's @Data domain;
 	 * default attribute DisplaceMagnitude. The attribute is required on every input: an input without it, or with a
 	 * non-numeric value, fails with an error and is skipped. The constant is never a fallback.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, EditCondition="DisplaceSource==EPCGUtilsDynMeshDisplaceSource::Texture", EditConditionHides))
+		meta=(PCG_Overridable, EditCondition="DisplaceSource!=EPCGUtilsDynMeshDisplaceSource::Random", EditConditionHides))
 	FPCGUtilsInputShorthandDouble Magnitude;
 
 	/**
@@ -281,6 +278,8 @@ public:
 	 * value read from a vertex colour channel or from a Painter on the Painter pin, with optional remap. Only moved
 	 * (selected) vertices are evaluated. Off by default. See Docs/PCGUtilsDynMesh/VertexValueModifier.md. With Source
 	 * Random the modifier is applied to an amount of 1 and the result scales the random offset (Multiply: the value).
+	 * With Source Painter the Painter pin carries the displacement value, so Vertex Scale cannot also read a Painter (an
+	 * error names it); use Vertex Color, or blend the two Painters first.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
@@ -344,10 +343,16 @@ public:
 	virtual bool SupportsDeferredBuilderProcessing() const override;
 	virtual FText GetBuilderInputRejectionReason() const override;
 
+	/** Opts in to per-vertex Magnitude: the base adds the optional Painter pin, refuses Builders and resolves it. */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
+
 	/** True when the Min/Max pair the current Direction Mode reads (Offset or Distance) comes from @Data. */
 	bool UsesDataRange() const;
 
-	/** The Texture pin comes and goes with Source and Texture Source, the Painter pin with Vertex Scale Source. */
+	/**
+	 * The Texture pin comes and goes with Source and Texture Source; the Painter pin with Source (required while Source is
+	 * Painter) and Vertex Scale Source (optional).
+	 */
 	virtual bool HasDynamicPins() const override { return true; }
 
 	/** Label of the texture pin. */
@@ -392,15 +397,16 @@ public:
 	int32 UVChannel = 0;
 	FVector2D UVScale = FVector2D(1.0, 1.0);
 	FPCGUtilsTriplanarParams Projection;
-	EPCGUtilsDynMeshDisplaceAxis PlanarAxis = EPCGUtilsDynMeshDisplaceAxis::Z;
+	EPCGUtilsAxis PlanarAxis = EPCGUtilsAxis::Z;
 	/** Mesh to projection space (identity in Mesh space). */
 	FTransform MeshToProjection = FTransform::Identity;
 	EPCGUtilsDynMeshDisplaceDirection DirectionMode = EPCGUtilsDynMeshDisplaceDirection::VertexNormal;
 	FVector Direction = FVector::UpVector;
 	FPCGUtilsInputShorthandDouble Magnitude;
 	FVector AxisScale = FVector::OneVector;
-	/** Resolved on the game thread (Painter read, external curve loaded); evaluated per input in Execute. */
-	PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved VertexScale;
+	// Vertex Scale is resolved by the process base into the inherited VertexScale; evaluated per input in Execute.
+	/** Source Painter: the Painter read from the Painter pin on the game thread (input data, alive for the execution). Null otherwise. */
+	const UPCGUtilsDynMeshVertexValueFactoryData* ValuePainter = nullptr;
 	bool bAverageCoincidentVertices = true;
 	double CoincidentTolerance = 0.01;
 	bool bRecomputeNormals = true;

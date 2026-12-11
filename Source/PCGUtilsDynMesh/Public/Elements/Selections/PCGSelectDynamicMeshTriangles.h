@@ -6,7 +6,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGSelectDynamicMeshTriangles.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynamicMeshTriangleSelectionMode : uint8
 {
 	EdgeLength,

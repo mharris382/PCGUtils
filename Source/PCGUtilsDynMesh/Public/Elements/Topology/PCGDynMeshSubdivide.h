@@ -7,7 +7,7 @@
 #include "PCGDynMeshSubdivide.generated.h"
 
 /** How DynMesh | Subdivide splits faces. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshSubdivideMethod : uint8
 {
 	/**
@@ -37,7 +37,7 @@ enum class EPCGUtilsDynMeshSubdivideMethod : uint8
 };
 
 /** What happens at open boundary corners (a vertex with one face) in Catmull-Clark and Loop. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshSubdivideBoundary : uint8
 {
 	/** Corners stay where they are (the boundary curve passes through them). Modeling Mode's default. */
@@ -47,7 +47,7 @@ enum class EPCGUtilsDynMeshSubdivideBoundary : uint8
 };
 
 /** How Catmull-Clark and Loop give the result its normals. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshSubdivideNormals : uint8
 {
 	/** The input normals are interpolated over the new faces (keeps hard edges as seams). Geometry Script's choice. */
@@ -60,10 +60,10 @@ enum class EPCGUtilsDynMeshSubdivideNormals : uint8
  * Subdivides a DynMesh: Uniform, PN Triangles, Selective, Catmull-Clark or Loop.
  *
  * Selections: Selective splits exactly the selected triangles and fans their neighbours, so a partial selection never
- * cracks. The other methods split every edge of the faces they touch, so they accept the whole mesh, or a selection
- * made of whole parts (islands: no selected face shares an edge with an unselected one); a selection that cuts
- * through a surface is an error naming the shared-edge count, never a silent crack. The subdivided faces are the
- * result (Result pin, result layer).
+ * cracks. The other methods split every edge of the faces they touch, so they apply to the whole mesh, or to a
+ * selection made of whole parts (islands: no selected face shares an edge with an unselected one). A selection that
+ * cuts through a surface is subdivided with Selective instead, with a warning naming the shared-edge count, never a
+ * silent crack (2026-12-10; it was an error before). The subdivided faces are the result (Result pin, off by default).
  *
  * Catmull-Clark and Loop use OpenSubdiv through the editor-only ModelingComponentsEditorOnly module, so they run in
  * the editor only; in a cooked game they stop the node with one error. Uniform, PN Triangles and Selective run
@@ -171,16 +171,29 @@ namespace PCGUtilsDynMeshSubdivide
 	};
 
 	/**
+	 * Edges a partial selection shares with unselected faces when Options.Method is not Selective: more than 0 means Apply
+	 * subdivides the selection with Selective instead, and the caller should warn (DescribeSelectiveFallback). 0 for the
+	 * whole mesh, Selective, or a selection of whole parts.
+	 */
+	PCGUTILSDYNMESH_API int32 CountSelectiveFallbackEdges(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles,
+		const FOptions& Options);
+
+	/** The warning for a Selective fallback: the method asked for, the shared-edge count, and how to avoid it. */
+	PCGUTILSDYNMESH_API FText DescribeSelectiveFallback(const FOptions& Options, int32 CrossingEdges);
+
+	/**
 	 * Checks that Options can run on Mesh with the given face selection (null = whole mesh), without changing it. False,
-	 * with the exact reason in OutError, when: the selection cuts through a surface (non-Selective methods); the
-	 * Catmull-Clark PolyGroup layer is missing, or the mesh has no default PolyGroups; a group is not one polygon.
+	 * with the exact reason in OutError, when: the Catmull-Clark PolyGroup layer is missing, or the mesh has no default
+	 * PolyGroups; a group is not one polygon. A selection that cuts through a surface passes (Apply falls back to
+	 * Selective; see CountSelectiveFallbackEdges).
 	 */
 	PCGUTILSDYNMESH_API bool Validate(const UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles,
 		const FOptions& Options, FText& OutError);
 
 	/**
 	 * Subdivides Mesh in place: all of it (SelectedTriangles null), or the selected triangles (Selective: exactly those,
-	 * fanning the neighbours; others: the selected islands, re-appended). OutResultTriangles are the subdivided faces.
+	 * fanning the neighbours; others: the selected islands, re-appended, or Selective when the selection cuts through a
+	 * surface). OutResultTriangles are the subdivided faces.
 	 * Extended PolyGroup and weight layer names survive (OpenSubdiv's output drops them; they are put back by index).
 	 * Call Validate first; false here means the engine operator itself failed (OutError says which).
 	 */

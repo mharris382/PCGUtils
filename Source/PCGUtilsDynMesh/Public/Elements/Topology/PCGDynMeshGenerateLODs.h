@@ -12,7 +12,7 @@
 #include "PCGDynMeshGenerateLODs.generated.h"
 
 /** How the LODs' reductions are given. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshLODMode : uint8
 {
 	List UMETA(ToolTip="One entry per LOD, each with its own reduction."),
@@ -20,7 +20,7 @@ enum class EPCGUtilsDynMeshLODMode : uint8
 };
 
 /** What a LOD entry's value means, in List mode. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshLODMetric : uint8
 {
 	DecimationRatio UMETA(DisplayName="Decimation Ratio", ToolTip="Fraction of the source mesh's triangles to remove, 0 to 1. 0 keeps the source as it is; 0.8 keeps a fifth of its triangles."),
@@ -29,7 +29,7 @@ enum class EPCGUtilsDynMeshLODMetric : uint8
 };
 
 /** What LOD 0's reduction is given as, in Automatic mode. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshLOD0Target : uint8
 {
 	DecimationRatio UMETA(DisplayName="Decimation Ratio", ToolTip="Fraction of the source mesh's triangles LOD 0 removes."),

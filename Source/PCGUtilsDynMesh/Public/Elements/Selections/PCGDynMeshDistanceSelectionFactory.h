@@ -4,8 +4,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/Selections/PCGUtilsDynMeshSelectionSource.h"
-#include "Factories/PCGUtilsDynMeshSelectionComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 
 #include "PCGDynMeshDistanceSelectionFactory.generated.h"
@@ -16,22 +17,6 @@ namespace PCGDynMeshDistanceSelectionFactoryConstants
 {
 	inline const FName TargetsInputPin = TEXT("Targets");
 }
-
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshTargetDistanceMode : uint8
-{
-	Center UMETA(DisplayName="Center"),
-	SphereBounds UMETA(DisplayName="Sphere Bounds"),
-	BoxBounds UMETA(DisplayName="Box Bounds")
-};
-
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshDistanceMetric : uint8
-{
-	Euclidean,
-	Manhattan,
-	Chebyshev
-};
 
 /** Selection factory comparing each mesh element's distance to its nearest target PCG point. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections")
@@ -45,7 +30,7 @@ public:
 	TArray<TObjectPtr<const UPCGBasePointData>> TargetPointData;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshDistanceComparison Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller;
+	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrSmaller;
 
 	UPROPERTY()
 	double DistanceThreshold = 100.0;
@@ -54,10 +39,10 @@ public:
 	double Tolerance = 0.001;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshTargetDistanceMode TargetDistanceMode = EPCGUtilsDynMeshTargetDistanceMode::Center;
+	EPCGUtilsDistanceShape TargetDistanceMode = EPCGUtilsDistanceShape::Center;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshDistanceMetric DistanceMetric = EPCGUtilsDynMeshDistanceMetric::Euclidean;
+	EPCGUtilsDistanceMetric DistanceMetric = EPCGUtilsDistanceMetric::Euclidean;
 
 	UPROPERTY()
 	bool bOverlapIsZero = true;
@@ -93,26 +78,26 @@ public:
 #endif
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshDistanceComparison Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller;
+	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrSmaller;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double DistanceThreshold = 100.0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0",
-		EditCondition="Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyEqual || Comparison==EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual", EditConditionHides, Units="cm"))
+		EditCondition="Comparison==EPCGUtilsComparison::NearlyEqual || Comparison==EPCGUtilsComparison::NearlyNotEqual", EditConditionHides, Units="cm"))
 	double Tolerance = 0.001;
 
 	/** Which part of each target point is spatialized when measuring distance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshTargetDistanceMode TargetDistanceMode = EPCGUtilsDynMeshTargetDistanceMode::Center;
+	EPCGUtilsDistanceShape TargetDistanceMode = EPCGUtilsDistanceShape::Center;
 
 	/** When using target bounds, positions inside the target volume have zero distance. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
-		EditCondition="TargetDistanceMode!=EPCGUtilsDynMeshTargetDistanceMode::Center", EditConditionHides))
+		EditCondition="TargetDistanceMode!=EPCGUtilsDistanceShape::Center", EditConditionHides))
 	bool bOverlapIsZero = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshDistanceMetric DistanceMetric = EPCGUtilsDynMeshDistanceMetric::Euclidean;
+	EPCGUtilsDistanceMetric DistanceMetric = EPCGUtilsDistanceMetric::Euclidean;
 
 	/** Convert world-space target points into the target actor's local mesh space before evaluation. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))

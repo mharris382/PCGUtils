@@ -17,7 +17,7 @@ namespace PCGVoxelCellPropertiesTests
 	{
 		UPCGVoxelCellPropertiesSettings* Settings = NewObject<UPCGVoxelCellPropertiesSettings>();
 		Settings->bWriteOpenNormal = true;
-		Settings->OpenNormalSpace = EPCGVoxelDirectionSpace::Grid;
+		Settings->OpenNormalSpace = EPCGVoxelSpace::Grid;
 		Settings->bWriteOpenAxisCount = true;
 		Settings->bWriteNeighborCount = true;
 		Settings->bWriteDepth = true;
@@ -202,7 +202,7 @@ bool FPCGVoxelCellConcaveTest::RunTest(const FString&)
 	Settings->bWriteConcaveCorners = true;
 	Settings->bWriteConcaveCount = true;
 	Settings->bWriteConcaveDirection = true;
-	Settings->ConcaveDirectionSpace = EPCGVoxelDirectionSpace::Grid;
+	Settings->ConcaveDirectionSpace = EPCGVoxelSpace::Grid;
 
 	// A 3x3x3 block with its +X+Y+Z corner cell removed: a one-cell notch.
 	TArray<FIntVector> Notched = Block(3, 3, 3);

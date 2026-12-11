@@ -5,24 +5,28 @@
 
 namespace PCGUtilsDynMeshBevelClamp
 {
-	namespace
+	void FBevel::GetCornerTriangles(const UE::Geometry::FDynamicMesh3& Mesh, TArray<int32>& OutTriangles) const
 	{
-		class FBevelClampTemplate final : public UE::Geometry::FMeshBevel
+		OutTriangles.Reset();
+		for (const FBevelVertex& Vertex : Vertices)
 		{
-		public:
-			void RefreshAttributes(UE::Geometry::FDynamicMesh3& Mesh) { ComputeNormals(Mesh); ComputeUVs(Mesh); }
-		};
+			// Terminator vertices also own new faces (the triangle or quad closing a strip's end); those stay with the strip.
+			if (Vertex.VertexType != EBevelVertexType::JunctionVertex || Vertex.Wedges.Num() <= 2) { continue; }
+			for (const int32 TriangleID : Vertex.NewTriangles) { if (Mesh.IsTriangle(TriangleID)) { OutTriangles.Add(TriangleID); } }
+		}
 	}
+
 	bool Apply(UE::Geometry::FDynamicMesh3& Mesh, TConstArrayView<int32> Edges, const FOptions& Options,
-		TArray<int32>& OutTriangles, FResult* OutResult)
+		TArray<int32>& OutTriangles, FResult* OutResult, TArray<int32>* OutCornerTriangles)
 	{
+		if (OutCornerTriangles) { OutCornerTriangles->Reset(); }
 		TArray<int32> Active;
 		// First-seen order, as AddUnique gave, without its quadratic scan over a merged mesh's many edges.
 		TSet<int32> Seen; Seen.Reserve(Edges.Num()); Active.Reserve(Edges.Num());
 		for (int32 E : Edges)
 		{
 			bool bAlreadySeen = false;
-			if (Mesh.IsEdge(E) && !Mesh.IsBoundaryEdge(E)) { Seen.Add(E, &bAlreadySeen); if (!bAlreadySeen) { Active.Add(E); } }
+			if (Mesh.IsEdge(E) && (!Options.bValidate || !Mesh.IsBoundaryEdge(E))) { Seen.Add(E, &bAlreadySeen); if (!bAlreadySeen) { Active.Add(E); } }
 		}
 		OutTriangles.Reset();
 		int32 Skipped = 0, Evaluations = 0;
@@ -35,27 +39,34 @@ namespace PCGUtilsDynMeshBevelClamp
 				const auto V = Mesh.GetEdgeV(E); Graph.Edges.Add({V.A,V.B}); Vertices.Add(V.A); Vertices.Add(V.B);
 			}
 			Graph.Vertices = Vertices.Array(); Graph.Vertices.Sort();
-			FBevelClampTemplate Template; int32 Samples = 0;
+			FBevel Template; int32 Samples = 0;
+			// Resolve requires every evaluation of one edge set to give the same triangle IDs, so any successful
+			// evaluation's corner faces are the resolved mesh's corner faces.
+			TArray<int32> Corners;
 			auto Evaluate = [&](double Amount, PCGUtilsDynMeshAmountClamp::FSample& Sample)
 			{
-				UE::Geometry::FMeshBevel Other;
-				auto& Bevel = Samples++ == 0 ? static_cast<UE::Geometry::FMeshBevel&>(Template) : Other;
+				FBevel Other;
+				FBevel& Bevel = Samples++ == 0 ? Template : Other;
 				Bevel.InsetDistance = Amount; Bevel.NumSubdivisions = Options.Subdivisions; Bevel.RoundWeight = Options.RoundWeight;
 				Bevel.MaterialIDMode = Options.bInferMaterialID ? UE::Geometry::FMeshBevel::EMaterialIDMode::InferMaterialID : UE::Geometry::FMeshBevel::EMaterialIDMode::ConstantMaterialID;
 				Bevel.SetConstantMaterialID = Options.MaterialID;
 				Bevel.InitializeFromTriangleEdges(Sample.Mesh, Active, [&Sample](int32 V)
 				{ return Sample.Mesh.HasTriangleGroups() && Sample.Mesh.IsGroupJunctionVertex(V); });
 				if (!Bevel.Apply(Sample.Mesh, nullptr)) { return false; }
+				if (OutCornerTriangles) { Bevel.GetCornerTriangles(Sample.Mesh, Corners); }
 				Sample.AddedTriangles = MoveTemp(Bevel.NewTriangles); Sample.ResultTriangles = Sample.AddedTriangles; return true;
 			};
 			PCGUtilsDynMeshAmountClamp::FSample Resolved; FResult Result;
 			PCGUtilsDynMeshAmountClamp::FOptions Limits; Limits.MinimumAmount = Options.MinimumDistance;
+			Limits.RequestedVertexAmounts = Options.VertexDistances;
+			Limits.bComposeOnly = !Options.bValidate;
 			if (!PCGUtilsDynMeshAmountClamp::Resolve(Mesh, Graph, Options.Distance, Options.Mode, Evaluate, Resolved, Result, Limits)) { return false; }
 			Evaluations += Result.Evaluations;
 			if (!Result.bCouldNotFindSafeAmount)
 			{
 				if (Result.bUsedRegionalTemplate) { Template.RefreshAttributes(Resolved.Mesh); }
 				Mesh = MoveTemp(Resolved.Mesh); OutTriangles = MoveTemp(Resolved.ResultTriangles);
+				if (OutCornerTriangles) { *OutCornerTriangles = MoveTemp(Corners); }
 				Result.SkippedEdges = Skipped; Result.Evaluations = Evaluations;
 				if (OutResult) { *OutResult = MoveTemp(Result); } return true;
 			}

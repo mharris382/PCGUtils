@@ -46,7 +46,7 @@ namespace PCGSelectMeshOcclusionImpl
 				: FTransform::Identity;
 
 			FVector ResolvedDirection = Factory->TraceDirection;
-			if (Factory->DirectionSpace == EPCGDynMeshSelfOcclusionDirectionSpace::MeshLocal)
+			if (Factory->DirectionSpace == EPCGUtilsDynMeshSpace::MeshLocal)
 			{
 				ResolvedDirection = TestedToShared.TransformVectorNoScale(ResolvedDirection);
 			}

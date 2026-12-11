@@ -24,7 +24,7 @@ namespace PCGGeometryCollectionTransformBonesConstants
  * against the transform the same bone *would* produce under this convention, and only the difference is
  * applied - so picking the wrong one offsets every piece by its own pivot.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionBonePointPivot : uint8
 {
 	/** What GC | Bones To Points emits: the centre of the piece's bounds, with the bone's rotation and scale. */
@@ -35,7 +35,7 @@ enum class EPCGGeometryCollectionBonePointPivot : uint8
 };
 
 /** What it means for two points to name the same bone. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionDuplicateBoneHandling : uint8
 {
 	/**
@@ -57,7 +57,7 @@ enum class EPCGGeometryCollectionDuplicateBoneHandling : uint8
 };
 
 /** Where GC | Transform Bones takes each bone's new transform from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionTransformBonesMode : uint8
 {
 	/**
@@ -74,7 +74,7 @@ enum class EPCGGeometryCollectionTransformBonesMode : uint8
 };
 
 /** The point a random rotation and scale turn about. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionRandomTransformPivot : uint8
 {
 	/**
@@ -88,7 +88,7 @@ enum class EPCGGeometryCollectionRandomTransformPivot : uint8
 };
 
 /** How a random variation is rounded to a step. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionVariationSnapping : uint8
 {
 	/** No rounding. */
@@ -102,7 +102,7 @@ enum class EPCGGeometryCollectionVariationSnapping : uint8
 };
 
 /** Rotation axes that are replaced rather than added to. */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGGeometryCollectionRotationAxes : uint8
 {
 	None = 0 UMETA(Hidden),

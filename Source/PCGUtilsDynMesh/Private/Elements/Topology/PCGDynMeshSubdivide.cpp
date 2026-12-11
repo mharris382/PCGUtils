@@ -229,22 +229,30 @@ namespace PCGUtilsDynMeshSubdivide
 	using namespace UE::Geometry;
 	using namespace PCGDynMeshSubdivideInternal;
 
+	int32 CountSelectiveFallbackEdges(const FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles, const FOptions& Options)
+	{
+		const bool bPartial = SelectedTriangles && SelectedTriangles->Num() < Mesh.TriangleCount();
+		if (!bPartial || Options.Method == EPCGUtilsDynMeshSubdivideMethod::Selective) { return 0; }
+		return CountSubdivideCrossingEdges(Mesh, *SelectedTriangles);
+	}
+
+	FText DescribeSelectiveFallback(const FOptions& Options, int32 CrossingEdges)
+	{
+		return FText::Format(LOCTEXT("SelectionCrossesFallback",
+			"Method {0} splits every edge of the faces it subdivides, and {1} edges of the selection are shared with unselected "
+			"faces, where that split would leave a crack. The selected faces were subdivided with Selective instead (concentric "
+			"rings, neighbouring faces fanned so the surface stays closed){2}. To use {0}, select whole parts (no selected face "
+			"sharing an edge with an unselected one); to silence this, set Method to Selective."),
+			MethodName(Options.Method), FText::AsNumber(CrossingEdges),
+			Options.Method == EPCGUtilsDynMeshSubdivideMethod::Uniform ? FText::GetEmpty()
+				: LOCTEXT("FallbackNoSmoothing", ", so they are split but not smoothed"));
+	}
+
 	bool Validate(const FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles, const FOptions& Options, FText& OutError)
 	{
 		const bool bPartial = SelectedTriangles && SelectedTriangles->Num() < Mesh.TriangleCount();
-		if (bPartial && Options.Method != EPCGUtilsDynMeshSubdivideMethod::Selective)
-		{
-			const int32 Crossing = CountSubdivideCrossingEdges(Mesh, *SelectedTriangles);
-			if (Crossing > 0)
-			{
-				OutError = FText::Format(LOCTEXT("SelectionCrosses",
-					"Method {0} splits every edge of the selected faces, and {1} of their edges are shared with unselected faces, "
-					"where the split would leave a crack. Select whole parts (no selected face sharing an edge with an unselected one), "
-					"or use Method Selective, which fans the neighbouring faces to stay closed."),
-					MethodName(Options.Method), FText::AsNumber(Crossing));
-				return false;
-			}
-		}
+		// A selection that cuts through a surface is run with Selective (see Apply): nothing below applies to it.
+		if (CountSelectiveFallbackEdges(Mesh, SelectedTriangles, Options) > 0) { return true; }
 		if (Options.Method == EPCGUtilsDynMeshSubdivideMethod::CatmullClark)
 		{
 			if (Options.PolyGroupLayer.IsNone())
@@ -289,9 +297,15 @@ namespace PCGUtilsDynMeshSubdivide
 		return true;
 	}
 
-	bool Apply(FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles, const FOptions& Options,
+	bool Apply(FDynamicMesh3& Mesh, const TArray<int32>* SelectedTriangles, const FOptions& InOptions,
 		TArray<int32>& OutResultTriangles, FText& OutError)
 	{
+		// A partial selection that a non-Selective method would crack is subdivided with Selective (the caller warns).
+		FOptions Options = InOptions;
+		if (CountSelectiveFallbackEdges(Mesh, SelectedTriangles, Options) > 0)
+		{
+			Options.Method = EPCGUtilsDynMeshSubdivideMethod::Selective;
+		}
 		OutResultTriangles.Reset();
 		FSubdivideLayerNames Names;
 		Names.Capture(Mesh);
@@ -387,6 +401,13 @@ namespace PCGDynMeshSubdivideInternal
 						FText::AsNumber(Invocation.InputIndex), Error), Invocation.Context);
 					return false;
 				}
+				const int32 Crossing = bHasSelection ? PCGUtilsDynMeshSubdivide::CountSelectiveFallbackEdges(Mesh, &Selected, Options) : 0;
+				if (Crossing > 0)
+				{
+					PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InputFallback", "DynMesh | Subdivide (input {0}): {1}"),
+						FText::AsNumber(Invocation.InputIndex), PCGUtilsDynMeshSubdivide::DescribeSelectiveFallback(Options, Crossing)),
+						Invocation.Context);
+				}
 			}
 			return FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
 		}
@@ -425,6 +446,8 @@ UPCGDynMeshSubdivideSettings::UPCGDynMeshSubdivideSettings()
 {
 	// A bare mesh is meaningful: it subdivides all of it.
 	bRequireSelection = false;
+	// The subdivided faces are the faces it was given, so Result adds nothing a Selector does not already say (2026-12-10).
+	bOutputResultSelector = false;
 }
 
 #if WITH_EDITOR
@@ -439,9 +462,9 @@ FText UPCGDynMeshSubdivideSettings::GetNodeTooltipText() const
 		"Subdivides a DynMesh. Uniform splits every triangle flat into (Level + 1)^2; PN Triangles splits and curves them "
 		"through the old vertices; Selective splits only the selected triangles (concentric rings) and fans their neighbours so nothing cracks; "
 		"Catmull-Clark smooths the PolyGroup cage (one group per polygon); Loop smooths the triangles. Catmull-Clark and Loop "
-		"use OpenSubdiv and run in the editor only. A selection with Uniform, PN, Catmull-Clark or Loop must be made of whole "
-		"parts (no selected face sharing an edge with an unselected one); one that cuts through a surface is an error, not a "
-		"crack. UVs, normals, colours, material IDs and PolyGroup and weight layers are carried over. The subdivided faces "
+		"use OpenSubdiv and run in the editor only. Uniform, PN, Catmull-Clark and Loop apply to a selection made of whole "
+		"parts (no selected face sharing an edge with an unselected one); a selection that cuts through a surface is "
+		"subdivided with Selective instead, with a warning, so it never cracks. UVs, normals, colours, material IDs and PolyGroup and weight layers are carried over. The subdivided faces "
 		"are the result.");
 }
 #endif

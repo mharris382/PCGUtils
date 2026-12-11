@@ -7,7 +7,22 @@
 #include "Metadata/PCGMetadataAttributeTraits.h"
 #include "Metadata/PCGMetadataDomain.h"
 
+#include "PCGUtilsDataDomainHelpers.generated.h"
+
 class UPCGData;
+
+/**
+ * Which metadata domain of a data a setting reads or writes: @Data (one value per data) or the elements (one value per
+ * point or other element). Any means both, for settings that look in either. A setting that cannot take Any restricts
+ * itself with ValidEnumValues="Data, Elements".
+ */
+UENUM(BlueprintType)
+enum class EPCGUtilsMetadataDomain : uint8
+{
+	Data UMETA(ToolTip="The @Data domain: one value for the whole data."),
+	Elements UMETA(ToolTip="The elements domain: one value per point (or other element)."),
+	Any UMETA(ToolTip="Either domain: both are looked in.")
+};
 
 /**
  * Reading and writing a data's @Data domain value by value.

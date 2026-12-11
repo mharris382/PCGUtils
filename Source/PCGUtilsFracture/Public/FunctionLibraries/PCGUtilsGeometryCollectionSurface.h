@@ -11,7 +11,7 @@ struct FPCGUtilsGeometryCollectionPieceMeshView;
 namespace UE::Geometry { class FDynamicMesh3; }
 
 /** Which surface of a fracture piece an operation should look at. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsGeometryCollectionSurfaceTarget : uint8
 {
 	/** Every element, wherever it came from. */

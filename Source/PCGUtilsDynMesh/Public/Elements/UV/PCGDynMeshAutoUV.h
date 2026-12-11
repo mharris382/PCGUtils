@@ -10,7 +10,7 @@
 #include "PCGDynMeshAutoUV.generated.h"
 
 /** The Geometry Script unwrap methods Auto UV offers. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshAutoUVMethod : uint8
 {
 	PatchBuilder UMETA(DisplayName="Patch Builder", ToolTip="Grows patches over the surface, merges them by curvature and angle, flattens each with an exponential map, and packs them. Good general default."),

@@ -16,7 +16,7 @@ namespace PCGGeometryCollectionApplyPointsByBoneConstants
 }
 
 /** Which point attributes are written onto the bones. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionApplyAttributeFilter : uint8
 {
 	/** Only attributes the GC's Bones domain already has: the round trip from GC | Bones To Points. */

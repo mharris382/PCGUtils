@@ -7,7 +7,7 @@
 #include "PCGUtilsDynMeshProperties.generated.h"
 
 /** Where a yes/no mesh property is written. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshBoolOutputMode : uint8
 {
 	/** A Boolean attribute in the data's @Data domain. */

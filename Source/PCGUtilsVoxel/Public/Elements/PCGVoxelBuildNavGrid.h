@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Details/PCGUtilsPointShorthands.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Elements/PCGVoxelSettingsBase.h"
 #include "PCGElement.h"
 
@@ -20,7 +20,7 @@ namespace PCGVoxelBuildNavGridPins
 }
 
 /** How the agent using a nav grid moves. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelNavAgentType : uint8
 {
 	/** Moves freely through empty space, keeping Surface Clearance from filled cells. */
@@ -33,7 +33,7 @@ enum class EPCGVoxelNavAgentType : uint8
 };
 
 /** The face a surface agent stands on: the agent's up. It falls the other way. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelNavUpAxis : uint8
 {
 	PositiveZ UMETA(DisplayName="+Z"),
@@ -45,7 +45,7 @@ enum class EPCGVoxelNavUpAxis : uint8
 };
 
 /** Which empty space a flying nav grid fills when no Bounds limit it further. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelNavFlyingSpace : uint8
 {
 	/** Every empty cell in the set's bounds grown by Padding cells on each side (or in Bounds, when connected). */

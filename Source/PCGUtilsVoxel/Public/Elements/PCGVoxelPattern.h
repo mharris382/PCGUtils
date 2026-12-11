@@ -53,7 +53,7 @@ struct PCGUTILSVOXEL_API FPCGVoxelPatternAttributeNames
 };
 
 /** What a pattern's selectors limit. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPatternSelectorScope : uint8
 {
 	/** Every cell the pattern takes (or adds) must be selected. A pattern never reaches into unselected cells. */
@@ -112,7 +112,7 @@ protected:
 };
 
 /** Where Voxel | Pattern reads its pattern. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPatternSource : uint8
 {
 	/** The pattern on the node. */

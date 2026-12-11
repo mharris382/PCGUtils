@@ -10,7 +10,7 @@
 
 #include "PCGGetStaticMeshData.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsStaticMeshSource : uint8
 {
 	StaticMeshComponents UMETA(DisplayName="Static Mesh Components"),
@@ -18,7 +18,7 @@ enum class EPCGUtilsStaticMeshSource : uint8
 	All UMETA(DisplayName="All Meshes")
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsMeshCollisionRequirement : uint8
 {
 	AnyEnabled UMETA(DisplayName="Any Collision"),
@@ -31,7 +31,7 @@ enum class EPCGUtilsMeshCollisionRequirement : uint8
  * What Get Static Mesh Data put on its one output pin before its outputs became two independent switches (Enable
  * Points Output, Enable DynMesh Output). Kept so nodes saved with it load with the output they had.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsStaticMeshOutput : uint8
 {
 	/** One point data per mesh component: one point per component, or one per instance for an instanced component. */
@@ -41,7 +41,7 @@ enum class EPCGUtilsStaticMeshOutput : uint8
 };
 
 /** How the DynMesh output of Get Static Mesh Data groups the meshes it found. A mesh is one component, or one instance of an instanced component. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsStaticMeshMergeBehavior : uint8
 {
 	/** One DynMesh per mesh. */
@@ -53,7 +53,7 @@ enum class EPCGUtilsStaticMeshMergeBehavior : uint8
 };
 
 /** Which geometry of each Static Mesh the DynMesh output of Get Static Mesh Data converts. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsStaticMeshSourceQuality : uint8
 {
 	/**

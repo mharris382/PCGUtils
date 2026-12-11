@@ -13,12 +13,19 @@
 #include "PCGModule.h"
 #endif
 
+#include "Conversions/PCGUtilsConversionRegistry.h"
+#include "Data/PCGGeometryCollectionData.h"
+#include "Elements/Conversion/PCGDynMeshToGeometryCollection.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+#include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+
 #define LOCTEXT_NAMESPACE "FPCGUtilsFractureModule"
 
 DEFINE_LOG_CATEGORY(LogPCGUtilsFracture);
 
 void FPCGUtilsFractureModule::StartupModule()
 {
+	RegisterConversions();
 #if WITH_EDITOR
 	DATAFLOW_NODE_REGISTER_CREATION_FACTORY(FPCGUtilsDataflowCollectionInputNode);
 	DATAFLOW_NODE_REGISTER_CREATION_FACTORY(FPCGUtilsDataflowPointsInputNode);
@@ -41,10 +48,56 @@ void FPCGUtilsFractureModule::StartupModule()
 
 void FPCGUtilsFractureModule::ShutdownModule()
 {
+	UnregisterConversions();
 #if WITH_EDITOR
 	FModuleManager::Get().OnModulesChanged().RemoveAll(this);
 	FCoreDelegates::OnPreExit.RemoveAll(this);
 #endif
+}
+
+void FPCGUtilsFractureModule::RegisterConversions()
+{
+	if (!ConversionHandles.IsEmpty()) { return; }
+	auto Register = [this](FPCGUtilsConversion&& Conversion)
+	{
+		if (const FPCGUtilsConversionHandle Handle = PCGUtilsConversions::Register(MoveTemp(Conversion)); Handle != 0)
+		{
+			ConversionHandles.Add(Handle);
+		}
+	};
+
+	// DynMesh on a GC pin.
+	{
+		FPCGUtilsConversion Conversion;
+		Conversion.FromType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
+		Conversion.ToType = FPCGGeometryCollectionDataTypeInfo::AsId();
+		Conversion.SettingsClass = UPCGDynMeshToGeometryCollectionSettings::StaticClass();
+		Conversion.Message = LOCTEXT("DynMeshToGC", "Convert with GC | From DynMesh");
+		Register(MoveTemp(Conversion));
+	}
+	// A Builder realised to a DynMesh. Never a direct hook (DynMesh pins are the engine's type); it is the first half of
+	// the Builder -> GC chain: Realize Builders (No Seeds), then GC | From DynMesh.
+	{
+		FPCGUtilsConversion Conversion;
+		Conversion.FromType = FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId();
+		Conversion.ToType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
+		Conversion.SettingsClass = UPCGDynMeshRealizeBuildersSettings::StaticClass();
+		// No Seeds: the Builders pin is then the first input, which receives the dropped wire.
+		Conversion.ConfigureNode = [](UPCGSettings* Settings, const FPCGDataTypeBaseId&)
+		{
+			UPCGDynMeshRealizeBuildersSettings* Realize = CastChecked<UPCGDynMeshRealizeBuildersSettings>(Settings);
+			Realize->Mode = EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds;
+			return true;
+		};
+		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with Realize Builders");
+		Register(MoveTemp(Conversion));
+	}
+}
+
+void FPCGUtilsFractureModule::UnregisterConversions()
+{
+	for (const FPCGUtilsConversionHandle Handle : ConversionHandles) { PCGUtilsConversions::Unregister(Handle); }
+	ConversionHandles.Reset();
 }
 
 #if WITH_EDITOR

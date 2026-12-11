@@ -30,12 +30,12 @@ namespace PCGUtilsDynMeshEdgeSeamsTests
 	using namespace PCGUtilsDynMeshBuilderParity;
 	constexpr EAutomationTestFlags EdgeSeamsTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 
-	UPCGDynMeshNormalSelectionFactoryData* EdgeSeamsByNormal(const FVector& Direction, double Dot, EPCGUtilsDynMeshDistanceComparison Compare,
+	UPCGDynMeshNormalSelectionFactoryData* EdgeSeamsByNormal(const FVector& Direction, double Dot, EPCGUtilsComparison Compare,
 		bool bUnsigned, EPCGUtilsDynMeshSelectorDomain Domain)
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
 		Factory->Comparison.Comparison = Compare;
 		Factory->Comparison.bUnsignedComparison = bUnsigned;
 		Factory->Comparison.DotConstant = Dot;
@@ -46,7 +46,7 @@ namespace PCGUtilsDynMeshEdgeSeamsTests
 	/** The recommended "vertical side edges" Selector: By Normal, Edges, |edge normal . Z| <= 0.1. */
 	UPCGDynMeshNormalSelectionFactoryData* VerticalSideEdges()
 	{
-		return EdgeSeamsByNormal(FVector::UpVector, 0.1, EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller, true, EPCGUtilsDynMeshSelectorDomain::Edges);
+		return EdgeSeamsByNormal(FVector::UpVector, 0.1, EPCGUtilsComparison::EqualOrSmaller, true, EPCGUtilsDynMeshSelectorDomain::Edges);
 	}
 
 	const UPCGUtilsDynMeshBuilderFactoryData* DiscBuilder()
@@ -79,7 +79,7 @@ namespace PCGUtilsDynMeshEdgeSeamsTests
 	TArray<FStep> DiscExtrudeSteps()
 	{
 		return { EdgeSeamsStep(NewObject<UPCGDynMeshExtrudeSettings>(), EdgeSeamsByNormal(FVector::UpVector, 0.9,
-			EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, false, EPCGUtilsDynMeshSelectorDomain::Auto)) };
+			EPCGUtilsComparison::EqualOrGreater, false, EPCGUtilsDynMeshSelectorDomain::Auto)) };
 	}
 
 	/** Runs Steps on a realised mesh, one after the other, and returns the last mesh. */
@@ -213,7 +213,7 @@ bool FPCGUtilsDynMeshEdgeSeamsPaletteTest::RunTest(const FString&)
 		Placed->ApplyPreconfiguredSettings(Presets[Index]);
 		TestEqual(FString::Printf(TEXT("Entry %d: the placed node is titled as the entry"), Index), Placed->GetDefaultNodeTitle().ToString(), FString(Expected[Index]));
 	}
-	TestEqual(TEXT("A Selector is evaluated as edges by default"), Settings->SelectionFactoryEvaluationDomain, EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Edge);
+	TestEqual(TEXT("A Selector is evaluated as edges by default"), Settings->SelectionFactoryEvaluationDomain, EPCGUtilsDynMeshSelectionElementType::Edge);
 	TestTrue(TEXT("Works on Builders"), Settings->SupportsDeferredBuilderProcessing());
 	return true;
 }

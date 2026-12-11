@@ -12,7 +12,7 @@ class UPCGBasePointData;
 struct FPCGContext;
 
 /** When an element stands as several points: how many of them must be selected for the element to be. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsElementPointMatch : uint8
 {
 	/** At least one of the element's points is selected. */

@@ -10,7 +10,7 @@
 #include "PCGVoxelMatchRules.generated.h"
 
 /** Where Voxel | Match Rules reads its rule mapping. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRulesSource : uint8
 {
 	/** The mapping on the node (Rules). */
@@ -22,7 +22,7 @@ enum class EPCGVoxelRulesSource : uint8
 };
 
 /** What happens to cells no rule matches. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelUnmatchedCells : uint8
 {
 	/** To the Unmatched output (for example for a default cube). */

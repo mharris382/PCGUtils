@@ -8,7 +8,7 @@
 
 #include "PCGDynMeshPainterMath.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPainterMathOperation : uint8
 {
 	Add UMETA(DisplayName="Add"),

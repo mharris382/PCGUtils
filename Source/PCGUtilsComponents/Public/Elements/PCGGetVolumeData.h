@@ -7,7 +7,7 @@
 
 #include "PCGGetVolumeData.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVolumeDataOutputMode : uint8
 {
 	VolumeData UMETA(DisplayName="Volume Data"),

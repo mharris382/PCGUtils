@@ -48,7 +48,7 @@ namespace PCGDynMeshPlanarBooleanElement
 		double OperandWallAngle = 80.0;
 		EPCGDynMeshPlanarBooleanWeld WeldPosition = EPCGDynMeshPlanarBooleanWeld::KeepB;
 		EPCGDynMeshPlanarBooleanTriangulation Triangulation = EPCGDynMeshPlanarBooleanTriangulation::Delaunay;
-		EPCGDynMeshPlanarBooleanInheritance Inheritance = EPCGDynMeshPlanarBooleanInheritance::Interpolate;
+		EPCGUtilsAttributeInheritance Inheritance = EPCGUtilsAttributeInheritance::Interpolate;
 		bool bOffsetOperandPolygroups = true;
 		bool bMergeOperandMaterials = true;
 		double SnapTolerance = 0.001;
@@ -154,8 +154,8 @@ namespace PCGDynMeshPlanarBooleanElement
 			Options.OperandWallAngle = OperandWallAngle;
 			Options.WeldPosition = WeldPosition == EPCGDynMeshPlanarBooleanWeld::KeepB ? EWeldPosition::KeepB : EWeldPosition::KeepA;
 			Options.Triangulation = Triangulation == EPCGDynMeshPlanarBooleanTriangulation::Delaunay ? ETriangulation::Delaunay : ETriangulation::KeepSourceEdges;
-			Options.VertexInheritance = Inheritance == EPCGDynMeshPlanarBooleanInheritance::Interpolate ? EVertexInheritance::Interpolate
-				: (Inheritance == EPCGDynMeshPlanarBooleanInheritance::Nearest ? EVertexInheritance::Nearest : EVertexInheritance::None);
+			Options.VertexInheritance = Inheritance == EPCGUtilsAttributeInheritance::Interpolate ? EVertexInheritance::Interpolate
+				: (Inheritance == EPCGUtilsAttributeInheritance::Nearest ? EVertexInheritance::Nearest : EVertexInheritance::None);
 			Options.bOffsetOperandPolygroups = bOffsetOperandPolygroups;
 			Options.SnapTolerance = SnapTolerance;
 

@@ -4,11 +4,12 @@
 
 #include "Elements/PCGUtilsDynMeshOperandProcessBase.h"
 #include "Details/PCGUtilsInputShorthands.h"
+#include "Details/PCGUtilsStandardEnums.h"
 
 #include "PCGDynMeshPlanarBoolean.generated.h"
 
 /** How the two meshes are brought onto one plane. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanSpace : uint8
 {
 	/**
@@ -20,7 +21,7 @@ enum class EPCGDynMeshPlanarBooleanSpace : uint8
 	Projected
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanOperation : uint8
 {
 	Union,
@@ -29,7 +30,7 @@ enum class EPCGDynMeshPlanarBooleanOperation : uint8
 	ExclusiveOr UMETA(DisplayName="Exclusive")
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanTrim : uint8
 {
 	/** Remove the part of A inside B's footprint. */
@@ -38,7 +39,7 @@ enum class EPCGDynMeshPlanarBooleanTrim : uint8
 	KeepInside
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanPlane : uint8
 {
 	/** The area-weighted plane of InA: through its area centroid, along its mean face normal. */
@@ -49,14 +50,14 @@ enum class EPCGDynMeshPlanarBooleanPlane : uint8
 	Explicit
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanOverlap : uint8
 {
 	A,
 	B
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanTriangulation : uint8
 {
 	/** Rebuild cut areas with constrained Delaunay, keeping only edges that carry information (outlines, feature edges, creases). */
@@ -65,18 +66,7 @@ enum class EPCGDynMeshPlanarBooleanTriangulation : uint8
 	KeepSourceEdges
 };
 
-UENUM(BlueprintType)
-enum class EPCGDynMeshPlanarBooleanInheritance : uint8
-{
-	/** UVs, normals, colours and weights interpolated from the source triangle. */
-	Interpolate,
-	/** Each corner copies the nearest corner of its source triangle. */
-	Nearest,
-	/** Layers are kept, values are not inherited (zero UVs/colours/weights, normals from the geometry). */
-	None
-};
-
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshPlanarBooleanWeld : uint8
 {
 	/** Welded seam vertices take B's position, so B stays exactly as authored. */
@@ -234,11 +224,12 @@ public:
 
 	/**
 	 * How rebuilt corners get UVs, normals, colours and weight layers. PolyGroups, PolyGroup layers and material IDs
-	 * always come from the source triangle. Interpolate (default) preserves the most; Nearest copies the nearest
-	 * source corner; None keeps the layers without inheriting values.
+	 * always come from the source triangle. Interpolate (default) interpolates UVs, normals, colours and weights from
+	 * the source triangle and preserves the most; Nearest copies each corner from the nearest corner of its source
+	 * triangle; None keeps the layers without inheriting values (zero UVs/colours/weights, normals from the geometry).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
-	EPCGDynMeshPlanarBooleanInheritance VertexAttributeInheritance = EPCGDynMeshPlanarBooleanInheritance::Interpolate;
+	EPCGUtilsAttributeInheritance VertexAttributeInheritance = EPCGUtilsAttributeInheritance::Interpolate;
 
 	/** Move B's PolyGroup IDs (the default groups and every group layer) past A's, so the two sets stay distinct. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))

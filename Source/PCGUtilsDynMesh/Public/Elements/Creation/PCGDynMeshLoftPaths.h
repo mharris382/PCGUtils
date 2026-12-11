@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Curves/CurveFloat.h"
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
@@ -17,7 +18,7 @@ namespace PCGDynMeshLoftPathsConstants
 }
 
 /** Where the loft's second rail comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsLoftSecondRail : uint8
 {
 	/** Rail B is Path A offset sideways and along the up axis, one point for one point. */
@@ -27,7 +28,7 @@ enum class EPCGUtilsLoftSecondRail : uint8
 };
 
 /** How Path B's points are paired with Path A's. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsLoftCorrespondence : uint8
 {
 	/** Path B is resampled by arc length to Path A's point count. Path B's own points are not preserved. */
@@ -37,7 +38,7 @@ enum class EPCGUtilsLoftCorrespondence : uint8
 };
 
 /** How height changes across the loft, from Rail A to Rail B. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsLoftProfile : uint8
 {
 	/** A straight ramp between the rails. */
@@ -50,16 +51,6 @@ enum class EPCGUtilsLoftProfile : uint8
 	LevelAtB UMETA(DisplayName = "Level at B"),
 	/** Custom Profile curve: X is 0 at Rail A and 1 at Rail B, Y is the fraction of the height difference. */
 	Custom
-};
-
-/** Whether the paths are treated as closed loops. */
-UENUM(BlueprintType)
-enum class EPCGUtilsLoftClosure : uint8
-{
-	/** Read from Path A's closed-loop data attribute; a path without it is open. */
-	FromAttribute UMETA(DisplayName = "From Attribute"),
-	Open,
-	Closed
 };
 
 /**
@@ -149,15 +140,16 @@ public:
 		meta = (PCG_Overridable, EditCondition = "SecondRail==EPCGUtilsLoftSecondRail::PathB", EditConditionHides))
 	EPCGUtilsLoftCorrespondence Correspondence = EPCGUtilsLoftCorrespondence::ArcLength;
 
+	/** Whether the paths are treated as closed loops. From Attribute reads Is Closed Attribute Name on Path A. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
-	EPCGUtilsLoftClosure Closure = EPCGUtilsLoftClosure::FromAttribute;
+	EPCGUtilsPathClosedMode Closure = EPCGUtilsPathClosedMode::FromAttribute;
 
 	/**
 	 * Optional @Data-domain Boolean attribute on Path A marking it as a closed loop. Matches the attribute written
 	 * by DynMesh | Selection To Paths. A path that does not carry it is treated as open.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
-		meta = (PCG_Overridable, EditCondition = "Closure==EPCGUtilsLoftClosure::FromAttribute", EditConditionHides))
+		meta = (PCG_Overridable, EditCondition = "Closure==EPCGUtilsPathClosedMode::FromAttribute", EditConditionHides))
 	FName IsClosedAttributeName = TEXT("IsClosed");
 
 	// ── Surface ───────────────────────────────────────────────────────────────

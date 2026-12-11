@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Elements/PCGUtilsFractureElementBase.h"
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsFractureNoise.h"

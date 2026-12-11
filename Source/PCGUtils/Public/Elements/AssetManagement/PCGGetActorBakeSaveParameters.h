@@ -11,7 +11,7 @@
 class AActor;
 
 /** Where Write Save Parameters takes the base asset name and folder from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSaveParametersSource : uint8
 {
 	/** Use the source actor's BakeSettings property when it has one; otherwise use the node's Default Save Path and Default Base Name. */

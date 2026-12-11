@@ -28,7 +28,7 @@ namespace PCGDynMeshApplyPointsByVertexIDConstants
 	const FName PointsInputPin = TEXT("Points");
 }
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshApplyPointsVertexColorMode : uint8
 {
 	/** Overwrite all four RGBA channels from the point's built-in $Color property. */

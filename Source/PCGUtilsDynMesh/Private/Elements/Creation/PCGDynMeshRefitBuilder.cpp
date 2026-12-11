@@ -176,6 +176,17 @@ UPCGDynMeshRefitBuilderSettings::UPCGDynMeshRefitBuilderSettings()
 {
 	Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;
 }
+void UPCGDynMeshRefitBuilderSettings::PostLoad()
+{
+	Super::PostLoad();
+	const FPCGUtilsFittingOrientation Default;
+	if (Fitting.Orientation.AxisOrder != Default.AxisOrder ||
+	    Fitting.Orientation.RotationConstruction != Default.RotationConstruction)
+	{
+		Orientation = Fitting.Orientation;
+		Fitting.Orientation = Default;
+	}
+}
 TArray<FPCGPinProperties> UPCGDynMeshRefitBuilderSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins;
@@ -215,6 +226,7 @@ UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCG
 	Result->Source = Sources[0];
 	Result->Target = Targets.IsEmpty() ? nullptr : Targets[0];
 	Result->Fitting = Fitting;
+	Result->Fitting.Orientation = Orientation;
 	Result->bRetarget = bRetarget;
 	Result->bUseTargetFrame = bUseTargetFrame;
 	if (bRetarget)

@@ -32,8 +32,8 @@ bool FPCGUtilsDynMeshPainterCompositionTest::RunTest(const FString&)
 
 	UPCGDynMeshPainterFromPointsFactoryData* Brush =
 		NewObject<UPCGDynMeshPainterFromPointsFactoryData>();
-	Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
-	Brush->Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
+	Brush->Falloff.Falloff = EPCGUtilsFalloff::Smooth;
+	Brush->Reduction = EPCGUtilsBlendOperator::Max;
 	Brush->bClampValue = true;
 	FPCGUtilsDynMeshPreparedPaintPoint& Point = Brush->Points.Emplace_GetRef();
 	Point.bUseBoundsShape = false;
@@ -124,7 +124,7 @@ bool FPCGUtilsDynMeshPainterColorResolutionTest::RunTest(const FString&)
 
 	UPCGDynMeshPainterFromPointsFactoryData* Brush =
 		NewObject<UPCGDynMeshPainterFromPointsFactoryData>();
-	Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Hard;
+	Brush->Falloff.Falloff = EPCGUtilsFalloff::Hard;
 	FPCGUtilsDynMeshPreparedPaintPoint& Point = Brush->Points.Emplace_GetRef();
 	Point.bUseBoundsShape = false;
 	Point.OuterRadius = 100.0f;
@@ -174,8 +174,8 @@ bool FPCGUtilsDynMeshRadialPainterShapeTest::RunTest(const FString&)
 
 	UPCGDynMeshPainterFromPointsFactoryData* Brush =
 		NewObject<UPCGDynMeshPainterFromPointsFactoryData>();
-	Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Linear;
-	Brush->Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
+	Brush->Falloff.Falloff = EPCGUtilsFalloff::Linear;
+	Brush->Reduction = EPCGUtilsBlendOperator::Max;
 	Brush->bClampValue = true;
 	FPCGUtilsDynMeshPreparedPaintPoint& Point = Brush->Points.Emplace_GetRef();
 	Point.bUseBoundsShape = true;
@@ -208,8 +208,8 @@ bool FPCGUtilsDynMeshRadialPainterShapeTest::RunTest(const FString&)
 	TestTrue(TEXT("Samples outside the fitted ellipsoid contribute zero"),
 		FMath::IsNearlyZero(Operation->Evaluate(Sample).Scalar));
 
-	Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Hard;
-	Brush->Reduction = EPCGUtilsDynMeshPainterPointReduction::Add;
+	Brush->Falloff.Falloff = EPCGUtilsFalloff::Hard;
+	Brush->Reduction = EPCGUtilsBlendOperator::Add;
 	Point.Value = 0.75f;
 	const FPCGUtilsDynMeshPreparedPaintPoint SecondPoint = Point;
 	Brush->Points.Add(SecondPoint);
@@ -382,8 +382,8 @@ namespace PCGUtilsPainterBuilderTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = FVector::UpVector;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.DotConstant = 0.9;
 		Factory->bInvertSelection = bInvert;
 		return Factory;
@@ -395,14 +395,14 @@ namespace PCGUtilsPainterBuilderTests
 		Gradient->Axis = FVector(0.3, 0.2, 1.0).GetSafeNormal();
 		Gradient->StartDistance = -60.0f;
 		Gradient->EndDistance = 80.0f;
-		Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::World;
+		Gradient->CoordinateSpace = EPCGUtilsDynMeshSpace::World;
 		return Gradient;
 	}
 
 	UPCGDynMeshPainterFromPointsFactoryData* PainterTestBrush()
 	{
 		UPCGDynMeshPainterFromPointsFactoryData* Brush = NewObject<UPCGDynMeshPainterFromPointsFactoryData>();
-		Brush->Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
+		Brush->Falloff.Falloff = EPCGUtilsFalloff::Smooth;
 		Brush->bClampValue = true;
 		FPCGUtilsDynMeshPreparedPaintPoint& Point = Brush->Points.Emplace_GetRef();
 		Point.bUseBoundsShape = false;
@@ -430,7 +430,7 @@ namespace PCGUtilsPainterBuilderTests
 					Gradient->RangeJustify = EPCGUtilsJustifyTo::Center;
 					Gradient->StartDistance = 0.0f;
 					Gradient->EndDistance = 1.0f;
-					Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::World;
+					Gradient->CoordinateSpace = EPCGUtilsDynMeshSpace::World;
 					return Gradient;
 				} },
 			{ TEXT("Axis Gradient (bounds range, Average fit, Max)"), []

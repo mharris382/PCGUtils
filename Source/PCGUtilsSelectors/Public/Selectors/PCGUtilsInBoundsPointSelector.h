@@ -10,7 +10,7 @@
 class UPCGBasePointData;
 
 /** How a point that has bounds is tested against a bound. A point with no bounds is only its position, so all three are then the same test. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSelectorContainment : uint8
 {
 	/** The point's position is inside a bound. */

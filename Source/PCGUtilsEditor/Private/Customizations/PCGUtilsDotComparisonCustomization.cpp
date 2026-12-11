@@ -1,12 +1,12 @@
 // Copyright 2026 Timothé Lapetite and contributors
 // Released under the MIT license https://opensource.org/license/MIT/
-// Adapted for PCGUtils (FPCGUtilsDynMeshDotComparison) by Max Harris.
+// Adapted for PCGUtils (FPCGUtilsDotComparison) by Max Harris.
 
 #include "Customizations/PCGUtilsDotComparisonCustomization.h"
 
 #include "Customizations/Widgets/SPCGUtilsDotComparisonPreview.h"
 #include "DetailWidgetRow.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "IDetailChildrenBuilder.h"
 #include "PropertyHandle.h"
 #include "Widgets/Layout/SBox.h"
@@ -21,14 +21,14 @@ void FPCGUtilsDotComparisonCustomization::CustomizeHeader(
 	FDetailWidgetRow& HeaderRow,
 	IPropertyTypeCustomizationUtils& CustomizationUtils)
 {
-	DomainHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, Domain));
-	ComparisonHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, Comparison));
-	UnsignedHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, bUnsignedComparison));
-	DotConstantHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, DotConstant));
-	DotToleranceHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, DotTolerance));
-	DegreesConstantHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, DegreesConstant));
-	DegreesToleranceHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, DegreesTolerance));
-	ThresholdInputHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshDotComparison, ThresholdInput));
+	DomainHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, Domain));
+	ComparisonHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, Comparison));
+	UnsignedHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, bUnsignedComparison));
+	DotConstantHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, DotConstant));
+	DotToleranceHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, DotTolerance));
+	DegreesConstantHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, DegreesConstant));
+	DegreesToleranceHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, DegreesTolerance));
+	ThresholdInputHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FPCGUtilsDotComparison, ThresholdInput));
 
 	HeaderRow.NameContent()
 	[
@@ -50,14 +50,14 @@ void FPCGUtilsDotComparisonCustomization::CustomizeChildren(
 		.HAlign(HAlign_Center)
 		[
 			SAssignNew(PreviewWidget, SPCGUtilsDotComparisonPreview)
-			.Comparison_Lambda([this]() -> EPCGUtilsDynMeshDistanceComparison
+			.Comparison_Lambda([this]() -> EPCGUtilsComparison
 			{
 				uint8 Value = 0;
 				if (ComparisonHandle.IsValid())
 				{
 					ComparisonHandle->GetValue(Value);
 				}
-				return static_cast<EPCGUtilsDynMeshDistanceComparison>(Value);
+				return static_cast<EPCGUtilsComparison>(Value);
 			})
 			.bUnsigned_Lambda([this]() -> bool { return IsUnsigned(); })
 			.ComparisonThreshold_Lambda([this]() -> double { return GetComparisonThreshold(); })
@@ -105,7 +105,7 @@ bool FPCGUtilsDotComparisonCustomization::IsDegrees() const
 	{
 		DomainHandle->GetValue(Value);
 	}
-	return static_cast<EPCGUtilsDynMeshAngularDomain>(Value) == EPCGUtilsDynMeshAngularDomain::Degrees;
+	return static_cast<EPCGUtilsAngularDomain>(Value) == EPCGUtilsAngularDomain::Degrees;
 }
 
 bool FPCGUtilsDotComparisonCustomization::IsUnsigned() const
@@ -167,5 +167,5 @@ bool FPCGUtilsDotComparisonCustomization::IsAttributeMode() const
 	{
 		ThresholdInputHandle->GetValue(Value);
 	}
-	return static_cast<EPCGUtilsDynMeshInputValueType>(Value) != EPCGUtilsDynMeshInputValueType::Constant;
+	return static_cast<EPCGUtilsPointInputValueType>(Value) != EPCGUtilsPointInputValueType::Constant;
 }

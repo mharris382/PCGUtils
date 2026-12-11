@@ -17,7 +17,7 @@ namespace PCGTraceSurfacePathConstants
 }
 
 /** Which axis of a seed point's transform supplies the trace direction. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTraceDirectionAxis : uint8
 {
 	Forward UMETA(DisplayName = "Forward (+X)"),

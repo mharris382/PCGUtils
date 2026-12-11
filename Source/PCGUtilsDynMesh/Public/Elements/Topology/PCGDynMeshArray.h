@@ -18,7 +18,7 @@ namespace PCGDynMeshArrayConstants
 	inline const FName BoundsInputPin = TEXT("Bounds");
 }
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshArrayMode : uint8
 {
 	/** Blender-style fixed count using Relative Offset and Constant Offset. Count includes the source copy. */

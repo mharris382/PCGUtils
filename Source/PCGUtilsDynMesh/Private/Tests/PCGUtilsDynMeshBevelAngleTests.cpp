@@ -96,7 +96,7 @@ bool FPCGDynMeshFaceAnglePredicateTest::RunTest(const FString&)
 		TestEqual(FString::Printf(TEXT("Face turn %.0f degrees"), Angle), PCGUtilsDynMeshFaceAngles::TestEdge(M, M.FindEdge(0, 1), Comparison, Threshold), Angle >= 45 && Angle <= 135);
 		TestFalse(TEXT("Open boundary has no face-angle pair"), PCGUtilsDynMeshFaceAngles::TestEdge(M, M.FindEdge(1, 2), Comparison, Threshold));
 	}
-	Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+	Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 	const auto* Flat = Fold(0);
 	TestTrue(TEXT("Opposite comparison selects coplanar faces"), PCGUtilsDynMeshFaceAngles::TestEdge(Mesh(Flat), Mesh(Flat).FindEdge(0, 1), Comparison, Threshold));
 	Comparison = PCGUtilsDynMeshFaceAngles::MakeDefaultComparison(); Comparison.bUnsignedComparison = true;
@@ -154,7 +154,7 @@ bool FPCGDynMeshBevelAngleIntegrationTest::RunTest(const FString&)
 	// Explicit signed comparisons still support thresholds beyond 90 degrees.
 	Settings->FaceAngleComparison.bUnsignedComparison = false;
 	SetThreshold(Data, 120);
-	Settings->FaceAngleComparison.ThresholdInput = EPCGUtilsDynMeshInputValueType::Attribute;
+	Settings->FaceAngleComparison.ThresholdInput = EPCGUtilsPointInputValueType::Attribute;
 	TestFalse(TEXT("Attribute threshold requires realized geometry"), Settings->SupportsDeferredBuilderProcessing());
 	const auto* TooShallow = Cast<UPCGDynamicMeshSelectionData>(Output(Run(Settings, { { TEXT("Mesh"), EdgeSelection(Data, SharpEdge) } }), TEXT("Out")));
 	if (!TestNotNull(TEXT("Per-mesh angle attribute resolves"), TooShallow)) { return false; }

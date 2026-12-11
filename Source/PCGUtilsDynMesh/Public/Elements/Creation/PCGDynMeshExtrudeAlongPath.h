@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Data/PCGUtilsDynMeshIdentity.h"
 #include "Details/PCGUtilsInputShorthands.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
 #include "PCGUtilsSettingsCategories.h"
 
@@ -21,7 +22,7 @@ namespace PCGDynMeshExtrudeAlongPathConstants
 }
 
 /** What is swept along each path. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeAlongPathSource : uint8
 {
 	/** A 2D shape from the Profile pin, placed at every path point and bridged, like Blender's Curve to Mesh. */
@@ -31,7 +32,7 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathSource : uint8
 };
 
 /** How Width and Height size the cross-section. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeAlongPathSizing : uint8
 {
 	/** The cross-section's bounds are scaled to Width x Height, about its origin. */
@@ -40,20 +41,8 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathSizing : uint8
 	KeepSize UMETA(DisplayName = "Keep Mesh Size")
 };
 
-/** The axis of the source mesh that runs along the path. */
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshExtrudeAlongPathAxis : uint8
-{
-	/** X runs along the path, Y is right, Z is up. */
-	X,
-	/** Y runs along the path, -X is right, Z is up. */
-	Y,
-	/** Z runs along the path, Y is right, -X is up. */
-	Z
-};
-
 /** How each cross-section is turned. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeAlongPathOrientation : uint8
 {
 	/** The cross-section faces along the path; each point's up axis rolls it. */
@@ -63,7 +52,7 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathOrientation : uint8
 };
 
 /** How the cross-section is placed where the path turns. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeAlongPathCornerMode : uint8
 {
 	/**
@@ -139,10 +128,14 @@ public:
 		meta = (PCG_Overridable, EditCondition = "Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh", EditConditionHides))
 	FPCGUtilsInputShorthandStaticMesh StaticMesh;
 
-	/** The mesh axis that runs along the path. Its bounds min sits at a segment's start and its bounds max at the end. */
+	/**
+	 * The mesh axis that runs along the path. Its bounds min sits at a segment's start and its bounds max at the end.
+	 * X: X runs along the path, Y is right, Z is up. Y: Y runs along the path, -X is right, Z is up. Z: Z runs along
+	 * the path, Y is right, -X is up.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh", EditConditionHides))
-	EPCGUtilsDynMeshExtrudeAlongPathAxis ForwardAxis = EPCGUtilsDynMeshExtrudeAlongPathAxis::X;
+	EPCGUtilsAxis ForwardAxis = EPCGUtilsAxis::X;
 
 	// ── Size ──────────────────────────────────────────────────────────────────
 

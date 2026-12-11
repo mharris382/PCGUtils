@@ -7,14 +7,14 @@
 
 #include "PCGGeometryCollectionSelectRandom.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionRandomSelectionMode : uint8
 {
 	Percentage,
 	BoneCount UMETA(DisplayName="Bone Count")
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionRandomSelectionDomain : uint8
 {
 	Pieces,

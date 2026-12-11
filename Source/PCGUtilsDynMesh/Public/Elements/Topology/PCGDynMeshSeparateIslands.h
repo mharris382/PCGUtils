@@ -21,7 +21,7 @@ namespace PCGDynMeshSeparateIslandsConstants
 }
 
 /** What joins two triangles into the same island. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshIslandConnectivity : uint8
 {
 	/** Triangles that share a vertex are one island. Matches Blender's Separate by Loose Parts. */

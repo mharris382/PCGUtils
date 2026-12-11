@@ -23,21 +23,6 @@ namespace
 		FVector BoundsMax = FVector::ZeroVector;
 	};
 
-	double MeasureDistance(const FVector& A, const FVector& B, EPCGUtilsDynMeshDistanceMetric Metric)
-	{
-		const FVector Delta = (A - B).GetAbs();
-		switch (Metric)
-		{
-		case EPCGUtilsDynMeshDistanceMetric::Manhattan:
-			return Delta.X + Delta.Y + Delta.Z;
-		case EPCGUtilsDynMeshDistanceMetric::Chebyshev:
-			return FMath::Max3(Delta.X, Delta.Y, Delta.Z);
-		case EPCGUtilsDynMeshDistanceMetric::Euclidean:
-		default:
-			return Delta.Length();
-		}
-	}
-
 	FVector ClosestBoxSurfacePoint(const FDistanceTarget& Target, const FVector& Probe, bool bOverlapIsZero)
 	{
 		FVector LocalProbe = Target.Transform.InverseTransformPosition(Probe);
@@ -111,7 +96,7 @@ namespace
 				{
 					const FVector BoundsMin = BoundsMins[PointIndex];
 					const FVector BoundsMax = BoundsMaxs[PointIndex];
-					if (Factory->TargetDistanceMode != EPCGUtilsDynMeshTargetDistanceMode::Center &&
+					if (Factory->TargetDistanceMode != EPCGUtilsDistanceShape::Center &&
 						(BoundsMax.X < BoundsMin.X || BoundsMax.Y < BoundsMin.Y || BoundsMax.Z < BoundsMin.Z))
 					{
 						++InvalidPointCount;
@@ -155,7 +140,7 @@ namespace
 				BestDistance = FMath::Min(BestDistance, GetDistanceToTarget(Probe, Target));
 			}
 
-			return PCGUtilsDynMeshSelectionComparison::Compare(
+			return PCGUtilsComparison::Compare(
 				BestDistance, Threshold, Tolerance, Factory->Comparison);
 		}
 
@@ -191,7 +176,7 @@ namespace
 			FVector TargetPosition = Target.Transform.GetLocation();
 			switch (Factory->TargetDistanceMode)
 			{
-			case EPCGUtilsDynMeshTargetDistanceMode::SphereBounds:
+			case EPCGUtilsDistanceShape::SphereBounds:
 			{
 				const FVector ScaledExtents = ((Target.BoundsMax - Target.BoundsMin) * 0.5) *
 					Target.Transform.GetScale3D().GetAbs();
@@ -207,15 +192,15 @@ namespace
 				TargetPosition += Direction * Radius;
 				break;
 			}
-			case EPCGUtilsDynMeshTargetDistanceMode::BoxBounds:
+			case EPCGUtilsDistanceShape::BoxBounds:
 				TargetPosition = ClosestBoxSurfacePoint(Target, Probe, Factory->bOverlapIsZero);
 				break;
-			case EPCGUtilsDynMeshTargetDistanceMode::Center:
+			case EPCGUtilsDistanceShape::Center:
 			default:
 				break;
 			}
 
-			return MeasureDistance(Probe, TargetPosition, Factory->DistanceMetric);
+			return PCGUtilsDistance::MetricLength(Factory->DistanceMetric, Probe - TargetPosition);
 		}
 
 		TObjectPtr<const UPCGDynMeshDistanceSelectionFactoryData> Factory;
@@ -276,7 +261,7 @@ FText UPCGDynMeshDistanceSelectionFactoryProviderSettings::GetNodeTooltipText() 
 FString UPCGDynMeshDistanceSelectionFactoryProviderSettings::GetAdditionalTitleInformation() const
 {
 	return FString::Printf(TEXT("Distance %s %.3f"),
-		PCGUtilsDynMeshSelectionComparison::GetOperator(Comparison), DistanceThreshold);
+		PCGUtilsComparison::GetOperator(Comparison), DistanceThreshold);
 }
 #endif
 

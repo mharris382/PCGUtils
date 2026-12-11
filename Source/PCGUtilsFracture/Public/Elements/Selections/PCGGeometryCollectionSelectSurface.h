@@ -7,14 +7,14 @@
 
 #include "PCGGeometryCollectionSelectSurface.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionSurfaceClass : uint8
 {
 	Exterior,
 	Interior
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionSurfaceMatch : uint8
 {
 	/** At least one face has the requested surface class. */

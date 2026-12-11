@@ -1,6 +1,6 @@
 // Copyright 2026 Timothé Lapetite and contributors
 // Released under the MIT license https://opensource.org/license/MIT/
-// Adapted for PCGUtils (FPCGUtilsDynMeshDotComparison) by Max Harris.
+// Adapted for PCGUtils (FPCGUtilsDotComparison) by Max Harris.
 
 #pragma once
 
@@ -9,7 +9,7 @@
 class SPCGUtilsDotComparisonPreview;
 
 /**
- * Details customization for FPCGUtilsDynMeshDotComparison: an arc showing which directions pass, above the
+ * Details customization for FPCGUtilsDotComparison: an arc showing which directions pass, above the
  * ordinary property rows.
  */
 class FPCGUtilsDotComparisonCustomization : public IPropertyTypeCustomization
@@ -39,10 +39,10 @@ private:
 
 	TSharedPtr<SPCGUtilsDotComparisonPreview> PreviewWidget;
 
-	/** The threshold in the space the comparison is made in, as FPCGUtilsDynMeshDotComparison::Test does. */
+	/** The threshold in the space the comparison is made in, as FPCGUtilsDotComparison::Test does. */
 	double GetComparisonThreshold() const;
 
-	/** The tolerance in that same space, as FPCGUtilsDynMeshDotComparison::GetComparisonTolerance does. */
+	/** The tolerance in that same space, as FPCGUtilsDotComparison::GetComparisonTolerance does. */
 	double GetComparisonTolerance() const;
 
 	/** Whether the threshold comes from an attribute, leaving no constant to draw. */

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Modifiers/PCGUtilsComponentModifier.h"
 #include "PCGUtilsArrayModifier.generated.h"
 
@@ -24,14 +25,6 @@ enum class EPCGUtilsArrayFit : uint8
 	FixedCount,
 	/** As many copies as fit in Length, measured from the start of the first copy to the start of the last (Blender's Fit Length). */
 	FitLength,
-};
-
-UENUM(BlueprintType)
-enum class EPCGUtilsModifierAxis : uint8
-{
-	X,
-	Y,
-	Z,
 };
 
 /**
@@ -97,7 +90,7 @@ public:
 
 	/** Component-space axis the copies turn around. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Circle", meta=(EditCondition="Mode == EPCGUtilsArrayMode::Circle", EditConditionHides))
-	EPCGUtilsModifierAxis CircleAxis = EPCGUtilsModifierAxis::Z;
+	EPCGUtilsAxis CircleAxis = EPCGUtilsAxis::Z;
 
 	/** Angle the copies span. At 360 (or more) the copies divide the ring evenly with no duplicate at the seam; less spreads them from the original to the last copy inclusive. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Circle", meta=(EditCondition="Mode == EPCGUtilsArrayMode::Circle", EditConditionHides, Units="deg", UIMin="-360", UIMax="360"))
@@ -149,5 +142,5 @@ public:
 
 	int32 ComputeCount(const FVector& BoundsSize, const FPCGUtilsModifierContext* Context) const;
 
-	static FVector AxisVector(EPCGUtilsModifierAxis Axis);
+	static FVector AxisVector(EPCGUtilsAxis Axis);
 };

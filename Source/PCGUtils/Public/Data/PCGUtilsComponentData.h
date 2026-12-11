@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "OverrideGraphs.h"
 #include "UObject/ObjectMacros.h"
 #include "Metadata/PCGMetadata.h"
@@ -183,13 +184,6 @@ struct PCGUTILS_API FPointComponentData
 	FLinearColor GetPointColor() const { return bSetPointColor ? PointColor : FLinearColor::White; }
 };
 
-UENUM(BlueprintType)
-enum class EPCGUtilsPointMetadataDomain : uint8
-{
-	Data,
-	Elements
-};
-
 USTRUCT(BlueprintType)
 struct PCGUTILS_API FGetPointElementSettingsConfiguration
 {
@@ -205,8 +199,8 @@ struct PCGUTILS_API FGetPointElementSettingsConfiguration
 	FName MarkerNameAttributeName = TEXT("MarkerName");
 
 	/** Domain used for per-point attributes. Process Point Graph is always written to @Data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output")
-	EPCGUtilsPointMetadataDomain AttributeDomain = EPCGUtilsPointMetadataDomain::Elements;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(ValidEnumValues="Data, Elements"))
+	EPCGUtilsMetadataDomain AttributeDomain = EPCGUtilsMetadataDomain::Elements;
 
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (InlineEditConditionToggle))

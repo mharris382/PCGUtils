@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGUtilsDynMeshTopologyProcessBase.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "Geometry/PCGUtilsDynMeshAmountClampTypes.h"
+#include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGBevelEdges.generated.h"
@@ -79,7 +80,34 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable,
 		EditCondition="bFilterByFaceAngle", EditConditionHides, DisplayName="Face Normal Comparison"))
-	FPCGUtilsDynMeshDotComparison FaceAngleComparison;
+	FPCGUtilsDotComparison FaceAngleComparison;
+
+	/**
+	 * Remove selected edges too short to take the requested bevel, before Clamp Overlap runs, so a few short edges no
+	 * longer make the clamp shrink the bevel at their corners (or across their island or the whole mesh in Selection
+	 * Island / Whole Mesh). Length is measured along each run of selected edges, the span the bevel turns into one strip:
+	 * a run continues through vertices where exactly two selected edges meet and stops where a corner forms (one or three
+	 * or more selected edges, or a PolyGroup corner). A finely tessellated rim or an edge split in two therefore counts
+	 * as one long edge, and closed loops are never removed. Applied after Filter By Face Angle and Vertex Scale. Off by
+	 * default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable))
+	bool bFilterByEdgeLength = false;
+
+	/**
+	 * A run is kept when its length is at least this factor times the bevel distance at its two ends (their mean, so each
+	 * end's own Vertex Scale distance counts; Bevel Distance when Vertex Scale is off). Default 2: the bevel insets the run
+	 * from both ends, so a run shorter than about twice the distance cannot hold it. Raise it for acute corners, whose
+	 * bevel reaches further along the edge. 0 keeps every run. Must not be negative.
+	 *
+	 * @Data mode reads one value per input from the input's @Data domain: a number (Integer32, Integer64, Float or
+	 * Double) of 0 or more. The @Data. prefix is optional on DynMesh data. Required on every input while Filter By Edge
+	 * Length is on: an input without it, with a non-numeric value, or with a negative value fails with an error and is
+	 * skipped; the constant is never used as a fallback. Builder inputs are refused in @Data mode.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Filtering", meta=(PCG_Overridable,
+		EditCondition="bFilterByEdgeLength", EditConditionHides, DisplayName="Minimum Length Factor"))
+	FPCGUtilsInputShorthandDoubleAbs MinimumEdgeLengthFactor;
 
 	/** Number of edge loops added along the bevel faces. 0 produces a single planar chamfer face per edge - eg for a golf ramp rather than a rounded decorative bevel. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0"))
@@ -99,6 +127,18 @@ public:
 	int32 SetMaterialID = 0;
 
 	/**
+	 * Varies Bevel Distance per edge endpoint: the bevel geometry generated from each endpoint moves Bevel Distance
+	 * combined (Apply Mode) with that vertex's value (Multiply: Distance x value), so a bevel can taper along an edge.
+	 * Only the selected edges' endpoints are evaluated. An endpoint whose distance is 0 or less (weight 0) cannot be
+	 * beveled: its incident selected edges are omitted, with a warning, as Clamp Overlap omits unusable endpoints. With
+	 * Clamp Overlap on, Per Vertex reduces each endpoint from its own distance; Selection Island and Whole Mesh shrink
+	 * the requested profile by one factor. Off by default. A Painter source refuses Builders. See
+	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
+
+	/**
 	 * Beveling is defined on edges. Declaring that here lets the shared resolver convert any incoming
 	 * selection domain (and any Selector's evaluation domain) to edges, instead of erroring on a triangle
 	 * selection - which is what the module's domain-agnostic pin contract requires, and what makes a
@@ -112,16 +152,36 @@ public:
 
 	/** A Builder carries no @Data until realized; distance, enabled minimum and angle thresholds must be constants. */
 	virtual bool SupportsDeferredBuilderProcessing() const override
-	{ return BevelDistance.IsConstant() && (!bClampOverlap || MinimumBevelDistance.IsConstant()) && (!bFilterByFaceAngle || FaceAngleComparison.ThresholdInput == EPCGUtilsDynMeshInputValueType::Constant); }
+	{ return BevelDistance.IsConstant() && (!bClampOverlap || MinimumBevelDistance.IsConstant()) && (!bFilterByEdgeLength || MinimumEdgeLengthFactor.IsConstant()) && (!bFilterByFaceAngle || FaceAngleComparison.ThresholdInput == EPCGUtilsPointInputValueType::Constant) && Super::SupportsDeferredBuilderProcessing(); }
 	virtual FText GetBuilderInputRejectionReason() const override;
 
-	/** The new faces the bevel made (region value 1). */
+	/** Opts in to per-endpoint Bevel Distance: the base adds the Painter pin, refuses Builders and resolves it. */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
+
+	/** Every new face the bevel made: the strips along the edges and the corner patches (region values 1 and 2). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Faces"))
 	FPCGUtilsDynMeshSelectorOutputSettings BevelFacesOutput;
 
-	/** The border of the bevel: the edges between the new faces and the rest, plus their open edges. Both rails together. */
+	/**
+	 * The border of the bevel: the edges between the new faces and the rest, plus their open edges. Both rails together.
+	 * Houdini PolyBevel calls these edges the offset group.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Border"))
 	FPCGUtilsDynMeshSelectorOutputSettings BevelBorderOutput;
+
+	/**
+	 * The corner patches: the faces filling each vertex where three or more beveled edges meet, such as the triangles at
+	 * a box's corners (region value 2). Houdini PolyBevel's point fillet group.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Point Fillet"))
+	FPCGUtilsDynMeshSelectorOutputSettings PointFilletOutput;
+
+	/**
+	 * The strips along the beveled edges, including the faces that close a strip where it ends at a vertex with no other
+	 * beveled edge (region value 1). Houdini PolyBevel's edge fillet group.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Edge Fillet"))
+	FPCGUtilsDynMeshSelectorOutputSettings EdgeFilletOutput;
 
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
 	virtual bool SupportsInlineTransform() const override { return true; }
@@ -152,8 +212,12 @@ public:
 	bool bClampOverlap = true;
 	EPCGUtilsDynMeshAmountClampMode ClampMode = EPCGUtilsDynMeshAmountClampMode::Regional;
 	bool bFilterByFaceAngle = false;
-	FPCGUtilsDynMeshDotComparison FaceAngleComparison;
+	FPCGUtilsDotComparison FaceAngleComparison;
 	double FaceAngleThresholdDot = 1.0;
+	bool bFilterByEdgeLength = false;
+	/** Per-input source of the factor; in @Data mode Execute resolves it into MinimumEdgeLengthFactor on a local copy. */
+	FPCGUtilsInputShorthandDoubleAbs MinimumEdgeLengthFactorInput;
+	double MinimumEdgeLengthFactor = 2.0;
 	int32 Subdivisions = 0;
 	float RoundWeight = 1.0f;
 	bool bInferMaterialID = false;
@@ -165,16 +229,21 @@ public:
 protected:
 	virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh,
 		const UE::Geometry::FGeometrySelection* Selection, TArray<int32>& OutResultTriangles) const override;
-	/** Bevel Faces are the result faces. */
+	/** Every new face is a result face; edge strips are region value 1 (primary), corner patches value 2 (secondary). */
 	virtual bool ApplyPass(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
-		const FPCGUtilsDynMeshTopologyPass& Pass, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override
-	{
-		const bool bOk = Apply(Mesh, Selection, OutResult.ResultTriangles);
-		OutResult.PrimaryTriangles = OutResult.ResultTriangles;
-		return bOk;
-	}
+		const FPCGUtilsDynMeshTopologyPass& Pass, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override;
 
 private:
+	/** Apply, also reporting which of OutResultTriangles are corner patches (the rest are edge strips). */
+	bool ApplyBevel(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+		TArray<int32>& OutResultTriangles, TArray<int32>& OutCornerTriangles) const;
+	/** Only on Execute's copy: selected edges removed by Filter By Edge Length, and how many edges the filter saw. */
+	int32* InvocationShortEdges = nullptr;
+	int32* InvocationLengthTestedEdges = nullptr;
 	/** Only set on Execute's stack-local operation copy, never on the shared captured operation. */
 	PCGUtilsDynMeshAmountClamp::FResult* InvocationClampResult = nullptr;
+	/** Only on Execute's copy, with Vertex Scale: the invocation its values are evaluated for. */
+	const FPCGUtilsDynMeshProcessInvocation* VertexScaleInvocation = nullptr;
+	/** Only on Execute's copy: selected edges omitted because an endpoint's scaled distance was 0 or less. */
+	int32* InvocationZeroWeightEdges = nullptr;
 };

@@ -46,13 +46,13 @@ bool FPCGSelectInPointBoundsElement::ComputeMatchSelection(const UPCGDynamicMesh
 
 	switch (Settings->ElementType)
 	{
-	case EPCGDynMeshBoundsSelectionElementType::Vertex:
+	case EPCGUtilsDynMeshSelectionElementType::Vertex:
 		OutSelection.InitializeTypes(EGeometryElementType::Vertex, EGeometryTopologyType::Triangle);
 		break;
-	case EPCGDynMeshBoundsSelectionElementType::Edge:
+	case EPCGUtilsDynMeshSelectionElementType::Edge:
 		OutSelection.InitializeTypes(EGeometryElementType::Edge, EGeometryTopologyType::Triangle);
 		break;
-	case EPCGDynMeshBoundsSelectionElementType::Triangle:
+	case EPCGUtilsDynMeshSelectionElementType::Triangle:
 	default:
 		OutSelection.InitializeTypes(EGeometryElementType::Face, EGeometryTopologyType::Triangle);
 		break;
@@ -64,13 +64,13 @@ bool FPCGSelectInPointBoundsElement::ComputeMatchSelection(const UPCGDynamicMesh
 	{
 		switch (Settings->ElementType)
 		{
-		case EPCGDynMeshBoundsSelectionElementType::Vertex:
+		case EPCGUtilsDynMeshSelectionElementType::Vertex:
 			Candidates.ProcessVertices([&RestrictedCandidateIDs](int32 VertexID) { RestrictedCandidateIDs.Add(VertexID); });
 			break;
-		case EPCGDynMeshBoundsSelectionElementType::Edge:
+		case EPCGUtilsDynMeshSelectionElementType::Edge:
 			Candidates.ProcessEdges([&RestrictedCandidateIDs](int32 EdgeID) { RestrictedCandidateIDs.Add(EdgeID); });
 			break;
-		case EPCGDynMeshBoundsSelectionElementType::Triangle:
+		case EPCGUtilsDynMeshSelectionElementType::Triangle:
 		default:
 			Candidates.ProcessTriangles([&RestrictedCandidateIDs](int32 TriangleID) { RestrictedCandidateIDs.Add(TriangleID); });
 			break;
@@ -128,7 +128,7 @@ bool FPCGSelectInPointBoundsElement::ComputeMatchSelection(const UPCGDynamicMesh
 				return LocalBounds.IsInsideOrOn(LocalPos);
 			};
 
-			if (Settings->ElementType == EPCGDynMeshBoundsSelectionElementType::Vertex)
+			if (Settings->ElementType == EPCGUtilsDynMeshSelectionElementType::Vertex)
 			{
 				TSet<int32> CandidateVertices;
 				for (const int32 TriangleID : CandidateTriangles)
@@ -150,7 +150,7 @@ bool FPCGSelectInPointBoundsElement::ComputeMatchSelection(const UPCGDynamicMesh
 					}
 				}
 			}
-			else if (Settings->ElementType == EPCGDynMeshBoundsSelectionElementType::Edge)
+			else if (Settings->ElementType == EPCGUtilsDynMeshSelectionElementType::Edge)
 			{
 				TSet<int32> CandidateEdges;
 				for (const int32 TriangleID : CandidateTriangles)

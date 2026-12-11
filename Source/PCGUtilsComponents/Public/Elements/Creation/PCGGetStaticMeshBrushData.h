@@ -9,7 +9,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGGetStaticMeshBrushData.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsStaticMeshBrushSource : uint8
 {
 	/** Per actor: its combined mesh when it has a Static Mesh Brush Combiner Component, otherwise each brush on its own. Never both. */

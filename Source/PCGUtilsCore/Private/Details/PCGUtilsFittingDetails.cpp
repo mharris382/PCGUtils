@@ -1,7 +1,7 @@
 // Copyright Max Harris
 // Fitting/alignment structures adapted from PCGExtendedToolkit, Copyright 2026 Timothe Lapetite and contributors (MIT).
 
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 
 #include "Serialization/ArchiveCrc32.h"
 

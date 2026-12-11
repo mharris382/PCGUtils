@@ -33,7 +33,7 @@ namespace PCGVoxelCellPropertiesPrivate
 	}
 
 	/** Normalized sum of directions, or zero when they cancel out; rotated into world space when asked. */
-	FVector DirectionOf(const FIntVector& Sum, EPCGVoxelDirectionSpace Space, const FTransform& GridToWorld)
+	FVector DirectionOf(const FIntVector& Sum, EPCGVoxelSpace Space, const FTransform& GridToWorld)
 	{
 		FVector Direction(Sum);
 		if (Direction.IsNearlyZero())
@@ -41,7 +41,7 @@ namespace PCGVoxelCellPropertiesPrivate
 			return FVector::ZeroVector;
 		}
 		Direction.Normalize();
-		return Space == EPCGVoxelDirectionSpace::World ? GridToWorld.TransformVectorNoScale(Direction) : Direction;
+		return Space == EPCGVoxelSpace::World ? GridToWorld.TransformVectorNoScale(Direction) : Direction;
 	}
 }
 

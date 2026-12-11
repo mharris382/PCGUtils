@@ -2,7 +2,7 @@
 // Dot comparison settings adapted from PCGExtendedToolkit (FPCGExDotComparisonDetails),
 // Copyright 2026 Timothe Lapetite and contributors (MIT).
 
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
 #include "Metadata/Accessors/PCGAttributeAccessorHelpers.h"
@@ -10,39 +10,39 @@
 #include "PCGData.h"
 #include "Serialization/ArchiveCrc32.h"
 
-#define LOCTEXT_NAMESPACE "PCGUtilsDynMeshDotComparison"
+#define LOCTEXT_NAMESPACE "PCGUtilsDotComparison"
 
-FPCGUtilsDynMeshDotComparison::FPCGUtilsDynMeshDotComparison()
+FPCGUtilsDotComparison::FPCGUtilsDotComparison()
 {
 	ThresholdAttribute.SetAttributeName(TEXT("NormalThreshold"));
 }
 
-double FPCGUtilsDynMeshDotComparison::GetConstantDot() const
+double FPCGUtilsDotComparison::GetConstantDot() const
 {
-	return Domain == EPCGUtilsDynMeshAngularDomain::Degrees
+	return Domain == EPCGUtilsAngularDomain::Degrees
 		? FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(DegreesConstant, 0.0, 180.0)))
 		: FMath::Clamp(DotConstant, -1.0, 1.0);
 }
 
-double FPCGUtilsDynMeshDotComparison::GetComparisonTolerance() const
+double FPCGUtilsDotComparison::GetComparisonTolerance() const
 {
 	// Tolerances are widths. An angular width maps to the dot span 1 - cos(width). A signed comparison is made
 	// after the (1 + x) / 2 remap, which halves every span.
-	const double Width = Domain == EPCGUtilsDynMeshAngularDomain::Degrees
+	const double Width = Domain == EPCGUtilsAngularDomain::Degrees
 		? 1.0 - FMath::Cos(FMath::DegreesToRadians(DegreesTolerance))
 		: FMath::Abs(DotTolerance);
 	return bUnsignedComparison ? Width : Width * 0.5;
 }
 
-bool FPCGUtilsDynMeshDotComparison::Test(double Dot, double ThresholdDot) const
+bool FPCGUtilsDotComparison::Test(double Dot, double ThresholdDot) const
 {
 	const double Tolerance = GetComparisonTolerance();
 	return bUnsignedComparison
-		? PCGUtilsDynMeshSelectionComparison::Compare(FMath::Abs(Dot), FMath::Abs(ThresholdDot), Tolerance, Comparison)
-		: PCGUtilsDynMeshSelectionComparison::Compare((1.0 + Dot) * 0.5, (1.0 + ThresholdDot) * 0.5, Tolerance, Comparison);
+		? PCGUtilsComparison::Compare(FMath::Abs(Dot), FMath::Abs(ThresholdDot), Tolerance, Comparison)
+		: PCGUtilsComparison::Compare((1.0 + Dot) * 0.5, (1.0 + ThresholdDot) * 0.5, Tolerance, Comparison);
 }
 
-bool FPCGUtilsDynMeshDotComparison::ResolveThresholds(
+bool FPCGUtilsDotComparison::ResolveThresholds(
 	const UPCGData* Data, int32 Count, TArray<double>& OutThresholdDots, FText& OutError) const
 {
 	OutThresholdDots.Reset();
@@ -50,7 +50,7 @@ bool FPCGUtilsDynMeshDotComparison::ResolveThresholds(
 	{
 		return true;
 	}
-	if (ThresholdInput == EPCGUtilsDynMeshInputValueType::Constant)
+	if (ThresholdInput == EPCGUtilsPointInputValueType::Constant)
 	{
 		OutThresholdDots.Init(GetConstantDot(), Count);
 		return true;
@@ -97,7 +97,7 @@ bool FPCGUtilsDynMeshDotComparison::ResolveThresholds(
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const double Value = Raw[NumValues == 1 ? 0 : Index];
-		if (Domain == EPCGUtilsDynMeshAngularDomain::Degrees)
+		if (Domain == EPCGUtilsAngularDomain::Degrees)
 		{
 			if (!(Value >= 0.0 && Value <= 180.0))
 			{
@@ -123,7 +123,7 @@ bool FPCGUtilsDynMeshDotComparison::ResolveThresholds(
 	return true;
 }
 
-void FPCGUtilsDynMeshDotComparison::AddToCrc(FArchiveCrc32& Ar) const
+void FPCGUtilsDotComparison::AddToCrc(FArchiveCrc32& Ar) const
 {
 	uint8 DomainValue = static_cast<uint8>(Domain);
 	uint8 ComparisonValue = static_cast<uint8>(Comparison);

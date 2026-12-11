@@ -36,7 +36,7 @@ struct PCGUTILSDYNMESH_API FPCGDynMeshToPointsUVChannel
 };
 
 /** Which mesh element DynMesh | To Points makes a point for. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshToPointsMode : uint8
 {
 	/** One point per vertex, in vertex ID order. */

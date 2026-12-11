@@ -294,7 +294,7 @@ bool FPCGUtilsDynMeshProjectUVsFromBoundsTest::RunTest(const FString&)
 	UPCGDynMeshProjectUVsFromBoundsSettings* Settings = NewObject<UPCGDynMeshProjectUVsFromBoundsSettings>();
 	Settings->BoundsSource = EPCGUtilsDynMeshProjectionBounds::Custom;
 	Settings->CustomBounds = FBox(FVector(0, 0, -10), FVector(400, 200, 10));
-	Settings->Space = EPCGUtilsDynMeshProjectionSpace::Mesh;
+	Settings->Space = EPCGUtilsDynMeshSpace::MeshLocal;
 
 	// A 100 cm grid at (100, 50): its corners map to known places in the 400 x 200 box.
 	const TArray<FPCGTaggedData> Outputs = Run(Settings, MakeGrid(100.0, FVector(100, 50, 0)));
@@ -322,7 +322,7 @@ bool FPCGUtilsDynMeshProjectUVsFromBoundsTest::RunTest(const FString&)
 
 	// Square grows the short side about its centre; Padding grows every side.
 	const FBox Squared = FPCGUtilsDynMeshProjectUVsFromBoundsOperation::FinalBox(FBox(FVector(0, 0, 0), FVector(400, 200, 10)), 10.0, true,
-		EPCGUtilsDynMeshBoundsProjection::Planar, EPCGUtilsDynMeshProjectionAxis::Z);
+		EPCGUtilsDynMeshBoundsProjection::Planar, EPCGUtilsAxis::Z);
 	TestTrue(TEXT("Padding then Square give a 420 cm square centred on the box"),
 		Squared.Min.Equals(FVector(-10, -110, -10)) && Squared.Max.Equals(FVector(410, 310, 20)));
 

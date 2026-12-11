@@ -17,7 +17,7 @@
  * either be a duplicate of UniformLaplacian or require reimplementing cotangent-weight Laplacian smoothing from
  * scratch, which is out of scope for this element.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynamicMeshSmoothingMethod : uint8
 {
 	/** One-ring centroid Laplacian smoothing, delegated directly to GeometryScript's ApplyIterativeSmoothingToMesh. Simple and fast, but shrinks the mesh as iterations/strength increase. */

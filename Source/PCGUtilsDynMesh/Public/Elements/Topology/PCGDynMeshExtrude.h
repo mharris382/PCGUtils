@@ -10,7 +10,7 @@
 #include "PCGDynMeshExtrude.generated.h"
 
 /** Which way the extruded faces move. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshExtrudeDirection : uint8
 {
 	/** Every face moves along Direction. */
@@ -139,16 +139,17 @@ public:
 
 	/**
 	 * A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes; a Painter-driven
-	 * Vertex Scale needs the node's Painter input, which a Builder chain does not keep.
+	 * Vertex Scale is refused by the base (Super).
 	 */
 	virtual bool SupportsDeferredBuilderProcessing() const override
 	{
-		return Distance.IsConstant() && !PCGUtilsDynMeshVertexScale::UsesPainter(VertexScale);
+		return Distance.IsConstant() && Super::SupportsDeferredBuilderProcessing();
 	}
 	virtual FText GetBuilderInputRejectionReason() const override;
 
+	/** Opts in to per-vertex Distance: the base adds the Painter pin, refuses Builders and resolves it. */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;
-	/** Adds the Painter pin while Vertex Scale Source is Painter. */
-	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 };

@@ -92,7 +92,7 @@ void FPCGGetPointDataElement::ProcessActor(
 			}
 
 			const bool bUseElementsDomain =
-				GetSettings->PointSettings.AttributeDomain == EPCGUtilsPointMetadataDomain::Elements;
+				GetSettings->PointSettings.AttributeDomain == EPCGUtilsMetadataDomain::Elements;
 			if (bUseElementsDomain)
 			{
 				for (FPCGPoint& Point : Points)

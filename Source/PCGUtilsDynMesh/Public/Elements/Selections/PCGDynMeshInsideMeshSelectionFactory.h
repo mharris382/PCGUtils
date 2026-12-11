@@ -20,7 +20,7 @@ namespace PCGDynMeshInsideMeshSelectionFactoryConstants
  * How Select | Mesh Inclusion tests a mesh element against the Volume meshes. Mirrors the check types of PCGEx's
  * Filter : Inclusion (Dynamic Mesh), with each element's own shape standing in for a point's bounds.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshInclusionCheck : uint8
 {
 	/** The element's center (vertex, edge midpoint, triangle centroid) is inside a Volume mesh. Expansion is ignored. */

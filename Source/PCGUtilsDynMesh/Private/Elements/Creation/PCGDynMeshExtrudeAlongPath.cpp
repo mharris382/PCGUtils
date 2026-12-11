@@ -635,8 +635,8 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 			Options.PlaneTolerance = Settings->PlaneTolerance;
 			switch (Settings->ForwardAxis)
 			{
-			case EPCGUtilsDynMeshExtrudeAlongPathAxis::Y: Options.ForwardAxis = PCGUtilsDynMeshPathSweep::EForwardAxis::Y; break;
-			case EPCGUtilsDynMeshExtrudeAlongPathAxis::Z: Options.ForwardAxis = PCGUtilsDynMeshPathSweep::EForwardAxis::Z; break;
+			case EPCGUtilsAxis::Y: Options.ForwardAxis = PCGUtilsDynMeshPathSweep::EForwardAxis::Y; break;
+			case EPCGUtilsAxis::Z: Options.ForwardAxis = PCGUtilsDynMeshPathSweep::EForwardAxis::Z; break;
 			default: Options.ForwardAxis = PCGUtilsDynMeshPathSweep::EForwardAxis::X; break;
 			}
 

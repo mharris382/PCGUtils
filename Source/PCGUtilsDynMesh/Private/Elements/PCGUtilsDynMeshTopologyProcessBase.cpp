@@ -545,6 +545,14 @@ void UPCGUtilsDynMeshTopologyProcessBaseSettings::ApplySelectorOutputLegacyLoadD
 	bOutputResultSelector = false;
 }
 
+void UPCGUtilsDynMeshTopologyProcessBaseSettings::ApplySelectorOutputOnByDefaultLoadDefaults()
+{
+	Super::ApplySelectorOutputOnByDefaultLoadDefaults();
+	// On for every topology node then. Nodes whose default is still on (Extrude, Inset, Bevel...) are unaffected; Subdivide,
+	// now off by default, keeps the pin it was saved with.
+	bOutputResultSelector = true;
+}
+
 uint32 UPCGUtilsDynMeshTopologyProcessBaseSettings::GetOutputWiringCrc() const
 {
 	// Only when wiring decides the work: Result on, no explicit name, Assign Result PolyGroup off.

@@ -29,6 +29,8 @@ namespace PCGUtilsDynMeshStaticMeshBuilderTests
 	{
 		UPCGStaticMeshBuilderSettings* Node = NewObject<UPCGStaticMeshBuilderSettings>();
 		Node->StaticMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(Path));
+		// bFit asks for Uniform (Min), which was the default until Scale To Fit became off by default.
+		Node->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::Uniform;
 		if (!bFit)
 		{
 			Node->Fitting.ScaleToFit.ScaleToFitMode = EPCGUtilsFitMode::None;

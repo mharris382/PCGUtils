@@ -224,8 +224,8 @@ bool FPCGDynMeshLoftPathsElement::ExecuteInternal(FPCGContext* Context) const
 			continue;
 		}
 
-		bool bClosed = Settings->Closure == EPCGUtilsLoftClosure::Closed;
-		if (Settings->Closure == EPCGUtilsLoftClosure::FromAttribute)
+		bool bClosed = Settings->Closure == EPCGUtilsPathClosedMode::Closed;
+		if (Settings->Closure == EPCGUtilsPathClosedMode::FromAttribute)
 		{
 			bClosed = ReadLoftPathClosedAttribute(PathAData, Settings->IsClosedAttributeName);
 		}

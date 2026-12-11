@@ -20,7 +20,7 @@ namespace PCGDynMeshBooleanConstants
  * each InB goes into at most one InA (unless Union Into Every Overlapping InA is on): the same geometry never ends up in
  * two outputs. With a single InA every InB is unioned into it, overlapping or not.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshBooleanUnionMatching : uint8
 {
 	/**

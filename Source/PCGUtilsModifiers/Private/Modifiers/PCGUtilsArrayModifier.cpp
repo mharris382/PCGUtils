@@ -36,12 +36,12 @@ namespace PCGUtilsArrayModifier
 	}
 }
 
-FVector UPCGUtilsArrayModifier::AxisVector(EPCGUtilsModifierAxis Axis)
+FVector UPCGUtilsArrayModifier::AxisVector(EPCGUtilsAxis Axis)
 {
 	switch (Axis)
 	{
-	case EPCGUtilsModifierAxis::X: return FVector::XAxisVector;
-	case EPCGUtilsModifierAxis::Y: return FVector::YAxisVector;
+	case EPCGUtilsAxis::X: return FVector::XAxisVector;
+	case EPCGUtilsAxis::Y: return FVector::YAxisVector;
 	default: return FVector::ZAxisVector;
 	}
 }

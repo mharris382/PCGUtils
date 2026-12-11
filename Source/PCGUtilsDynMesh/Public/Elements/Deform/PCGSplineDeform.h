@@ -9,7 +9,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGSplineDeform.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSplineDeformMappingMode : uint8
 {
 	/** Preserves the source mesh's longitudinal size in Unreal units; see Anchor and Distance Offset. */
@@ -18,7 +18,7 @@ enum class EPCGUtilsSplineDeformMappingMode : uint8
 	FitToSpline
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSplineDeformAnchor : uint8
 {
 	/** The source mesh's minimum extent along Forward Axis maps to the start of the spline range. */
@@ -29,7 +29,7 @@ enum class EPCGUtilsSplineDeformAnchor : uint8
 	End
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSplineDeformRangeMode : uint8
 {
 	/** The full spline, from distance 0 to its total length. */
@@ -38,7 +38,7 @@ enum class EPCGUtilsSplineDeformRangeMode : uint8
 	DistanceRange
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSplineDeformOutOfRangeMode : uint8
 {
 	/** Extends the centerline in a straight line along the endpoint's tangent for any excess distance. */

@@ -14,7 +14,7 @@ namespace PCGDynMeshMergeConstants
 }
 
 /** What DynMesh | Merge welds, and where the welded vertex ends up. Named after Blender's Merge menu. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshMergeMode : uint8
 {
 	/** Weld vertices closer than Merge Distance. No Groups pin. */

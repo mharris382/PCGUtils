@@ -3,24 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Voxel/PCGVoxelGrid.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGVoxelSettingsBase.h"
 #include "PCGElement.h"
 
 #include "PCGVoxelTransformGrid.generated.h"
 
-/** The space Translation, Rotation and a Location pivot are given in. */
-UENUM(BlueprintType)
-enum class EPCGVoxelTransformSpace : uint8
-{
-	/** Along the voxel set's own grid axes, so "rotate about X" turns about the grid's X however the grid sits in the world. */
-	Grid,
-	/** World axes and world positions. */
-	World,
-};
-
 /** Where a voxel set turns and scales about. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelTransformPivot : uint8
 {
 	/** A point in the set's own cell bounds, given as a fraction per grid axis (0 = min side, 0.5 = centre, 1 = max side). */
@@ -50,9 +41,13 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	/** The space Translation, Rotation and a Location pivot are in. Scale is always along the grid's own axes. */
+	/**
+	 * The space Translation, Rotation and a Location pivot are in. Scale is always along the grid's own axes. Grid:
+	 * along the voxel set's own grid axes, so "rotate about X" turns about the grid's X however the grid sits in the
+	 * world. World: world axes and world positions.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGVoxelTransformSpace Space = EPCGVoxelTransformSpace::Grid;
+	EPCGVoxelSpace Space = EPCGVoxelSpace::Grid;
 
 	/** Moves the set, in Space. Optional; @Data mode reads a Vector (default @Data.Translation) from each set. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))

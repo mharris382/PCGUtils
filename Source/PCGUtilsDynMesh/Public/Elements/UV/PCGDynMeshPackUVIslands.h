@@ -9,14 +9,14 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshPackUVIslands.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshUVPackMethod : uint8
 {
 	Blender UMETA(DisplayName="Blender Style", ToolTip="Blender's Pack Islands with the Bounding Box shape method: average island scale, rotation, Scaled / Add / Fraction margins."),
 	GeometryScript UMETA(DisplayName="Geometry Script Repack", ToolTip="Geometry Script's Repack UVs: a margin sized for a texture width, optional rotation.")
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshUVPackRotation : uint8
 {
 	None UMETA(ToolTip="Islands keep their orientation."),
@@ -25,7 +25,7 @@ enum class EPCGUtilsDynMeshUVPackRotation : uint8
 	Any UMETA(ToolTip="Axis Aligned, then turned by 90 degrees where that packs tighter (Blender's default).")
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshUVPackMargin : uint8
 {
 	Scaled UMETA(ToolTip="Margin times the islands' overall UV size before packing, scaled with the islands (Blender's default)."),

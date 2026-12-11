@@ -8,7 +8,7 @@
 #include "PCGSelectorConstant.generated.h"
 
 /** What Selector | All / None selects. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSelectorConstant : uint8
 {
 	/** Everything: every cell, every DynMesh element, every GC piece. */

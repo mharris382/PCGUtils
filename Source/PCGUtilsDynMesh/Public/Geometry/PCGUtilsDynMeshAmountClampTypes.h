@@ -5,7 +5,7 @@
 #include "CoreMinimal.h"
 #include "PCGUtilsDynMeshAmountClampTypes.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshAmountClampMode : uint8
 {
 	Regional UMETA(DisplayName="Per Vertex", ToolTip="Reduce only conflicting bevel endpoints. No region size or propagation; the other endpoint can retain its full amount."),

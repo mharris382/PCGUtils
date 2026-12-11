@@ -17,7 +17,7 @@ namespace PCGDynMeshProjectPointsConstants
 }
 
 /** Where each point's projection direction comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshProjectDirectionSource : uint8
 {
 	/** Every point uses the Direction setting. */
@@ -28,7 +28,7 @@ enum class EPCGUtilsDynMeshProjectDirectionSource : uint8
 };
 
 /** Which normal a hit reports, and which one Align Rotation turns the point towards. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshProjectNormalSource : uint8
 {
 	/**
@@ -54,7 +54,7 @@ enum class EPCGUtilsDynMeshProjectAxes : uint8
 ENUM_CLASS_FLAGS(EPCGUtilsDynMeshProjectAxes)
 
 /** The point axis Align Rotation turns towards the hit normal. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshProjectAlignAxis : uint8
 {
 	X, Y, Z,

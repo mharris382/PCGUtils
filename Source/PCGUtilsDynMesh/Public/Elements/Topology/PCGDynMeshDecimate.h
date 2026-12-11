@@ -11,7 +11,7 @@
 #include "PCGDynMeshDecimate.generated.h"
 
 /** The three modes of Blender's Decimate modifier. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshDecimateMode : uint8
 {
 	Collapse UMETA(ToolTip="Edge collapse to a fraction of the triangles, keeping the overall shape (quadric error)."),

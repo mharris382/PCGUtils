@@ -12,7 +12,7 @@
 #include "PCGDynMeshFromStaticMeshPoints.generated.h"
 
 /** Where the vertex colors of a DynMesh made by DynMesh | From Points come from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshFromPointsVertexColorSource : uint8
 {
 	/** Each placed mesh is painted one solid color, read from the point that placed it (Point Color Attribute). */

@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Data/PCGGeometryCollectionData.h"
+#include "Elements/Conversion/PCGGeometryCollectionToDynMesh.h"
 #include "Materials/MaterialInterface.h"
 
 #include "Data/PCGUtilsGeometryCollectionBones.h"
@@ -13,6 +14,23 @@
 #include <type_traits>
 
 PCG_DEFINE_TYPE_INFO(FPCGGeometryCollectionDataTypeInfo, UPCGGeometryCollectionData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGGeometryCollectionDataTypeInfo)
+
+bool FPCGGeometryCollectionDataTypeInfo::SupportsConversionTo(const FPCGDataTypeIdentifier& ThisType, const FPCGDataTypeIdentifier& OutputType,
+	TSubclassOf<UPCGSettings>* OptionalOutConversionSettings, FText* OptionalOutCompatibilityMessage) const
+{
+	const FPCGDataTypeIdentifier DynMeshType(EPCGDataType::DynamicMesh);
+	if (!OutputType.IsComposition() && OutputType.IsSameType(DynMeshType))
+	{
+		if (OptionalOutConversionSettings) { *OptionalOutConversionSettings = UPCGGeometryCollectionToDynMeshSettings::StaticClass(); }
+		if (OptionalOutCompatibilityMessage)
+		{
+			*OptionalOutCompatibilityMessage = NSLOCTEXT("PCGGeometryCollectionData", "ConvertToDynMesh", "Convert with GC | To DynMesh");
+		}
+		return true;
+	}
+	return Super::SupportsConversionTo(ThisType, OutputType, OptionalOutConversionSettings, OptionalOutCompatibilityMessage);
+}
 
 namespace PCGGeometryCollectionDataIdentityHash
 {

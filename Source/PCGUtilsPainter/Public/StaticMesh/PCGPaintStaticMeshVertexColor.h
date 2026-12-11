@@ -22,7 +22,7 @@
  * lower LODs. For position/gradient Painters the visible result is equivalent; for randomized or
  * topology-dependent Painters the new behaviour is the intended, consistent one.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintStaticMeshLODMode : uint8
 {
 	/**
@@ -36,7 +36,7 @@ enum class EPCGPaintStaticMeshLODMode : uint8
 };
 
 /** Starting color for each render vertex before the Painter modifies its write channels. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGPaintStaticMeshBaseColor : uint8
 {
 	/** Component override colors if present (and correctly sized), else asset vertex colors, else white. */

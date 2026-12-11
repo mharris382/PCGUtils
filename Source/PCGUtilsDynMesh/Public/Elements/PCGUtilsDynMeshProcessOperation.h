@@ -3,9 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Elements/Selections/PCGUtilsDynMeshSelectionTypes.h"
 #include "Selections/GeometrySelection.h"
+#include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
 
-#include "PCGUtilsDynMeshProcessOperation.generated.h"
 
 class UPCGDynamicMeshData;
 class UPCGDynamicMeshSelectionData;
@@ -15,20 +16,11 @@ struct FPCGUtilsDynMeshProcessOutcome;
 struct FPCGUtilsDynMeshBuildContext;
 class FPCGUtilsDynMeshBuilderOperation;
 
-/** Domain in which an optional Selector is evaluated when the process does not require one itself. */
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshProcessSelectionEvaluationDomain : uint8
-{
-	Triangle,
-	Vertex,
-	Edge
-};
-
 namespace PCGUtilsDynMeshProcess
 {
 	/** Maps the user-facing Selector evaluation domain onto the Geometry element type it means. */
 	PCGUTILSDYNMESH_API UE::Geometry::EGeometryElementType ToGeometryElementType(
-		EPCGUtilsDynMeshProcessSelectionEvaluationDomain Domain);
+		EPCGUtilsDynMeshSelectionElementType Domain);
 }
 
 /**
@@ -51,8 +43,8 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessSelectionPolicy
 	bool bAllowPartialDomainInclusion = true;
 
 	/** Domain a connected Selector is evaluated in when the operation requires no specific domain. */
-	EPCGUtilsDynMeshProcessSelectionEvaluationDomain SelectorEvaluationDomain =
-		EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Triangle;
+	EPCGUtilsDynMeshSelectionElementType SelectorEvaluationDomain =
+		EPCGUtilsDynMeshSelectionElementType::Triangle;
 };
 
 /**
@@ -238,6 +230,26 @@ public:
 	 * are already added by UPCGUtilsDynMeshProcessBaseSettings::AddProcessOperationToCrc. Default: nothing.
 	 */
 	virtual void AddToConfigCrc(FArchive& Ar) const {}
+
+	/**
+	 * Per-vertex amounts (Vertex Scale), for nodes that opt in with UPCGUtilsDynMeshProcessBaseSettings::
+	 * GetVertexScaleModifier(). Resolved once by the process base on the game thread, right after CreateProcessOperation
+	 * (CreateResolvedProcessOperation): settings validated, external curve loaded, Painter pin read. Disabled (and never
+	 * read) on every other node, and on an operation made by calling CreateProcessOperation directly.
+	 */
+	PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleResolved VertexScale;
+
+	/** True when Vertex Scale is on for this execution: the operation should evaluate it for the vertices it moves. */
+	bool IsVertexScaleEnabled() const { return VertexScale.IsEnabled(); }
+
+	/**
+	 * Any thread, once per invocation: evaluates Vertex Scale for exactly VertexIDs (every vertex when null) of Mesh, the
+	 * unmodified geometry whose vertex IDs the operation uses, paired as the invocation's input. Call it before changing the
+	 * mesh. Disabled: returns true with empty values (Apply gives the amount unchanged). Logs a failure on the graph,
+	 * prefixed with the input index, and returns false.
+	 */
+	bool EvaluateVertexScale(const FPCGUtilsDynMeshProcessInvocation& Invocation, const UE::Geometry::FDynamicMesh3& Mesh,
+		const TArray<int32>* VertexIDs, PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues& OutValues) const;
 
 	/** Runs the algorithm. Returns false (already logged) to discard this input/seed. */
 	virtual bool Execute(

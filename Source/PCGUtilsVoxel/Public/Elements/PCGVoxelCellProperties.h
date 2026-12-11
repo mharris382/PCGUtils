@@ -3,22 +3,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Voxel/PCGVoxelGrid.h"
 #include "Elements/PCGVoxelSettingsBase.h"
 #include "PCGElement.h"
 
 #include "PCGVoxelCellProperties.generated.h"
 
 // EPCGVoxelConnectivity lives in Voxel/PCGVoxelGrid.h (shared with Separate Islands).
-
-/** The space Open Normal is written in. */
-UENUM(BlueprintType)
-enum class EPCGVoxelDirectionSpace : uint8
-{
-	/** Grid axes: +X is the grid's X, whatever the grid transform's rotation. */
-	Grid,
-	/** World axes: the grid direction rotated by the grid transform. */
-	World,
-};
 
 /**
  * Writes per-cell properties of a voxel set as point attributes: which sides are open (next to an empty cell),
@@ -99,9 +90,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Open Sides", meta=(PCG_Overridable, EditCondition="bWriteOpenNormal"))
 	FName OpenNormalAttribute = TEXT("OpenNormal");
 
-	/** The space Open Normal is written in. */
+	/** The space Open Normal is written in. Grid: +X is the grid's X, whatever the grid transform's rotation. World: the grid direction rotated by the grid transform. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Open Sides", meta=(PCG_Overridable, EditCondition="bWriteOpenNormal"))
-	EPCGVoxelDirectionSpace OpenNormalSpace = EPCGVoxelDirectionSpace::World;
+	EPCGVoxelSpace OpenNormalSpace = EPCGVoxelSpace::World;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Open Sides", meta=(PCG_Overridable, InlineEditConditionToggle))
 	bool bWriteOpenAxisCount = false;
@@ -163,7 +154,7 @@ public:
 
 	/** The space Concave Direction is written in. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Concave", meta=(PCG_Overridable, EditCondition="bWriteConcaveDirection"))
-	EPCGVoxelDirectionSpace ConcaveDirectionSpace = EPCGVoxelDirectionSpace::World;
+	EPCGVoxelSpace ConcaveDirectionSpace = EPCGVoxelSpace::World;
 
 	// ---- Neighbourhood.
 

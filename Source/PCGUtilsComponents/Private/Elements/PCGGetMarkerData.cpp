@@ -95,7 +95,7 @@ void FPCGGetMarkerDataElement::ProcessActor(
 			
 
 			const bool bUseElementsDomain =
-				ShapeSettings->PointSettings.AttributeDomain == EPCGUtilsPointMetadataDomain::Elements;
+				ShapeSettings->PointSettings.AttributeDomain == EPCGUtilsMetadataDomain::Elements;
 			const FPCGMetadataDomainID& AttributeDomain = bUseElementsDomain
 				? PCGMetadataDomainID::Elements
 				: PCGMetadataDomainID::Data;

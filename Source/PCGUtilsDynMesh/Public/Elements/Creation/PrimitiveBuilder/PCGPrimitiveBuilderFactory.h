@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshFactoryProvider.h"
 #include "PCGUtilsSettingsCategories.h"
@@ -62,7 +62,10 @@ public:
 #endif
 
 public:
-	/** How this primitive fits, aligns, pads, and offsets into each seed's bounds. */
+	/** Puts back the Scale To Fit default (Uniform) that nodes saved before it became None relied on. */
+	virtual void Serialize(FArchive& Ar) override;
+
+	/** How this primitive fits, aligns, pads, and offsets into each seed's bounds. Scale To Fit is off by default. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (ShowOnlyInnerProperties, PCG_Overridable))
 	FPCGUtilsFittingDetails Fitting;
 

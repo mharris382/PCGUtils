@@ -105,13 +105,13 @@ namespace PCGUtilsPainterConstantAndBlurTests
 	}
 
 	UPCGDynMeshBlurPainterFactoryData* MakeBlur(
-		const UPCGUtilsDynMeshPainterFactoryData* Source, double Radius, EPCGUtilsPainterBlurFalloff Falloff)
+		const UPCGUtilsDynMeshPainterFactoryData* Source, double Radius, EPCGUtilsFalloff Falloff)
 	{
 		UPCGDynMeshBlurPainterFactoryData* Factory = NewObject<UPCGDynMeshBlurPainterFactoryData>();
 		Factory->Source = Source;
 		Factory->Radius = FPCGUtilsInputShorthandDoubleAbs(Radius, TEXT("BlurRadius"));
-		Factory->Falloff = Falloff;
-		Factory->Space = EPCGUtilsDynMeshPainterCoordinateSpace::Local;
+		Factory->Falloff.Falloff = Falloff;
+		Factory->Space = EPCGUtilsDynMeshSpace::MeshLocal;
 		return Factory;
 	}
 }
@@ -232,7 +232,7 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 
 	// Uniform, radius 15, at vertex 0 (0,0): the ball holds (0,0), (0,10), (10,0) and (10,10), values 0,0,0.1,0.1.
 	{
-		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Gradient, 15.0, EPCGUtilsPainterBlurFalloff::Uniform), Context);
+		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Gradient, 15.0, EPCGUtilsFalloff::Hard), Context);
 		if (!TestNotNull(TEXT("Uniform blur prepared"), Op.Get()))
 		{
 			return false;
@@ -243,15 +243,15 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 	}
 
 	// A symmetric kernel leaves a linear field unchanged away from the ends, and pulls the ends inward.
-	for (const EPCGUtilsPainterBlurFalloff Falloff :
-		{EPCGUtilsPainterBlurFalloff::Uniform, EPCGUtilsPainterBlurFalloff::Linear, EPCGUtilsPainterBlurFalloff::Gaussian})
+	for (const EPCGUtilsFalloff Falloff :
+		{EPCGUtilsFalloff::Hard, EPCGUtilsFalloff::Linear, EPCGUtilsFalloff::Gaussian})
 	{
 		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Gradient, 25.0, Falloff), Context);
 		if (!TestNotNull(TEXT("Blur prepared"), Op.Get()))
 		{
 			return false;
 		}
-		const FString Name = StaticEnum<EPCGUtilsPainterBlurFalloff>()->GetNameStringByValue(static_cast<int64>(Falloff));
+		const FString Name = StaticEnum<EPCGUtilsFalloff>()->GetNameStringByValue(static_cast<int64>(Falloff));
 		TestTrue(*FString::Printf(TEXT("%s blur keeps the linear field at x=50"), *Name),
 			FMath::IsNearlyEqual(EvaluateAt(*Op, Mesh, 10).Scalar, 0.5f, 1e-5f));
 		TestTrue(*FString::Printf(TEXT("%s blur raises the x=0 end"), *Name), EvaluateAt(*Op, Mesh, 0).Scalar > 0.001f);
@@ -260,7 +260,7 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 
 	// Radius 0 leaves the Painter unchanged.
 	{
-		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Gradient, 0.0, EPCGUtilsPainterBlurFalloff::Gaussian), Context);
+		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Gradient, 0.0, EPCGUtilsFalloff::Gaussian), Context);
 		if (TestNotNull(TEXT("Zero-radius blur prepared"), Op.Get()))
 		{
 			TestTrue(TEXT("Zero radius is a pass-through"), FMath::IsNearlyEqual(EvaluateAt(*Op, Mesh, 4).Scalar, 0.2f, 1e-5f));
@@ -273,7 +273,7 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 		Red->ValueType = EPCGUtilsDynMeshPainterValueType::Color;
 		Red->Color = FPCGUtilsInputShorthandVector4(FVector4(0.6, 0.0, 0.0, 1.0), TEXT("PathColor"));
 		Red->ColorChannels.bGreen = Red->ColorChannels.bBlue = Red->ColorChannels.bAlpha = false;
-		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Red, 30.0, EPCGUtilsPainterBlurFalloff::Linear), Context);
+		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> Op = Prepare(MakeBlur(Red, 30.0, EPCGUtilsFalloff::Linear), Context);
 		if (TestNotNull(TEXT("Color blur prepared"), Op.Get()))
 		{
 			const FPCGUtilsDynMeshPainterValue Value = EvaluateAt(*Op, Mesh, 7);
@@ -293,8 +293,8 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 		UPCGDynMeshRandomValueByIslandPainterFactoryData* Random = NewObject<UPCGDynMeshRandomValueByIslandPainterFactoryData>();
 		Random->Seed = 11;
 		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> RandomOp = Prepare(Random, IslandContext);
-		UPCGDynMeshBlurPainterFactoryData* Mixed = MakeBlur(Random, 100.0, EPCGUtilsPainterBlurFalloff::Uniform);
-		UPCGDynMeshBlurPainterFactoryData* Separate = MakeBlur(Random, 100.0, EPCGUtilsPainterBlurFalloff::Uniform);
+		UPCGDynMeshBlurPainterFactoryData* Mixed = MakeBlur(Random, 100.0, EPCGUtilsFalloff::Hard);
+		UPCGDynMeshBlurPainterFactoryData* Separate = MakeBlur(Random, 100.0, EPCGUtilsFalloff::Hard);
 		Separate->bKeepIslandsSeparate = true;
 		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> MixedOp = Prepare(Mixed, IslandContext);
 		const TSharedPtr<FPCGUtilsDynMeshPainterOperation> SeparateOp = Prepare(Separate, IslandContext);
@@ -314,7 +314,7 @@ bool FPCGUtilsPainterBlurTest::RunTest(const FString&)
 
 	// @Data radius: read per mesh; a missing attribute is an error naming it.
 	{
-		UPCGDynMeshBlurPainterFactoryData* Blur = MakeBlur(Gradient, 0.0, EPCGUtilsPainterBlurFalloff::Uniform);
+		UPCGDynMeshBlurPainterFactoryData* Blur = MakeBlur(Gradient, 0.0, EPCGUtilsFalloff::Hard);
 		Blur->Radius.Input = EPCGUtilsInputValueType::Attribute;
 
 		const UPCGDynamicMeshData* WithRadius = MakeMeshData(Mesh, FVector4::One(), 15.0);

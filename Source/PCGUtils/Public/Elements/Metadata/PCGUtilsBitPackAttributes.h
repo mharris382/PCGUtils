@@ -8,7 +8,7 @@
 #include "PCGUtilsBitPackAttributes.generated.h"
 
 /** How an input value becomes the unsigned integer stored in its bit field. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsBitPackValueMode : uint8
 {
 	/** Rounds the value to the nearest whole number and clamps it to [0, 2^Bits - 1]. Use for ids, indices, counts and flags. */
@@ -18,7 +18,7 @@ enum class EPCGUtilsBitPackValueMode : uint8
 };
 
 /** The type of the packed output attribute, which decides how many bits can be stored exactly. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsBitPackOutputType : uint8
 {
 	/** 32-bit float holding the packed number as a whole value. Exact up to 24 bits. Per Instance Custom Data is float, so this is the one to use for materials. */

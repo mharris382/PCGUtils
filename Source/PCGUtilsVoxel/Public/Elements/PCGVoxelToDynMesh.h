@@ -14,7 +14,7 @@
 class UMaterialInterface;
 
 /** Where the material of a voxel mesh's faces comes from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelMaterialSource : uint8
 {
 	/** No material slots. */
@@ -26,7 +26,7 @@ enum class EPCGVoxelMaterialSource : uint8
 };
 
 /** Where the vertex colors of a voxel mesh come from. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelColorSource : uint8
 {
 	/** No vertex colors. */
@@ -36,7 +36,7 @@ enum class EPCGVoxelColorSource : uint8
 };
 
 /** How a voxel mesh's outer surface is offset from the cell faces. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSurfaceOffset : uint8
 {
 	/** Faces sit exactly on the cell boundaries. */
@@ -52,7 +52,7 @@ enum class EPCGVoxelSurfaceOffset : uint8
  * out). Every choice puts the result halfway between the two crossed faces, or against the hidden side when only one
  * side shows.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetRepair : uint8
 {
 	/** A closed slab a thousandth of a cell thick. Looks like a two-sided plane; safe for DynMesh Boolean, Bevel and normals. */
@@ -71,7 +71,7 @@ enum class EPCGVoxelOffsetRepair : uint8
 };
 
 /** What Blocks does where neighbouring points' surface offsets differ. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelOffsetBlend : uint8
 {
 	/**
@@ -86,7 +86,7 @@ enum class EPCGVoxelOffsetBlend : uint8
 };
 
 /** The overall form of a voxel mesh. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelMeshShape : uint8
 {
 	/** Square cell faces. Collapse and surface offsets are available. */
@@ -96,7 +96,7 @@ enum class EPCGVoxelMeshShape : uint8
 };
 
 /** How many bevel amounts a voxel mesh exposes. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelBevelControls : uint8
 {
 	/** One amount for every edge. */
@@ -108,7 +108,7 @@ enum class EPCGVoxelBevelControls : uint8
 };
 
 /** How Atlas From Attribute picks each cell's tile. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelAtlasSource : uint8
 {
 	/** An integer tile index, counted along rows of Atlas Columns from the top left. */

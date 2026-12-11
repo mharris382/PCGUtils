@@ -10,7 +10,7 @@ enum class EPCGUtilsDataCache : uint8
 	Runtime
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDataCacheReferenceOutput : uint8
 {
 	PointData UMETA(DisplayName="Point Data"),

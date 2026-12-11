@@ -32,7 +32,7 @@ public:
 	UPROPERTY()
 	FVector TraceDirection = FVector::UpVector;
 	UPROPERTY()
-	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
+	EPCGUtilsDynMeshSpace DirectionSpace = EPCGUtilsDynMeshSpace::World;
 	UPROPERTY()
 	double MaximumDistance = 0.0;
 	UPROPERTY()
@@ -103,7 +103,7 @@ public:
 
 	/** World: Trace Direction is a world direction. Mesh Local: it turns with the tested mesh's target actor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
-	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
+	EPCGUtilsDynMeshSpace DirectionSpace = EPCGUtilsDynMeshSpace::World;
 
 	/** Maximum ray length in world units (the shared space when Meshes Are Actor Local is off). Zero means unlimited. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))

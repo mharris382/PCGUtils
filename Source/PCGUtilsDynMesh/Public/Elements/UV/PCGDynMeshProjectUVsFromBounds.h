@@ -3,6 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/PCGUtilsDynMeshSpace.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/UV/PCGDynamicMeshUVProcessBase.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
@@ -13,35 +15,20 @@ namespace PCGDynMeshProjectUVsFromBoundsConstants
 	inline const FName BoundsPin = TEXT("Bounds");
 }
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshBoundsProjection : uint8
 {
 	Planar UMETA(ToolTip="Project along one axis: the box's face across that axis maps to UV 0 to 1. Every triangle uses the same mapping, so a texture laid over the box lines up with the world."),
 	Box UMETA(ToolTip="Each triangle projects along the axis its normal points closest to, onto that face of the box, which maps to 0 to 1. The three face mappings overlap in UV space, like triplanar mapping.")
 };
 
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshProjectionAxis : uint8
-{
-	X UMETA(ToolTip="Project along X: U follows Y, V follows Z."),
-	Y UMETA(ToolTip="Project along Y: U follows X, V follows Z."),
-	Z UMETA(ToolTip="Project along Z (top down): U follows X, V follows Y.")
-};
-
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshProjectionBounds : uint8
 {
 	EachInput UMETA(DisplayName="Each Input", ToolTip="The box around each input's projected triangles (its selection, when it has one)."),
 	AllInputs UMETA(DisplayName="All Inputs", ToolTip="One box around every input's triangles, so meshes projected together share one texture."),
 	BoundsPin UMETA(DisplayName="Bounds Pin", ToolTip="The bounds of the data on the Bounds pin: points (each point's bounds), a volume, or any spatial data. Place a box in the level and sample it to set the texture area by hand."),
 	Custom UMETA(ToolTip="Custom Bounds, typed in.")
-};
-
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshProjectionSpace : uint8
-{
-	World UMETA(ToolTip="Project world positions: the mesh is moved by its target actor's transform first. Bounds Pin and Custom Bounds are world space."),
-	Mesh UMETA(DisplayName="Mesh Local", ToolTip="Project the mesh's own positions. Bounds Pin and Custom Bounds are read in the mesh's space.")
 };
 
 /**
@@ -72,10 +59,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=0))
 	EPCGUtilsDynMeshBoundsProjection Projection = EPCGUtilsDynMeshBoundsProjection::Planar;
 
-	/** The axis Planar projects along. */
+	/** The axis Planar projects along. X: U follows Y, V follows Z. Y: U follows X, V follows Z. Z (top down): U follows X, V follows Y. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayPriority=1,
 		EditCondition="Projection==EPCGUtilsDynMeshBoundsProjection::Planar", EditConditionHides))
-	EPCGUtilsDynMeshProjectionAxis Axis = EPCGUtilsDynMeshProjectionAxis::Z;
+	EPCGUtilsAxis Axis = EPCGUtilsAxis::Z;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshProjectionBounds BoundsSource = EPCGUtilsDynMeshProjectionBounds::EachInput;
@@ -84,8 +71,13 @@ public:
 		EditCondition="BoundsSource==EPCGUtilsDynMeshProjectionBounds::Custom", EditConditionHides))
 	FBox CustomBounds = FBox(FVector(-500.0), FVector(500.0));
 
+	/**
+	 * World (default): project world positions; the mesh is moved by its target actor's transform first, and Bounds
+	 * Pin and Custom Bounds are world space. DynMesh Local: project the mesh's own positions; Bounds Pin and Custom
+	 * Bounds are read in the mesh's space.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshProjectionSpace Space = EPCGUtilsDynMeshProjectionSpace::World;
+	EPCGUtilsDynMeshSpace Space = EPCGUtilsDynMeshSpace::World;
 
 	/** Grows the box by this much on every side, in cm, before mapping. Leaves room around the mesh's edge. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin=0, UIMin=0))
@@ -136,8 +128,8 @@ class PCGUTILSDYNMESH_API FPCGUtilsDynMeshProjectUVsFromBoundsOperation final : 
 {
 public:
 	EPCGUtilsDynMeshBoundsProjection Projection = EPCGUtilsDynMeshBoundsProjection::Planar;
-	EPCGUtilsDynMeshProjectionAxis Axis = EPCGUtilsDynMeshProjectionAxis::Z;
-	EPCGUtilsDynMeshProjectionSpace Space = EPCGUtilsDynMeshProjectionSpace::World;
+	EPCGUtilsAxis Axis = EPCGUtilsAxis::Z;
+	EPCGUtilsDynMeshSpace Space = EPCGUtilsDynMeshSpace::World;
 	/** Set unless the box is per input; computed once by the settings. */
 	TOptional<FBox> SharedBounds;
 	double Padding = 0.0;
@@ -148,7 +140,7 @@ public:
 	FName ProjectionMaxAttribute;
 
 	/** Pads and squares Box as the settings ask. Public for tests. */
-	static FBox FinalBox(FBox Box, double Padding, bool bSquare, EPCGUtilsDynMeshBoundsProjection Projection, EPCGUtilsDynMeshProjectionAxis Axis);
+	static FBox FinalBox(FBox Box, double Padding, bool bSquare, EPCGUtilsDynMeshBoundsProjection Projection, EPCGUtilsAxis Axis);
 
 protected:
 	virtual bool ProcessUVs(const FPCGUtilsDynMeshProcessInvocation& Invocation, UE::Geometry::FDynamicMesh3& Mesh,

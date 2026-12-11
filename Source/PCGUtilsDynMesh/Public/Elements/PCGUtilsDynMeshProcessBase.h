@@ -51,6 +51,9 @@ public:
 	{
 		return PCGUtilsSettingsCategories::DynMeshCategoryForClass(GetClass());
 	}
+	using Super::GetChangeTypeForProperty;
+	/** Structural when an opted-in Vertex Scale's Source changes (it adds or removes the Painter pin). */
+	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 	/** Every DynMesh process shares the family color; see PCGUtilsDynMeshNodeColor. */
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
@@ -106,6 +109,43 @@ public:
 	virtual bool SupportsDeferredBuilderProcessing() const { return false; }
 
 	/**
+	 * Whether the main input takes Builders now: SupportsDeferredBuilderProcessing(), and no opted-in Vertex Scale reads a
+	 * Painter (the Painter is node input data, which a deferred Builder chain does not keep). Everything in the base that
+	 * decides Builder pins and Builder refusal asks this, so an adopting node never has to repeat the Painter rule.
+	 */
+	bool AcceptsBuilderInputs() const;
+
+	// ---- Per-vertex amounts (Vertex Scale), opt-in. See Docs/PCGUtilsDynMesh/VertexValueModifier.md. ----
+
+	/**
+	 * Opt in to per-vertex amounts: return a pointer to the node's FPCGUtilsDynMeshVertexScaleModifier member (shown as
+	 * Vertex Scale). The base then:
+	 *   - adds the optional Painter pin last (after the Selector) while the modifier's Source is Painter;
+	 *   - reports a structural change when the modifier's Source changes (the pin comes and goes);
+	 *   - refuses Builder inputs while the modifier is on with a Painter source (AcceptsBuilderInputs, and the default
+	 *     GetBuilderInputRejectionReason);
+	 *   - resolves the modifier once per execution on the game thread, into the operation's VertexScale
+	 *     (CreateResolvedProcessOperation), failing the node with the modifier's own error when it is misconfigured.
+	 * The operation then calls FPCGUtilsDynMeshProcessOperation::EvaluateVertexScale for the vertices it moves, and
+	 * combines each vertex's value with its amount (FPCGUtilsDynMeshVertexScaleValues::Apply).
+	 * Default null: no pin, nothing resolved, no cost.
+	 */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const { return nullptr; }
+
+	/** True when the node opted in and its modifier's Source is Painter (the pin exists whether or not Enabled is on). */
+	bool HasVertexScalePainterPin() const;
+
+	/** True when the node opted in and its modifier is on with a Painter source: Builders are refused. */
+	bool UsesVertexScalePainter() const;
+
+	/**
+	 * CreateProcessOperation, then the opted-in Vertex Scale resolved into the operation. Game thread, once per execution.
+	 * Returns null (after logging) when either fails. The base executors and Builder wrapping call this; call it instead of
+	 * CreateProcessOperation wherever a node's operation is run for that node's own execution.
+	 */
+	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateResolvedProcessOperation(FPCGContext* InContext) const;
+
+	/**
 	 * Optional reference Builder for the deferred decorators this node emits (read from the node's own pins while it
 	 * executes). Evaluated per seed beside the decorated Builder and handed to the operation read-only. Default none.
 	 */
@@ -114,9 +154,10 @@ public:
 	/**
 	 * Why a Builder on the main input is refused when SupportsDeferredBuilderProcessing() is false for this
 	 * configuration (an @Data-driven setting, say). Empty uses a generic message. Reported as a graph error per
-	 * refused input, so a Builder is never dropped silently.
+	 * refused input, so a Builder is never dropped silently. The default gives the Vertex Scale Painter reason when that
+	 * is what refuses Builders; an override that has its own reasons calls Super where that reason should rank.
 	 */
-	virtual FText GetBuilderInputRejectionReason() const { return FText::GetEmpty(); }
+	virtual FText GetBuilderInputRejectionReason() const;
 
 	/**
 	 * Called once, while this node executes, before it wraps any Builder input in a deferred decorator. Add every piece
@@ -164,8 +205,8 @@ public:
 
 	/** Evaluation domain for the optional Selector when the derived process does not require a domain. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshProcessSelectionEvaluationDomain SelectionFactoryEvaluationDomain =
-		EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Triangle;
+	EPCGUtilsDynMeshSelectionElementType SelectionFactoryEvaluationDomain =
+		EPCGUtilsDynMeshSelectionElementType::Triangle;
 
 	/**
 	 * Output the effective selection tied to the processed mesh so it can be reused downstream.
@@ -272,9 +313,9 @@ public:
 	 * Selector to work on the same elements, or into a Debug node / inspect it to see what this node worked on. Binding
 	 * solves nothing, so the output costs one small object per execution whether or not it is wired. With no Selector
 	 * connected nothing is emitted, which downstream reads as "no Selector": the whole mesh, which is what this node used.
-	 * On by default for new nodes; nodes saved before FPCGUtilsCustomVersion::SelectorOutputsOnByDefault load with it off,
-	 * so their pin list does not change. Only shown on nodes that have a Selector input pin. The Tag is added to the
-	 * emitted Selector.
+	 * Off by default (2026-12-10; it was on from 2026-12-09, and nodes saved then keep it on): turn it on when the node has
+	 * a Selector wired and you want to pass the same elements on. Only shown on nodes that have a Selector input pin. The
+	 * Tag is added to the emitted Selector.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs",
 		meta=(DisplayName="Selected", EditCondition="bShowSelectedOutput", EditConditionHides, HideEditConditionToggle))
@@ -296,6 +337,13 @@ public:
 	 * saved explicitly then overrides it. Derived classes with their own such outputs extend it.
 	 */
 	virtual void ApplySelectorOutputLegacyLoadDefaults();
+
+	/**
+	 * What loading a node saved from FPCGUtilsCustomVersion::SelectorOutputsOnByDefault up to SelectorOutputsMeaningfulDefaults
+	 * applies, before its saved properties are read: the defaults of that window (Selected on, Result on), which the save
+	 * never wrote, so its pin list does not change now that the defaults are off. Derived classes extend it.
+	 */
+	virtual void ApplySelectorOutputOnByDefaultLoadDefaults();
 
 	/**
 	 * Whether Label is wired on the node that owns these settings. True when the settings have no node (a test, a

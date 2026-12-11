@@ -14,7 +14,7 @@
 class UStaticMesh;
 
 /** How Copy Sockets picks the sockets of each point's mesh. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSocketSelectionMode : uint8
 {
 	SocketNames UMETA(DisplayName="Socket Names", ToolTip="The sockets listed in Socket Names. A listed name the mesh does not have is skipped with a warning."),

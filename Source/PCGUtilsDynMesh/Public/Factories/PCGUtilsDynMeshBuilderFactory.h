@@ -30,7 +30,7 @@ namespace PCGUtilsDynMeshBuilderFactoryConstants
  * The result is DynMesh data, so its vertices are always in the PCG target actor's local frame (the module default);
  * the choice decides where the Builder's own origin sits in that frame.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshBuilderSpace : uint8
 {
 	/**

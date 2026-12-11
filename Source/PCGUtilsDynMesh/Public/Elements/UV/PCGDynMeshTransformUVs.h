@@ -9,7 +9,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGDynMeshTransformUVs.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshUVPivot : uint8
 {
 	Origin UMETA(DisplayName="UV Origin", ToolTip="Scale and rotate about UV (0, 0)."),

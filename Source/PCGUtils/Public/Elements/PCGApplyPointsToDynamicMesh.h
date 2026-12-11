@@ -25,6 +25,11 @@
 //
 // WARNING: if you run any node that adds, removes, or reorders points between
 // the To Points conversion and this node, the zip will be invalid.
+//
+// DEPRECATED (2026-12-10): hidden from the palette and kept only so existing graphs load and run unchanged.
+// Use DynMesh | Apply Points By Vertex ID (UPCGDynMeshApplyPointsByVertexIDSettings), which matches points to
+// vertices by a vertex ID attribute rather than by order. It is not a drop-in redirect: its pins are named In and
+// Points, it needs the ID attribute, has no count-mismatch passthrough and writes mesh ID attributes by default.
 // ─────────────────────────────────────────────────────────────────────────────
 
 namespace PCGApplyPointsToDynamicMeshConstants
@@ -37,8 +42,8 @@ namespace PCGApplyPointsToDynamicMeshConstants
 // Vertex Color write mode
 // ─────────────────────────────────────────────────────────────────────────────
 
-UENUM(BlueprintType)
-enum class EApplyPointsVertexColorMode : uint8
+UENUM()
+enum class EPCGUtilsApplyPointsVertexColorMode : uint8
 {
 	/** Overwrite all four RGBA channels from the point's built-in $Color property. */
 	FullOverwrite  UMETA(DisplayName = "Full Overwrite (RGBA from $Color)"),
@@ -57,7 +62,7 @@ enum class EApplyPointsVertexColorMode : uint8
  * read as a float (supports broadcast from FVector, $Color.R, etc.).
  */
 USTRUCT(BlueprintType)
-struct FApplyPointsVertexColorComponentMapping
+struct FPCGUtilsApplyPointsVertexColorComponentMapping
 {
 	GENERATED_BODY()
 
@@ -93,7 +98,7 @@ struct FApplyPointsVertexColorComponentMapping
  * initialized (one element per vertex, no seams).
  */
 USTRUCT(BlueprintType)
-struct FApplyPointsUVChannelMapping
+struct FPCGUtilsApplyPointsUVChannelMapping
 {
 	GENERATED_BODY()
 
@@ -110,22 +115,26 @@ struct FApplyPointsUVChannelMapping
 // Settings
 // ─────────────────────────────────────────────────────────────────────────────
 
-UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|Dynamic Mesh")
+UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|Dynamic Mesh",
+	meta=(Keywords="DEPRECATED legacy apply points to dynamic mesh DynMesh"))
 class PCGUTILS_API UPCGApplyPointsToDynamicMeshSettings : public UPCGDynamicMeshBaseSettings
 {
 	GENERATED_BODY()
 
 public:
+	UPCGApplyPointsToDynamicMeshSettings(const FObjectInitializer& ObjectInitializer);
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return FName(TEXT("ApplyPointsToDynamicMesh")); }
 	virtual FLinearColor GetNodeTitleColor() const override { return FLinearColor(0.413f, 0.25f ,1.0f, 1.0f);	}
 	virtual FText GetDefaultNodeTitle() const override
 	{
-		return NSLOCTEXT("PCGUtils", "ApplyPointsToDynMesh_Title", "Apply Points To Dynamic Mesh");
+		return NSLOCTEXT("PCGUtils", "ApplyPointsToDynMesh_Title", "DEPRECATED: Apply Points To DynMesh");
 	}
 	virtual FText GetNodeTooltipText() const override
 	{
 		return NSLOCTEXT("PCGUtils", "ApplyPointsToDynMesh_Tooltip",
+			"DEPRECATED: use DynMesh | Apply Points By Vertex ID, which matches points by a vertex ID attribute.\n"
 			"Copies vertex positions from a Point dataset onto a Dynamic Mesh in vertex-index order.\n"
 			"Optionally writes vertex colors and UV channels from point attributes.\n"
 			"Point count must match vertex count exactly.");
@@ -173,7 +182,7 @@ public:
 	/** How to source the color data from the point set. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Vertex Colors",
 		meta = (PCG_Overridable, EditCondition = "bWriteVertexColors"))
-	EApplyPointsVertexColorMode VertexColorMode = EApplyPointsVertexColorMode::FullOverwrite;
+	EPCGUtilsApplyPointsVertexColorMode VertexColorMode = EPCGUtilsApplyPointsVertexColorMode::FullOverwrite;
 
 	/**
 	 * Per-channel source attributes for ComponentWise mode.
@@ -181,9 +190,9 @@ public:
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Vertex Colors",
 		meta = (PCG_Overridable,
-			EditCondition = "bWriteVertexColors && VertexColorMode == EApplyPointsVertexColorMode::ComponentWise",
+			EditCondition = "bWriteVertexColors && VertexColorMode == EPCGUtilsApplyPointsVertexColorMode::ComponentWise",
 			EditConditionHides))
-	FApplyPointsVertexColorComponentMapping ComponentColorMapping;
+	FPCGUtilsApplyPointsVertexColorComponentMapping ComponentColorMapping;
 
 	// ── UV Channels ───────────────────────────────────────────────────────────
 
@@ -194,7 +203,7 @@ public:
 	 * (one element per vertex, UV (0,0), before values are written).
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|UVs", meta = (PCG_Overridable))
-	TArray<FApplyPointsUVChannelMapping> UVChannelMappings;
+	TArray<FPCGUtilsApplyPointsUVChannelMapping> UVChannelMappings;
 };
 
 

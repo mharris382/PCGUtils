@@ -43,8 +43,8 @@ namespace PCGUtilsBoundSelectorDisplayTests
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = FVector::UpVector;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Factory->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Factory->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Factory->Comparison.DotConstant = 0.9;
 		return Factory;
 	}
@@ -162,6 +162,7 @@ bool FPCGUtilsBoundSelectorWireframeTest::RunTest(const FString&)
 
 	// A Selected output (bound rule).
 	UPCGDynMeshEdgeSeamsSettings* Seams = NewObject<UPCGDynMeshEdgeSeamsSettings>();
+	Seams->SelectedOutput.bEnabled = true; // off by default since 2026-12-10
 	const TArray<FPCGTaggedData> Selected = BoundDisplayRun(Seams, Box, BoundDisplayUp(), PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
 	if (TestEqual(TEXT("Set Sharp Edges: one Selected"), Selected.Num(), 1))
 	{
@@ -181,6 +182,7 @@ bool FPCGUtilsBoundSelectorDebugNodeTest::RunTest(const FString&)
 	const UPCGDynamicMeshData* Box = BoundDisplayBox();
 	if (!TestNotNull(TEXT("The box realises"), Box)) { return false; }
 	UPCGDynMeshEdgeSeamsSettings* Seams = NewObject<UPCGDynMeshEdgeSeamsSettings>();
+	Seams->SelectedOutput.bEnabled = true; // off by default since 2026-12-10
 	const TArray<FPCGTaggedData> Selected = BoundDisplayRun(Seams, Box, BoundDisplayUp(), PCGUtilsDynMeshProcessConstants::SelectedOutputPin);
 	if (!TestEqual(TEXT("One Selected"), Selected.Num(), 1)) { return false; }
 

@@ -282,7 +282,7 @@ bool FPCGDynMeshPlanarBooleanAttributesTest::RunTest(const FString&)
 			auto* Settings = NewObject<UPCGDynMeshPlanarBooleanSettings>();
 			Settings->Operation = EPCGDynMeshPlanarBooleanOperation::Union;
 			Settings->Triangulation = Tri == 0 ? EPCGDynMeshPlanarBooleanTriangulation::Delaunay : EPCGDynMeshPlanarBooleanTriangulation::KeepSourceEdges;
-			Settings->VertexAttributeInheritance = static_cast<EPCGDynMeshPlanarBooleanInheritance>(Mode);
+			Settings->VertexAttributeInheritance = static_cast<EPCGUtilsAttributeInheritance>(Mode);
 			const auto Out = PlanarTestRun(Settings, { PlanarTestTagged(A, TEXT("Primary")) }, { PlanarTestTagged(B, TEXT("Operand")) });
 			if (!TestEqual(*FString::Printf(TEXT("%s: one output"), *What), Out.Num(), 1)) { continue; }
 			const UPCGDynamicMeshData* OutData = CastChecked<UPCGDynamicMeshData>(Out[0].Data);

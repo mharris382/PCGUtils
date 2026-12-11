@@ -22,7 +22,7 @@ namespace PCGGeometryCollectionToDynMeshConstants
 }
 
 /** How many meshes the conversion produces. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionToDynMeshOutputMode : uint8
 {
 	/** Every piece appended into one mesh, distinguishable afterwards by the per-bone PolyGroup layer. */
@@ -33,7 +33,7 @@ enum class EPCGGeometryCollectionToDynMeshOutputMode : uint8
 };
 
 /** Which space the output mesh's vertices are in. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionToDynMeshSpace : uint8
 {
 	/** The collection's own space, which is the source DynMesh's local space. Pieces stay where they are. */
@@ -44,7 +44,7 @@ enum class EPCGGeometryCollectionToDynMeshSpace : uint8
 };
 
 /** How Combined output gets rid of the faces where pieces touch. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionInteriorFaces : uint8
 {
 	/** Keep every face: the pieces stay separate closed shells (the default, and what this node always did). */

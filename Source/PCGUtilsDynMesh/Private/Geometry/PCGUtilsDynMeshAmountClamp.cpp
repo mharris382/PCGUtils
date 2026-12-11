@@ -27,6 +27,8 @@ namespace PCGUtilsDynMeshAmountClamp
 			int32 SourceVertex;
 			int32 Parent;
 			double Amount;
+			/** What this endpoint asks for: RequestedAmount, or its entry in FOptions::RequestedVertexAmounts. */
+			double Requested = 0.0;
 			double Speed = 0.0;
 			TArray<TPair<int32, double>> Neighbors;
 		};
@@ -74,8 +76,22 @@ namespace PCGUtilsDynMeshAmountClamp
 			return Tree.FindAllSelfIntersections(true, UE::Geometry::IMeshSpatial::FQueryOptions(),
 				[](UE::Geometry::FIntrTriangle3Triangle3d& I) { I.SetReportCoplanarIntersection(true); return I.Find(); });
 		}
-		void AmountClampEnforceMode(TArray<FAmountNode>& Nodes, EPCGUtilsDynMeshAmountClampMode Mode)
+		void AmountClampEnforceMode(TArray<FAmountNode>& Nodes, EPCGUtilsDynMeshAmountClampMode Mode, bool bPerVertexRequests)
 		{
+			if (Mode != EPCGUtilsDynMeshAmountClampMode::Regional && bPerVertexRequests)
+			{
+				// One shared factor per group, so the requested profile keeps its shape while it shrinks.
+				TMap<int32, double> Factor;
+				for (int32 I = 0; I < Nodes.Num(); ++I)
+				{
+					const int32 Group = Mode == EPCGUtilsDynMeshAmountClampMode::WholeMesh ? 0 : AmountClampRoot(Nodes, I);
+					const double Ratio = Nodes[I].Requested > 0.0 ? FMath::Min(1.0, Nodes[I].Amount / Nodes[I].Requested) : 1.0;
+					if (double* V = Factor.Find(Group)) { *V = FMath::Min(*V, Ratio); } else { Factor.Add(Group, Ratio); }
+				}
+				for (int32 I = 0; I < Nodes.Num(); ++I)
+				{ Nodes[I].Amount = Nodes[I].Requested * Factor[Mode == EPCGUtilsDynMeshAmountClampMode::WholeMesh ? 0 : AmountClampRoot(Nodes, I)]; }
+				return;
+			}
 			if (Mode != EPCGUtilsDynMeshAmountClampMode::Regional)
 			{
 				TMap<int32, double> Minimum;
@@ -106,6 +122,12 @@ namespace PCGUtilsDynMeshAmountClamp
 			if (!Source.IsVertex(VID) || SourceNodes.Contains(VID)) { continue; }
 			const int32 ID = Nodes.Num(); SourceNodes.Add(VID, ID);
 			auto& N = Nodes.Emplace_GetRef(); N.SourceVertex = VID; N.Parent = ID; N.Amount = RequestedAmount;
+			if (const double* Requested = Options.RequestedVertexAmounts ? Options.RequestedVertexAmounts->Find(VID) : nullptr)
+			{
+				if (!FMath::IsFinite(*Requested) || *Requested < 0.0) { return false; }
+				N.Amount = FMath::Min(*Requested, RequestedAmount);
+			}
+			N.Requested = N.Amount;
 			for (int32 EID : Source.VtxEdgesItr(VID))
 			{
 				const auto V = Source.GetEdgeV(EID); const double L = (Source.GetVertex(V.A) - Source.GetVertex(V.B)).Length();
@@ -166,6 +188,32 @@ namespace PCGUtilsDynMeshAmountClamp
 			}
 			Owners[VID] = SourceNodes[SourceVID];
 			Nodes[Owners[VID]].Speed = FMath::Max(Nodes[Owners[VID]].Speed, Velocities[VID].Length());
+		}
+		if (Options.bComposeOnly)
+		{
+			// No validation: every endpoint at its own request; uniform requests use the native operation exactly.
+			double Low = TNumericLimits<double>::Max(), High = 0.0;
+			for (const auto& N : Nodes)
+			{
+				if (N.Speed == 0.0) { continue; }
+				Low = FMath::Min(Low, N.Amount); High = FMath::Max(High, N.Amount);
+				Result.VertexAmounts.Add(N.SourceVertex, N.Amount);
+			}
+			if (Result.VertexAmounts.IsEmpty()) { Low = High = RequestedAmount; }
+			Result.MinimumAmount = Low; Result.MaximumAmount = High;
+			FSample Composed;
+			if (High - Low <= FMath::Max(1.e-12, High * 1.e-10))
+			{
+				if (!Run(Low, Composed)) { return CannotClamp(TEXT("The native operation rejected the requested uniform amount.")); }
+			}
+			else
+			{
+				Composed = First;
+				for (int32 V : Composed.Mesh.VertexIndicesItr())
+				{ Composed.Mesh.SetVertex(V, Anchor + Origins[V] + Velocities[V] * (Owners[V] == INDEX_NONE ? 0.0 : Nodes[Owners[V]].Amount)); }
+				Result.bUsedRegionalTemplate = true;
+			}
+			Out = MoveTemp(Composed); return true;
 		}
 		const TSet<int32> AddedFirst(First.AddedTriangles), AddedSecond(Second.AddedTriangles);
 		TArray<FAmountFace> Faces;
@@ -340,7 +388,7 @@ namespace PCGUtilsDynMeshAmountClamp
 		bool bSolved = false;
 		for (int32 Attempt = 0; Attempt < 64; ++Attempt)
 		{
-			AmountClampEnforceMode(Nodes, Mode);
+			AmountClampEnforceMode(Nodes, Mode, Options.RequestedVertexAmounts != nullptr);
 			for (const auto& N : Nodes)
 			{ if (N.Speed > 0.0 && N.Amount < Minimum) { Result.BlockedVertices.Add(N.SourceVertex); } }
 			if (!Result.BlockedVertices.IsEmpty()) { return CannotClamp(TEXT("The safe offset is below Minimum Bevel Distance.")); }
@@ -419,16 +467,16 @@ namespace PCGUtilsDynMeshAmountClamp
 			TArray<int32> Restorable;
 			for (int32 I = 0; I < Nodes.Num(); ++I)
 			{
-				if (Nodes[I].Amount < RequestedAmount && Nodes[I].Speed != 0.0) { Restorable.Add(I); }
+				if (Nodes[I].Amount < Nodes[I].Requested && Nodes[I].Speed != 0.0) { Restorable.Add(I); }
 			}
 			if (!Restorable.IsEmpty() && GAmountClampFullRestoreCheck != 0)
 			{
 				for (int32 I : Restorable)
 				{
 					const double Saved = Nodes[I].Amount;
-					Nodes[I].Amount = RequestedAmount;
+					Nodes[I].Amount = Nodes[I].Requested;
 					if (Gather(Compose()).IsEmpty()) { continue; }
-					double Low = Saved, High = RequestedAmount;
+					double Low = Saved, High = Nodes[I].Requested;
 					for (int32 Step = 0; Step < 16; ++Step)
 					{
 						Nodes[I].Amount = (Low + High) * 0.5;
@@ -565,9 +613,9 @@ namespace PCGUtilsDynMeshAmountClamp
 				{
 					const double Saved = Nodes[I].Amount;
 					const FRestoreScope Scope = BuildScope(I);
-					Nodes[I].Amount = RequestedAmount;
+					Nodes[I].Amount = Nodes[I].Requested;
 					if (TrialPasses(I, Scope)) { continue; }
-					double Low = Saved, High = RequestedAmount;
+					double Low = Saved, High = Nodes[I].Requested;
 					for (int32 Step = 0; Step < 16; ++Step)
 					{
 						Nodes[I].Amount = (Low + High) * 0.5;

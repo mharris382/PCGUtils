@@ -10,7 +10,7 @@ struct FPCGVoxelGrid;
 namespace UE::Geometry { class FDynamicMesh3; }
 
 /** How vertex colors change where neighbouring cells on the surface have different colors. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelColorTransition : uint8
 {
 	/** Each face has its cell's exact color. Positions stay shared; only the color is split. */
@@ -22,7 +22,7 @@ enum class EPCGVoxelColorTransition : uint8
 };
 
 /** How a voxel mesh gets UVs. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelUVMode : uint8
 {
 	None,
@@ -35,7 +35,7 @@ enum class EPCGVoxelUVMode : uint8
 };
 
 /** Which polygroup each face of a voxel mesh gets. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelPolygroupMode : uint8
 {
 	None,

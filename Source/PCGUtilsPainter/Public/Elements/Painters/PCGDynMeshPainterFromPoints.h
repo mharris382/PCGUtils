@@ -5,28 +5,13 @@
 #include "CoreMinimal.h"
 #include "Factories/PCGUtilsDynMeshFactoryProvider.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
+#include "Details/PCGUtilsCurveControls.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
 #include "PCGDynMeshPainterFromPoints.generated.h"
 
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshPainterFalloff : uint8
-{
-	Hard UMETA(DisplayName="Hard"),
-	Linear UMETA(DisplayName="Linear"),
-	Smooth UMETA(DisplayName="Smooth")
-};
-
-UENUM(BlueprintType)
-enum class EPCGUtilsDynMeshPainterPointReduction : uint8
-{
-	Max UMETA(DisplayName="Max"),
-	Min UMETA(DisplayName="Min"),
-	Add UMETA(DisplayName="Add"),
-	Multiply UMETA(DisplayName="Multiply")
-};
-
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPainterRadiusSource : uint8
 {
 	Bounds UMETA(DisplayName="Point Bounds"),
@@ -102,11 +87,12 @@ public:
 	UPROPERTY()
 	float ConstantFalloffPower = 1.0f;
 
+	/** The falloff, resolved (curve copied) so workers never touch a curve asset. */
 	UPROPERTY()
-	EPCGUtilsDynMeshPainterFalloff Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
+	FPCGUtilsCurveControlsResolved Falloff;
 
 	UPROPERTY()
-	EPCGUtilsDynMeshPainterPointReduction Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
+	EPCGUtilsBlendOperator Reduction = EPCGUtilsBlendOperator::Max;
 
 	UPROPERTY()
 	bool bClampValue = true;
@@ -137,8 +123,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FPCGAttributePropertyInputSelector ValueSelector;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPainterPointReduction Reduction = EPCGUtilsDynMeshPainterPointReduction::Max;
+	/** How the brushes covering one vertex combine: Max, Min, Add or Multiply. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ValidEnumValues="Max, Min, Add, Multiply"))
+	EPCGUtilsBlendOperator Reduction = EPCGUtilsBlendOperator::Max;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Clamp Value"))
 	bool bClampValue = true;
@@ -162,24 +149,40 @@ public:
 		meta=(PCG_Overridable, EditCondition="bUseInnerRadius", EditConditionHides))
 	FPCGAttributePropertyInputSelector InnerRadiusSelector;
 
+	/**
+	 * Shape of the weight from the inner core (or the centre) out to the brush edge: the weight is 1 - Falloff(t), with t 0
+	 * at the core and 1 at the edge. Hard gives full weight everywhere inside the brush. Default Smooth. Override pins:
+	 * Falloff, Exponent, Steepness and Curve (a Curve Float asset path, which selects that curve).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff", meta=(PCG_Overridable))
-	EPCGUtilsDynMeshPainterFalloff Falloff = EPCGUtilsDynMeshPainterFalloff::Smooth;
+	FPCGUtilsCurveControls Falloff = FPCGUtilsCurveControls(EPCGUtilsFalloff::Smooth);
 
 	/** Read a per-point exponent for the falloff curve. Defaults to $Steepness. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
-		meta=(PCG_Overridable, EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard"))
+		meta=(PCG_Overridable, EditCondition="UsesFalloffPower()"))
 	bool bUseFalloffPowerAttribute = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
-		meta=(PCG_Overridable, EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard && bUseFalloffPowerAttribute", EditConditionHides))
+		meta=(PCG_Overridable, EditCondition="UsesFalloffPower() && bUseFalloffPowerAttribute", EditConditionHides))
 	FPCGAttributePropertyInputSelector FalloffPowerSelector;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Falloff",
-		meta=(PCG_Overridable, ClampMin="0.0001", EditCondition="Falloff!=EPCGUtilsDynMeshPainterFalloff::Hard && !bUseFalloffPowerAttribute", EditConditionHides))
+		meta=(PCG_Overridable, ClampMin="0.0001", EditCondition="UsesFalloffPower() && !bUseFalloffPowerAttribute", EditConditionHides))
 	float ConstantFalloffPower = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
+
+	/** Every falloff but Hard is raised to the per-point power. */
+	UFUNCTION()
+	bool UsesFalloffPower() const { return Falloff.Falloff != EPCGUtilsFalloff::Hard; }
+
+#if WITH_EDITOR
+	/** Plain override labels for the curve asset (Curve). */
+	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+	virtual void GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings, TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const override;
+	virtual bool CanDynamicallyTrackKeys() const override { return true; }
+#endif
 
 	virtual FName GetMainOutputPin() const override;
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

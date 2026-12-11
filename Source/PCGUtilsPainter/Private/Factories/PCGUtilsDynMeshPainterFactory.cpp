@@ -10,6 +10,7 @@
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshPainterFactory"
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsDynMeshPainterFactoryDataTypeInfo, UPCGUtilsDynMeshPainterFactoryData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsDynMeshPainterFactoryDataTypeInfo)
 
 TSharedPtr<FPCGUtilsDynMeshPainterOperation> UPCGUtilsDynMeshPainterFactoryData::CreateOperation(
 	FPCGContext* InContext) const

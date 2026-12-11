@@ -3,6 +3,11 @@
 #include "Elements/Topology/PCGDynMeshInset.h"
 
 #include "Data/PCGDynamicMeshData.h"
+#include "Data/PCGDynamicMeshSelectionData.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "DynamicMesh/DynamicVertexAttribute.h"
+#include "DynamicMesh/MeshNormals.h"
+#include "UDynamicMesh.h"
 #include "Elements/Topology/PCGDynMeshFaceRegion.h"
 #include "Operations/InsetMeshRegion.h"
 #include "PCGUtilsCustomVersion.h"
@@ -19,29 +24,80 @@ namespace
 		FPCGUtilsInputShorthandDouble Distance;
 		FGeometryScriptMeshInsetOutsetFacesOptions Options;
 		EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
+		// Vertex Scale is resolved by the process base into the inherited VertexScale; evaluated per input in Execute.
+		/** Only on the per-invocation copy: this input's values, by vertex ID of the mesh before the inset. */
+		TSharedPtr<const PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues> VertexValues;
+		/** Only on the per-invocation copy: the evaluated vertex each split-off inner vertex takes its value from, across passes. */
+		mutable TMap<int32, int32> CarriedValueVertex;
+		/** Only on the per-invocation copy: areas skipped because a zero-weight vertex could not be welded. */
+		mutable int32 SkippedAreas = 0;
+		FPCGContext* LogContext = nullptr;
+		int32 LogInputIndex = 0;
 
 		virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 			FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override
 		{
-			if (Distance.IsConstant())
+			if (Distance.IsConstant() && !VertexScale.IsEnabled())
 			{
 				return FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
 			}
 
-			// The operation is shared across inputs and must stay immutable, so the per-input distance is
-			// resolved into a local copy that runs this one invocation.
-			const UPCGDynamicMeshData* Source = Invocation.SourceMeshData ? Invocation.SourceMeshData : Invocation.MeshData;
-			double Value = 0.0;
-			FText Error;
-			if (!Distance.TryReadDataValue(Source, Value, Error, LOCTEXT("DistanceLabel", "Distance"), Invocation.InputIndex))
-			{
-				PCGLog::LogErrorOnGraph(Error, Invocation.Context);
-				return false;
-			}
+			// The operation is shared across inputs and must stay immutable, so the per-input distance and vertex
+			// values are resolved into a local copy that runs this one invocation.
 			FInsetOperation Resolved(*this);
-			Resolved.Distance.Input = EPCGUtilsInputValueType::Constant;
-			Resolved.Options.Distance = static_cast<float>(Value);
-			return Resolved.FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
+			if (!Distance.IsConstant())
+			{
+				const UPCGDynamicMeshData* Source = Invocation.SourceMeshData ? Invocation.SourceMeshData : Invocation.MeshData;
+				double Value = 0.0;
+				FText Error;
+				if (!Distance.TryReadDataValue(Source, Value, Error, LOCTEXT("DistanceLabel", "Distance"), Invocation.InputIndex))
+				{
+					PCGLog::LogErrorOnGraph(Error, Invocation.Context);
+					return false;
+				}
+				Resolved.Distance.Input = EPCGUtilsInputValueType::Constant;
+				Resolved.Options.Distance = static_cast<float>(Value);
+			}
+			if (VertexScale.IsEnabled())
+			{
+				const UDynamicMesh* Object = Invocation.MeshData ? Invocation.MeshData->GetDynamicMesh() : nullptr;
+				const UE::Geometry::FDynamicMesh3* Mesh = Object ? Object->GetMeshPtr() : nullptr;
+				if (!Mesh)
+				{
+					return false;
+				}
+				// Exactly the vertices of the faces Apply will inset, evaluated before the mesh changes.
+				const UE::Geometry::FGeometrySelection* Selection = Invocation.SelectionData ? &Invocation.SelectionData->GetSelection() : nullptr;
+				TArray<int32> Vertices;
+				if (!Selection || !Selection->Selection.IsEmpty())
+				{
+					for (const TArray<int32>& Area : PCGUtilsDynMeshFaceRegion::SplitAreas(*Mesh, Selection, Options.AreaMode))
+					{
+						for (const int32 TriangleID : Area)
+						{
+							const UE::Geometry::FIndex3i Triangle = Mesh->GetTriangle(TriangleID);
+							Vertices.Append({Triangle.A, Triangle.B, Triangle.C});
+						}
+					}
+				}
+				TSharedPtr<PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues> Values =
+					MakeShared<PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues>();
+				if (!EvaluateVertexScale(Invocation, *Mesh, &Vertices, *Values))
+				{
+					return false;
+				}
+				Resolved.VertexValues = Values;
+				Resolved.LogContext = Invocation.Context;
+				Resolved.LogInputIndex = Invocation.InputIndex;
+			}
+			const bool bOk = Resolved.FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
+			if (Resolved.SkippedAreas > 0)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("SkippedZeroWeightAreas",
+					"Inset Faces (input {0}): Vertex Scale gave {1} area(s) a vertex with weight 0 whose zero-width ring could not be welded shut; those areas were left un-inset."),
+					FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Resolved.SkippedAreas)), Invocation.Context);
+			}
+			return bOk;
 		}
 
 	protected:
@@ -61,6 +117,11 @@ namespace
 			const float PassDistance = Pass.AmountScale == 1.0 ? Options.Distance : static_cast<float>(double(Options.Distance) * Pass.AmountScale);
 			for (TArray<int32>& Area : PCGUtilsDynMeshFaceRegion::SplitAreas(Mesh, Selection, Options.AreaMode))
 			{
+				if (VertexValues && PassDistance != 0.0f)
+				{
+					if (!ApplyScaledArea(Mesh, MoveTemp(Area), PassDistance, OutResult)) { return false; }
+					continue;
+				}
 				UE::Geometry::FInsetMeshRegion Inset(&Mesh);
 				Inset.Triangles = MoveTemp(Area);
 				Inset.InsetDistance = PassDistance;
@@ -77,6 +138,170 @@ namespace
 					OutResult.PrimaryTriangles.Append(Region.InitialTriangles);
 					PCGUtilsDynMeshFaceRegion::AppendLoops(Region.StitchTriangles, OutResult.SecondaryTriangles);
 				}
+			}
+			return true;
+		}
+
+		/** The evaluated vertex VertexID takes its value from: itself, the one it was split from, or none. */
+		int32 ValueVertexOf(int32 VertexID) const
+		{
+			if (VertexValues->HasValue(VertexID)) { return VertexID; }
+			const int32* Carried = CarriedValueVertex.Find(VertexID);
+			return Carried ? *Carried : INDEX_NONE;
+		}
+
+		void ConfigureInset(UE::Geometry::FInsetMeshRegion& Inset, float PassDistance) const
+		{
+			Inset.InsetDistance = PassDistance;
+			Inset.bReproject = PassDistance >= 0 && Options.bReproject;
+			Inset.Softness = Options.Softness;
+			Inset.bSolveRegionInteriors = !Options.bBoundaryOnly;
+			Inset.AreaCorrection = Options.AreaScale;
+			Inset.UVScaleFactor = Options.UVScale;
+		}
+
+		/**
+		 * One area with Vertex Scale: the uniform inset at PassDistance, then each inner vertex moved back toward the
+		 * position its source vertex had before the pass, keeping weight w = Apply(PassDistance, value) / PassDistance of
+		 * the move. A temporary vertex attribute carries each vertex's pre-pass ID through the engine's vertex splits (a
+		 * split copies it). Vertices with weight 0 end on their source: the stitch edge to it is collapsed so no
+		 * zero-area face is left. If a collapse is refused, the area is restored as it was and counted in SkippedAreas.
+		 */
+		bool ApplyScaledArea(UE::Geometry::FDynamicMesh3& Mesh, TArray<int32>&& AreaTriangles, float PassDistance,
+			FPCGUtilsDynMeshTopologyPassResult& OutResult) const
+		{
+			using namespace UE::Geometry;
+			static const FName SourceAttributeName(TEXT("PCGUtilsInsetVertexSource"));
+			constexpr double ZeroWeight = 1.0e-6;
+
+			// Pre-pass positions and weights of the area's vertices, by pre-pass vertex ID.
+			TMap<int32, FVector3d> PrePositions;
+			TMap<int32, double> Weights;
+			bool bAnyZero = false;
+			for (const int32 TriangleID : AreaTriangles)
+			{
+				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					const int32 VertexID = Triangle[Corner];
+					if (PrePositions.Contains(VertexID)) { continue; }
+					PrePositions.Add(VertexID, Mesh.GetVertex(VertexID));
+					const int32 ValueVertex = ValueVertexOf(VertexID);
+					const double Weight = ValueVertex == INDEX_NONE ? 1.0
+						: VertexValues->Apply(ValueVertex, double(PassDistance)) / double(PassDistance);
+					Weights.Add(VertexID, Weight);
+					bAnyZero |= FMath::Abs(Weight) <= ZeroWeight;
+				}
+			}
+			// Only needed to undo the area when a weld is refused.
+			TUniquePtr<FDynamicMesh3> Snapshot = bAnyZero ? MakeUnique<FDynamicMesh3>(Mesh) : nullptr;
+
+			const bool bHadAttributes = Mesh.HasAttributes();
+			if (!bHadAttributes) { Mesh.EnableAttributes(); }
+			TDynamicMeshVertexAttribute<int32, 1>* SourceAttribute = new TDynamicMeshVertexAttribute<int32, 1>(&Mesh);
+			Mesh.Attributes()->AttachAttribute(SourceAttributeName, SourceAttribute);
+			for (const TPair<int32, FVector3d>& Pair : PrePositions)
+			{
+				const int32 Encoded = Pair.Key + 1; // 0 means a vertex the inset added with no source.
+				SourceAttribute->SetValue(Pair.Key, &Encoded);
+			}
+
+			FInsetMeshRegion Inset(&Mesh);
+			Inset.Triangles = MoveTemp(AreaTriangles);
+			ConfigureInset(Inset, PassDistance);
+			const bool bApplied = Inset.Apply();
+
+			// Each inner vertex's source, read before the attribute goes (a collapse would blend it).
+			TMap<int32, int32> InnerSources;
+			if (bApplied)
+			{
+				for (const auto& Region : Inset.InsetRegions)
+				{
+					for (const int32 TriangleID : Region.InitialTriangles)
+					{
+						if (!Mesh.IsTriangle(TriangleID)) { continue; }
+						const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+						for (int32 Corner = 0; Corner < 3; ++Corner)
+						{
+							int32 Encoded = 0;
+							SourceAttribute->GetValue(Triangle[Corner], &Encoded);
+							if (Encoded > 0 && PrePositions.Contains(Encoded - 1)) { InnerSources.Add(Triangle[Corner], Encoded - 1); }
+						}
+					}
+				}
+			}
+			Mesh.Attributes()->RemoveAttribute(SourceAttributeName);
+			if (!bHadAttributes) { Mesh.DiscardAttributes(); }
+			if (!bApplied) { return false; }
+
+			// Blend along the chord, and remember where each split-off vertex takes its value from in later passes.
+			TArray<TPair<int32, int32>> ZeroVertices; // inner vertex, source
+			for (const TPair<int32, int32>& Pair : InnerSources)
+			{
+				const double Weight = Weights.FindChecked(Pair.Value);
+				const FVector3d Pre = PrePositions.FindChecked(Pair.Value);
+				Mesh.SetVertex(Pair.Key, Pre + Weight * (Mesh.GetVertex(Pair.Key) - Pre));
+				if (Pair.Key != Pair.Value)
+				{
+					const int32 ValueVertex = ValueVertexOf(Pair.Value);
+					if (ValueVertex != INDEX_NONE) { CarriedValueVertex.Add(Pair.Key, ValueVertex); }
+				}
+				if (FMath::Abs(Weight) <= ZeroWeight)
+				{
+					Mesh.SetVertex(Pair.Key, Pre);
+					ZeroVertices.Add(Pair);
+				}
+			}
+
+			// Weld each zero-weight inner vertex into the ring vertex left at its source position.
+			const double WeldTolerance = FMath::Max(Mesh.GetBounds(true).DiagonalLength() * 1.0e-9, 1.0e-9);
+			for (const TPair<int32, int32>& Pair : ZeroVertices)
+			{
+				if (!Mesh.IsVertex(Pair.Key)) { continue; }
+				const FVector3d Pre = PrePositions.FindChecked(Pair.Value);
+				int32 Base = INDEX_NONE;
+				for (const int32 Neighbour : Mesh.VtxVerticesItr(Pair.Key))
+				{
+					if (!InnerSources.Contains(Neighbour) && FVector3d::DistSquared(Mesh.GetVertex(Neighbour), Pre) <= WeldTolerance * WeldTolerance)
+					{
+						Base = Neighbour;
+						break;
+					}
+				}
+				if (Base == INDEX_NONE)
+				{
+					continue; // An interior vertex: it stays where it was, and no face around it is degenerate.
+				}
+				FDynamicMesh3::FEdgeCollapseInfo CollapseInfo;
+				if (Mesh.CollapseEdge(Base, Pair.Key, CollapseInfo) != EMeshResult::Ok)
+				{
+					Mesh = MoveTemp(*Snapshot);
+					++SkippedAreas;
+					return true;
+				}
+			}
+
+			for (const auto& Region : Inset.InsetRegions)
+			{
+				TArray<int32> Inner, Stitch;
+				for (const int32 TriangleID : Region.InitialTriangles) { if (Mesh.IsTriangle(TriangleID)) { Inner.Add(TriangleID); } }
+				TArray<TArray<int32>> StitchLoops;
+				for (const TArray<int32>& Loop : Region.StitchTriangles)
+				{
+					TArray<int32>& Kept = StitchLoops.Emplace_GetRef();
+					for (const int32 TriangleID : Loop) { if (Mesh.IsTriangle(TriangleID)) { Kept.Add(TriangleID); Stitch.Add(TriangleID); } }
+				}
+				if (Mesh.HasAttributes() && Mesh.Attributes()->PrimaryNormals())
+				{
+					// The inset computed normals for the uniform positions; these faces moved since.
+					TArray<int32> Moved = Inner;
+					Moved.Append(Stitch);
+					FMeshNormals::RecomputeOverlayTriNormals(Mesh, Moved, /*bAreaWeighted=*/true, /*bAngleWeighted=*/true);
+				}
+				PCGUtilsDynMeshFaceRegion::ApplyCapGroups(Mesh, Inner, Options.GroupOptions);
+				PCGUtilsDynMeshFaceRegion::AppendResult(Inner, StitchLoops, ResultRegion, OutResult.ResultTriangles);
+				OutResult.PrimaryTriangles.Append(Inner);
+				PCGUtilsDynMeshFaceRegion::AppendLoops(StitchLoops, OutResult.SecondaryTriangles);
 			}
 			return true;
 		}
@@ -129,6 +354,11 @@ EPCGChangeType UPCGDynMeshInsetSettings::GetChangeTypeForProperty(FPropertyChang
 
 FText UPCGDynMeshInsetSettings::GetBuilderInputRejectionReason() const
 {
+	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
+	if (!VertexScaleReason.IsEmpty())
+	{
+		return VertexScaleReason;
+	}
 	return LOCTEXT("BuilderRejected", "Inset Faces reads Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Distance to Constant.");
 }
 

@@ -18,7 +18,7 @@
 FPCGDataTypeIdentifier UPCGUtilsDynMeshOperandProcessBaseSettings::GetOperandProcessDataTypes() const
 {
 	const FPCGDataTypeIdentifier MeshType(EPCGDataType::DynamicMesh);
-	if (!SupportsDeferredBuilderProcessing())
+	if (!AcceptsBuilderInputs())
 	{
 		// A derived node that cannot defer to a Builder (e.g. DynMesh Boolean while separating operand
 		// contributions) offers concrete DynMesh on all three geometry pins, with no graph-type ambiguity.
@@ -209,7 +209,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 	if (Inputs.IsEmpty()) { return true; }
 
 	const bool bBuilders = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Inputs[0].Data) != nullptr;
-	if (bBuilders && !Settings->SupportsDeferredBuilderProcessing())
+	if (bBuilders && !Settings->AcceptsBuilderInputs())
 	{
 		PCGLog::LogErrorOnGraph(LOCTEXT("BuilderUnsupported",
 			"This DynMesh operand process does not support Builder inputs in its current configuration. Connect concrete DynMeshes, or change the setting that disabled deferred processing."), Context);
@@ -251,7 +251,7 @@ bool FPCGUtilsDynMeshOperandProcessBaseElement::ExecuteInternal(FPCGContext* Con
 	TArray<FPCGUtilsDynMeshOperandApplication> Plan;
 	if (!Settings->PlanOperandApplications(Context, Inputs, Operands, Plan)) { return true; }
 
-	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateProcessOperation(Context);
+	const TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = Settings->CreateResolvedProcessOperation(Context);
 	if (!Operation)
 	{
 		PCGLog::LogErrorOnGraph(LOCTEXT("MissingOperation", "DynMesh operand process did not provide an operation."), Context);

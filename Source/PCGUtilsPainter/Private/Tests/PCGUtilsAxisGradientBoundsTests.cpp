@@ -127,12 +127,12 @@ bool FPCGUtilsAxisGradientBoundsPainterTest::RunTest(const FString&)
 	Gradient->Origin = FVector::ZeroVector;
 
 	// World space uses the world box of the transformed mesh: scaled 2x and lifted 1000, the box spans z 1040 to 1200.
-	Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::World;
+	Gradient->CoordinateSpace = EPCGUtilsDynMeshSpace::World;
 	const FTransform LocalToWorld(FRotator(0, 37, 0), FVector(0, 0, 1000), FVector(2.0));
 	TestEqual(TEXT("World space: local z=60 is half way"), Evaluate(LocalToWorld, FVector(150, 20, 60)), 0.5f, 1e-4f);
 
 	// Absolute distances with a bounds-relative origin: 0 at the bottom, 1 after 40 units.
-	Gradient->CoordinateSpace = EPCGUtilsDynMeshPainterCoordinateSpace::Local;
+	Gradient->CoordinateSpace = EPCGUtilsDynMeshSpace::MeshLocal;
 	Gradient->bDistancesRelativeToBounds = false;
 	Gradient->EndDistance = 40.0f;
 	TestEqual(TEXT("Absolute range from the aligned origin"), Evaluate(FTransform::Identity, FVector(200, 0, 40)), 0.5f, 1e-5f);

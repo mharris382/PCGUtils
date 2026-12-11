@@ -20,7 +20,7 @@ namespace UE::Geometry { class FDynamicMesh3; }
  * XY). All three (the default) is no constraint. A component's value on an axis that is off is ignored: no offset along
  * it, scale 1 along it, no rotation about it.
  */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGUtilsElementAxisFlags : uint8
 {
 	None = 0 UMETA(Hidden),
@@ -31,7 +31,7 @@ enum class EPCGUtilsElementAxisFlags : uint8
 ENUM_CLASS_FLAGS(EPCGUtilsElementAxisFlags);
 
 /** Where the transform is centred: the point rotation and scale act about. Blender's Pivot Point menu, plus the plugin's spaces. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTransformPivot : uint8
 {
 	/** The average position of the selected vertices (Blender's Median Point). */
@@ -54,7 +54,7 @@ enum class EPCGUtilsDynMeshTransformPivot : uint8
 };
 
 /** Which way the transform's X, Y and Z point. Blender's Transform Orientation menu, in the plugin's space terms. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTransformOrientation : uint8
 {
 	/** The mesh's own axes, which for DynMesh data are the target actor's axes (Blender's Global for a mesh at the origin). */
@@ -76,7 +76,7 @@ enum class EPCGUtilsDynMeshTransformOrientation : uint8
 };
 
 /** Which way X points in a Normal frame: the reference direction flattened onto the plane at right angles to the normal. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTangentReference : uint8
 {
 	/** Mesh +Z. On a face that already faces up or down, falls back to Forward. */

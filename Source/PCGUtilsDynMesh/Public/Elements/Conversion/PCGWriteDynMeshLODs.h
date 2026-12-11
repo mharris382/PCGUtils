@@ -25,7 +25,7 @@ namespace PCGWriteDynMeshLODsConstants
 }
 
 /** How each incoming DynMesh is mapped to a Static Mesh LOD index. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsLODAssignmentMode : uint8
 {
 	/** The Nth edge connected to SourceMeshes is written to LOD (BaseLODIndex + N), in connection order. */

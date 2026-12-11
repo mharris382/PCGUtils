@@ -15,7 +15,7 @@ namespace PCGVoxelRasterizePins
 }
 
 /** What a Rasterize input is. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRasterizeSource : uint8
 {
 	/** DynMesh data: a solid (closed) or open mesh, rasterized in 3D. */
@@ -32,7 +32,7 @@ enum class EPCGVoxelRasterizeSource : uint8
  * then gives each column the Z of the nearest point on the path (nearest in the grid's XY plane, on any segment of the
  * path or of its hole paths, Z interpolated along that segment).
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRasterizePathHeight : uint8
 {
 	/** The shape is filled flat and stacked over the grid layers the path's points span (plus Cells Below and Cells Above). */
@@ -66,7 +66,7 @@ enum class EPCGVoxelRasterizeModes : uint8
 ENUM_CLASS_FLAGS(EPCGVoxelRasterizeModes)
 
 /** Which cells count as next to each other for Surround. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRasterizeNeighbors : uint8
 {
 	/** Cells sharing a face (6 in 3D, 4 for a path). Thinner shell, but it can leave gaps at diagonal corners. */

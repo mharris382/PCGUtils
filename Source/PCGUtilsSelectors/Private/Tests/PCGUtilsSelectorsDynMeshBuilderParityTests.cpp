@@ -36,11 +36,11 @@ namespace PCGUtilsSelectorsDynMeshParityTests
 	}
 
 	UPCGDynMeshNormalSelectionFactoryData* ByNormal(const FVector& Direction, double Dot,
-		EPCGUtilsDynMeshDistanceComparison Compare = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, bool bInvert = false)
+		EPCGUtilsComparison Compare = EPCGUtilsComparison::EqualOrGreater, bool bInvert = false)
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
 		Factory->Comparison.Comparison = Compare;
 		Factory->Comparison.DotConstant = Dot;
 		Factory->bInvertSelection = bInvert;
@@ -68,9 +68,9 @@ namespace PCGUtilsSelectorsDynMeshParityTests
 	TArray<FDeleteVariant> DeleteVariants()
 	{
 		return {
-			{ TEXT("not facing up (dot < 0.9)"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::StrictlySmaller); } },
-			{ TEXT("facing up (dot >= 0.9), inverted"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true); } },
-			{ TEXT("facing up (dot >= 0.5), inverted"), [] { return ByNormal(FVector::UpVector, 0.5, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true); } },
+			{ TEXT("not facing up (dot < 0.9)"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::StrictlySmaller); } },
+			{ TEXT("facing up (dot >= 0.9), inverted"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::EqualOrGreater, true); } },
+			{ TEXT("facing up (dot >= 0.5), inverted"), [] { return ByNormal(FVector::UpVector, 0.5, EPCGUtilsComparison::EqualOrGreater, true); } },
 		};
 	}
 }

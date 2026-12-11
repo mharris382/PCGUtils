@@ -256,7 +256,7 @@ bool FPCGPathOffsetInheritanceTest::RunTest(const FString&)
 	// A triangle shrunk by 10: the two bottom corners of the result sit above the bottom edge (point 0 to point 1), so
 	// their nearest source place is part way along it. Weight runs 0 at point 0 to 10 at point 1, so there it is x / 20.
 	const TArray<FVector> Triangle = {FVector(0, 0, 0), FVector(200, 0, 0), FVector(100, 100, 0)};
-	for (const EPCGUtilsPathOffsetInheritance Mode : {EPCGUtilsPathOffsetInheritance::Interpolate, EPCGUtilsPathOffsetInheritance::Nearest, EPCGUtilsPathOffsetInheritance::None})
+	for (const EPCGUtilsAttributeInheritance Mode : {EPCGUtilsAttributeInheritance::Interpolate, EPCGUtilsAttributeInheritance::Nearest, EPCGUtilsAttributeInheritance::None})
 	{
 		const FString Name = UEnum::GetDisplayValueAsText(Mode).ToString();
 		UPCGPathOffsetSettings* Settings = NewObject<UPCGPathOffsetSettings>();
@@ -284,11 +284,11 @@ bool FPCGPathOffsetInheritanceTest::RunTest(const FString&)
 			const bool bNearStart = P.X < 100.0;
 			switch (Mode)
 			{
-			case EPCGUtilsPathOffsetInheritance::Interpolate:
+			case EPCGUtilsAttributeInheritance::Interpolate:
 				TestEqual(*FString::Printf(TEXT("%s: Weight at x %.3f blends to x / 20"), *Name, P.X), static_cast<double>(Weight), P.X / 20.0, 1e-3);
 				TestEqual(*(Name + TEXT(": Label (a string) comes from the nearer point")), Label, FString(bNearStart ? TEXT("P0") : TEXT("P1")));
 				break;
-			case EPCGUtilsPathOffsetInheritance::Nearest:
+			case EPCGUtilsAttributeInheritance::Nearest:
 				TestEqual(*(Name + TEXT(": Weight from the nearer point")), Weight, bNearStart ? 0.0f : 10.0f);
 				TestEqual(*(Name + TEXT(": Label from the nearer point")), Label, FString(bNearStart ? TEXT("P0") : TEXT("P1")));
 				break;

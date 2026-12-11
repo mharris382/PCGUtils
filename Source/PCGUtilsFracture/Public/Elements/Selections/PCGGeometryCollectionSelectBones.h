@@ -9,7 +9,7 @@
 #include "PCGGeometryCollectionSelectBones.generated.h"
 
 /** Which bones a GC Select Bones node picks, with no input selection to transform. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionBoneSelectionMode : uint8
 {
 	/** Every transform in the collection, clusters and roots included. */

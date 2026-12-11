@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
 #include "Factories/PCGUtilsDynMeshVertexValueFactory.h"
@@ -21,7 +22,7 @@ namespace PCGUtilsDynMeshPainterConstants
 	inline const FName OutputPin = TEXT("Painter");
 }
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPainterValueType : uint8
 {
 	Scalar,
@@ -140,6 +141,8 @@ struct FPCGUtilsDynMeshPainterFactoryDataTypeInfo : public FPCGUtilsDynMeshVerte
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSPAINTER_API);
+	// Other plugins register conversions into Painter pins (PCGEx noise -> PainterEx | Noise, in PCGUtilsPCGExInterop).
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSPAINTER_API);
 };
 
 class FPCGUtilsDynMeshPainterOperation;

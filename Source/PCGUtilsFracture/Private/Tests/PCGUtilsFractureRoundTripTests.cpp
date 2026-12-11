@@ -673,9 +673,12 @@ bool FPCGUtilsFractureStaleSelectionTest::RunTest(const FString&)
 	FDataflowTransformSelection Resolved;
 	const FPCGUtilsGeometryCollectionSelectionEvaluationContext EvaluationContext(
 		*FracturedTwice, FracturedTwice->GetCollection());
-	const bool bEvaluated = StaleSelection->Evaluate(EvaluationContext, nullptr, Resolved);
+	// Since GC_DataId (2026-12-09) the points carry the id of the collection they were read from. The second
+	// fracture changed the bone index space, so they match no input and are ignored (one warning) rather than
+	// failing the evaluation. Points without a DataId still take the StateId error path, which
+	// PCGUtils.Fracture.DataId covers. Either way the invariant is the same: nothing is selected.
+	StaleSelection->Evaluate(EvaluationContext, nullptr, Resolved);
 
-	TestFalse(TEXT("Stale selection is rejected rather than silently applied"), bEvaluated);
 	TestFalse(TEXT("No bones were selected from stale data"), Resolved.AnySelected());
 	return true;
 }

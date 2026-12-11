@@ -4,7 +4,7 @@
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshFactoryProvider.h"
 #include "PCGUtilsSettingsCategories.h"
-#include "Elements/Creation/PrimitiveBuilder/PCGUtilsPrimitiveFittingDetails.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "PCGDynMeshRefitBuilder.generated.h"
 
 UCLASS()
@@ -55,6 +55,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
 	FPCGUtilsFittingDetails Fitting;
+	/** Reorients the fitting axes while keeping the target volume. Padding uses target axes; fitting uses the remapped
+	 * axes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
+	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
+	FPCGUtilsFittingOrientation Orientation;
 	/** Reorders the reference frame without changing its physical volume before reevaluating the source recipe. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
 	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
@@ -71,6 +76,8 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target", meta = (PCG_Overridable))
 	bool bUseTargetFrame = true;
 	UPROPERTY() bool bRetarget = false;
+	/** Moves an Orientation saved inside Fitting (where it lived before it became its own setting) to Orientation. */
+	virtual void PostLoad() override;
 	virtual FName GetMainOutputPin() const override
 	{
 		return TEXT("Builder");

@@ -58,11 +58,11 @@ namespace PCGUtilsDynMeshBuilderParityTests
 	}
 
 	UPCGDynMeshNormalSelectionFactoryData* ByNormal(const FVector& Direction, double Dot,
-		EPCGUtilsDynMeshDistanceComparison Compare = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, bool bInvert = false)
+		EPCGUtilsComparison Compare = EPCGUtilsComparison::EqualOrGreater, bool bInvert = false)
 	{
 		UPCGDynMeshNormalSelectionFactoryData* Factory = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Factory->ReferenceDirection = Direction;
-		Factory->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
+		Factory->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
 		Factory->Comparison.Comparison = Compare;
 		Factory->Comparison.DotConstant = Dot;
 		Factory->bInvertSelection = bInvert;
@@ -96,9 +96,9 @@ namespace PCGUtilsDynMeshBuilderParityTests
 	TArray<FDeleteVariant> DeleteVariants()
 	{
 		return {
-			{ TEXT("not facing up (dot < 0.9)"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::StrictlySmaller); } },
-			{ TEXT("facing up (dot >= 0.9), inverted"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true); } },
-			{ TEXT("facing up (dot >= 0.5), inverted"), [] { return ByNormal(FVector::UpVector, 0.5, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true); } },
+			{ TEXT("not facing up (dot < 0.9)"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::StrictlySmaller); } },
+			{ TEXT("facing up (dot >= 0.9), inverted"), [] { return ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::EqualOrGreater, true); } },
+			{ TEXT("facing up (dot >= 0.5), inverted"), [] { return ByNormal(FVector::UpVector, 0.5, EPCGUtilsComparison::EqualOrGreater, true); } },
 		};
 	}
 
@@ -287,7 +287,7 @@ bool FPCGUtilsBuilderParityChainCrcTest::RunTest(const FString&)
 	UPCGBevelEdgesSettings* Bevel = NewObject<UPCGBevelEdgesSettings>();
 	UPCGDeleteDynamicMeshSelectionSettings* Delete = NewObject<UPCGDeleteDynamicMeshSelectionSettings>();
 	UPCGDynMeshNormalSelectionFactoryData* BevelSelector = ByNormal(FVector::UpVector, 0.9);
-	UPCGDynMeshNormalSelectionFactoryData* DeleteSelector = ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true);
+	UPCGDynMeshNormalSelectionFactoryData* DeleteSelector = ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::EqualOrGreater, true);
 
 	auto Build = [&]() -> const UPCGUtilsDynMeshBuilderFactoryData*
 	{
@@ -406,7 +406,7 @@ bool FPCGUtilsBuilderParityAfterTopologySweepTest::RunTest(const FString&)
 				if (bHasResult) { CastChecked<UPCGUtilsDynMeshTopologyProcessBaseSettings>(First)->bOutputResultSelector = true; }
 				const FStep FirstStep = MakeStep(First, ByNormal(FVector::UpVector, 0.9));
 				const FStep SecondStep = Variant == 0 ? MakeStep(MakeNode(SecondClass))
-					: Variant == 1 ? MakeStep(MakeNode(SecondClass), ByNormal(FVector::UpVector, 0.9, EPCGUtilsDynMeshDistanceComparison::EqualOrGreater, true))
+					: Variant == 1 ? MakeStep(MakeNode(SecondClass), ByNormal(FVector::UpVector, 0.9, EPCGUtilsComparison::EqualOrGreater, true))
 					: MakeStep(MakeNode(SecondClass), nullptr, /*ResultOfStep=*/0);
 				Tally.Add(StarBuilder(), { FirstStep, SecondStep });
 			}
@@ -1058,8 +1058,8 @@ namespace PCGUtilsDynMeshBuilderNoSeedsTests
 		UPCGStarBuilderSettings* Star = NewObject<UPCGStarBuilderSettings>();
 		UPCGDynMeshNormalSelectionFactoryData* Up = NewObject<UPCGDynMeshNormalSelectionFactoryData>();
 		Up->ReferenceDirection = FVector::UpVector;
-		Up->Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Scalar;
-		Up->Comparison.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrGreater;
+		Up->Comparison.Domain = EPCGUtilsAngularDomain::Scalar;
+		Up->Comparison.Comparison = EPCGUtilsComparison::EqualOrGreater;
 		Up->Comparison.DotConstant = 0.9;
 		FStep Bevel;
 		Bevel.Settings = NewObject<UPCGBevelEdgesSettings>();

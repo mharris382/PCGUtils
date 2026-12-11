@@ -23,7 +23,7 @@ enum class EPCGUtilsCapturedPointProperty : uint8
 };
 
 /** Point properties a Capture / Restore node handles, any number at once (a bitmask). */
-UENUM(BlueprintType, meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
+UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGUtilsCapturedPointProperties : uint8
 {
 	None = 0 UMETA(Hidden),

@@ -4,7 +4,8 @@ using UnrealBuildTool;
 
 /**
  * Component modifier stacks (Array, Mirror) that change what PCG reads from an authoring component.
- * An authoring module: it depends only on the engine and PCG, and no PCG element module may depend on it.
+ * An authoring module: it depends only on the engine, PCG and PCGUtilsCore (shared vocabulary enums such as
+ * EPCGUtilsAxis), and no PCG element module may depend on it.
  * See Docs/PCGUtilsComponentModifiers.md and the "Module layout" section of the README.
  */
 public class PCGUtilsModifiers : ModuleRules
@@ -19,7 +20,8 @@ public class PCGUtilsModifiers : ModuleRules
 				"Core",
 				"CoreUObject",
 				"Engine",
-				"PCG"
+				"PCG",
+				"PCGUtilsCore"
 			}
 		);
 

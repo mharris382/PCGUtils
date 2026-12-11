@@ -11,7 +11,7 @@ struct FPCGContext;
 struct FPCGUtilsDynMeshSelectionEvaluationContext;
 
 /** What stands for a mesh edge. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshEdgePoints : uint8
 {
 	/** One point at the edge's midpoint with no bounds. */
@@ -23,7 +23,7 @@ enum class EPCGUtilsDynMeshEdgePoints : uint8
 };
 
 /** What stands for a mesh triangle. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTrianglePoints : uint8
 {
 	/** One point at the triangle's centre with no bounds. */

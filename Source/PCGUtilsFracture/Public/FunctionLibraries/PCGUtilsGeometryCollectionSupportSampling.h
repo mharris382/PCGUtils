@@ -15,7 +15,7 @@ class FGeometryCollection;
  * it is what lets a new tier be added without touching the solver, and what would let a future coarse-to-fine
  * pass re-run one bone at a finer tier without special-casing anything.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionProjectionAccuracy : uint8
 {
 	/**

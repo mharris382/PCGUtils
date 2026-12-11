@@ -28,7 +28,7 @@ UPCGDynMeshEdgeSeamsSettings::UPCGDynMeshEdgeSeamsSettings()
 {
 	// The node works on edges, so a Selector is asked for edges unless the user picks another domain. A face Selector
 	// evaluated as edges gives every edge of its faces; set Selector Domain to Triangle for the face rule instead.
-	SelectionFactoryEvaluationDomain = EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Edge;
+	SelectionFactoryEvaluationDomain = EPCGUtilsDynMeshSelectionElementType::Edge;
 }
 
 #if WITH_EDITOR

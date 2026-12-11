@@ -12,7 +12,7 @@
 #include "Elements/Attributes/PCGMaterial.h"
 #include "Elements/Selections/PCGDynMeshBoundsSelectionFactory.h"
 #include "Elements/Selections/PCGDynMeshNormalSelectionFactory.h"
-#include "Factories/PCGUtilsDynMeshDotComparison.h"
+#include "Details/PCGUtilsComparison.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "Materials/Material.h"
 #include "Metadata/PCGMetadata.h"
@@ -211,7 +211,7 @@ bool FPCGDynMeshBoundsNormalThresholdAttributeTest::RunTest(const FString&)
 	FMarker Loose;
 	Loose.Threshold = -0.1;
 	UPCGDynMeshBoundsSelectionFactoryData* Selector = MakeSelector({ Loose }, true, EPCGDynMeshBoundsNormalOverlapMode::Any);
-	Selector->NormalComparison.ThresholdInput = EPCGUtilsDynMeshInputValueType::Attribute;
+	Selector->NormalComparison.ThresholdInput = EPCGUtilsPointInputValueType::Attribute;
 	Selector->NormalComparison.ThresholdAttribute.SetAttributeName(TEXT("NormalThreshold"));
 	UTEST_TRUE(TEXT("A threshold attribute evaluates"), SelectFaces(Selector, Walls, IDs));
 	UTEST_TRUE(TEXT("The marker's own threshold is the one used"), IDs == TArray<int32>({ 0, 1, 2, 3, 6, 7 }));
@@ -220,8 +220,8 @@ bool FPCGDynMeshBoundsNormalThresholdAttributeTest::RunTest(const FString&)
 	FMarker Degrees;
 	Degrees.Threshold = 95.0;
 	Selector = MakeSelector({ Degrees }, true, EPCGDynMeshBoundsNormalOverlapMode::Any);
-	Selector->NormalComparison.Domain = EPCGUtilsDynMeshAngularDomain::Degrees;
-	Selector->NormalComparison.ThresholdInput = EPCGUtilsDynMeshInputValueType::Attribute;
+	Selector->NormalComparison.Domain = EPCGUtilsAngularDomain::Degrees;
+	Selector->NormalComparison.ThresholdInput = EPCGUtilsPointInputValueType::Attribute;
 	Selector->NormalComparison.ThresholdAttribute.SetAttributeName(TEXT("NormalThreshold"));
 	UTEST_TRUE(TEXT("A threshold attribute in degrees evaluates"), SelectFaces(Selector, Walls, IDs));
 	UTEST_TRUE(TEXT("Within 95 degrees of the marker's direction is the same three walls"), IDs == TArray<int32>({ 0, 1, 2, 3, 6, 7 }));
@@ -230,7 +230,7 @@ bool FPCGDynMeshBoundsNormalThresholdAttributeTest::RunTest(const FString&)
 	FMarker OutOfRange;
 	OutOfRange.Threshold = 3.0;
 	Selector = MakeSelector({ OutOfRange }, true, EPCGDynMeshBoundsNormalOverlapMode::Any);
-	Selector->NormalComparison.ThresholdInput = EPCGUtilsDynMeshInputValueType::Attribute;
+	Selector->NormalComparison.ThresholdInput = EPCGUtilsPointInputValueType::Attribute;
 	Selector->NormalComparison.ThresholdAttribute.SetAttributeName(TEXT("NormalThreshold"));
 	AddExpectedError(TEXT("is 3 at index 0; a scalar threshold must be from -1 to 1"), EAutomationExpectedErrorFlags::Contains, 1);
 	UTEST_FALSE(TEXT("A scalar threshold of 3 is refused"), SelectFaces(Selector, Walls, IDs));
@@ -242,12 +242,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPCGUtilsDynMeshDotComparisonTest,
 
 bool FPCGUtilsDynMeshDotComparisonTest::RunTest(const FString&)
 {
-	FPCGUtilsDynMeshDotComparison Comparison;
+	FPCGUtilsDotComparison Comparison;
 	UTEST_EQUAL_TOLERANCE(TEXT("The default threshold is a dot product of 0.9"), Comparison.GetConstantDot(), 0.9, 1e-9);
 	UTEST_TRUE(TEXT("By default a dot product at the threshold passes"), Comparison.Test(0.9, 0.9));
 	UTEST_FALSE(TEXT("By default a dot product below the threshold fails"), Comparison.Test(0.89, 0.9));
 
-	Comparison.Domain = EPCGUtilsDynMeshAngularDomain::Degrees;
+	Comparison.Domain = EPCGUtilsAngularDomain::Degrees;
 	Comparison.DegreesConstant = 60.0;
 	UTEST_EQUAL_TOLERANCE(TEXT("60 degrees is a dot product of 0.5"), Comparison.GetConstantDot(), 0.5, 1e-9);
 
@@ -262,7 +262,7 @@ bool FPCGUtilsDynMeshDotComparisonTest::RunTest(const FString&)
 	Legacy->DotThreshold_DEPRECATED = 0.25f;
 	Legacy->PostLoad();
 	UTEST_EQUAL_TOLERANCE(TEXT("A saved threshold is carried into the comparison settings"), Legacy->Comparison.DotConstant, 0.25, 1e-6);
-	UTEST_TRUE(TEXT("It is still compared as at-least"), Legacy->Comparison.Comparison == EPCGUtilsDynMeshDistanceComparison::EqualOrGreater);
+	UTEST_TRUE(TEXT("It is still compared as at-least"), Legacy->Comparison.Comparison == EPCGUtilsComparison::EqualOrGreater);
 	Legacy->Comparison.DotConstant = 0.6;
 	Legacy->PostLoad();
 	UTEST_EQUAL_TOLERANCE(TEXT("Loading again does not overwrite a threshold set since"), Legacy->Comparison.DotConstant, 0.6, 1e-9);
@@ -327,6 +327,30 @@ bool FPCGDynMeshSetMaterialOnSelectionTest::RunTest(const FString&)
 	UTEST_TRUE(TEXT("The existing material is kept"), Mismatched->GetMaterials()[0] == Grass);
 	UTEST_EQUAL(TEXT("The triangle that used a missing slot still uses it"), SlotOf(Mismatched, 7), 2);
 	UTEST_EQUAL(TEXT("The selection is in the slot added for its material"), SlotOf(Mismatched, 0), 3);
+
+	// Whole mesh (no selection), the options taken over from the old Assign Material node.
+	const auto ApplyWhole = [](UPCGDynamicMeshData* Data, UMaterialInterface* Material, int32 Slot, bool bAll)
+	{
+		FPCGUtilsDynMeshMaterialOperation Operation;
+		Operation.AssignedMaterial = Material;
+		Operation.MaterialSlot = Slot;
+		Operation.bAssignToAllTriangles = bAll;
+		FPCGUtilsDynMeshProcessInvocation Invocation;
+		Invocation.MeshData = Data;
+		FPCGUtilsDynMeshProcessOutcome Outcome;
+		return Operation.Execute(Invocation, Outcome);
+	};
+	UPCGDynamicMeshData* Whole = MakeWalls();
+	UTEST_TRUE(TEXT("Whole mesh, defaults"), ApplyWhole(Whole, Grass, 0, true));
+	UTEST_EQUAL(TEXT("Defaults leave one material"), Whole->GetMaterials().Num(), 1);
+	UTEST_EQUAL(TEXT("Defaults put every triangle in slot 0"), SlotOf(Whole, 5), 0);
+	UTEST_TRUE(TEXT("Whole mesh, slot 2"), ApplyWhole(Whole, Red, 2, true));
+	UTEST_EQUAL(TEXT("Slot 2 grows the list to three"), Whole->GetMaterials().Num(), 3);
+	UTEST_TRUE(TEXT("Slot 0 keeps its material and slot 2 has the new one"), Whole->GetMaterials()[0] == Grass && Whole->GetMaterials()[2] == Red);
+	UTEST_EQUAL(TEXT("Every triangle moved to slot 2"), SlotOf(Whole, 5), 2);
+	UTEST_TRUE(TEXT("Whole mesh, replace slot 0 only"), ApplyWhole(Whole, Blue, 0, false));
+	UTEST_TRUE(TEXT("Only the material in slot 0 changed"), Whole->GetMaterials()[0] == Blue && Whole->GetMaterials()[2] == Red);
+	UTEST_EQUAL(TEXT("Triangles kept their slot"), SlotOf(Whole, 5), 2);
 	return true;
 }
 

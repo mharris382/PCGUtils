@@ -4,7 +4,7 @@
 
 #include "PCGUtilsMeshTargetTypes.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsSelectionBlendMode : uint8
 {
 	Hard,

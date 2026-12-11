@@ -1,18 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "PCGContext.h"
 #include "PCGSettings.h"
 
 #include "PCGGetOverrideGraphSets.generated.h"
-
-UENUM(BlueprintType)
-enum class EPCGMetadataDomainTarget : uint8
-{
-	Data,
-	Elements,
-	Any
-};
 
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|Graph Utilities")
 class PCGUTILS_API UPCGGetOverrideGraphSetsSettings : public UPCGSettings
@@ -36,8 +29,9 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	FName OverrideGraphAttributeName = FName(TEXT("PointOverride"));
 	
+	/** The metadata domain the override graph attribute is looked for in: @Data, the elements, or Any (both). */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
-	EPCGMetadataDomainTarget TargetDomain = EPCGMetadataDomainTarget::Data;
+	EPCGUtilsMetadataDomain TargetDomain = EPCGUtilsMetadataDomain::Data;
 };
 
 class PCGUTILS_API FPCGGetOverrideGraphSetsElement : public IPCGElement

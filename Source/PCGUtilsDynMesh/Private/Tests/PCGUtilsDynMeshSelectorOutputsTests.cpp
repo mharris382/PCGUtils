@@ -162,10 +162,8 @@ bool FPCGUtilsNamedSelectorOutputPinsTest::RunTest(const FString&)
 	UPCGNode* CutNode = NewObject<UPCGNode>();
 	UPCGDynMeshPlanarCutSettings* Cut = NewObject<UPCGDynMeshPlanarCutSettings>(CutNode);
 	CutNode->SetSettingsInterface(Cut);
-	// Since 2026-12-09 every process with a Selector input has the Selected output (on for new nodes); no named output
-	// pin is on by default.
-	TestTrue(TEXT("A new Planar Cut has no named Selector output pins, only Selected"),
-		SelectorPinLabels(CutNode) == TArray<FName>({ PCGUtilsDynMeshProcessConstants::SelectedOutputPin }));
+	// No Selector output pin is on by default: neither the named outputs nor Selected (off for new nodes since 2026-12-10).
+	TestEqual(TEXT("A new Planar Cut has no Selector output pins"), SelectorPinLabels(CutNode).Num(), 0);
 	Cut->FillOutput.bEnabled = true;
 	Cut->Options.bFillHoles = false;
 	CutNode->SetSettingsInterface(Cut);

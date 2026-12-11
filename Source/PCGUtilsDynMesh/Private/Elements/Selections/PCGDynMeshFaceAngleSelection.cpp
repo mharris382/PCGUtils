@@ -15,7 +15,7 @@ namespace
 	class FFaceAngleSelectionOperation final : public FPCGUtilsDynMeshSelectionOperation
 	{
 	public:
-		FFaceAngleSelectionOperation(const FPCGUtilsDynMeshDotComparison& InComparison, EPCGUtilsDynMeshEdgeFold InFold)
+		FFaceAngleSelectionOperation(const FPCGUtilsDotComparison& InComparison, EPCGUtilsDynMeshEdgeFold InFold)
 			: Comparison(InComparison), Fold(InFold) {}
 		virtual bool Initialize(const FPCGUtilsDynMeshSelectionEvaluationContext& Evaluation) override
 		{
@@ -36,7 +36,7 @@ namespace
 			return Fold == EPCGUtilsDynMeshEdgeFold::Convex ? EdgeFold > 0 : EdgeFold < 0;
 		}
 	private:
-		FPCGUtilsDynMeshDotComparison Comparison;
+		FPCGUtilsDotComparison Comparison;
 		EPCGUtilsDynMeshEdgeFold Fold = EPCGUtilsDynMeshEdgeFold::Any;
 		double ThresholdDot = 1.0;
 	};

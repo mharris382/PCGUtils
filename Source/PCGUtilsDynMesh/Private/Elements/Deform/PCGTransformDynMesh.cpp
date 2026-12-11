@@ -53,6 +53,22 @@ FTransform FPCGUtilsDynMeshTransformOperation::ResolveSpaceFrame(
 	}
 }
 
+FTransform FPCGUtilsDynMeshTransformOperation::BlendFromIdentity(const FTransform& InTransform, const double Weight)
+{
+	FQuat Rotation = InTransform.GetRotation().GetNormalized();
+	if (Rotation.W < 0.0)
+	{
+		// The same rotation; this sign takes the shortest arc from identity.
+		Rotation = -Rotation;
+	}
+	FVector Axis;
+	double Angle = 0.0;
+	Rotation.ToAxisAndAngle(Axis, Angle);
+	const FQuat Blended = FMath::IsNearlyZero(Angle) ? FQuat::Identity : FQuat(Axis, Angle * Weight);
+	return FTransform(Blended, InTransform.GetTranslation() * Weight,
+		FVector::OneVector + (InTransform.GetScale3D() - FVector::OneVector) * Weight);
+}
+
 bool FPCGUtilsDynMeshTransformOperation::Execute(
 	const FPCGUtilsDynMeshProcessInvocation& Invocation,
 	FPCGUtilsDynMeshProcessOutcome& OutOutcome) const
@@ -82,6 +98,71 @@ bool FPCGUtilsDynMeshTransformOperation::Execute(
 	// the transform there, step back. UE composes left-to-right, so this reads in application order.
 	const FTransform SpaceFrame = ResolveSpaceFrame(Invocation);
 	const FTransform EffectiveTransform = SpaceFrame.Inverse() * Transform * SpaceFrame;
+
+	if (IsVertexScaleEnabled())
+	{
+		// Per-vertex blend. Positions are set directly, so neither the Builder frame (only part of the transform reached
+		// most vertices) nor Fix Orientation (orientation can differ per vertex) applies.
+		const FDynamicMesh3& Unmoved = *TargetMesh->GetMeshPtr();
+		TArray<int32> MovedVertices;
+		if (Invocation.SelectionData)
+		{
+			FGeometryScriptMeshSelection MovedSelection;
+			MovedSelection.SetSelection(Invocation.SelectionData->GetSelection());
+			MovedSelection.ProcessByVertexID(Unmoved, [&MovedVertices](int32 VertexID) { MovedVertices.Add(VertexID); }, false);
+		}
+		else
+		{
+			MovedVertices.Reserve(Unmoved.VertexCount());
+			for (const int32 VertexID : Unmoved.VertexIndicesItr()) { MovedVertices.Add(VertexID); }
+		}
+		PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues Weights;
+		if (!EvaluateVertexScale(Invocation, Unmoved, &MovedVertices, Weights))
+		{
+			return false;
+		}
+		const bool bWholeMesh = !Invocation.SelectionData;
+		const bool bRecomputeNormals = bWholeMesh || bRecomputeSelectionNormals;
+		TargetMesh->EditMesh([&](FDynamicMesh3& Mesh)
+		{
+			TSet<int32> AffectedTriangles;
+			for (const int32 VertexID : MovedVertices)
+			{
+				const double Weight = Weights.Apply(VertexID, 1.0);
+				if (Weight == 0.0)
+				{
+					continue;
+				}
+				// Blended in the Space frame, so the pivot is the node's resolved pivot for every weight.
+				const FTransform VertexTransform = SpaceFrame.Inverse() * BlendFromIdentity(Transform, Weight) * SpaceFrame;
+				Mesh.SetVertex(VertexID, VertexTransform.TransformPosition(Mesh.GetVertex(VertexID)));
+				if (bRecomputeNormals && !bWholeMesh)
+				{
+					for (const int32 TriangleID : Mesh.VtxTrianglesItr(VertexID)) { AffectedTriangles.Add(TriangleID); }
+				}
+			}
+			if (!bRecomputeNormals)
+			{
+				return;
+			}
+			if (Mesh.HasAttributes() && Mesh.Attributes()->PrimaryNormals())
+			{
+				if (bWholeMesh)
+				{
+					FMeshNormals::QuickRecomputeOverlayNormals(Mesh);
+				}
+				else
+				{
+					FMeshNormals::RecomputeOverlayTriNormals(Mesh, AffectedTriangles.Array(), /*bAreaWeighted=*/true, /*bAngleWeighted=*/true);
+				}
+			}
+			else if (bWholeMesh && Mesh.HasVertexNormals())
+			{
+				FMeshNormals::QuickComputeVertexNormals(Mesh);
+			}
+		});
+		return true;
+	}
 
 	if (!Invocation.SelectionData)
 	{

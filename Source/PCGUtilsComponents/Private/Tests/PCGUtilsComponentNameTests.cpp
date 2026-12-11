@@ -76,10 +76,10 @@ namespace PCGUtilsComponentNameTests
 
 		Settings->PointSettings.bExtractMarkerName = true;
 		Settings->PointSettings.MarkerNameAttributeName = TEXT("DemoMarkerRole");
-		for (EPCGUtilsPointMetadataDomain Domain : {EPCGUtilsPointMetadataDomain::Elements, EPCGUtilsPointMetadataDomain::Data})
+		for (EPCGUtilsMetadataDomain Domain : {EPCGUtilsMetadataDomain::Elements, EPCGUtilsMetadataDomain::Data})
 		{
 			Settings->PointSettings.AttributeDomain = Domain;
-			const FPCGMetadataDomainID MetadataDomain = Domain == EPCGUtilsPointMetadataDomain::Elements
+			const FPCGMetadataDomainID MetadataDomain = Domain == EPCGUtilsMetadataDomain::Elements
 				? PCGMetadataDomainID::Elements : PCGMetadataDomainID::Data;
 			const TArray<FPCGTaggedData> Outputs = Read<ElementType>(Settings, Actor);
 			if (!Test.TestEqual(TEXT("Both named marker components produce data"), Outputs.Num(), 2)) return false;
@@ -96,7 +96,7 @@ namespace PCGUtilsComponentNameTests
 				if (!Test.TestNotNull(TEXT("Existing group extraction is preserved"), Group)) return false;
 				for (int32 Index = 0; Index < Points->GetNumPoints(); ++Index)
 				{
-					const PCGMetadataEntryKey Key = Domain == EPCGUtilsPointMetadataDomain::Elements
+					const PCGMetadataEntryKey Key = Domain == EPCGUtilsMetadataDomain::Elements
 						? Points->GetMetadataEntry(Index) : PCGInvalidEntryKey;
 					Test.TestEqual(TEXT("Each copy keeps its own component's name"), Name->GetValueFromItemKey(Key), Expected);
 					Test.TestEqual(TEXT("Each copy keeps its group ID"), Group->GetValueFromItemKey(Key), Expected == TEXT("First") ? 11 : 22);
@@ -104,7 +104,7 @@ namespace PCGUtilsComponentNameTests
 				Test.TestTrue(TEXT("Actor tags survive"), Output.Tags.Contains(TEXT("NamesActor")));
 				Test.TestNull(TEXT("Renaming output does not also write the conventional name"), NameAttribute(Points, TEXT("MarkerName"), MetadataDomain));
 				Test.TestNull(TEXT("Name is not written to the other domain"), NameAttribute(Points, TEXT("DemoMarkerRole"),
-					Domain == EPCGUtilsPointMetadataDomain::Elements ? PCGMetadataDomainID::Data : PCGMetadataDomainID::Elements));
+					Domain == EPCGUtilsMetadataDomain::Elements ? PCGMetadataDomainID::Data : PCGMetadataDomainID::Elements));
 			}
 		}
 		return true;

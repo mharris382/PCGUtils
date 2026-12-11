@@ -1,12 +1,13 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/PCGUtilsDynMeshSpace.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGEdgeDirection.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshDirectionAxis : uint8
 {
 	Custom,
@@ -15,22 +16,13 @@ enum class EPCGDynMeshDirectionAxis : uint8
 	Z
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshDirectionRelationship : uint8
 {
 	/** Selects edges whose direction is within the angular tolerance of the reference direction. */
 	Parallel,
 	/** Selects edges whose direction is within the angular tolerance of perpendicular to the reference direction. */
 	Perpendicular
-};
-
-UENUM(BlueprintType)
-enum class EPCGDynMeshDirectionSpace : uint8
-{
-	/** Axis/Custom Direction is already expressed in the Dynamic Mesh's own coordinate space. */
-	MeshLocal,
-	/** Axis/Custom Direction is a world-space direction; converted to the Dynamic Mesh's coordinate space using the PCG target actor's rotation before testing. */
-	World
 };
 
 /**
@@ -52,7 +44,7 @@ public:
 	FVector CustomDirection = FVector::UpVector;
 
 	UPROPERTY()
-	EPCGDynMeshDirectionSpace Space = EPCGDynMeshDirectionSpace::World;
+	EPCGUtilsDynMeshSpace Space = EPCGUtilsDynMeshSpace::World;
 
 	UPROPERTY()
 	EPCGDynMeshDirectionRelationship Relationship = EPCGDynMeshDirectionRelationship::Perpendicular;
@@ -98,9 +90,12 @@ public:
 		EditCondition="Axis==EPCGDynMeshDirectionAxis::Custom", EditConditionHides))
 	FVector CustomDirection = FVector::UpVector;
 
-	/** Whether Axis/Custom Direction is expressed in world space or in the Dynamic Mesh's own local space. */
+	/**
+	 * Whether Axis/Custom Direction is expressed in world space or in the Dynamic Mesh's own local space. World
+	 * directions are converted to the Dynamic Mesh's coordinate space using the PCG target actor's rotation before testing.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGDynMeshDirectionSpace Space = EPCGDynMeshDirectionSpace::World;
+	EPCGUtilsDynMeshSpace Space = EPCGUtilsDynMeshSpace::World;
 
 	/** Parallel selects edges aligned with the reference direction; Perpendicular selects edges orthogonal to it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))

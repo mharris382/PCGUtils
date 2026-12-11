@@ -19,7 +19,7 @@
  */
 
 /** One face neighbour of a cell, as a rule wants it. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelFaceState : uint8
 {
 	Any,
@@ -30,7 +30,7 @@ enum class EPCGVoxelFaceState : uint8
 };
 
 /** Which of the four side faces (+Y, +X, -Y, -X in the mesh's frame) are open. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelSideLayout : uint8
 {
 	/** Sides do not matter. */
@@ -52,7 +52,7 @@ enum class EPCGVoxelSideLayout : uint8
 };
 
 /** Which axes a Thin rule looks at, in the mesh's frame. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelThinAxis : uint8
 {
 	Any,
@@ -64,7 +64,7 @@ enum class EPCGVoxelThinAxis : uint8
 };
 
 /** The rotations a compound rule may use to fit a cell. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRuleTurns : uint8
 {
 	/** As drawn. */
@@ -78,7 +78,7 @@ enum class EPCGVoxelRuleTurns : uint8
 };
 
 /** Which of the rotations still tied after Prefer Up a cell gets. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRuleSpin : uint8
 {
 	/** The first in a fixed order (identity, then the yaws, then the flips, then the rest). */

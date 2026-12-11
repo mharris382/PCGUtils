@@ -18,7 +18,7 @@ namespace PCGUtilsDynMeshTopologyProcessConstants
 }
 
 /** The region retained after a face operation separates and stitches a cap to its original boundary. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshFaceRegionResult : uint8
 {
 	Faces UMETA(DisplayName="Cap / Inner Faces"),
@@ -27,7 +27,7 @@ enum class EPCGUtilsDynMeshFaceRegionResult : uint8
 };
 
 /** How an iterating node's main amount is spread over its passes. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshIterationAmount : uint8
 {
 	/** Each pass uses the amount (times that pass's weight). Four passes of a 10 cm inset move the border 40 cm. */
@@ -37,7 +37,7 @@ enum class EPCGUtilsDynMeshIterationAmount : uint8
 };
 
 /** How the weight of each pass is chosen. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshIterationVariation : uint8
 {
 	/** Every pass weighs 1. */
@@ -194,8 +194,9 @@ public:
 	bool bAssignResultPolygroup = false;
 
 	/**
-	 * Show the Result pin and emit a reusable Selector for the faces this node made. On by default for new nodes
-	 * (2026-12-09); nodes saved before then keep what they had. The result layer it reads is written only while the
+	 * Show the Result pin and emit a reusable Selector for the faces this node made. On by default for nodes whose result
+	 * is a meaningful new region (Extrude, Inset, Bevel, Extrude To Paths, Fill Holes); off by default where it is not
+	 * (Subdivide: the result is the input's faces, subdivided). Nodes saved before 2026-12-09 keep what they had. The result layer it reads is written only while the
 	 * Result pin is wired (or Result PolyGroup Name is set, or Assign Result PolyGroup is on), including on deferred
 	 * Builders, so an unwired Result costs nothing; inspecting an unwired Result pin therefore shows nothing. Changes
 	 * graph layout, so this option cannot be overridden during execution.
@@ -210,6 +211,7 @@ public:
 	bool ShouldWriteResultLayer() const;
 
 	virtual void ApplySelectorOutputLegacyLoadDefaults() override;
+	virtual void ApplySelectorOutputOnByDefaultLoadDefaults() override;
 	virtual uint32 GetOutputWiringCrc() const override;
 
 	/**
@@ -341,7 +343,8 @@ public:
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }
 
 	FName GetResultPolygroupName() const;
-	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+	/** Every topology operation can be deferred, except while an opted-in Vertex Scale reads a Painter. */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return !UsesVertexScalePainter(); }
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext* Context) const final override;
 
 	/**

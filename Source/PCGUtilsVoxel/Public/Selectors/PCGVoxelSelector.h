@@ -77,7 +77,7 @@ protected:
 };
 
 /** How a voxel cell is shown to a point selector. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelCellPoints : uint8
 {
 	/** One point at the cell's centre whose bounds are the cell's box. */

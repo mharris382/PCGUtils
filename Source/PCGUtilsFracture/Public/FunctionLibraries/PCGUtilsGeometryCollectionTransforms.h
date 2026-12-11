@@ -15,7 +15,7 @@ class FGeometryCollection;
  * That is exactly what makes a cluster move as a unit, and it is also what makes an ancestor/descendant pair
  * ambiguous - so the ambiguity is resolved explicitly rather than by whichever bone the loop reached last.
  */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGGeometryCollectionNestedBoneHandling : uint8
 {
 	/**

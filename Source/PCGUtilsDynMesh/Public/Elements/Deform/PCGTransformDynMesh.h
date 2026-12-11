@@ -4,12 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
+#include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGTransformDynMesh.generated.h"
 
 /** The frame a Transform DynMesh's transform is expressed in. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshTransformSpace : uint8
 {
 	/**
@@ -61,6 +62,13 @@ public:
 	virtual bool Execute(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override;
+
+	/**
+	 * Transform blended from identity by Weight: translation and scale lerped (from zero and one), rotation slerped from
+	 * identity along its shortest arc. 0 is identity, 1 is Transform; other weights extrapolate (no clamp), so a weight of
+	 * 2 moves, turns and scales twice as far, and a negative weight goes the other way.
+	 */
+	static FTransform BlendFromIdentity(const FTransform& Transform, double Weight);
 
 private:
 	/**
@@ -114,11 +122,29 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bRecomputeSelectionNormals = true;
 
+	/**
+	 * Varies how much of the transform each vertex gets. Each moved vertex is transformed by Transform blended from
+	 * identity by its weight (translation and scale lerped, rotation slerped, about the same Space pivot): 0 leaves it
+	 * where it is, 1 gives the full transform. The weight is an amount of 1 combined by Apply Mode with the vertex's value
+	 * (Multiply: the value itself), with no clamp, so 2 extrapolates. Only moved (selected) vertices are evaluated. Off
+	 * by default. With it on, normals of the touched triangles are recomputed and Fix Orientation For Negative Scale is
+	 * not applied (orientation can differ per vertex). A Painter source refuses Builder inputs. See
+	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
+
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
 		FPCGContext* InContext) const override;
 
-	/** Fully implemented through CreateProcessOperation, so it is safe to expose the Builder contract. */
-	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+	/**
+	 * Fully implemented through CreateProcessOperation, so it is safe to expose the Builder contract; except while Vertex
+	 * Scale reads a Painter, which a Builder chain does not keep.
+	 */
+	virtual bool SupportsDeferredBuilderProcessing() const override { return !UsesVertexScalePainter(); }
+
+	/** Opts in to a per-vertex blend weight: the base adds the Painter pin, refuses Builders and resolves it. */
+	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

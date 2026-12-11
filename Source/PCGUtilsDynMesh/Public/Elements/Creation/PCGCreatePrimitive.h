@@ -11,7 +11,7 @@
 class UPCGCreatePrimitiveSettingsBase;
 
 /** How each seed point places its copy of the primitive. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGCreatePrimitiveSeedPlacement : uint8
 {
 	/** Copies the primitive at its native size, transformed (position/rotation/scale) by the seed's own transform. */

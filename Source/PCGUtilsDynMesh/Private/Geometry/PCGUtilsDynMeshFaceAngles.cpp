@@ -6,11 +6,11 @@
 
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshFaceAngles"
 
-FPCGUtilsDynMeshDotComparison PCGUtilsDynMeshFaceAngles::MakeDefaultComparison()
+FPCGUtilsDotComparison PCGUtilsDynMeshFaceAngles::MakeDefaultComparison()
 {
-	FPCGUtilsDynMeshDotComparison Result;
-	Result.Domain = EPCGUtilsDynMeshAngularDomain::Degrees;
-	Result.Comparison = EPCGUtilsDynMeshDistanceComparison::EqualOrSmaller;
+	FPCGUtilsDotComparison Result;
+	Result.Domain = EPCGUtilsAngularDomain::Degrees;
+	Result.Comparison = EPCGUtilsComparison::EqualOrSmaller;
 	Result.bUnsignedComparison = true;
 	Result.DegreesConstant = 45.0;
 	Result.DotConstant = FMath::Cos(FMath::DegreesToRadians(45.0));
@@ -18,11 +18,11 @@ FPCGUtilsDynMeshDotComparison PCGUtilsDynMeshFaceAngles::MakeDefaultComparison()
 	return Result;
 }
 
-bool PCGUtilsDynMeshFaceAngles::ResolveComparison(const FPCGUtilsDynMeshDotComparison& Comparison,
+bool PCGUtilsDynMeshFaceAngles::ResolveComparison(const FPCGUtilsDotComparison& Comparison,
 	const UPCGData* MeshData, double& OutThresholdDot, FText& OutError)
 {
-	const bool bDegrees = Comparison.Domain == EPCGUtilsDynMeshAngularDomain::Degrees;
-	if (Comparison.ThresholdInput == EPCGUtilsDynMeshInputValueType::Constant)
+	const bool bDegrees = Comparison.Domain == EPCGUtilsAngularDomain::Degrees;
+	if (Comparison.ThresholdInput == EPCGUtilsPointInputValueType::Constant)
 	{
 		const double Value = bDegrees ? Comparison.DegreesConstant : Comparison.DotConstant;
 		const double Minimum = bDegrees ? 0.0 : -1.0, Maximum = bDegrees ? 180.0 : 1.0;
@@ -34,8 +34,8 @@ bool PCGUtilsDynMeshFaceAngles::ResolveComparison(const FPCGUtilsDynMeshDotCompa
 			return false;
 		}
 	}
-	if (Comparison.Comparison == EPCGUtilsDynMeshDistanceComparison::NearlyEqual ||
-		Comparison.Comparison == EPCGUtilsDynMeshDistanceComparison::NearlyNotEqual)
+	if (Comparison.Comparison == EPCGUtilsComparison::NearlyEqual ||
+		Comparison.Comparison == EPCGUtilsComparison::NearlyNotEqual)
 	{
 		const double Tolerance = bDegrees ? Comparison.DegreesTolerance : Comparison.DotTolerance;
 		const double Maximum = bDegrees ? 180.0 : 1.0;
@@ -53,7 +53,7 @@ bool PCGUtilsDynMeshFaceAngles::ResolveComparison(const FPCGUtilsDynMeshDotCompa
 }
 
 bool PCGUtilsDynMeshFaceAngles::TestEdge(const UE::Geometry::FDynamicMesh3& Mesh, int32 EdgeID,
-	const FPCGUtilsDynMeshDotComparison& Comparison, double ThresholdDot)
+	const FPCGUtilsDotComparison& Comparison, double ThresholdDot)
 {
 	if (!Mesh.IsEdge(EdgeID)) { return false; }
 	const UE::Geometry::FIndex2i Faces = Mesh.GetEdgeT(EdgeID);

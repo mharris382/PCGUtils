@@ -5,15 +5,15 @@
 namespace PCGUtilsDynMeshProcess
 {
 	UE::Geometry::EGeometryElementType ToGeometryElementType(
-		EPCGUtilsDynMeshProcessSelectionEvaluationDomain Domain)
+		EPCGUtilsDynMeshSelectionElementType Domain)
 	{
 		switch (Domain)
 		{
-		case EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Vertex:
+		case EPCGUtilsDynMeshSelectionElementType::Vertex:
 			return UE::Geometry::EGeometryElementType::Vertex;
-		case EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Edge:
+		case EPCGUtilsDynMeshSelectionElementType::Edge:
 			return UE::Geometry::EGeometryElementType::Edge;
-		case EPCGUtilsDynMeshProcessSelectionEvaluationDomain::Triangle:
+		case EPCGUtilsDynMeshSelectionElementType::Triangle:
 		default:
 			return UE::Geometry::EGeometryElementType::Face;
 		}

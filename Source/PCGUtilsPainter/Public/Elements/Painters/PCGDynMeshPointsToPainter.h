@@ -11,7 +11,7 @@
 
 class UPCGBasePointData;
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsDynMeshPointsToPainterMode : uint8
 {
 	Scalar,

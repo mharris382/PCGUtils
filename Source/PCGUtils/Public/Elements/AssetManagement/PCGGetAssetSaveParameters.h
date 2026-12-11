@@ -7,7 +7,7 @@
 
 #include "PCGGetAssetSaveParameters.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsAssetSaveParameterSource : uint8
 {
 	Constant UMETA(DisplayName = "Constant", ToolTip = "Derive save parameters from the soft object set on this node."),

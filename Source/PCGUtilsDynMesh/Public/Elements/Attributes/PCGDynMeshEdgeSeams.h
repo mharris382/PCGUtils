@@ -11,7 +11,7 @@
 namespace UE::Geometry { class FDynamicMesh3; }
 
 /** Which overlay's seams the node edits. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshEdgeSeamTarget : uint8
 {
 	/** The normal overlay: a seam is a hard (sharp) shading edge; no seam means the faces share a smooth normal. */
@@ -21,7 +21,7 @@ enum class EPCGDynMeshEdgeSeamTarget : uint8
 };
 
 /** Whether the node makes seams or removes them. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshEdgeSeamOperation : uint8
 {
 	/** Split the overlay along the edges (Sharp Edges: hard shading). */

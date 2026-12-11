@@ -8,7 +8,7 @@
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGWarp.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsWarpType : uint8
 {
 	/** UGeometryScriptLibrary_MeshDeformFunctions::ApplyBendWarpToMesh. */
@@ -19,7 +19,7 @@ enum class EPCGUtilsWarpType : uint8
 	Flare
 };
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsWarpControlMode : uint8
 {
 	/** The Orientation property below defines a single, fixed warp frame. */

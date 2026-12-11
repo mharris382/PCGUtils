@@ -1,28 +1,20 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Types/PCGUtilsDynMeshSpace.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGSelectSelfOcclusion.generated.h"
 
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshSelfOcclusionElementType : uint8
 {
 	Vertex,
 	Triangle
 };
 
-UENUM(BlueprintType)
-enum class EPCGDynMeshSelfOcclusionDirectionSpace : uint8
-{
-	/** Trace Direction is already expressed in the Dynamic Mesh's coordinate space. */
-	MeshLocal,
-	/** Trace Direction is expressed in world space and is converted using the PCG target actor transform. */
-	World
-};
-
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGDynMeshSelfOcclusionResult : uint8
 {
 	/** Select candidate elements whose ray hits another part of the mesh. */
@@ -54,7 +46,7 @@ public:
 	UPROPERTY()
 	FVector TraceDirection = FVector::UpVector;
 	UPROPERTY()
-	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
+	EPCGUtilsDynMeshSpace DirectionSpace = EPCGUtilsDynMeshSpace::World;
 	UPROPERTY()
 	double MaximumDistance = 0.0;
 	UPROPERTY()
@@ -109,9 +101,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	FVector TraceDirection = FVector::UpVector;
 
-	/** Coordinate space in which Trace Direction is expressed. */
+	/** Coordinate space in which Trace Direction is expressed. A World direction is converted using the PCG target actor transform. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
-	EPCGDynMeshSelfOcclusionDirectionSpace DirectionSpace = EPCGDynMeshSelfOcclusionDirectionSpace::World;
+	EPCGUtilsDynMeshSpace DirectionSpace = EPCGUtilsDynMeshSpace::World;
 
 	/** Maximum ray length in mesh-local units. Zero means unlimited. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable, ClampMin="0.0"))

@@ -18,7 +18,7 @@ struct FPCGVoxelGrid;
  */
 
 /** What shapes cells are merged into. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelChunkShape : uint8
 {
 	/** N x N x N chunks on an aligned octree: power-of-two cubes at multiples of their size. */
@@ -34,7 +34,7 @@ enum class EPCGVoxelChunkShape : uint8
 };
 
 /** Shape Random: what size each box may be. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelRandomSize : uint8
 {
 	/** Each box draws a size from 1 to Random Span per axis and grows as far as free, equal cells allow. */
@@ -49,7 +49,7 @@ enum class EPCGVoxelRandomSize : uint8
 };
 
 /** Which values two cells must share to be merged. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGVoxelMatchAttributes : uint8
 {
 	/** Every point attribute plus $Color, $Density and $Steepness. Nothing is lost. */

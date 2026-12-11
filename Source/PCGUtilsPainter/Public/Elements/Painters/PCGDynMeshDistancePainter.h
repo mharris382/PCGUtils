@@ -4,55 +4,15 @@
 
 #include "CoreMinimal.h"
 #include "Curves/CurveFloat.h"
-#include "Curves/RichCurve.h"
+#include "Details/PCGUtilsCurveControls.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Factories/PCGUtilsDynMeshFactoryProvider.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 
 #include "PCGDynMeshDistancePainter.generated.h"
 
-/** Which part of each input point distances are measured to. Same choices as PCGEx's Target distance method. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPainterDistanceShape : uint8
-{
-	Center UMETA(DisplayName="Center", ToolTip="The point's location."),
-	SphereBounds UMETA(DisplayName="Sphere Bounds", ToolTip="A sphere at the point's location whose radius is the length of its scaled extents."),
-	BoxBounds UMETA(DisplayName="Box Bounds", ToolTip="The point's oriented bounds box. A vertex inside the box is at distance 0.")
-};
-
-/** How a distance is measured. Same choices as PCGEx's distance Type. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPainterDistanceMetric : uint8
-{
-	Euclidean UMETA(DisplayName="Euclidean", ToolTip="Straight-line distance: round dots."),
-	Manhattan UMETA(DisplayName="Manhattan", ToolTip="Sum of the X, Y and Z differences: diamond (octahedron) shaped dots."),
-	Chebyshev UMETA(DisplayName="Chebyshev", ToolTip="Largest of the X, Y and Z differences: square (cube) shaped dots.")
-};
-
-/** How the values of several points in range of one vertex become one value. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPainterDistanceBlend : uint8
-{
-	Nearest UMETA(DisplayName="Nearest", ToolTip="Only the nearest point in range contributes."),
-	Max UMETA(DisplayName="Max", ToolTip="Largest value from all points in range."),
-	Min UMETA(DisplayName="Min", ToolTip="Smallest value from all points in range."),
-	Average UMETA(DisplayName="Average", ToolTip="Mean value of all points in range."),
-	Add UMETA(DisplayName="Add", ToolTip="Sum of the values of all points in range."),
-	Multiply UMETA(DisplayName="Multiply", ToolTip="Product of the values of all points in range.")
-};
-
-/** Shape of the blend from Value At Min Radius to Value At Max Radius. */
-UENUM(BlueprintType)
-enum class EPCGUtilsPainterDistanceFalloff : uint8
-{
-	Linear UMETA(DisplayName="Linear"),
-	Smooth UMETA(DisplayName="Smooth", ToolTip="Smoothstep: eases in at both radii."),
-	Power UMETA(DisplayName="Power", ToolTip="Blend = t ^ Exponent, where t is 0 at Min Radius and 1 at Max Radius."),
-	Exponential UMETA(DisplayName="Exponential", ToolTip="Exponential decay normalized to reach the end value exactly at Max Radius. Positive Steepness changes fast near Min Radius, negative changes fast near Max Radius."),
-	Curve UMETA(DisplayName="Curve", ToolTip="Blend read from Falloff Curve at t, where t is 0 at Min Radius and 1 at Max Radius.")
-};
-
 /** What a vertex closer to a point than Min Radius gets from that point. */
-UENUM(BlueprintType)
+UENUM()
 enum class EPCGUtilsPainterDistanceInsideMin : uint8
 {
 	SolidCore UMETA(DisplayName="Solid Core", ToolTip="Value At Min Radius, so the dot is filled."),
@@ -87,10 +47,10 @@ public:
 	TArray<FPCGUtilsPainterDistancePoint> Points;
 
 	UPROPERTY()
-	EPCGUtilsPainterDistanceShape Target = EPCGUtilsPainterDistanceShape::Center;
+	EPCGUtilsDistanceShape Target = EPCGUtilsDistanceShape::Center;
 
 	UPROPERTY()
-	EPCGUtilsPainterDistanceMetric Type = EPCGUtilsPainterDistanceMetric::Euclidean;
+	EPCGUtilsDistanceMetric Type = EPCGUtilsDistanceMetric::Euclidean;
 
 	UPROPERTY()
 	bool bOverlapIsZero = true;
@@ -104,18 +64,9 @@ public:
 	UPROPERTY()
 	EPCGUtilsPainterDistanceInsideMin InsideMinRadius = EPCGUtilsPainterDistanceInsideMin::SolidCore;
 
+	/** The falloff, resolved (curve copied) so workers never touch a curve asset. */
 	UPROPERTY()
-	EPCGUtilsPainterDistanceFalloff Falloff = EPCGUtilsPainterDistanceFalloff::Linear;
-
-	UPROPERTY()
-	float Exponent = 2.0f;
-
-	UPROPERTY()
-	float Steepness = 4.0f;
-
-	/** Resolved falloff curve (inline or external), only used by the Curve falloff. */
-	UPROPERTY()
-	FRichCurve Curve;
+	FPCGUtilsCurveControlsResolved Falloff;
 
 	UPROPERTY()
 	float ValueAtMinRadius = 1.0f;
@@ -127,7 +78,7 @@ public:
 	float OutOfRangeValue = 0.0f;
 
 	UPROPERTY()
-	EPCGUtilsPainterDistanceBlend Blend = EPCGUtilsPainterDistanceBlend::Nearest;
+	EPCGUtilsBlendOperator Blend = EPCGUtilsBlendOperator::Nearest;
 
 	UPROPERTY()
 	bool bClampValue = true;
@@ -159,15 +110,15 @@ public:
 
 	/** Which part of each point distance is measured to. A vertex has no bounds, so there is no Source setting. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsPainterDistanceShape Target = EPCGUtilsPainterDistanceShape::Center;
+	EPCGUtilsDistanceShape Target = EPCGUtilsDistanceShape::Center;
 
 	/** How distance is measured. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	EPCGUtilsPainterDistanceMetric Type = EPCGUtilsPainterDistanceMetric::Euclidean;
+	EPCGUtilsDistanceMetric Type = EPCGUtilsDistanceMetric::Euclidean;
 
 	/** A vertex inside a point's bounds sphere is at distance 0. Off, it is measured to the sphere's surface from inside. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, EditCondition="Target==EPCGUtilsPainterDistanceShape::SphereBounds", EditConditionHides))
+		meta=(PCG_Overridable, EditCondition="Target==EPCGUtilsDistanceShape::SphereBounds", EditConditionHides))
 	bool bOverlapIsZero = true;
 
 	/** Distance at which the falloff starts (Value At Min Radius). Must be at most Max Radius. */
@@ -182,24 +133,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
 	EPCGUtilsPainterDistanceInsideMin InsideMinRadius = EPCGUtilsPainterDistanceInsideMin::SolidCore;
 
-	/** Shape of the blend from Value At Min Radius to Value At Max Radius. */
+	/**
+	 * Shape of the blend from Value At Min Radius (t = 0) to Value At Max Radius (t = 1): Hard, Linear (default), Smooth,
+	 * Power (Exponent), Exponential (Steepness), Gaussian or Curve. Override pins: Falloff, Exponent, Steepness and Curve
+	 * (a Curve Float asset path, which selects that curve).
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range", meta=(PCG_Overridable))
-	EPCGUtilsPainterDistanceFalloff Falloff = EPCGUtilsPainterDistanceFalloff::Linear;
-
-	/** Blend = t ^ Exponent. Above 1 holds the start value longer, below 1 leaves it sooner. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, ClampMin="0.0001", EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Power", EditConditionHides))
-	float Exponent = 2.0f;
-
-	/** Exponential rate. Positive changes fast near Min Radius, negative changes fast near Max Radius, 0 is linear. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Exponential", EditConditionHides))
-	float Steepness = 4.0f;
-
-	/** X is 0 at Min Radius and 1 at Max Radius. Y is the blend: 0 is Value At Min Radius, 1 is Value At Max Radius. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(EditCondition="Falloff==EPCGUtilsPainterDistanceFalloff::Curve", EditConditionHides))
-	FRuntimeFloatCurve FalloffCurve;
+	FPCGUtilsCurveControls Falloff;
 
 	/** Value a point gives at Min Radius. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable))
@@ -215,7 +155,7 @@ public:
 
 	/** How the values of several points in range of one vertex combine. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable, DisplayName="Overlapping Points"))
-	EPCGUtilsPainterDistanceBlend Blend = EPCGUtilsPainterDistanceBlend::Nearest;
+	EPCGUtilsBlendOperator Blend = EPCGUtilsBlendOperator::Nearest;
 
 	/** Clamp the final value to [0,1]. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Value", meta=(PCG_Overridable, DisplayName="Clamp Value"))
@@ -223,6 +163,33 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
+
+#if WITH_EDITORONLY_DATA
+	/** Before 2026-12-10: Power exponent, now Falloff.Exponent. Copied in PostLoad. */
+	UPROPERTY(meta=(DeprecatedProperty, DeprecationMessage="Use Falloff.Exponent."))
+	float Exponent_DEPRECATED = 2.0f;
+
+	/** Before 2026-12-10: Exponential rate, now Falloff.Steepness. Copied in PostLoad. */
+	UPROPERTY(meta=(DeprecatedProperty, DeprecationMessage="Use Falloff.Steepness."))
+	float Steepness_DEPRECATED = 4.0f;
+
+	/** Before 2026-12-10: the Curve falloff's curve, now Falloff.Curve. Copied in PostLoad. */
+	UPROPERTY(meta=(DeprecatedProperty, DeprecationMessage="Use Falloff.Curve."))
+	FRuntimeFloatCurve FalloffCurve_DEPRECATED;
+
+	/** Copies the pre-2026-12-10 Exponent, Steepness and Falloff Curve into Falloff. PostLoad calls it for older saves. */
+	void MigrateLegacyFalloffProperties();
+#endif
+
+	virtual void Serialize(FArchive& Ar) override;
+	virtual void PostLoad() override;
+
+#if WITH_EDITOR
+	/** Plain override labels for the curve asset (Curve). */
+	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+	virtual void GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings, TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const override;
+	virtual bool CanDynamicallyTrackKeys() const override { return true; }
+#endif
 
 	virtual FName GetMainOutputPin() const override;
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(

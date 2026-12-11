@@ -539,13 +539,13 @@ bool FPCGPathOffsetElement::ExecuteInternal(FPCGContext* Context) const
 
 				// Default-constructed: PCGInvalidEntryKey, so no uninitialised metadata key escapes.
 				FPCGPoint OutPoint{};
-				if (Settings->Inheritance != EPCGUtilsPathOffsetInheritance::None)
+				if (Settings->Inheritance != EPCGUtilsAttributeInheritance::None)
 				{
 					const FPCGPoint StartPoint = SourceRanges.GetPoint(StartIndex);
 					const FPCGPoint EndPoint = SourceRanges.GetPoint(EndIndex);
 					const FPCGPoint& NearestPoint = Alpha < 0.5 ? StartPoint : EndPoint;
 					OutPoint = NearestPoint;
-					const bool bBlend = Settings->Inheritance == EPCGUtilsPathOffsetInheritance::Interpolate
+					const bool bBlend = Settings->Inheritance == EPCGUtilsAttributeInheritance::Interpolate
 						&& StartIndex != EndIndex && Alpha > 0.0 && Alpha < 1.0;
 					if (bBlend)
 					{
