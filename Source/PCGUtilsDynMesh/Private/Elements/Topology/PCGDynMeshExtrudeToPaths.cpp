@@ -11,10 +11,12 @@
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Elements/Topology/PCGDynMeshFaceRegion.h"
 #include "FrameTypes.h"
+#include "Geometry/PCGUtilsDynMeshPathRings.h"
 #include "Geometry/PCGUtilsDynMeshRimToPath.h"
 #include "MeshRegionBoundaryLoops.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
+#include "Metadata/PCGMetadataDomain.h"
 #include "Operations/OffsetMeshRegion.h"
 #include "PCGContext.h"
 #include "PCGModule.h"
@@ -43,19 +45,50 @@ namespace
 		/** By Vertex ID: mesh vertex ID -> where that rim vertex goes, in the mesh's own space. */
 		TMap<int32, FVector3d> Targets;
 
-		/** By Shape: one closed outline per path input, in the mesh's own space. */
+		/** By Shape and Rebuild: one closed outline per path input, in the mesh's own space. */
 		TArray<TArray<FVector3d>> Outlines;
+
+		/** Rebuild: per outline, its level (the path's Iteration Attribute; 0 without one). */
+		TArray<int32> OutlineLevels;
+		bool bFillInside = true;
 
 		virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
 			TArray<int32>& OutTriangles) const override
 		{
-			TArray<TArray<int32>> Areas = FindAreas(Mesh, Selection);
-			return Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape
-				? ApplyByShape(Mesh, Areas, OutTriangles)
-				: ApplyByVertexID(Mesh, Areas, OutTriangles);
+			FPCGUtilsDynMeshTopologyPassResult Result;
+			const bool bSucceeded = Run(Mesh, Selection, Result);
+			OutTriangles = MoveTemp(Result.ResultTriangles);
+			return bSucceeded;
+		}
+
+		/** Reports the inner faces (region 1) and the strip (region 2), which the Selection Outputs read. */
+		virtual bool ApplyPass(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+			const FPCGUtilsDynMeshTopologyPass&, FPCGUtilsDynMeshTopologyPassResult& OutResult) const override
+		{
+			return Run(Mesh, Selection, OutResult);
 		}
 
 	private:
+		bool Run(UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection,
+			FPCGUtilsDynMeshTopologyPassResult& Out) const
+		{
+			TArray<TArray<int32>> Areas = FindAreas(Mesh, Selection);
+			switch (Matching)
+			{
+			case EPCGUtilsDynMeshExtrudeToPathsMatching::Rebuild: return ApplyRebuild(Mesh, Areas, Out);
+			case EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape: return ApplyByShape(Mesh, Areas, Out);
+			default: return ApplyByVertexID(Mesh, Areas, Out);
+			}
+		}
+
+		/** Faces are the inner faces (or the cap), Border the strip, one array per strip segment. */
+		void Report(const TArray<int32>& Faces, const TArray<TArray<int32>>& Border, FPCGUtilsDynMeshTopologyPassResult& Out) const
+		{
+			PCGUtilsDynMeshFaceRegion::AppendResult(Faces, Border, ResultRegion, Out.ResultTriangles);
+			Out.PrimaryTriangles.Append(Faces);
+			for (const TArray<int32>& Segment : Border) { Out.SecondaryTriangles.Append(Segment); }
+		}
+
 		/** Each connected area is its own extrude, so its inside follows its own rim and not another area's. */
 		static TArray<TArray<int32>> FindAreas(const UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection* Selection)
 		{
@@ -190,7 +223,7 @@ namespace
 			}
 		}
 
-		bool ApplyByShape(UE::Geometry::FDynamicMesh3& Mesh, TArray<TArray<int32>>& Areas, TArray<int32>& OutTriangles) const
+		bool ApplyByShape(UE::Geometry::FDynamicMesh3& Mesh, TArray<TArray<int32>>& Areas, FPCGUtilsDynMeshTopologyPassResult& Out) const
 		{
 			using namespace UE::Geometry;
 			if (Areas.IsEmpty()) { return true; }
@@ -267,7 +300,7 @@ namespace
 				}
 				if (MatchedRims.IsEmpty())
 				{
-					PCGUtilsDynMeshFaceRegion::AppendResult(Areas[AreaIndex], {}, ResultRegion, OutTriangles);
+					Report(Areas[AreaIndex], {}, Out);
 					continue;
 				}
 
@@ -283,12 +316,12 @@ namespace
 				bool bDone = false;
 				if (InnerFaces == EPCGUtilsDynMeshExtrudeToPathsInnerFaces::Refill)
 				{
-					bDone = RefillArea(Mesh, Areas[AreaIndex], Rims, AreaRims, MatchedRims, Aligned, Corners, OutTriangles, NumFailedTriangles);
+					bDone = RefillArea(Mesh, Areas[AreaIndex], Rims, AreaRims, MatchedRims, Aligned, Corners, Out, NumFailedTriangles);
 					NumRefillFallbacks += bDone ? 0 : 1;
 				}
 				if (!bDone)
 				{
-					if (!KeepArea(Mesh, Areas[AreaIndex], Rims, AreaRims, MatchedRims, Aligned, Corners, OutTriangles, NumFailedTriangles))
+					if (!KeepArea(Mesh, Areas[AreaIndex], Rims, AreaRims, MatchedRims, Aligned, Corners, Out, NumFailedTriangles))
 					{
 						return false;
 					}
@@ -332,7 +365,7 @@ namespace
 		/** Keep Faces: the selected faces stay; their rim is separated, fitted onto the outline and stitched back. */
 		bool KeepArea(UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>& Area, const TArray<FRim>& Rims,
 			const TArray<int32>& AreaRims, const TArray<int32>& MatchedRims, const TMap<int32, TArray<FVector3d>>& Aligned,
-			const TMap<int32, TArray<int32>>& Corners, TArray<int32>& OutTriangles, int32& NumFailedTriangles) const
+			const TMap<int32, TArray<int32>>& Corners, FPCGUtilsDynMeshTopologyPassResult& Out, int32& NumFailedTriangles) const
 		{
 			using namespace UE::Geometry;
 			const TSet<int32> AreaSet(Area);
@@ -425,7 +458,7 @@ namespace
 			FinishStrip(Mesh, StripTriangles, StripEdges);
 			TArray<TArray<int32>> Border;
 			for (TArray<int32>& Triangles : StripTriangles) { Border.Add(MoveTemp(Triangles)); }
-			PCGUtilsDynMeshFaceRegion::AppendResult(Faces, Border, ResultRegion, OutTriangles);
+			Report(Faces, Border, Out);
 			return true;
 		}
 
@@ -435,7 +468,7 @@ namespace
 		 */
 		bool RefillArea(UE::Geometry::FDynamicMesh3& Mesh, const TArray<int32>& Area, const TArray<FRim>& Rims,
 			const TArray<int32>& AreaRims, const TArray<int32>& MatchedRims, const TMap<int32, TArray<FVector3d>>& Aligned,
-			const TMap<int32, TArray<int32>>& Corners, TArray<int32>& OutTriangles, int32& NumFailedTriangles) const
+			const TMap<int32, TArray<int32>>& Corners, FPCGUtilsDynMeshTopologyPassResult& Out, int32& NumFailedTriangles) const
 		{
 			using namespace UE::Geometry;
 			const TSet<int32> AreaSet(Area);
@@ -595,7 +628,297 @@ namespace
 			FinishStrip(Mesh, StripTriangles, StripEdges);
 			TArray<TArray<int32>> Border;
 			for (TArray<int32>& Triangles : StripTriangles) { Border.Add(MoveTemp(Triangles)); }
-			PCGUtilsDynMeshFaceRegion::AppendResult(Cap, Border, ResultRegion, OutTriangles);
+			Report(Cap, Border, Out);
+			return true;
+		}
+
+		// ---------------------------------------------------------------------------------------------------------
+		// Rebuild
+		// ---------------------------------------------------------------------------------------------------------
+
+		/** One selected area as Rebuild sees it: its rim, the plane it lies on, and the paths that belong to it. */
+		struct FRebuildArea
+		{
+			TArray<TArray<int32>> RimVertices;
+			TArray<TArray<FVector3d>> RimPositions;
+			TArray<TArray<FVector2d>> Rim2D;
+			FBox2d RimBox = FBox2d(ForceInit);
+			UE::Geometry::FFrame3d Frame;
+			FVector3d Normal = FVector3d::UnitZ();
+			int32 Material = 0;
+			bool bUsable = false;
+			TArray<int32> Outlines;
+		};
+
+		static FBox2d BoxOf(const TArray<TArray<FVector2d>>& Loops)
+		{
+			FBox2d Box(ForceInit);
+			for (const TArray<FVector2d>& Loop : Loops)
+			{
+				for (const FVector2d& Point : Loop) { Box += Point; }
+			}
+			return Box;
+		}
+
+		/**
+		 * Rebuild: each area's faces are removed and the area is filled again from its rim to the paths that lie inside
+		 * or around it, level by level. An area with no paths, or whose paths cannot be triangulated, is left as it is.
+		 */
+		bool ApplyRebuild(UE::Geometry::FDynamicMesh3& Mesh, TArray<TArray<int32>>& Areas, FPCGUtilsDynMeshTopologyPassResult& Out) const
+		{
+			using namespace UE::Geometry;
+			if (Areas.IsEmpty()) { return true; }
+
+			const FDynamicMeshMaterialAttribute* Materials =
+				Mesh.HasAttributes() && Mesh.Attributes()->HasMaterialID() ? Mesh.Attributes()->GetMaterialID() : nullptr;
+
+			TArray<FRebuildArea> Infos;
+			Infos.SetNum(Areas.Num());
+			int32 NumAreasWithoutRim = 0;
+			for (int32 AreaIndex = 0; AreaIndex < Areas.Num(); ++AreaIndex)
+			{
+				FRebuildArea& Info = Infos[AreaIndex];
+				FMeshRegionBoundaryLoops Loops(&Mesh, Areas[AreaIndex], true);
+				for (const FEdgeLoop& Loop : Loops.Loops)
+				{
+					if (Loop.Vertices.Num() < 3) { continue; }
+					Info.RimVertices.Add(Loop.Vertices);
+					TArray<FVector3d>& Positions = Info.RimPositions.AddDefaulted_GetRef();
+					for (const int32 VertexID : Loop.Vertices) { Positions.Add(Mesh.GetVertex(VertexID)); }
+				}
+
+				FVector3d Normal = FVector3d::Zero();
+				FVector3d Centroid = FVector3d::Zero();
+				double SumArea = 0.0;
+				TMap<int32, double> AreaPerMaterial;
+				for (const int32 TriangleID : Areas[AreaIndex])
+				{
+					const double TriangleArea = Mesh.GetTriArea(TriangleID);
+					Normal += Mesh.GetTriNormal(TriangleID) * TriangleArea;
+					Centroid += Mesh.GetTriCentroid(TriangleID) * TriangleArea;
+					SumArea += TriangleArea;
+					if (Materials) { AreaPerMaterial.FindOrAdd(Materials->GetValue(TriangleID)) += TriangleArea; }
+				}
+				Normal = Normal.GetSafeNormal();
+				if (Info.RimPositions.IsEmpty() || Normal.IsNearlyZero() || SumArea <= 0.0)
+				{
+					++NumAreasWithoutRim;
+					continue;
+				}
+				double BestMaterialArea = -1.0;
+				for (const TPair<int32, double>& Entry : AreaPerMaterial)
+				{
+					if (Entry.Value > BestMaterialArea)
+					{
+						BestMaterialArea = Entry.Value;
+						Info.Material = Entry.Key;
+					}
+				}
+				Info.Normal = Normal;
+				Info.Frame = FFrame3d(Centroid / SumArea, Normal);
+				PCGUtilsDynMeshPathRings::ProjectLoops(Info.Frame, Info.RimPositions, Info.Rim2D);
+				Info.RimBox = BoxOf(Info.Rim2D);
+				Info.bUsable = true;
+			}
+
+			// Each path goes to the area it lies inside (an inset) or around (an outset), seen on that area's plane. When
+			// several areas qualify (areas stacked above each other), the one whose plane the path is nearest takes it.
+			int32 NumUnassigned = 0;
+			for (int32 OutlineIndex = 0; OutlineIndex < Outlines.Num(); ++OutlineIndex)
+			{
+				const TArray<FVector3d>& Outline = Outlines[OutlineIndex];
+				int32 BestArea = INDEX_NONE;
+				double BestHeight = TNumericLimits<double>::Max();
+				for (int32 AreaIndex = 0; AreaIndex < Infos.Num(); ++AreaIndex)
+				{
+					const FRebuildArea& Info = Infos[AreaIndex];
+					if (!Info.bUsable) { continue; }
+					TArray<TArray<FVector2d>> Outline2D;
+					PCGUtilsDynMeshPathRings::ProjectLoops(Info.Frame, MakeArrayView(&Outline, 1), Outline2D);
+					if (!BoxOf(Outline2D).Intersect(Info.RimBox)) { continue; }
+					if (PCGUtilsDynMeshPathRings::FractionInside(Outline2D, Info.Rim2D) < 0.5 &&
+						PCGUtilsDynMeshPathRings::FractionInside(Info.Rim2D, Outline2D) < 0.5)
+					{
+						continue;
+					}
+					double Height = 0.0;
+					for (const FVector3d& Point : Outline) { Height += FMath::Abs(FVector3d::DotProduct(Point - Info.Frame.Origin, Info.Normal)); }
+					Height /= double(Outline.Num());
+					if (Height < BestHeight)
+					{
+						BestHeight = Height;
+						BestArea = AreaIndex;
+					}
+				}
+				if (BestArea == INDEX_NONE) { ++NumUnassigned; }
+				else { Infos[BestArea].Outlines.Add(OutlineIndex); }
+			}
+
+			int32 NumAreasWithoutPaths = 0;
+			int32 NumFailedTriangles = 0;
+			for (int32 AreaIndex = 0; AreaIndex < Areas.Num(); ++AreaIndex)
+			{
+				const FRebuildArea& Info = Infos[AreaIndex];
+				const TArray<int32>& Area = Areas[AreaIndex];
+				if (!Info.bUsable || Info.Outlines.IsEmpty())
+				{
+					NumAreasWithoutPaths += Info.bUsable ? 1 : 0;
+					Report(Area, {}, Out);
+					continue;
+				}
+
+				// Levels in ascending order of the paths' level values; the values themselves need not be 0, 1, 2.
+				auto LevelOf = [this](int32 OutlineIndex) { return OutlineLevels.IsValidIndex(OutlineIndex) ? OutlineLevels[OutlineIndex] : 0; };
+				TArray<int32> LevelValues;
+				for (const int32 OutlineIndex : Info.Outlines) { LevelValues.AddUnique(LevelOf(OutlineIndex)); }
+				LevelValues.Sort();
+
+				PCGUtilsDynMeshPathRings::FInput Input;
+				Input.Rim.Loops = Info.RimPositions;
+				Input.Levels.SetNum(LevelValues.Num());
+				for (const int32 OutlineIndex : Info.Outlines)
+				{
+					Input.Levels[LevelValues.IndexOfByKey(LevelOf(OutlineIndex))].Loops.Add(Outlines[OutlineIndex]);
+				}
+				Input.Frame = Info.Frame;
+				Input.bFillInside = bFillInside;
+				Input.Tolerance = ExtrudeToPathsPointTolerance;
+
+				// Triangulate first, so paths that cannot be filled change nothing.
+				PCGUtilsDynMeshPathRings::FOutput Rings;
+				if (!PCGUtilsDynMeshPathRings::Build(Input, Rings))
+				{
+					UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): selected area %d (%d faces, %d paths in %d levels) was left as it is: %s."),
+						AreaIndex, Area.Num(), Info.Outlines.Num(), LevelValues.Num(), *Rings.Error);
+					Report(Area, {}, Out);
+					continue;
+				}
+
+				// Paths round the area with the area filled again put three faces on every rim edge that already has a
+				// face outside the area, which a mesh cannot hold. Only an open rim can take both.
+				if (Rings.bOutward && bFillInside)
+				{
+					int32 NumJoinedRimEdges = 0;
+					for (const TArray<int32>& Loop : Info.RimVertices)
+					{
+						for (int32 Index = 0; Index < Loop.Num(); ++Index)
+						{
+							const int32 EdgeID = Mesh.FindEdge(Loop[Index], Loop[(Index + 1) % Loop.Num()]);
+							NumJoinedRimEdges += EdgeID >= 0 && !Mesh.IsBoundaryEdge(EdgeID) ? 1 : 0;
+						}
+					}
+					if (NumJoinedRimEdges > 0)
+					{
+						UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): selected area %d (%d faces) was left as it is: its paths lie around it and Fill Inside is on, but %d of its rim edges are joined to faces outside the selection, so each would be shared by three faces. Turn Fill Inside off, or select an area whose rim is an open edge."),
+							AreaIndex, Area.Num(), NumJoinedRimEdges);
+						Report(Area, {}, Out);
+						continue;
+					}
+				}
+
+				// Cut out the selected faces. Their rim vertices stay; the vertices inside go.
+				const int32 CapGroup = Mesh.HasTriangleGroups() ? Mesh.GetTriangleGroup(Area[0]) : 0;
+				TSet<int32> RimVertexSet;
+				for (const TArray<int32>& Loop : Info.RimVertices) { RimVertexSet.Append(Loop); }
+				TSet<int32> Interior;
+				for (const int32 TriangleID : Area)
+				{
+					const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+					for (int32 Corner = 0; Corner < 3; ++Corner)
+					{
+						if (!RimVertexSet.Contains(Triangle[Corner])) { Interior.Add(Triangle[Corner]); }
+					}
+					Mesh.RemoveTriangle(TriangleID, false, false);
+				}
+				for (const int32 VertexID : Interior)
+				{
+					if (Mesh.IsVertex(VertexID) && !Mesh.IsReferencedVertex(VertexID)) { Mesh.RemoveVertex(VertexID); }
+				}
+
+				// A rim point is the rim's own vertex, so the new faces join the faces round the area; a path point is new.
+				TArray<int32> VertexIDs;
+				VertexIDs.SetNumUninitialized(Rings.Points.Num());
+				TArray<int32> NewVertices;
+				for (int32 PointIndex = 0; PointIndex < Rings.Points.Num(); ++PointIndex)
+				{
+					const PCGUtilsDynMeshPathRings::FPointSource& Source = Rings.Sources[PointIndex];
+					if (Source.Level == 0)
+					{
+						VertexIDs[PointIndex] = Info.RimVertices[Source.Loop][Source.Index];
+					}
+					else
+					{
+						VertexIDs[PointIndex] = Mesh.AppendVertex(Rings.Points[PointIndex]);
+						NewVertices.Add(VertexIDs[PointIndex]);
+					}
+				}
+
+				// Each ring is its own PolyGroup, so the edges between levels are PolyGroup edges; the fill keeps the group
+				// the selected faces had.
+				TArray<int32> RingGroups;
+				for (int32 Ring = 0; Ring < LevelValues.Num(); ++Ring) { RingGroups.Add(Mesh.HasTriangleGroups() ? Mesh.AllocateTriangleGroup() : 0); }
+				FDynamicMeshMaterialAttribute* MutableMaterials =
+					Mesh.HasAttributes() && Mesh.Attributes()->HasMaterialID() ? Mesh.Attributes()->GetMaterialID() : nullptr;
+				TArray<int32> Cap;
+				TArray<TArray<int32>> Strips;
+				Strips.SetNum(LevelValues.Num());
+				TArray<int32> All;
+				for (int32 Index = 0; Index < Rings.Triangles.Num(); ++Index)
+				{
+					const FIndex3i& Triangle = Rings.Triangles[Index];
+					const int32 Ring = Rings.TriangleRing[Index];
+					const bool bCap = Ring >= LevelValues.Num();
+					FIndex3i IDs(VertexIDs[Triangle.A], VertexIDs[Triangle.B], VertexIDs[Triangle.C]);
+					// FDynamicMesh3's face normal convention: (C - A) x (B - A).
+					const FVector3d TriangleNormal = FVector3d::CrossProduct(
+						Rings.Points[Triangle.C] - Rings.Points[Triangle.A], Rings.Points[Triangle.B] - Rings.Points[Triangle.A]);
+					if (FVector3d::DotProduct(TriangleNormal, Info.Normal) < 0.0) { Swap(IDs.B, IDs.C); }
+					const int32 TriangleID = Mesh.AppendTriangle(IDs, bCap ? CapGroup : RingGroups[Ring]);
+					if (TriangleID < 0)
+					{
+						++NumFailedTriangles;
+						continue;
+					}
+					if (MutableMaterials) { MutableMaterials->SetValue(TriangleID, Info.Material); }
+					(bCap ? Cap : Strips[Ring]).Add(TriangleID);
+					All.Add(TriangleID);
+				}
+				for (const int32 VertexID : NewVertices)
+				{
+					if (!Mesh.IsReferencedVertex(VertexID)) { Mesh.RemoveVertex(VertexID); }
+				}
+
+				if (Mesh.HasAttributes() && !All.IsEmpty())
+				{
+					FDynamicMeshEditor Editor(&Mesh);
+					if (Mesh.Attributes()->PrimaryNormals()) { Editor.SetTriangleNormals(All); }
+					for (int32 Layer = 0; Layer < Mesh.Attributes()->NumUVLayers(); ++Layer)
+					{
+						Editor.SetTriangleUVsFromProjection(All, Info.Frame, UVScale, FVector2f::Zero(), false, Layer);
+					}
+				}
+				Report(Cap, Strips, Out);
+			}
+
+			// An operation has no graph to report on (it may run later, from a Builder), so these go to the log.
+			if (NumUnassigned > 0)
+			{
+				UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): %d of %d paths lie neither inside nor around any selected area (seen on that area's plane) and were unused."),
+					NumUnassigned, Outlines.Num());
+			}
+			if (NumAreasWithoutPaths > 0)
+			{
+				UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): %d of %d selected areas have no path inside or around them and were left as they are."),
+					NumAreasWithoutPaths, Areas.Num());
+			}
+			if (NumAreasWithoutRim > 0)
+			{
+				UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): %d selected area(s) have no rim (whole connected pieces of mesh) or no area, and were left as they are."), NumAreasWithoutRim);
+			}
+			if (NumFailedTriangles > 0)
+			{
+				UE_LOG(LogPCG, Warning, TEXT("DynMesh | Extrude To Paths (Rebuild): %d new triangles could not be added (they would have made an edge shared by three faces) and are missing."), NumFailedTriangles);
+			}
 			return true;
 		}
 
@@ -603,7 +926,7 @@ namespace
 		// By Vertex ID
 		// ---------------------------------------------------------------------------------------------------------
 
-		bool ApplyByVertexID(UE::Geometry::FDynamicMesh3& Mesh, TArray<TArray<int32>>& Areas, TArray<int32>& OutTriangles) const
+		bool ApplyByVertexID(UE::Geometry::FDynamicMesh3& Mesh, TArray<TArray<int32>>& Areas, FPCGUtilsDynMeshTopologyPassResult& Out) const
 		{
 			using namespace UE::Geometry;
 			if (Areas.IsEmpty()) { return true; }
@@ -620,7 +943,7 @@ namespace
 				{
 					// A whole connected piece of mesh: nothing separates it from anything, so there is nothing to move.
 					++NumAreasWithoutRim;
-					PCGUtilsDynMeshFaceRegion::AppendResult(Area, {}, ResultRegion, OutTriangles);
+					Report(Area, {}, Out);
 					continue;
 				}
 				RimVertices.Append(AreaRim);
@@ -689,7 +1012,7 @@ namespace
 							}
 						}
 					}
-					PCGUtilsDynMeshFaceRegion::AppendResult(Region.OffsetTids, Region.StitchTriangles, ResultRegion, OutTriangles);
+					Report(Region.OffsetTids, Region.StitchTriangles, Out);
 				}
 			}
 
@@ -715,19 +1038,64 @@ namespace
 			return true;
 		}
 	};
+
+	/**
+	 * Rebuild: the level of one path, from its @Data attribute or, without one, a Name:Value tag. 0 when it has
+	 * neither. False (already reported) when the attribute is there but is not a whole number.
+	 */
+	bool ReadPathLevel(const UPCGBasePointData& Points, const FPCGTaggedData& Tagged, FName AttributeName, int32 InputIndex,
+		FPCGContext* Context, int32& OutLevel)
+	{
+		OutLevel = 0;
+		if (AttributeName.IsNone()) { return true; }
+		FString Name = AttributeName.ToString();
+		Name.RemoveFromStart(TEXT("@Data."));
+		const FName Plain(*Name);
+
+		const UPCGMetadata* Metadata = Points.ConstMetadata();
+		const FPCGMetadataDomain* Domain = Metadata ? Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Data) : nullptr;
+		if (Domain && Domain->HasAttribute(Plain))
+		{
+			if (const FPCGMetadataAttribute<int32>* Int32Attribute = Domain->GetConstTypedAttribute<int32>(Plain))
+			{
+				OutLevel = Int32Attribute->GetValueFromItemKey(PCGFirstEntryKey);
+				return true;
+			}
+			if (const FPCGMetadataAttribute<int64>* Int64Attribute = Domain->GetConstTypedAttribute<int64>(Plain))
+			{
+				OutLevel = static_cast<int32>(Int64Attribute->GetValueFromItemKey(PCGFirstEntryKey));
+				return true;
+			}
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("LevelWrongType", "DynMesh | Extrude To Paths: @Data attribute '{1}' (Iteration Attribute) on Paths input {0} is neither int32 nor int64; that path was skipped."),
+				FText::AsNumber(InputIndex), FText::FromName(Plain)), Context);
+			return false;
+		}
+
+		const FString Prefix = Name + TEXT(":");
+		for (const FString& Tag : Tagged.Tags)
+		{
+			if (Tag.StartsWith(Prefix) && Tag.RightChop(Prefix.Len()).IsNumeric())
+			{
+				OutLevel = FCString::Atoi(*Tag.RightChop(Prefix.Len()));
+				return true;
+			}
+		}
+		return true;
+	}
 }
 
 #if WITH_EDITOR
 FText UPCGDynMeshExtrudeToPathsSettings::GetDefaultNodeTitle() const { return LOCTEXT("Title", "DynMesh | Extrude To Paths"); }
 FText UPCGDynMeshExtrudeToPathsSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Extrudes or insets the selected faces to a rim supplied as paths: the faces are separated along their boundary and joined back with a strip of new faces, with the separated rim on the paths. By Shape (default) fits each rim loop to the closest path outline whatever its point count, so the paths can come from any path operation (offsets, booleans, smoothing). By Vertex ID moves each rim vertex to the point naming it. Requires a selection. Can emit the result as a Selector on the Result pin.");
+	return LOCTEXT("Tooltip", "Extrudes or insets the selected faces to a rim supplied as paths: the faces are separated along their boundary and joined back with a strip of new faces, with the separated rim on the paths. Rebuild (default) removes the selected faces and fills between their rim and the paths lying inside or around it with clean triangles, level by level (Iteration Attribute): use it with path offsets, where one rim can end on several paths. By Shape fits each rim loop to the one closest path outline and keeps the faces. By Vertex ID moves each rim vertex to the point naming it. Requires a selection. Can emit the result as a Selector on the Result pin.");
 }
 #endif
 
 FString UPCGDynMeshExtrudeToPathsSettings::GetAdditionalTitleInformation() const
 {
 	if (Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByVertexID) { return TEXT("By Vertex ID"); }
+	if (Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::Rebuild) { return TEXT("Rebuild"); }
 	return InnerFaces == EPCGUtilsDynMeshExtrudeToPathsInnerFaces::Refill ? TEXT("Refill") : FString();
 }
 
@@ -740,6 +1108,25 @@ void UPCGDynMeshExtrudeToPathsSettings::PostLoad()
 	{
 		Matching = EPCGUtilsDynMeshExtrudeToPathsMatching::ByVertexID;
 	}
+	// Before Rebuild existed the default was By Shape, which as the default was never saved. A node from then cannot
+	// have been saved as Rebuild, so a Rebuild here is the new default standing in for that unsaved By Shape.
+	else if (GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::ExtrudeToPathsRebuildDefault &&
+		Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::Rebuild)
+	{
+		Matching = EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape;
+	}
+}
+
+void UPCGDynMeshExtrudeToPathsSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	AddSelectorOutput(OutOutputs, TEXT("Inner"), TEXT("Inner"), LOCTEXT("InnerOut", "Bound Selector: the inner faces. By Shape and By Vertex ID: the selected faces after their rim moved to the paths (Refill From Path: the flat fill). Rebuild: the fill inside the last level of paths; empty with Fill Inside off. Faces natively."),
+		InnerOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 1 }));
+	AddSelectorOutput(OutOutputs, TEXT("Strip"), TEXT("Strip"), LOCTEXT("StripOut", "Bound Selector: the new faces between the old rim and the paths. Rebuild: the rings of every level. Faces natively."),
+		StripOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("InnerLoop"), TEXT("Inner Loop"), LOCTEXT("InnerLoopOut", "Bound Selector: the edges between the inner faces and the strip, which lie on the paths (Rebuild: on the last level). Edges natively; vertices are their ends; faces those either side."),
+		InnerLoopOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 1 }, { 2 }));
+	AddSelectorOutput(OutOutputs, TEXT("OuterLoop"), TEXT("Outer Loop"), LOCTEXT("OuterLoopOut", "Bound Selector: the original rim, the edges between the strip and the faces round it, plus the strip's open edges. Edges natively."),
+		OuterLoopOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ 2 }, { 0 }).AddOpenEdges({ 2 }));
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshExtrudeToPathsSettings::InputPinProperties() const
@@ -747,7 +1134,7 @@ TArray<FPCGPinProperties> UPCGDynMeshExtrudeToPathsSettings::InputPinProperties(
 	// Mutated mesh, then the required paths, then the optional Selector the base contributes.
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
 	FPCGPinProperties Paths(PCGDynMeshExtrudeToPathsConstants::PathsPin, EPCGDataType::Point, true, true,
-		LOCTEXT("PathsTooltip", "Where the rim of the selected faces goes. By Shape: one closed outline per input, any number of points, in order round it; each rim loop takes the outline closest to it. By Vertex ID: points that each carry the mesh vertex ID they belong to, from DynMesh | Selection To Paths with Output Vertex Index on."));
+		LOCTEXT("PathsTooltip", "Where the rim of the selected faces goes. Rebuild and By Shape: one closed outline per input, any number of points, in order round it. Rebuild gives each selected area the outlines inside or around it; By Shape gives each rim loop the outline closest to it. By Vertex ID: points that each carry the mesh vertex ID they belong to, from DynMesh | Selection To Paths with Output Vertex Index on."));
 	Paths.SetRequiredPin();
 	Pins.Insert(MoveTemp(Paths), 1);
 	return Pins;
@@ -762,9 +1149,12 @@ TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshExtrudeToPathsSettings:
 	Operation->ResultRegion = ResultRegion;
 	Operation->UVScale = UVScale;
 	Operation->MaxMatchDistance = MaxMatchDistance;
+	Operation->bFillInside = bFillInside;
 	if (!Context) { return Operation; }
 
-	const bool bByShape = Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape;
+	// By Shape and Rebuild both read each path as a closed outline.
+	const bool bByShape = Matching != EPCGUtilsDynMeshExtrudeToPathsMatching::ByVertexID;
+	const bool bRebuild = Matching == EPCGUtilsDynMeshExtrudeToPathsMatching::Rebuild;
 	if (!bByShape && VertexIndexAttribute.IsNone())
 	{
 		PCGLog::LogErrorOnGraph(LOCTEXT("NoAttributeName", "DynMesh | Extrude To Paths: Vertex Index Attribute is None; By Vertex ID needs it to name the int32 point attribute holding each point's mesh vertex ID. Nothing was moved."), Context);
@@ -799,7 +1189,10 @@ TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshExtrudeToPathsSettings:
 					FText::AsNumber(InputIndex), FText::AsNumber(Outline.Num()), FText::AsNumber(NumGiven)), Context);
 				continue;
 			}
+			int32 Level = 0;
+			if (bRebuild && !ReadPathLevel(*Points, PathInputs[InputIndex], IterationAttribute, InputIndex, Context, Level)) { continue; }
 			Operation->Outlines.Add(MoveTemp(Outline));
+			Operation->OutlineLevels.Add(Level);
 			continue;
 		}
 

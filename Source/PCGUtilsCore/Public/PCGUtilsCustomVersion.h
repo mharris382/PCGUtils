@@ -150,6 +150,18 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		RealizeBuildersScaleToBounds,
 
+		/**
+		 * DynMesh | Extrude To Paths: Rebuild matching added and made the default (2026-12-11). Nodes saved before this
+		 * never wrote the old default (By Shape), so they load as By Shape.
+		 */
+		ExtrudeToPathsRebuildDefault,
+
+		/**
+		 * DynMesh | Path To Mesh stores the mesh in the PCG target actor's local space by default (2026-12-11). Nodes
+		 * saved before this never wrote the old default (off), so they load with it off.
+		 */
+		PathToMeshActorLocalByDefault,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

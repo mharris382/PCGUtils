@@ -201,7 +201,26 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   above do, but puts the separated rim on paths you supply instead of moving it along a direction or by a
   distance. Whether the result is an inset or an extrude depends only on where the paths are. `Matching` picks
   how rim and paths correspond:
-  - **By Shape** (default) treats each path input as one closed outline: any point count, start, order or
+  - **Rebuild** (default since 2026-12-11; nodes saved before load as By Shape) is the mode for path offsets. It
+    does not fit a rim to one path. Each connected selected area takes every path that lies inside it (an inset) or
+    around it (an outset), seen on the area's own plane; where several areas qualify (stacked areas), the one whose
+    plane the path is nearest. The area's faces are removed and the area between its rim and the paths is filled
+    by a constrained Delaunay triangulation of exactly the rim's vertices and the paths' points, with rim and path
+    edges kept as edges. So every new edge joins two points that see each other across the gap, no edge crosses a
+    path, short edges are preferred, no point is added, and one rim can end on any number of paths (an offset that
+    pinches a neck gives two). Which side is filled is decided by crossing parity, so winding, point order and
+    start do not matter and no attribute is needed to pair anything.
+    `Iteration Attribute` (optional `@Data` int32 or int64, default `Iteration`, which is what PCGEx Clipper2
+    Offset writes; a `Name:Value` tag is read when the attribute is missing) gives each path a level. The lowest
+    level is joined to the rim, each higher level to the one below it, so an iterated offset becomes rings one
+    inside the next. A path without it is level 0. `Fill Inside` (on) fills the area inside the last level (for
+    an outset, the selected area itself); off leaves it open. An outset with Fill Inside on needs an open rim: where rim edges are joined to faces outside the selection each would get a third face, so that area is left untouched with a warning giving the count. Each ring is its own PolyGroup; the fill keeps the
+    group the faces had. New faces take the area's majority material, normals of their own and UVs projected on
+    the area's plane. Nothing inside the selected faces survives. Paths that cross the rim, each other or
+    themselves on the plane cannot be filled: that area is left untouched and the log names it and the ring that
+    failed. The area should be flat or nearly so, since it is triangulated on its average plane; the points keep
+    their own heights, so levels may step up or down.
+  - **By Shape** treats each path input as one closed outline: any point count, start, order or
     winding, and no attributes. Each rim loop of the selection (an area with a hole has two) takes the outline
     nearest it in shape (mean distance both ways), closest pairs first; `Max Match Distance` (0 = any) bounds
     that. Rim and outline are then walked round together: each rim vertex pairs with an outline corner, never
@@ -541,6 +560,28 @@ Selector, result PolyGroup). *Max Hole Edges* (0 = no limit) is not in the tool:
 outer rim of an open surface. Holes the operator cannot fill stay open, with one warning per input giving the
 count and the fill type. Builder inputs are supported. Coverage: `PCGUtils.DynMesh.FillHoles`.
 
+### Voxel Wrap
+
+**DynMesh | Voxel Wrap** (2026-12-11) replaces a mesh with a closed, watertight voxel approximation: Geometry Script's
+*Apply Mesh Solidify (Voxel Wrap)*, the operation behind Modeling Mode's Voxel Wrap tool. Space whose generalized
+winding number exceeds *Winding Threshold* counts as inside, so overlapping parts, small holes and
+self-intersections melt into one solid. Its settings are Geometry Script's `FGeometryScriptSolidifyOptions`, shown
+inline: grid sizing (cell size, or resolution along the longest bounds axis), *Custom Bounds* (mesh-local, like the
+vertices; invalid means the wrapped faces' bounds), *Solid At Boundaries*, *Extend Mesh Bounds*, *Surface Search
+Steps*, and *Thicken Shells* / *Shell Thickness* for open surfaces, which otherwise enclose no volume. The grid is
+clamped to 256 cells per axis, as Geometry Script clamps it, unless
+`geometry.GeometryScript.AllowUnclampedGridDimensions` is on; a clamp, a zero-size Custom Bounds and an empty
+wrap each give their own warning, and the last two leave the mesh unchanged.
+
+The node runs the same engine solver (`TImplicitSolidify`) on the operation's own `FDynamicMesh3` rather than calling
+the Blueprint function, so no `UDynamicMesh` is allocated on a worker thread. It is a topology node with a face
+domain and does not require a selection. With none, the whole mesh is wrapped and compacted. With a Selection or
+Selector, only the selected faces are wrapped: they are removed and replaced by the closed wrap of themselves, and the
+rest of the mesh keeps its triangles and IDs. The wrap is not welded to the rest (a closed solid has no border to
+weld). Either way the mesh keeps its attribute layout (UV layers, material IDs, PolyGroup and weight layers) for
+downstream nodes, but the wrap faces carry only per-vertex normals and the layers' defaults. The wrap faces are the
+result selection. Builder inputs are supported. Coverage: `PCGUtils.DynMesh.VoxelWrap`.
+
 ### Subdivide
 
 **DynMesh | Subdivide** makes a mesh denser, flat (Uniform), curved (PN Triangles), only where selected (Selective), or
@@ -773,7 +814,7 @@ Fillet faces. Before 2026-12-10 every bevel face was 1; Bevel Faces and Bevel Bo
 Bevel's two rails cannot be told apart from a face layer (both border the same value-0 faces), so Bevel Border is both
 rails together. With **Iterations**, every output gives the last pass, unless **Outputs Cover All Passes** keeps earlier
 passes' secondary faces (Sides, Ring of every pass; Base Rim and Outer Loop are then the outermost loop). The Result pin
-is unchanged. Mirror has no output worth adding. Fill Holes and Extrude To Paths declare none yet.
+is unchanged. Mirror has no output worth adding. Fill Holes declares none yet. **Extrude To Paths** (2026-12-11) offers Inner (the inner faces; in Rebuild the fill inside the last level), Strip (the new faces between rim and paths; in Rebuild every ring), Inner Loop (the edges between the two) and Outer Loop (the original rim).
 
 ##### Legacy combined pin: details kept from the 2026-11-24 to 2026-12-07 documentation
 
@@ -1136,7 +1177,7 @@ both, matching the engine node.
 - **No input requirements beyond the engine node's.** The `@Data` Boolean `Closed Attribute Name` (default
   `IsClosed`) is optional: a path without it counts as closed, and one with it false is open. An open path or spline
   follows `Open Curves`, as in the engine node: `Treat As Closed` (default) joins its ends and fills it; `Offset`
-  makes a band of `Curve Offset` width along it with `End Shapes`, and needs a Flatten Method and a Curve Offset.
+  makes a band of `Distance` (Offset) width along it with `End Shapes`, and needs a Flatten Method and a Curve Offset.
   Filling needs at least 3 points; a band needs 2. 2D polygons are always closed.
 - **@Data carries over.** `Copy Data Attributes` (on) copies the input's whole `@Data` domain onto the mesh, value
   by value. Inherited `@Data` (an input made from other data by an upstream node) copies the same as its own; the
@@ -1153,7 +1194,7 @@ both, matching the engine node.
 
 - **Ignore Open Paths** (off). On: an open path or spline is skipped with no message and makes no mesh. Off:
   `Open Curves` decides, as above.
-- **Local space.** `Convert World To Actor Local` (off, in Mesh Transform) stores the mesh in the PCG target actor's
+- **Local space.** `Convert World To Actor Local` (on since 2026-12-11; nodes saved before keep it off; in Mesh Transform) stores the mesh in the PCG target actor's
   local space, the space the other DynMesh nodes expect. The frame is then the actor's transform and the three
   frame options above are not used. With it on the node runs on the game thread.
 
@@ -1184,7 +1225,7 @@ Added 2026-12-02 (all off by default except vertex data):
   - `Output Inset Selector` (tag `Inset`, domain Triangle): the faces inside the band. Only for a mesh that was
     inset.
   - `Output Hole Selector` (tag `Hole`, domain Edge): the edges that run along a hole path, on both sides of a
-    solid. Only for a mesh that had a hole cut. Empty when `Curve Offset` moved the rims off the hole paths.
+    solid. Only for a mesh that had a hole cut. Empty when `Distance` (Offset) moved the rims off the hole paths.
   - `Output Path Vert Selector` (tag `PathVerts`): the vertices at the shape's own path points, on the side of a
     solid the path lies on.
   The two domains convert the selection to vertices, edges or faces (inclusive).

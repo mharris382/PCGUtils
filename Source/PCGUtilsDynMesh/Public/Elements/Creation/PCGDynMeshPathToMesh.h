@@ -49,6 +49,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshPathToMeshSettings : public UPCGDynamicMesh
 
 public:
 	UPCGDynMeshPathToMeshSettings();
+	virtual void Serialize(FArchive& Ar) override;
 
 #if WITH_EDITOR
 	virtual EPCGSettingsType GetType() const override
@@ -103,42 +104,45 @@ public:
 
 	// ── Triangulation ─────────────────────────────────────────────────────────
 
-	/** Whether and how to flatten the outline before filling it. Offsetting needs a flattened outline. 2D polygons always use Best Fit Plane. */
+	/** Whether and how to flatten the outline before filling it. Offset needs a flattened outline. 2D polygons always use Best Fit Plane. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation", meta = (PCG_Overridable))
 	EFlattenCurveMethod FlattenMethod = EFlattenCurveMethod::DoNotFlatten;
 
+	// ── Offset ────────────────────────────────────────────────────────────────
+	// Named and ordered as on Path | Offset: Distance, Join, Mitre Limit, then what is particular to this node.
+
 	/** Grows (positive) or shrinks (negative) the outline before filling it. Needs a Flatten Method. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
-		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset",
+		meta = (PCG_Overridable, DisplayName = "Distance", EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten", EditConditionHides))
 	double CurveOffset = 0.0;
 
-	/** Outer Side grows or shrinks the filled shape; Both Sides makes a band of Curve Offset width along the outline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
-		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
+	/** The shape of the corners of an offset outline. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset",
+		meta = (PCG_Overridable, DisplayName = "Join", EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
+	EOffsetJoinMethod JoinMethod = EOffsetJoinMethod::Square;
+
+	/** How far a mitre corner may reach before it is squared off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset",
+		meta = (PCG_Overridable, DisplayName = "Mitre Limit", ClampMin = 0.0, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0 && JoinMethod == EOffsetJoinMethod::Miter", EditConditionHides))
+	double MiterLimit = 1.0;
+
+	/** Outer Side grows or shrinks the filled shape; Both Sides makes a band of Distance width along the outline. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset",
+		meta = (PCG_Overridable, DisplayName = "Closed Curves", EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
 	EOffsetClosedCurvesMethod OffsetClosedCurves = EOffsetClosedCurvesMethod::OffsetOuterSide;
 
 	/**
 	 * What to do with an open path or spline. Treat As Closed (the default, as in the engine node) joins its ends
-	 * and fills it. Offset makes a band of Curve Offset width along it instead, and needs a Flatten Method and a
-	 * Curve Offset; without them the input is treated as closed.
+	 * and fills it. Offset makes a band of Distance width along it instead, and needs a Flatten Method and a
+	 * Distance; without them the input is treated as closed.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset", meta = (PCG_Overridable))
 	EOffsetOpenCurvesMethod OpenCurves = EOffsetOpenCurvesMethod::TreatAsClosed;
 
 	/** The shape of the ends of an offset open curve. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Offset",
 		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && OpenCurves != EOffsetOpenCurvesMethod::TreatAsClosed && CurveOffset != 0", EditConditionHides))
 	EOpenCurveEndShapes EndShapes = EOpenCurveEndShapes::Square;
-
-	/** The shape of the corners of an offset outline. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
-		meta = (PCG_Overridable, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0", EditConditionHides))
-	EOffsetJoinMethod JoinMethod = EOffsetJoinMethod::Square;
-
-	/** How far a miter corner may reach before it is squared off. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Triangulation",
-		meta = (PCG_Overridable, ClampMin = 0.0, EditCondition = "FlattenMethod != EFlattenCurveMethod::DoNotFlatten && CurveOffset != 0 && JoinMethod == EOffsetJoinMethod::Miter", EditConditionHides))
-	double MiterLimit = 1.0;
 
 	// ── Facing ────────────────────────────────────────────────────────────────
 
@@ -252,9 +256,10 @@ public:
 	/**
 	 * Store the mesh in the PCG target actor's local space, the space the other DynMesh nodes expect. The frame is
 	 * then the actor's transform and the three options below are not used. Off: the frame options below decide.
+	 * On by default; nodes saved before 2026-12-11 keep it off.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform", meta = (PCG_Overridable))
-	bool bConvertWorldToActorLocal = false;
+	bool bConvertWorldToActorLocal = true;
 
 	/**
 	 * Frame the mesh with a transform read from the input's @Data, when the input carries it. Takes priority over

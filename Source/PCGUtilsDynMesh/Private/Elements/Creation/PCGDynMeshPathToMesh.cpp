@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/Creation/PCGDynMeshPathToMesh.h"
+
+#include "PCGUtilsCustomVersion.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
@@ -399,6 +401,21 @@ UPCGDynMeshPathToMeshSettings::UPCGDynMeshPathToMeshSettings()
 	InsetAmount.Constant = 10.0;
 	InsetAmount.Attribute.Update(TEXT("@Data.InsetAmount"));
 	VertexColorSource.SetPointProperty(EPCGPointProperties::Color);
+}
+
+void UPCGDynMeshPathToMeshSettings::Serialize(FArchive& Ar)
+{
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Convert World To Actor Local is on by default now. A node saved before that had it off unless it says otherwise,
+	// and an off value was the default then and so was never saved: set it before the saved properties are read. Only
+	// for real loads of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::PathToMeshActorLocalByDefault)
+	{
+		bConvertWorldToActorLocal = false;
+	}
+	Super::Serialize(Ar);
 }
 
 #if WITH_EDITOR
