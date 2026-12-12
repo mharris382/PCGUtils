@@ -74,6 +74,11 @@ void APCGActorBase::PostActorCreated()
 
 void APCGActorBase::OnConstruction(const FTransform& Transform)
 {
+    // Seed is the PCG component's seed, shown on the actor: it is written through, not a second seed.
+    if (PCGComponent)
+    {
+        PCGComponent->Seed = Seed;
+    }
 #if WITH_EDITOR
     Super::OnConstruction(Transform);
     BoundsBox->ShapeColor = GetBoxEditorColor();

@@ -19,72 +19,114 @@
         {
             "Name": "PCGUtilsCore",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtils",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsModifiers",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsEditor",
             "Type": "UncookedOnly",
-            "LoadingPhase": "PostEngineInit"
+            "LoadingPhase": "PostEngineInit",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsDynMesh",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsComponents",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsPainter",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsTexturesShaders",
             "Type": "Runtime",
-            "LoadingPhase": "PostConfigInit"
+            "LoadingPhase": "PostConfigInit",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsTextures",
             "Type": "Runtime",
-            "LoadingPhase": "Default"
+            "LoadingPhase": "Default",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsFracture",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsDataCache",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsVoxel",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsSelectors",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         },
         {
             "Name": "PCGUtilsNiagara",
             "Type": "Runtime",
-            "LoadingPhase": "PreDefault"
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
         }
     ],
     "Plugins": [

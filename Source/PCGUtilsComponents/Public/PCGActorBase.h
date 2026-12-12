@@ -96,6 +96,7 @@ private:
 
 public:
 
+    /** The PCG component's seed, exposed on the actor. Written to the component whenever the actor is constructed. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG")
     int32 Seed = 0;
 
