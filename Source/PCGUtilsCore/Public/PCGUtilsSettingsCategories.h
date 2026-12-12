@@ -35,6 +35,8 @@ namespace PCGUtilsSettingsCategories
 		Voxel,
 		Selectors,
 		Niagara,
+		// Appended, never inserted: the values above are what saved editor state refers to.
+		GeometryCollectionSelectionHierarchy,
 	};
 
 	inline EPCGSettingsType AsSettingsType(EValue Value)

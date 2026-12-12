@@ -32,6 +32,7 @@ namespace
 		{PCGUtilsSettingsCategories::EValue::DynMeshCreation, TEXT("PCGUtilsDynMeshCreation"), TEXT("PCGUtils|DynMesh|Creation")},
 		{PCGUtilsSettingsCategories::EValue::GeometryCollection, TEXT("PCGUtilsGeometryCollection"), TEXT("PCGUtils|GC")},
 		{PCGUtilsSettingsCategories::EValue::GeometryCollectionSelection, TEXT("PCGUtilsGeometryCollectionSelection"), TEXT("PCGUtils|GC|Selection")},
+		{PCGUtilsSettingsCategories::EValue::GeometryCollectionSelectionHierarchy, TEXT("PCGUtilsGeometryCollectionSelectionHierarchy"), TEXT("PCGUtils|GC|Selection|Hierarchy")},
 		{PCGUtilsSettingsCategories::EValue::GeometryCollectionFracture, TEXT("PCGUtilsGeometryCollectionFracture"), TEXT("PCGUtils|GC|Fracture")},
 		{PCGUtilsSettingsCategories::EValue::GeometryCollectionEdit, TEXT("PCGUtilsGeometryCollectionEdit"), TEXT("PCGUtils|GC|Edit")},
 		{PCGUtilsSettingsCategories::EValue::GeometryCollectionConversion, TEXT("PCGUtilsGeometryCollectionConversion"), TEXT("PCGUtils|GC|Conversion")},

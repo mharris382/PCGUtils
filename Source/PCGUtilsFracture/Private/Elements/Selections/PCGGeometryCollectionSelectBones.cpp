@@ -165,8 +165,8 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectBonesSettings:
 	return {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredPieces, LOCTEXT("PiecesTitle", "GC | Select | Pieces")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredClusters, LOCTEXT("ClustersTitle", "GC | Select | Clusters")),
-		FPCGPreConfiguredSettingsInfo(PreconfiguredAll, LOCTEXT("AllTitle", "GC | Select | All Bones")),
-		FPCGPreConfiguredSettingsInfo(PreconfiguredNone, LOCTEXT("NoneTitle", "GC | Select | No Bones")),
+		// All Bones and No Bones are not offered: GC | Selection | Constants | Always Pass / Always Fail are the
+		// same selections. Their indices still apply, so nodes already placed keep working.
 		FPCGPreConfiguredSettingsInfo(PreconfiguredRoot, LOCTEXT("RootTitle", "GC | Select | Root Bones")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAtLevel, LOCTEXT("LevelTitle", "GC | Select | Bones At Level")),
 	};

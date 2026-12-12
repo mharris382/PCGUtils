@@ -334,7 +334,8 @@ UPCGGeometryCollectionSelectionHierarchySettings::GetPreconfiguredInfo() const
 		FPCGPreConfiguredSettingsInfo(PreconfiguredToClusters, OperationTitle(EOperation::ToClusters)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredSameLevel, OperationTitle(EOperation::SameLevel)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredToLevel, OperationTitle(EOperation::ToLevel)),
-		FPCGPreConfiguredSettingsInfo(PreconfiguredInvert, OperationTitle(EOperation::Invert)),
+		// Invert is not offered: GC | Select | NOT is the same operation. Its index still applies, so nodes already
+		// placed keep working.
 	};
 }
 

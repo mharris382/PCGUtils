@@ -225,6 +225,8 @@ Useful starting selectors include:
 - **GC | Select | With Exterior:** pieces that contain original outer surface.
 - **GC | Select | With Interior:** pieces that contain fracture-generated surface.
 - **GC | Select | Random:** a deterministic percentage or count of pieces.
+- **GC | Select | By Size:** the largest or smallest few pieces, or every piece past a threshold, measured by
+  bounds size, bounds volume, bounds area, volume or surface area (exterior, interior or both).
 - **GC | Select | Bones At Level:** bones at one hierarchy depth.
 
 Selection modifiers accept another Selection and move or grow it:

@@ -68,14 +68,22 @@ Plus the selector family, which builds a `Selection` without ever touching the c
 
 | Node | In | Out |
 |---|---|---|
-| **GC \| Select \| Pieces / Clusters / All Bones / No Bones / Root Bones / Bones At Level** | *(none)* | `Selection` |
+| **GC \| Select \| Pieces / Clusters / Root Bones / Bones At Level** | *(none)* | `Selection` |
 | **GC \| Select \| Parent / Children / Siblings / Ancestors / Descendants** | `Selection` | `Selection` |
-| **GC \| Select \| To Pieces / To Clusters / To Level / Same Level / Invert** | `Selection` | `Selection` |
+| **GC \| Select \| To Pieces / To Clusters / To Level / Same Level** | `Selection` | `Selection` |
 | **GC \| Select \| Contact** | `Selection` | `Selection` |
 | **GC \| Select \| AND / OR / NOT** (PCGUtilsSelectors) | `Selection` (multi; NOT exactly one) | `Selection` |
 | **GC \| Select \| By Mesh Predicate (Any / All)** | `Selector` (DynMesh) | `Selection` |
 | **GC \| Select \| With Exterior / With Interior** | *(none)* | `Selection` |
 | **GC \| Select \| Random** | *(none)* | `Selection` |
+| **GC \| Select \| By Size** | *(none)* | `Selection` |
+
+In the palette the selectors that start a selection (By Size, Random, With Exterior / Interior, By Mesh Predicate,
+Bones From Points, AND / OR / NOT) sit under `PCGUtils > GC > Selection`. The ones about the cluster hierarchy
+(Pieces, Clusters, Root Bones, Bones At Level, Parent, Children, Siblings, Ancestors, Descendants, To Pieces,
+To Clusters, To Level, Same Level, Contact) sit one level down, under `Selection > Hierarchy`. All Bones, No Bones
+and Invert are no longer offered there: use `GC | Selection | Constants | Always Pass` / `Always Fail` and
+`GC | Select | NOT`. Nodes already placed keep working.
 
 `GC`, `Fracture` and `Selection` pins all use the fracture-domain colour `#2F7FA3`; the icon distinguishes the
 type. A blue selection icon is a Geometry Collection bone selection, a purple one a DynMesh element selection.
@@ -213,6 +221,14 @@ Bones` includes clusters and roots, which is rarely what a spatial filter wants.
 `With Exterior` and `With Interior` select pieces by face classification. **Match Any Face** keeps a piece when
 at least one face has that surface class; **Match All Faces** requires every face to match. `Random` uses a
 deterministic seed and selects either a percentage or an exact count from Pieces, Clusters, or All Bones.
+
+`By Size` selects pieces by how big they are. **Measure** is Bounds Size (the bounding box diagonal), Bounds
+Volume, Bounds Area, Volume (enclosed by the piece's own faces) or Surface Area; for Surface Area, **Surface
+Faces** chooses Exterior And Interior, Exterior only, or Interior only. **Mode** is Largest or Smallest, which
+rank the pieces and keep **Count** of them, or At Least / At Most, which compare each piece against **Threshold**.
+Ranking needs no retuning between meshes: one piece with the largest Bounds Size is the grout of a brick wall at
+any wall size. Bounds measures use each piece's own box, so turning a piece does not change them. Equal pieces
+are kept in bone order. Invert Selection gives the other pieces, never clusters.
 
 **Decorators** take a selection and return another. Parent, Children, Siblings, Ancestors and Descendants walk
 the tree; `Selection To Pieces` resolves anything down to the pieces that make up its shape; `Selection To

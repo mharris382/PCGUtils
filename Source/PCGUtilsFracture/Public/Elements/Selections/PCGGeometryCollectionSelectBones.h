@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PCGUtilsSettingsCategories.h"
 #include "Elements/PCGUtilsFractureElementBase.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 
@@ -74,6 +75,12 @@ class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectBonesSettings
 public:
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectBones"); }
+	/** Hierarchy selectors sit in their own palette subcategory, below the selectors that start a selection. */
+	virtual EPCGSettingsType GetType() const override
+	{
+		return PCGUtilsSettingsCategories::AsSettingsType(
+			PCGUtilsSettingsCategories::EValue::GeometryCollectionSelectionHierarchy);
+	}
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
