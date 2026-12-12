@@ -7,6 +7,7 @@
 #include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Data/Registry/PCGDataType.h"
 #include "Factories/PCGUtilsFactoryData.h"
+#include "Factories/PCGUtilsFactoryProvider.h"
 #include "Points/PCGUtilsElementPoints.h"
 
 #include "PCGUtilsPointSelector.generated.h"
@@ -39,6 +40,62 @@ namespace PCGUtilsSelectorColors
 {
 	/** A neutral light slate, for the Selector | node titles and the Selector pin: they belong to no one domain. */
 	inline FLinearColor Neutral() { return FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("8A94A6FF"))); }
+}
+
+/**
+ * Which pin type a Selector | node puts out. Any (the default) is a Selector, which belongs to no domain: dropped on a
+ * domain's pin, the Selector | To node is inserted. Every other value converts inline, as that node would, and the
+ * node shows the domain's conversion settings itself. The glyph after each name is the one the node's title carries
+ * (PCGUtilsSelectorGlyphs).
+ */
+UENUM(BlueprintType)
+enum class EPCGUtilsSelectorDomain : uint8
+{
+	Any UMETA(DisplayName="Any",
+		ToolTip="A Selector, for any domain. Dropped on a Voxel, DynMesh or GC selector pin, the matching Selector | To node is inserted and holds the conversion settings."),
+	MeshTriangles UMETA(DisplayName="Mesh (tris) ▲",
+		ToolTip="A DynMesh Selector that tests triangles, then converts the answer to the element type the consumer asks for. As Selector | To DynMesh, without the extra node."),
+	MeshEdges UMETA(DisplayName="Mesh (edges) △",
+		ToolTip="A DynMesh Selector that tests edges, then converts the answer to the element type the consumer asks for. As Selector | To DynMesh, without the extra node."),
+	MeshVertices UMETA(DisplayName="Mesh (verts) ●",
+		ToolTip="A DynMesh Selector that tests vertices, then converts the answer to the element type the consumer asks for. As Selector | To DynMesh, without the extra node."),
+	GCBones UMETA(DisplayName="GC Bones 🦴",
+		ToolTip="A GC Selection of pieces (never clusters). As Selector | To GC, without the extra node."),
+	Voxels UMETA(DisplayName="Voxels ■",
+		ToolTip="A Voxel Selector. As Selector | To Voxel, without the extra node."),
+};
+
+/**
+ * One glyph per selector domain, for node titles, pin tooltips and docs. Escapes, not literal characters (see
+ * PCGUtilsNodeTitleMarks). The three mesh glyphs are the ones the DynMesh nodes already put on their titles.
+ */
+namespace PCGUtilsSelectorGlyphs
+{
+	/** ▲ Mesh triangles. */
+	inline const TCHAR* const Triangle = PCGUtilsNodeTitleMarks::TriangleGlyph;
+	/** △ Mesh edges. */
+	inline const TCHAR* const Edge = PCGUtilsNodeTitleMarks::EdgeGlyph;
+	/** ● Mesh vertices. */
+	inline const TCHAR* const Vertex = PCGUtilsNodeTitleMarks::VertexGlyph;
+	/** 🦴 Geometry Collection bones (pieces). Drawn from the editor font's emoji sub-font, as the inverted flag is. */
+	inline const TCHAR* const Bone = TEXT("\U0001F9B4");
+	/** ■ Voxel cells. */
+	inline const TCHAR* const Voxel = TEXT("■");
+
+	/** The glyph of Domain; empty for Any. */
+	inline const TCHAR* ForDomain(EPCGUtilsSelectorDomain Domain)
+	{
+		switch (Domain)
+		{
+		case EPCGUtilsSelectorDomain::MeshTriangles: return Triangle;
+		case EPCGUtilsSelectorDomain::MeshEdges: return Edge;
+		case EPCGUtilsSelectorDomain::MeshVertices: return Vertex;
+		case EPCGUtilsSelectorDomain::GCBones: return Bone;
+		case EPCGUtilsSelectorDomain::Voxels: return Voxel;
+		case EPCGUtilsSelectorDomain::Any:
+		default: return TEXT("");
+		}
+	}
 }
 
 /**

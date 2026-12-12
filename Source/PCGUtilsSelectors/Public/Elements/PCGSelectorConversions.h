@@ -4,14 +4,18 @@
 
 #include "CoreMinimal.h"
 #include "Factories/PCGUtilsDynMeshPointConversion.h"
+#include "Elements/Selections/PCGUtilsDynMeshSelectionTypes.h"
 #include "Factories/PCGUtilsGeometryCollectionPointConversion.h"
 #include "PCGSettings.h"
 #include "Selectors/PCGVoxelSelector.h"
 
 #include "PCGSelectorConversions.generated.h"
 
+class UPCGUtilsDynMeshPointSelectorData;
 class UPCGUtilsFactoryData;
+class UPCGUtilsGeometryCollectionPointSelectorData;
 class UPCGUtilsPointSelectorData;
+class UPCGVoxelPointSelectorData;
 
 /**
  * Base of the three Selector | To nodes: Selector | To Voxel, To DynMesh and To GC. Each takes Selectors (the output
@@ -156,9 +160,32 @@ public:
 namespace PCGUtilsSelectorConversions
 {
 	/**
+	 * The one place a Selector becomes a domain's selector: used by the Selector | To nodes and by a Selector | node
+	 * whose Domain is set (the inline conversion). Each copies the selector's Invert into the domain's own invert
+	 * flag, so the domain applies it once.
+	 */
+	PCGUTILSSELECTORS_API UPCGVoxelPointSelectorData* WrapForVoxel(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+		const FPCGVoxelPointConversion& Conversion);
+
+	/** SelectionDomain Auto tests the consumer's element type; a fixed one tests that type and converts the answer. */
+	PCGUTILSSELECTORS_API UPCGUtilsDynMeshPointSelectorData* WrapForDynMesh(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+		const FPCGUtilsDynMeshPointConversion& Conversion, int32 Priority,
+		EPCGUtilsDynMeshSelectorDomain SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Auto, bool bAllowPartialInclusion = true);
+
+	PCGUTILSSELECTORS_API UPCGUtilsGeometryCollectionPointSelectorData* WrapForGC(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+		const FPCGUtilsGeometryCollectionPointConversion& Conversion);
+
+	/**
+	 * False, with the exact failed invariant logged ("<NodeTitle>: <PropertyPath> is <value>; expected a value from 0
+	 * to 1."), when Match is At Least Fraction and Fraction is outside 0 to 1.
+	 */
+	PCGUTILSSELECTORS_API bool CheckMatchFraction(FPCGContext* InContext, const FText& NodeTitle, const FText& PropertyPath,
+		EPCGUtilsElementPointMatch Match, double Fraction);
+
+	/**
 	 * Registers "Selector -> Selector | To Voxel / To DynMesh / To GC" for the three domain selector pin types, so
-	 * the PCG editor inserts the node when a Selector wire is dropped on one of those pins. Called by the module at
-	 * startup; idempotent.
+	 * the PCG editor inserts the node when a Selector wire is dropped on one of those pins, and "Painter -> Selector |
+	 * By Painter" for the Selector pin. Called by the module at startup; idempotent.
 	 */
 	PCGUTILSSELECTORS_API void RegisterConversions();
 

@@ -123,6 +123,32 @@ Selection, `Select | AND / OR / NOT`) re-sort them highest first. Voxel and GC j
 "any of them", so their To nodes have no Priority. Since 2026-12-09 a compound selector's Priority is not part of its
 cache identity (see "Compound selectors").
 
+## Selector | By Painter
+
+Turns a Painter into a Selector (`UPCGSelectorByPainterSettings`, selector data `UPCGUtilsPainterPointSelectorData`).
+The Painter is evaluated at every point the selector is shown, the way `Point | Paint` evaluates it at Point Position:
+the point's position, its up axis as the normal, Local and World positions the same. A point is selected when
+`value <Comparison> Threshold` holds.
+
+| Setting | Meaning |
+|---|---|
+| Comparison | The shared PCGUtils comparison (default Greater or Equal). |
+| Threshold | The value compared with (default 0.5). |
+| Tolerance | Nearly Equal / Nearly Not Equal only; 0 or more. |
+| Color Channel | A color Painter is read through this channel; a channel it leaves undefined reads 0. A scalar ignores it. |
+
+**Pins:** `Painter` (required, one Painter).
+
+**What the Painter sees** depends on the conversion: a voxel cell's centre, a DynMesh triangle's centre or its three
+vertices, a GC piece's centre or corners. Bounds are not used: a point with bounds is sampled at its position. A
+Painter that needs triangles or DynMesh vertex IDs (By Vertex ID, Random Value By Mesh Island, Selection Switch, Blur
+with Keep Islands Separate) fails with its own error, then this node's, as on `Point | Paint`.
+
+**Auto-insert:** dropping a Painter wire on a Selector pin inserts this node; on a Voxel, DynMesh or GC selector pin,
+this node and the matching `Selector | To` node, chained. Or set Domain on this node.
+
+Tests: `PCGUtils.Selectors.ByPainter.*`.
+
 ## Compound selectors: AND, OR, NOT
 
 One node per selector family, all on one shared core (`Compound/PCGUtilsCompoundSelectors.h`, 2026-12-09). The
@@ -273,6 +299,42 @@ registration, unregistering), `PCGUtils.Selectors.Conversions.AutoInsert` (for e
 the pin gets the To node; points with a stand-in conversion to Selector get both nodes, wired in a chain; emulating
 the editor schema's drop) and `PCGUtils.Selectors.Conversions.TwoTypePins` (what the engine does with a pin of two
 types, and why selector pins are not made that way).
+
+## Domain: converting inline
+
+Every Selector | node has a **Domain** dropdown at the top of its Settings. It saves the `Selector | To` node when you
+already know where the selector goes.
+
+| Domain | Output pin | Settings shown | Same as |
+|---|---|---|---|
+| Any (default) | Selector | none | today: the `Selector \| To` node is inserted when you wire it |
+| Mesh (tris) ▲ | DynMesh Selector | Triangle Points, Match | `Selector \| To DynMesh`, testing triangles |
+| Mesh (edges) △ | DynMesh Selector | Edge Points, Match | `Selector \| To DynMesh`, testing edges |
+| Mesh (verts) ● | DynMesh Selector | none | `Selector \| To DynMesh`, testing vertices |
+| GC Bones 🦴 | GC Selection | Bone Points, Match | `Selector \| To GC` |
+| Voxels ■ | Voxel Selector | Cell Points | `Selector \| To Voxel` |
+
+- **Match** and **Match Fraction** show only where an element stands as several points (Triangle or Edge Points set
+  to Vertices, Bone Points set to Bounds Corners or Vertices). A hidden Match never reaches the conversion, so a
+  stale value there cannot fail the node.
+- **The mesh domains fix what is tested.** Mesh (tris) tests triangles whatever the consumer asks for, then converts
+  the answer to the consumer's element type (the DynMesh Selection Domain, set on the wrapper). The advanced
+  **Allow Partial Inclusion** says how: on, a vertex is selected when any triangle round it is; off, only when every
+  one is. **Priority** (advanced) is the DynMesh Selector's Priority. `Selector | To DynMesh` instead tests whatever
+  element type the consumer asks for.
+- **Changing Domain changes the output pin's type.** The pin keeps its label, so a wire that the new type can still
+  feed stays connected; one it cannot is reported by the graph.
+- **The title carries the domain's glyph** after it ("Selector | In Bounds ▲"), the same marks the DynMesh selectors
+  use. The glyphs are `PCGUtilsSelectorGlyphs` in `Selectors/PCGUtilsPointSelector.h`; the enum's display names carry
+  them too, so the dropdown explains them.
+
+Inside, the node calls the same `PCGUtilsSelectorConversions::WrapForVoxel / WrapForDynMesh / WrapForGC` the To nodes
+call, so for the same settings the output is identical (same Crc). The Invert of the node is carried into the
+domain's own invert flag, as always.
+
+Tests: `PCGUtils.Selectors.InlineDomain.OutputPinAndTitle`, `.WrapsLikeTheToNode` (each mesh domain's settings and
+Selection Domain; GC and Voxel Crc-equal to the To node), `.MatchFraction` (exact error when in use, ignored when
+hidden).
 
 ## How a new domain joins
 

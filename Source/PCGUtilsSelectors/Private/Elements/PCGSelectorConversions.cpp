@@ -3,6 +3,8 @@
 #include "Elements/PCGSelectorConversions.h"
 
 #include "Conversions/PCGUtilsConversionRegistry.h"
+#include "Elements/PCGSelectorByPainter.h"
+#include "Factories/PCGUtilsDynMeshPainterFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "PCGCommon.h"
@@ -17,18 +19,7 @@
 
 namespace PCGSelectorConversionsPrivate
 {
-	/** False, with the exact failed invariant logged, when a match fraction in use is outside 0 to 1. */
-	bool CheckMatchFraction(FPCGContext* Context, const FText& NodeTitle, EPCGUtilsElementPointMatch Match, double Fraction)
-	{
-		if (Match != EPCGUtilsElementPointMatch::AtLeastFraction || (Fraction >= 0.0 && Fraction <= 1.0))
-		{
-			return true;
-		}
-		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("MatchFraction", "{0}: Conversion > Match Fraction is {1}; expected a value from 0 to 1."),
-			NodeTitle, FText::AsNumber(Fraction)), Context);
-		return false;
-	}
+	FText ConversionMatchFractionPath() { return LOCTEXT("ConversionMatchFraction", "Conversion > Match Fraction"); }
 
 	FText ToVoxelTitle() { return LOCTEXT("ToVoxelTitle", "Selector | To Voxel"); }
 	FText ToDynMeshTitle() { return LOCTEXT("ToDynMeshTitle", "Selector | To DynMesh"); }
@@ -147,11 +138,7 @@ const FPCGDataTypeBaseId& UPCGSelectorToVoxelSettings::GetOutputTypeId() const
 
 UPCGUtilsFactoryData* UPCGSelectorToVoxelSettings::WrapSelector(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector) const
 {
-	UPCGVoxelPointSelectorData* Wrapper = FPCGContext::NewObject_AnyThread<UPCGVoxelPointSelectorData>(InContext);
-	Wrapper->PointSelector = Selector;
-	Wrapper->Conversion = Conversion;
-	Wrapper->bInvert = Selector->bInvert;
-	return Wrapper;
+	return PCGUtilsSelectorConversions::WrapForVoxel(InContext, Selector, Conversion);
 }
 
 // ── To DynMesh ──────────────────────────────────────────────────────────────
@@ -183,17 +170,13 @@ const FPCGDataTypeBaseId& UPCGSelectorToDynMeshSettings::GetOutputTypeId() const
 
 bool UPCGSelectorToDynMeshSettings::ValidateSettings(FPCGContext* InContext) const
 {
-	return PCGSelectorConversionsPrivate::CheckMatchFraction(InContext, PCGSelectorConversionsPrivate::ToDynMeshTitle(), Conversion.Match, Conversion.MatchFraction);
+	return PCGUtilsSelectorConversions::CheckMatchFraction(InContext, PCGSelectorConversionsPrivate::ToDynMeshTitle(),
+		PCGSelectorConversionsPrivate::ConversionMatchFractionPath(), Conversion.Match, Conversion.MatchFraction);
 }
 
 UPCGUtilsFactoryData* UPCGSelectorToDynMeshSettings::WrapSelector(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector) const
 {
-	UPCGUtilsDynMeshPointSelectorData* Wrapper = FPCGContext::NewObject_AnyThread<UPCGUtilsDynMeshPointSelectorData>(InContext);
-	Wrapper->PointSelector = Selector;
-	Wrapper->Conversion = Conversion;
-	Wrapper->bInvertSelection = Selector->bInvert;
-	Wrapper->Priority = Priority;
-	return Wrapper;
+	return PCGUtilsSelectorConversions::WrapForDynMesh(InContext, Selector, Conversion, Priority);
 }
 
 // ── To GC ───────────────────────────────────────────────────────────────────
@@ -225,16 +208,64 @@ const FPCGDataTypeBaseId& UPCGSelectorToGCSettings::GetOutputTypeId() const
 
 bool UPCGSelectorToGCSettings::ValidateSettings(FPCGContext* InContext) const
 {
-	return PCGSelectorConversionsPrivate::CheckMatchFraction(InContext, PCGSelectorConversionsPrivate::ToGCTitle(), Conversion.Match, Conversion.MatchFraction);
+	return PCGUtilsSelectorConversions::CheckMatchFraction(InContext, PCGSelectorConversionsPrivate::ToGCTitle(),
+		PCGSelectorConversionsPrivate::ConversionMatchFractionPath(), Conversion.Match, Conversion.MatchFraction);
 }
 
 UPCGUtilsFactoryData* UPCGSelectorToGCSettings::WrapSelector(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector) const
 {
+	return PCGUtilsSelectorConversions::WrapForGC(InContext, Selector, Conversion);
+}
+
+// ── Shared wrapping ─────────────────────────────────────────────────────────
+
+UPCGVoxelPointSelectorData* PCGUtilsSelectorConversions::WrapForVoxel(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+	const FPCGVoxelPointConversion& Conversion)
+{
+	check(Selector);
+	UPCGVoxelPointSelectorData* Wrapper = FPCGContext::NewObject_AnyThread<UPCGVoxelPointSelectorData>(InContext);
+	Wrapper->PointSelector = Selector;
+	Wrapper->Conversion = Conversion;
+	Wrapper->bInvert = Selector->bInvert;
+	return Wrapper;
+}
+
+UPCGUtilsDynMeshPointSelectorData* PCGUtilsSelectorConversions::WrapForDynMesh(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+	const FPCGUtilsDynMeshPointConversion& Conversion, int32 Priority, EPCGUtilsDynMeshSelectorDomain SelectionDomain, bool bAllowPartialInclusion)
+{
+	check(Selector);
+	UPCGUtilsDynMeshPointSelectorData* Wrapper = FPCGContext::NewObject_AnyThread<UPCGUtilsDynMeshPointSelectorData>(InContext);
+	Wrapper->PointSelector = Selector;
+	Wrapper->Conversion = Conversion;
+	Wrapper->bInvertSelection = Selector->bInvert;
+	Wrapper->Priority = Priority;
+	Wrapper->SelectionDomain = SelectionDomain;
+	Wrapper->bAllowPartialInclusion = bAllowPartialInclusion;
+	return Wrapper;
+}
+
+UPCGUtilsGeometryCollectionPointSelectorData* PCGUtilsSelectorConversions::WrapForGC(FPCGContext* InContext, const UPCGUtilsPointSelectorData* Selector,
+	const FPCGUtilsGeometryCollectionPointConversion& Conversion)
+{
+	check(Selector);
 	UPCGUtilsGeometryCollectionPointSelectorData* Wrapper = FPCGContext::NewObject_AnyThread<UPCGUtilsGeometryCollectionPointSelectorData>(InContext);
 	Wrapper->PointSelector = Selector;
 	Wrapper->Conversion = Conversion;
 	Wrapper->bInvertSelection = Selector->bInvert;
 	return Wrapper;
+}
+
+bool PCGUtilsSelectorConversions::CheckMatchFraction(FPCGContext* InContext, const FText& NodeTitle, const FText& PropertyPath,
+	EPCGUtilsElementPointMatch Match, double Fraction)
+{
+	if (Match != EPCGUtilsElementPointMatch::AtLeastFraction || (Fraction >= 0.0 && Fraction <= 1.0))
+	{
+		return true;
+	}
+	PCGLog::LogErrorOnGraph(FText::Format(
+		LOCTEXT("MatchFraction", "{0}: {1} is {2}; expected a value from 0 to 1."),
+		NodeTitle, PropertyPath, FText::AsNumber(Fraction)), InContext);
+	return false;
 }
 
 // ── Registration ────────────────────────────────────────────────────────────
@@ -266,6 +297,20 @@ void PCGUtilsSelectorConversions::RegisterConversions()
 		LOCTEXT("ToDynMeshMessage", "Insert Selector | To DynMesh"));
 	Register(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId(), UPCGSelectorToGCSettings::StaticClass(),
 		LOCTEXT("ToGCMessage", "Insert Selector | To GC"));
+
+	// A Painter dropped on a Selector pin gets Selector | By Painter; on a domain's selector pin, that node and the
+	// domain's To node, chained.
+	{
+		FPCGUtilsConversion Conversion;
+		Conversion.FromType = FPCGUtilsDynMeshPainterFactoryDataTypeInfo::AsId();
+		Conversion.ToType = FPCGUtilsSelectorDataTypeInfo::AsId();
+		Conversion.SettingsClass = UPCGSelectorByPainterSettings::StaticClass();
+		Conversion.Message = LOCTEXT("ByPainterMessage", "Insert Selector | By Painter");
+		if (const FPCGUtilsConversionHandle Handle = PCGUtilsConversions::Register(MoveTemp(Conversion)); Handle != 0)
+		{
+			Handles.Add(Handle);
+		}
+	}
 }
 
 void PCGUtilsSelectorConversions::UnregisterConversions()

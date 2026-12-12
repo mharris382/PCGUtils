@@ -176,6 +176,8 @@ void UPCGUtilsDynMeshPointSelectorData::AddToCrc(FArchiveCrc32& Ar, bool bFullDa
 {
 	Super::AddToCrc(Ar, bFullDataCrc);
 	PCGUtilsPointSelectorWrappersPrivate::AddWrapperCrc(Ar, bFullDataCrc, PointSelector.Get(), Conversion);
+	bool bPartial = bAllowPartialInclusion;
+	Ar << bPartial;
 }
 
 bool UPCGUtilsGeometryCollectionPointSelectorData::Evaluate(

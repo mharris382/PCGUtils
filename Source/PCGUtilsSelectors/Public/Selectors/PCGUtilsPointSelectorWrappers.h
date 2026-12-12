@@ -37,10 +37,19 @@ public:
 	UPROPERTY()
 	FPCGUtilsDynMeshPointConversion Conversion;
 
+	/**
+	 * Only used with a fixed Selection Domain (a Selector | node set to Mesh (tris), (edges) or (verts)), when the
+	 * consumer asks for another element type: on, an element is selected when any incident tested element is; off,
+	 * only when every one is.
+	 */
+	UPROPERTY()
+	bool bAllowPartialInclusion = true;
+
 	/** Vertex, Edge and Face on Triangle topology. */
 	virtual bool SupportsDomain(const FPCGUtilsDynMeshSelectionDomain& Domain) const override;
 
 protected:
+	virtual bool AllowsPartialInclusionWhenConverting() const override { return bAllowPartialInclusion; }
 	virtual TSharedPtr<FPCGUtilsDynMeshSelectionOperation> CreateOperationInternal() const override;
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };
