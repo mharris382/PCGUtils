@@ -7,6 +7,7 @@
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Data/PCGSplineData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
@@ -257,6 +258,96 @@ namespace
 		return Entry;
 	}
 
+	/** True when any colour differs from white (1, 1, 1, 1), the colour a point has until something sets it. */
+	bool ExtrudeAlongPathHasColor(TConstArrayView<FVector4> Colors)
+	{
+		for (const FVector4& Color : Colors)
+		{
+			if (!Color.Equals(FVector4(1.0, 1.0, 1.0, 1.0), 1.e-4))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The path's colour at a path key (point index plus the fraction to the next point). */
+	FVector4 ExtrudeAlongPathColorAt(TConstArrayView<FVector4> PathColors, float Key, bool bClosed)
+	{
+		const int32 Num = PathColors.Num();
+		if (Num == 0 || Key < 0.0f)
+		{
+			return FVector4(1.0, 1.0, 1.0, 1.0);
+		}
+		const int32 Floor = FMath::FloorToInt32(Key);
+		const double Alpha = Key - Floor;
+		const int32 A = bClosed ? Floor % Num : FMath::Clamp(Floor, 0, Num - 1);
+		const int32 B = bClosed ? (Floor + 1) % Num : FMath::Clamp(Floor + 1, 0, Num - 1);
+		return FMath::Lerp(PathColors[A], PathColors[B], Alpha);
+	}
+
+	/**
+	 * Multiplies the mesh's vertex colours by the path's colour where each vertex sits along the path, and by the
+	 * profile's colour for its profile point. A mesh without vertex colours gets them, starting from white.
+	 */
+	void ExtrudeAlongPathApplyColors(UE::Geometry::FDynamicMesh3& Mesh, TConstArrayView<float> VertexPathKeys,
+		TConstArrayView<FVector4> PathColors, bool bPathClosed, TConstArrayView<FVector4> ProfileColors)
+	{
+		using namespace UE::Geometry;
+		if (!Mesh.HasAttributes())
+		{
+			Mesh.EnableAttributes();
+		}
+		auto TintOf = [&](int32 VertexID) -> FVector4f
+		{
+			FVector4 Tint = ExtrudeAlongPathColorAt(PathColors, VertexPathKeys.IsValidIndex(VertexID) ? VertexPathKeys[VertexID] : -1.0f, bPathClosed);
+			if (!ProfileColors.IsEmpty())
+			{
+				// A profile sweep appends its vertices ring by ring, one per profile point, starting at ID 0.
+				Tint *= ProfileColors[VertexID % ProfileColors.Num()];
+			}
+			return FVector4f(Tint);
+		};
+		FDynamicMeshAttributeSet* Attributes = Mesh.Attributes();
+		if (!Attributes->HasPrimaryColors())
+		{
+			Attributes->EnablePrimaryColors();
+			FDynamicMeshColorOverlay* Colors = Attributes->PrimaryColors();
+			TArray<int32> Elements;
+			Elements.Init(INDEX_NONE, Mesh.MaxVertexID());
+			for (const int32 VertexID : Mesh.VertexIndicesItr())
+			{
+				Elements[VertexID] = Colors->AppendElement(TintOf(VertexID));
+			}
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+			{
+				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+				Colors->SetTriangle(TriangleID, FIndex3i(Elements[Triangle.A], Elements[Triangle.B], Elements[Triangle.C]));
+			}
+			return;
+		}
+		FDynamicMeshColorOverlay* Colors = Attributes->PrimaryColors();
+		// A triangle of the source that had no colour is white there.
+		for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+		{
+			if (!Colors->IsSetTriangle(TriangleID))
+			{
+				const FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+				FIndex3i Elements;
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					Elements[Corner] = Colors->AppendElement(FVector4f(1.0f, 1.0f, 1.0f, 1.0f));
+					Colors->SetParentVertex(Elements[Corner], Triangle[Corner]);
+				}
+				Colors->SetTriangle(TriangleID, Elements);
+			}
+		}
+		for (const int32 ElementID : Colors->ElementIndicesItr())
+		{
+			Colors->SetElement(ElementID, Colors->GetElement(ElementID) * TintOf(Colors->GetParentVertex(ElementID)));
+		}
+	}
+
 	UPCGDynamicMeshSelectionData* ExtrudeAlongPathMakeSelection(FPCGContext* Context, const UPCGDynamicMeshData* MeshData,
 		TConstArrayView<int32> IDs, bool bFaces)
 	{
@@ -308,10 +399,11 @@ EPCGChangeType UPCGDynMeshExtrudeAlongPathSettings::GetChangeTypeForProperty(FPr
 	{
 		ChangeType |= EPCGChangeType::Structural;
 	}
-	if (Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, Source))
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, Source)
+		|| Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, StaticMesh))
 	{
-		// Marks the Profile or Builder pin as unused, and changes the subtitle.
-		ChangeType |= EPCGChangeType::Cosmetic;
+		// Changes which of the Profile and Builder pins is required and which is unused, and the subtitle.
+		ChangeType |= EPCGChangeType::Structural | EPCGChangeType::Cosmetic;
 	}
 	return ChangeType;
 }
@@ -370,10 +462,21 @@ TArray<FPCGPinProperties> UPCGDynMeshExtrudeAlongPathSettings::InputPinPropertie
 	Pins.Emplace_GetRef(PCGDynMeshExtrudeAlongPathConstants::PathsPin, EPCGDataType::Point | EPCGDataType::Spline, true, true,
 		LOCTEXT("PathsTooltip", "Paths (point data, points in path order; @Data IsClosed marks a closed one) or splines. One mesh per path."))
 		.SetRequiredPin();
-	Pins.Emplace(PCGDynMeshExtrudeAlongPathConstants::ProfilePin, EPCGDataType::Point, /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
-		LOCTEXT("ProfileTooltip", "Profile source: one point data whose points' local Y and Z positions are the cross-section, in order."));
-	Pins.Emplace(PCGDynMeshExtrudeAlongPathConstants::BuilderPin, FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
-		LOCTEXT("BuilderTooltip", "Mesh source: realized once per segment, with the segment's length and Width x Height as its bounds. Takes priority over Static Mesh."));
+	// Only the pin the current Source reads is required, so the node waits quietly until it is connected instead of
+	// raising an error, and never waits for the pin it does not use.
+	FPCGPinProperties& ProfileProperties = Pins.Emplace_GetRef(PCGDynMeshExtrudeAlongPathConstants::ProfilePin, EPCGDataType::Point, /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
+		LOCTEXT("ProfileTooltip", "Profile source: one point data whose points' local Y and Z positions are the cross-section, in order. Their $Color tints the mesh. Required while Source is Profile."));
+	if (Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Profile)
+	{
+		ProfileProperties.SetRequiredPin();
+	}
+	FPCGPinProperties& BuilderProperties = Pins.Emplace_GetRef(PCGDynMeshExtrudeAlongPathConstants::BuilderPin, FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
+		LOCTEXT("BuilderTooltip", "Mesh source: realized once per segment, with the segment's length and Width x Height as its bounds. Takes priority over Static Mesh. Required while Source is Mesh and no Static Mesh is set."));
+	if (Source == EPCGUtilsDynMeshExtrudeAlongPathSource::Mesh && StaticMesh.IsConstant() && StaticMesh.Constant.IsNull())
+	{
+		// With a Static Mesh (or one read per path from @Data) the Builder is optional.
+		BuilderProperties.SetRequiredPin();
+	}
 	return Pins;
 }
 
@@ -454,6 +557,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 
 	// ── Profile ───────────────────────────────────────────────────────────────
 	TArray<FVector2D> Profile;
+	TArray<FVector4> ProfileColors;
 	bool bProfileClosed = true;
 	if (bProfileMode)
 	{
@@ -491,6 +595,17 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 		for (const FTransform& Transform : ProfileData->GetConstTransformValueRange())
 		{
 			Profile.Emplace(Transform.GetLocation().Y, Transform.GetLocation().Z);
+		}
+		if (Settings->bApplyPointColors)
+		{
+			for (const FVector4& Color : ProfileData->GetConstColorValueRange())
+			{
+				ProfileColors.Add(Color);
+			}
+			if (!ExtrudeAlongPathHasColor(ProfileColors))
+			{
+				ProfileColors.Reset();
+			}
 		}
 		if (Profile.Num() < 2)
 		{
@@ -603,8 +718,9 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 			Options.bUseTangents = Settings->bUseTangents;
 			Options.bUsePointScale = Settings->bUsePointScale;
 			Options.bFitToSize = Settings->Sizing == EPCGUtilsDynMeshExtrudeAlongPathSizing::FitToSize;
-			Options.Width = WidthValue;
-			Options.Height = HeightValue;
+			// Keep Mesh Size leaves the cross-section at its own size: the sweep multiplies by these when it does not fit.
+			Options.Width = Options.bFitToSize ? WidthValue : 1.0;
+			Options.Height = Options.bFitToSize ? HeightValue : 1.0;
 			Options.bCapEnds = Settings->bCapEnds;
 			Options.bFlipNormals = Settings->bFlipNormals;
 			Options.HardEdgeAngle = Settings->HardEdgeAngle;
@@ -727,6 +843,27 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 				"stretched by {3} only and is thinner than the legs there ({4} clamped corners on this path)."),
 				FText::AsNumber(PathIndex), FText::AsNumber(Result.FirstClampedPoint), FText::AsNumber(Result.FirstClampedRatio),
 				FText::AsNumber(Settings->MitreLimit), FText::AsNumber(Result.ClampedCorners))), Context);
+		}
+
+		if (Settings->bApplyPointColors)
+		{
+			TArray<FVector4> PathColors;
+			if (const UPCGBasePointData* PathPointData = Cast<const UPCGBasePointData>(Input.Data))
+			{
+				for (const FVector4& Color : PathPointData->GetConstColorValueRange())
+				{
+					PathColors.Add(Color);
+				}
+				if (!ExtrudeAlongPathHasColor(PathColors))
+				{
+					PathColors.Reset();
+				}
+			}
+			// All white leaves the mesh as it is: no colour layer is added for it.
+			if (!PathColors.IsEmpty() || !ProfileColors.IsEmpty())
+			{
+				ExtrudeAlongPathApplyColors(Mesh, Result.VertexPathKeys, PathColors, Path.bClosed, ProfileColors);
+			}
 		}
 
 		// ── Output ────────────────────────────────────────────────────────────

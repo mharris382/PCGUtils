@@ -674,6 +674,7 @@ namespace PCGUtilsDynMeshPathSweep
 		const int32 NumSegments = Path.NumSegments();
 		const int32 Steps = FMath::Max(0, Options.RingsPerSegment) + 1;
 		TArray<FSegmentSample> Rings;
+		TArray<float> RingKeys;
 		TArray<int32> SeamRings;
 		for (int32 Segment = 0; Segment < NumSegments; ++Segment)
 		{
@@ -684,11 +685,13 @@ namespace PCGUtilsDynMeshPathSweep
 					SeamRings.Add(Rings.Num());
 				}
 				Rings.Add(EvaluateSegment(Path, Frames, Segment, static_cast<double>(Step) / Steps, Options, Mitres));
+				RingKeys.Add(static_cast<float>(Segment + static_cast<double>(Step) / Steps));
 			}
 		}
 		if (!Path.bClosed)
 		{
 			Rings.Add(EvaluateSegment(Path, Frames, NumSegments - 1, 1.0, Options, Mitres));
+			RingKeys.Add(static_cast<float>(NumSegments));
 		}
 		const int32 NumRings = Rings.Num();
 
@@ -706,6 +709,14 @@ namespace PCGUtilsDynMeshPathSweep
 			for (int32 Index = 0; Index < NumProfile; ++Index)
 			{
 				Vertices[Ring * NumProfile + Index] = OutMesh.AppendVertex(PathSweepPlace(Rings[Ring], Offsets[Index]));
+			}
+		}
+		OutResult.VertexPathKeys.Init(-1.0f, OutMesh.MaxVertexID());
+		for (int32 Ring = 0; Ring < NumRings; ++Ring)
+		{
+			for (int32 Index = 0; Index < NumProfile; ++Index)
+			{
+				OutResult.VertexPathKeys[Vertices[Ring * NumProfile + Index]] = RingKeys[Ring];
 			}
 		}
 
@@ -882,12 +893,16 @@ namespace PCGUtilsDynMeshPathSweep
 			}
 
 			auto OffsetOf = [&](const FVector& Local) { return FVector2D(Local.Y, Local.Z) * SectionScale; };
-			auto PlaceVertex = [&](int32 VertexID, const FVector3d& Position) -> FVector3d
+			auto SegmentT = [&](int32 VertexID, const FVector3d& Position) -> double
 			{
 				const FVector Local = ToForwardSpace(Position, Options.ForwardAxis);
 				const uint8 Side = Info->Side.IsValidIndex(VertexID) ? Info->Side[VertexID] : 0;
-				const double T = Side == 1 ? 0.0 : Side == 2 ? 1.0 : FMath::Clamp((Local.X - Info->MinX) / Length, 0.0, 1.0);
-				return PathSweepPlace(EvaluateSegment(Path, Frames, Segment, T, Options, Mitres), OffsetOf(Local));
+				return Side == 1 ? 0.0 : Side == 2 ? 1.0 : FMath::Clamp((Local.X - Info->MinX) / Length, 0.0, 1.0);
+			};
+			auto PlaceVertex = [&](int32 VertexID, const FVector3d& Position) -> FVector3d
+			{
+				const FVector Local = ToForwardSpace(Position, Options.ForwardAxis);
+				return PathSweepPlace(EvaluateSegment(Path, Frames, Segment, SegmentT(VertexID, Position), Options, Mitres), OffsetOf(Local));
 			};
 
 			if (!bAttributesMatched)
@@ -902,6 +917,15 @@ namespace PCGUtilsDynMeshPathSweep
 			UE::Geometry::FDynamicMeshEditor Editor(&OutMesh);
 			UE::Geometry::FMeshIndexMappings Maps;
 			Editor.AppendMesh(&Copy, Maps, PlaceVertex);
+			if (OutResult.VertexPathKeys.Num() < OutMesh.MaxVertexID())
+			{
+				OutResult.VertexPathKeys.SetNumUninitialized(OutMesh.MaxVertexID());
+			}
+			for (const int32 VertexID : Copy.VertexIndicesItr())
+			{
+				// Read before the weld below: a welded seam keeps one vertex of each pair, whose key is the seam's either way.
+				OutResult.VertexPathKeys[Maps.GetNewVertex(VertexID)] = static_cast<float>(Segment + SegmentT(VertexID, Copy.GetVertex(VertexID)));
+			}
 
 			for (const int32 VertexID : Copy.VertexIndicesItr())
 			{

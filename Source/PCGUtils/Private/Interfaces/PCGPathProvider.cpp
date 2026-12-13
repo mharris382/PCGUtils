@@ -14,5 +14,5 @@ TArray<FPCGPathPoint> IPCGPathProvider::GetPCGPathPointsAt_Implementation(
 		bIsClosedLoop = false;
 		return {};
 	}
-	return Execute_GetPCGPathPoints(_getUObject(), bIsLocalSpace, bIsLinearPath, bIsClosedLoop);
+	return Execute_GetPCGPathPoints(Cast<UObject>(this), bIsLocalSpace, bIsLinearPath, bIsClosedLoop);
 }

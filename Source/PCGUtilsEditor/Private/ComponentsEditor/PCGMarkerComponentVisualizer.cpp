@@ -64,6 +64,11 @@ void FPCGMarkerComponentVisualizer::DrawVisualization(
 	{
 		return;
 	}
+	// A marker switched to not visible draws nothing, like any other component.
+	if (!MarkerComp->IsVisible())
+	{
+		return;
+	}
 
 	const FBox LocalBox = MakeMarkerLocalBox(*MarkerComp);
 	if (!LocalBox.IsValid)

@@ -148,7 +148,7 @@ namespace PCGUtilsTexturesShaders
 		}
 
 		// Editor-time rebuilds are rare and the caller wants the result now, so wait for the GPU here.
-		RHICmdList.BlockUntilGPUIdle();
+		RHICmdList.SubmitAndBlockUntilGPUIdle();
 
 		int32 RowPitchInPixels = 0;
 		const float* Data = static_cast<const float*>(Readback.Lock(RowPitchInPixels));

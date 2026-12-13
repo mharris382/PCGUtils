@@ -10,6 +10,7 @@
 #include "HAL/PlatformProcess.h"
 #include "IDetailCustomization.h"
 #include "PCGSettings.h"
+#include "UObject/Package.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 

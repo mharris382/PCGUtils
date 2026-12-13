@@ -37,7 +37,7 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathSizing : uint8
 {
 	/** The cross-section's bounds are scaled to Width x Height, about its origin. */
 	FitToSize UMETA(DisplayName = "Fit To Width/Height"),
-	/** The cross-section keeps its own size, multiplied by Width and Height (1 leaves it as it is). */
+	/** The cross-section keeps its own size. Width and Height only give a Builder its bounds. */
 	KeepSize UMETA(DisplayName = "Keep Mesh Size")
 };
 
@@ -153,7 +153,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	FPCGUtilsInputShorthandDoubleAbs Height;
 
-	/** Fit To Width/Height scales the cross-section's bounds to Width x Height. Keep Mesh Size multiplies it by them. */
+	/**
+	 * Fit To Width/Height scales the cross-section's bounds to Width x Height. Keep Mesh Size leaves the profile or
+	 * mesh at the size it was made; Width and Height are then only the bounds a Builder is realized with. Point
+	 * scale still applies in both.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EPCGUtilsDynMeshExtrudeAlongPathSizing Sizing = EPCGUtilsDynMeshExtrudeAlongPathSizing::FitToSize;
 
@@ -285,6 +289,15 @@ public:
 
 
 	// ── Output ────────────────────────────────────────────────────────────────
+
+	/**
+	 * Point-data paths and profiles: each point's $Color becomes vertex colour. A path point's colour tints the
+	 * cross-section there and blends along the segment to the next point; a profile point's colour tints its line
+	 * along the sweep. They multiply each other and any vertex colour the Builder or Static Mesh already has. Points
+	 * that are all white (the default) change nothing and add no colour layer. Splines have no point colour.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, DisplayName = "Point Color To Vertex Color"))
+	bool bApplyPointColors = true;
 
 	/** Copy every @Data attribute of the path onto its mesh. Tags are always carried. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))

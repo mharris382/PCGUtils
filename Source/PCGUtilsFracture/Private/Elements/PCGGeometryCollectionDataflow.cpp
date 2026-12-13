@@ -21,6 +21,7 @@
 #include "Metadata/PCGMetadataAttributeTpl.h"
 #include "PCGParamData.h"
 #include "UObject/StrongObjectPtr.h"
+#include "Materials/MaterialInterface.h"
 #include "Utils/PCGLogErrors.h"
 #endif
 

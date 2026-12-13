@@ -5,6 +5,7 @@
 #include "Misc/PackageName.h"
 #include "PCGUtilsCustomVersion.h"
 #include "Settings/PCGUtilsSettings.h"
+#include "UObject/Package.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsBakeSettings"
 

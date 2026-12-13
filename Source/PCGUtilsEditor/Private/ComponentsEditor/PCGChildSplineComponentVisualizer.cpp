@@ -2,6 +2,7 @@
 
 #include "Components/PCGChildSplineComponent.h"
 #include "PrimitiveDrawInterface.h"
+#include "PrimitiveDrawingUtils.h"
 
 namespace
 {

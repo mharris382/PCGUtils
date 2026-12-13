@@ -15,6 +15,7 @@
 #include "PCGContext.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "UDynamicMesh.h"
+#include "UObject/Package.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsModifierElement"

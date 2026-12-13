@@ -24,8 +24,8 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | Pin | Type | Used | Meaning |
 | --- | --- | --- | --- |
 | `Paths` | Point or Spline, many | always (required) | One mesh per path. Point data is a path in point order; `@Data.IsClosed` (see Path Closed Attribute Name) marks it closed. A spline gives its own points, tangents, rotations, scales and closed state. |
-| `Profile` | Point, one | Profile source | The cross-section: each point's local Y and Z position, in order. Shown as unused in Mesh mode. |
-| `Builder` | DynMesh Builder, one | Mesh source | The mesh to stretch. Takes priority over `Static Mesh`. Realized once per segment with a seed box as long as the segment and Width x Height across, so Builder fitting sees the segment's size. Shown as unused in Profile mode. |
+| `Profile` | Point, one | Profile source | The cross-section: each point's local Y and Z position, in order. Each point's `$Color` tints its line along the sweep. Required in Profile mode: until it is connected the node does nothing, without an error. Shown as unused in Mesh mode. |
+| `Builder` | DynMesh Builder, one | Mesh source | The mesh to stretch. Takes priority over `Static Mesh`. Realized once per segment with a seed box as long as the segment and Width x Height across, so Builder fitting sees the segment's size. Required in Mesh mode while no `Static Mesh` is set (with one, or with `Static Mesh` read from `@Data`, it is optional). Shown as unused in Profile mode. |
 | `Out` | DynMesh | | One mesh per path, with the path's tags and `@Data`. |
 | `Caps` | DynMesh Selection | Caps output on | Face selection of the end caps, one per mesh. |
 | `Seams` | DynMesh Selection | Seams output on | Vertex selection of the welded rings between segments, one per mesh. In Profile mode: the rings at the path points where two segments meet. |
@@ -39,7 +39,8 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Forward Axis` | X | The mesh axis that runs along the path. X: Y is right, Z up. Y: -X is right, Z up. Z: Y is right, -X up. |
 | `Width` | 100 (`@Data.Width`) | Cross-section size along the path's right axis. Input shorthand (number). Must be greater than 0. |
 | `Height` | 100 (`@Data.Height`) | Cross-section size along the path's up axis. Input shorthand (number). Must be greater than 0. |
-| `Sizing` | Fit To Width/Height | Fit scales the cross-section's bounds to Width x Height about its origin, so the mesh's pivot stays on the path. An axis with no extent (a flat profile) keeps its size. Keep Mesh Size multiplies the cross-section by Width and Height, so set them to 1 to keep the mesh as it is. |
+| `Sizing` | Fit To Width/Height | Fit scales the cross-section's bounds to Width x Height about its origin, so the mesh's pivot stays on the path. An axis with no extent (a flat profile) keeps its size. Keep Mesh Size leaves the profile or mesh at the size it was made; Width and Height are then only the bounds a Builder is realized with. |
+| `Point Color To Vertex Color` | on | Point-data paths and profiles: each point's `$Color` becomes vertex colour. A path point's colour tints the cross-section there and blends along the segment to the next point. Path colour, profile colour and any vertex colour the Builder or Static Mesh already has are multiplied. Points that are all white change nothing and add no colour layer. Splines have no point colour. |
 | `Use Point Scale` | on | Point scale Y and Z multiply width and height at each point. |
 | `Use Tangents` | on | The path between two points follows the cubic curve of their tangents, and the frame turns with the curve, like a spline mesh. Off: straight segments. |
 | `Orientation` | Follow Path | Follow Path: the cross-section faces along the path and each point's up axis rolls it. Point Rotation: each point's rotation is used as it is (X along the path). |

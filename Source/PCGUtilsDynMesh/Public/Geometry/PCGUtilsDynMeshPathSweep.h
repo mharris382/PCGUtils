@@ -148,6 +148,13 @@ namespace PCGUtilsDynMeshPathSweep
 		/** Seam vertices moved together but left separate, because welding them would make a non-manifold edge. */
 		int32 UnweldedVertices = 0;
 
+		/**
+		 * Indexed by output vertex ID: where along the path the vertex sits, as path point index plus the fraction
+		 * to the next point (2.25 is a quarter of the way from point 2 to point 3; on a closed path the last segment
+		 * runs up to the point count, which is point 0 again). Negative for an ID that is not a swept vertex.
+		 */
+		TArray<float> VertexPathKeys;
+
 		/** Mitre mode: corners whose mitre ratio was more than MitreLimit, so their stretch was clamped. */
 		int32 ClampedCorners = 0;
 		/** The first such corner's path point index, and the ratio it would have needed. */
