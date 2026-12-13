@@ -76,3 +76,35 @@ void PCGUtilsDynMeshIdentity::Stamp(UPCGData& Target, const UPCGData& Source, co
 	PCGUtilsDynMeshIdentityPrivate::WriteIdentityValue<int64>(Target, Names.MeshIDAttributeName, MeshID);
 	PCGUtilsDynMeshIdentityPrivate::WriteIdentityValue<int32>(Target, Names.OperationCountAttributeName, Count);
 }
+
+namespace PCGUtilsDynMeshIdentityPrivate
+{
+	template <typename T>
+	static void CopyIdentityValue(UPCGData& Target, const UPCGData& Source, FName AttributeName)
+	{
+		if (AttributeName.IsNone())
+		{
+			return;
+		}
+		T Value{};
+		if (ReadIdentityValue<T>(Source, AttributeName, Value))
+		{
+			WriteIdentityValue<T>(Target, AttributeName, Value);
+			return;
+		}
+		UPCGMetadata* Metadata = Target.MutableMetadata();
+		if (FPCGMetadataDomain* Domain = Metadata ? Metadata->GetMetadataDomain(PCGMetadataDomainID::Data) : nullptr)
+		{
+			if (Domain->HasAttribute(AttributeName))
+			{
+				Domain->DeleteAttribute(AttributeName);
+			}
+		}
+	}
+}
+
+void PCGUtilsDynMeshIdentity::CopyFrom(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names)
+{
+	PCGUtilsDynMeshIdentityPrivate::CopyIdentityValue<int64>(Target, Source, Names.MeshIDAttributeName);
+	PCGUtilsDynMeshIdentityPrivate::CopyIdentityValue<int32>(Target, Source, Names.OperationCountAttributeName);
+}

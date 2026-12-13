@@ -2270,6 +2270,9 @@ The current base can be improved further:
   thread) is written; own-loop executors and running off the game thread are next. See
   [Processing several meshes at once](PCGUtilsDynMesh/ParallelInputs.md).
 
+- Reuse results. Every node on the base executor has an opt-in Cache Result setting; own-loop executors (Boolean
+  first) and caching a whole chain as one result are next. See [Cache Result](PCGUtilsDynMesh/ResultCache.md).
+
 - Replace the Boolean `RequiresSelection()` with an explicit policy enum: `Optional`, `Required`, or `Unsupported`.
   `Unsupported` would document rare whole-object semantic operations such as coordinate-space conversion.
 - Separate selection input/selector policy from mutation-output policy so query/conversion nodes do not inherit an

@@ -2,7 +2,9 @@
 
 #include "Data/PCGUtilsDynMeshData.h"
 
+#include "Geometry/PCGUtilsDynMeshContentHash.h"
 #include "Geometry/PCGUtilsDynMeshProperties.h"
+#include "Geometry/PCGUtilsDynMeshResultCache.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGUtilsDynMesh.h"
 
@@ -11,6 +13,7 @@
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "GameFramework/Actor.h"
 #include "PCGUtilsCustomVersion.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
@@ -19,6 +22,7 @@
 #include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 #include "Materials/MaterialInterface.h"
+#include "Metadata/PCGMetadata.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "PCGNode.h"
@@ -95,6 +99,7 @@ void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
 	Super::PostInitProperties();
 	// SupportsParallelInputs() is per class, so it can be read once here (virtual calls are safe by now).
 	bShowDisableParallelInputs = SupportsParallelInputs();
+	bShowCacheResult = SupportsResultCache();
 	bShowSelectedOutput = OffersSelectedOutput();
 }
 
@@ -105,6 +110,11 @@ bool UPCGUtilsDynMeshProcessBaseSettings::OffersSelectedOutput() const
 	{
 		return Pin.Label == PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin;
 	});
+}
+
+bool UPCGUtilsDynMeshProcessBaseSettings::UsesResultCache() const
+{
+	return bCacheResult && SupportsResultCache() && FPCGUtilsDynMeshResultCache::IsEnabled();
 }
 
 bool UPCGUtilsDynMeshProcessBaseSettings::IsOutputPinWired(FName Label) const
@@ -960,6 +970,117 @@ void FPCGUtilsDynMeshProcessBaseElement::PostExecuteInternal(FPCGContext* Contex
 	Settings->EmitSelectedOutput(Context);
 }
 
+namespace PCGUtilsDynMeshProcessResultCache
+{
+	/** Raise when the same node, settings and inputs would now give a different result, so results stored before are not reused. */
+	static constexpr int32 FormatVersion = 1;
+
+	static void AddTags(FPCGUtilsDynMeshHasher& Hasher, const TSet<FString>& Tags)
+	{
+		TArray<FString> Sorted = Tags.Array();
+		Sorted.Sort();
+		Hasher.AddValue(Sorted.Num());
+		for (const FString& Tag : Sorted)
+		{
+			Hasher.AddText(Tag);
+		}
+	}
+
+	/** A copy that belongs to nobody's graph run: own mesh, own @Data with no parent, no actor. */
+	static UPCGDynamicMeshData* MakeStoredCopy(const UPCGDynamicMeshData& Data)
+	{
+		UPCGDynamicMeshData* Copy = CastChecked<UPCGDynamicMeshData>(Data.DuplicateData(static_cast<FPCGContext*>(nullptr)));
+		if (UPCGMetadata* Metadata = Copy->MutableMetadata())
+		{
+			// A parent would keep the run's own data (and the meshes behind it) alive for as long as this is stored.
+			Metadata->Flatten();
+		}
+		Copy->TargetActor = nullptr;
+		return Copy;
+	}
+
+	static void Store(const FPCGUtilsDynMeshContentHash& Key, const UPCGDynamicMeshData& OutputData,
+		const UPCGDynamicMeshSelectionData* EffectiveSelection, const FPCGUtilsDynMeshProcessOutcome& Outcome)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(FPCGUtilsDynMeshProcessBaseElement::StoreInCache);
+		TSharedRef<FPCGUtilsDynMeshCachedResult> Result = MakeShared<FPCGUtilsDynMeshCachedResult>();
+		Result->Output = MakeStoredCopy(OutputData);
+		if (EffectiveSelection)
+		{
+			Result->bHasEffectiveSelection = true;
+			Result->EffectiveSelection = EffectiveSelection->GetSelection();
+		}
+		Result->SelectionOutcome = Outcome.SelectionOutcome;
+		if (Outcome.SelectionOutcome == EPCGUtilsDynMeshProcessSelectionOutcome::Replace && Outcome.NewSelectionData)
+		{
+			Result->bHasNewSelection = true;
+			Result->NewSelection = Outcome.NewSelectionData->GetSelection();
+		}
+		Result->GeometryTransform = Outcome.GeometryTransform;
+		for (const FPCGUtilsDynMeshAuxiliaryMeshOutput& Auxiliary : Outcome.AuxiliaryMeshOutputs)
+		{
+			if (Auxiliary.Pin.IsNone() || !Auxiliary.MeshData) { continue; }
+			FPCGUtilsDynMeshCachedResult::FAuxiliaryMesh& Stored = Result->AuxiliaryMeshes.AddDefaulted_GetRef();
+			Stored.Pin = Auxiliary.Pin;
+			Stored.MeshData = MakeStoredCopy(*Auxiliary.MeshData);
+		}
+		for (const FPCGUtilsDynMeshAuxiliaryDataOutput& Auxiliary : Outcome.AuxiliaryDataOutputs)
+		{
+			if (Auxiliary.Pin.IsNone() || !Auxiliary.Data) { continue; }
+			// Companion data is not a mesh a later node may change in place, so the object itself is kept and shared.
+			FPCGUtilsDynMeshCachedResult::FAuxiliaryData& Stored = Result->AuxiliaryData.AddDefaulted_GetRef();
+			Stored.Pin = Auxiliary.Pin;
+			Stored.Data = Auxiliary.Data;
+			Stored.Tags = Auxiliary.Tags;
+		}
+		FPCGUtilsDynMeshResultCache::Get().Store(Key, Result);
+	}
+
+	/** Rebuilds what the prepare and execute passes would have produced for this input, from a stored result. */
+	static void Restore(FPCGContext* Context, const FPCGUtilsDynMeshCachedResult& Cached, const UPCGDynamicMeshData& SourceData,
+		const FPCGUtilsDynMeshIdentityNames& IdentityNames, UPCGDynamicMeshData*& OutOutputData,
+		const UPCGDynamicMeshSelectionData*& OutEffectiveSelection, FPCGUtilsDynMeshProcessOutcome& OutOutcome)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(FPCGUtilsDynMeshProcessBaseElement::RestoreFromCache);
+		// A copy: the stored mesh stays untouched whatever a later node does with this one.
+		OutOutputData = CastChecked<UPCGDynamicMeshData>(Cached.Output->DuplicateData(Context));
+		OutOutputData->TargetActor = SourceData.TargetActor;
+		// The stored @Data matches this input's except for the mesh identity, which is this run's.
+		PCGUtilsDynMeshIdentity::CopyFrom(*OutOutputData, SourceData, IdentityNames);
+
+		OutEffectiveSelection = nullptr;
+		if (Cached.bHasEffectiveSelection)
+		{
+			UPCGDynamicMeshSelectionData* Selection = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshSelectionData>(Context);
+			Selection->Initialize(OutOutputData, UE::Geometry::FGeometrySelection(Cached.EffectiveSelection));
+			OutEffectiveSelection = Selection;
+		}
+
+		OutOutcome.SelectionOutcome = Cached.SelectionOutcome;
+		OutOutcome.GeometryTransform = Cached.GeometryTransform;
+		if (Cached.bHasNewSelection)
+		{
+			UPCGDynamicMeshSelectionData* Selection = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshSelectionData>(Context);
+			Selection->Initialize(OutOutputData, UE::Geometry::FGeometrySelection(Cached.NewSelection));
+			OutOutcome.NewSelectionData = Selection;
+		}
+		for (const FPCGUtilsDynMeshCachedResult::FAuxiliaryMesh& Stored : Cached.AuxiliaryMeshes)
+		{
+			FPCGUtilsDynMeshAuxiliaryMeshOutput& Auxiliary = OutOutcome.AuxiliaryMeshOutputs.AddDefaulted_GetRef();
+			Auxiliary.Pin = Stored.Pin;
+			Auxiliary.MeshData = CastChecked<UPCGDynamicMeshData>(Stored.MeshData->DuplicateData(Context));
+			Auxiliary.MeshData->TargetActor = SourceData.TargetActor;
+		}
+		for (const FPCGUtilsDynMeshCachedResult::FAuxiliaryData& Stored : Cached.AuxiliaryData)
+		{
+			FPCGUtilsDynMeshAuxiliaryDataOutput& Auxiliary = OutOutcome.AuxiliaryDataOutputs.AddDefaulted_GetRef();
+			Auxiliary.Pin = Stored.Pin;
+			Auxiliary.Data = Stored.Data;
+			Auxiliary.Tags = Stored.Tags;
+		}
+	}
+}
+
 bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
@@ -1032,9 +1153,52 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		const UPCGDynamicMeshSelectionData* ProcessSelectionData = nullptr;
 		bool bProcessed = false;
 		FPCGUtilsDynMeshProcessOutcome Outcome;
+		/** Cache Result: the result came from the cache, so the operation is not run for this input. */
+		bool bFromCache = false;
+		/** Cache Result: a miss; the result is stored under CacheKey once the operation has run. */
+		bool bStoreInCache = false;
+		FPCGUtilsDynMeshContentHash CacheKey;
 	};
 	TArray<FPreparedInput> Prepared;
 	Prepared.Reserve(ConcreteInputCount);
+
+	// Cache Result. Everything the node reads that is the same for all of its inputs is hashed once: the node class, its
+	// settings as the operation sees them (overrides applied), the wiring some nodes skip work for, the seed, how many
+	// inputs there are (an operation is told), and every input that is not on the main pin (Selector, operands,
+	// Painters, override values). Each main input then adds itself below. See Docs/PCGUtilsDynMesh/ResultCache.md.
+	const bool bUseResultCache = ConcreteInputCount > 0 && Settings->UsesResultCache();
+	const FName CacheIdentityNames[] = { Settings->Identity.MeshIDAttributeName, Settings->Identity.OperationCountAttributeName };
+	FPCGUtilsDynMeshContentHash NodeHash;
+	int32 CacheHits = 0;
+	if (bUseResultCache)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(FPCGUtilsDynMeshProcessBaseElement::HashNodeForCache);
+		FPCGUtilsDynMeshHasher Hasher;
+		Hasher.AddValue(PCGUtilsDynMeshProcessResultCache::FormatVersion);
+		Hasher.AddText(Settings->GetClass()->GetPathName());
+		// Inline sub-objects of the settings (a Modifier stack, an inline operation) are hashed by content.
+		Hasher.SetContentRoot(Settings);
+		Settings->AddProcessOperationToCrc(Hasher);
+		if (Operation)
+		{
+			Operation->AddToConfigCrc(Hasher);
+		}
+		Hasher.AddValue(Settings->GetOutputWiringCrc());
+		Hasher.AddValue(static_cast<int32>(Context->GetSeed()));
+		Hasher.AddValue(ConcreteInputCount);
+		const FName MainPin = Settings->GetMainInputPinLabel();
+		for (const FPCGTaggedData& Other : Context->InputData.TaggedData)
+		{
+			if (Other.Pin == MainPin || !Other.Data || Other.Data->IsA<UPCGSettingsInterface>())
+			{
+				continue;
+			}
+			Hasher.AddText(Other.Pin.ToString());
+			PCGUtilsDynMeshProcessResultCache::AddTags(Hasher, Other.Tags);
+			Hasher.AddInputData(Other.Data, CacheIdentityNames);
+		}
+		NodeHash = Hasher.Finalize();
+	}
 
 	int32 ConcreteInputIndex = 0;
 	for (const FPCGTaggedData& Input : ProcessInputs)
@@ -1061,6 +1225,40 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		{
 			PCGLog::LogWarningOnGraph(LOCTEXT("InvalidInput", "DynMesh processor skipped an input with no valid source mesh."), Context);
 			continue;
+		}
+
+		FPCGUtilsDynMeshContentHash CacheKey;
+		if (bUseResultCache)
+		{
+			TRACE_CPUPROFILER_EVENT_SCOPE(FPCGUtilsDynMeshProcessBaseElement::HashInputForCache);
+			FPCGUtilsDynMeshHasher Hasher;
+			Hasher.AddValue(NodeHash.Low);
+			Hasher.AddValue(NodeHash.High);
+			Hasher.AddValue(InvocationInputIndex);
+			PCGUtilsDynMeshProcessResultCache::AddTags(Hasher, Input.Tags);
+			// Mesh space is the target actor's local space, and nodes convert to and from world space with it.
+			const AActor* SpaceActor = Context->GetTargetActor(SourceData);
+			Hasher.AddValue(static_cast<uint8>(SpaceActor ? 1 : 0));
+			if (SpaceActor)
+			{
+				Hasher.AddTransform(SpaceActor->GetActorTransform());
+			}
+			Hasher.AddInputData(Input.Data, CacheIdentityNames);
+			CacheKey = Hasher.Finalize();
+
+			if (const TSharedPtr<const FPCGUtilsDynMeshCachedResult> Cached = FPCGUtilsDynMeshResultCache::Get().Find(CacheKey))
+			{
+				FPreparedInput& Slot = Prepared.AddDefaulted_GetRef();
+				Slot.Input = &Input;
+				Slot.InvocationInputIndex = InvocationInputIndex;
+				Slot.SourceData = SourceData;
+				Slot.bProcessed = true;
+				Slot.bFromCache = true;
+				PCGUtilsDynMeshProcessResultCache::Restore(Context, *Cached, *SourceData, Settings->Identity,
+					Slot.OutputData, Slot.ProcessSelectionData, Slot.Outcome);
+				++CacheHits;
+				continue;
+			}
 		}
 
 		TArray<UMaterialInterface*> Materials;
@@ -1103,6 +1301,8 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		Slot.SourceData = SourceData;
 		Slot.OutputData = OutputData;
 		Slot.ProcessSelectionData = Resolved.SelectionData;
+		Slot.bStoreInCache = bUseResultCache;
+		Slot.CacheKey = CacheKey;
 	}
 
 	if (Operation)
@@ -1135,6 +1335,10 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 			[&Prepared, &Operation, Context, ConcreteInputCount](int32 SlotIndex)
 		{
 			FPreparedInput& Slot = Prepared[SlotIndex];
+			if (Slot.bFromCache)
+			{
+				return;
+			}
 			FPCGUtilsDynMeshProcessInvocation Invocation;
 			Invocation.Context = Context;
 			Invocation.MeshData = Slot.OutputData;
@@ -1153,8 +1357,37 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		// Unmigrated processes run through ProcessMesh, which may reach anything on the context: always serial.
 		for (FPreparedInput& Slot : Prepared)
 		{
-			Slot.bProcessed = ProcessMesh(Slot.OutputData, Slot.ProcessSelectionData, Context);
+			if (!Slot.bFromCache)
+			{
+				Slot.bProcessed = ProcessMesh(Slot.OutputData, Slot.ProcessSelectionData, Context);
+			}
 		}
+	}
+
+	if (bUseResultCache)
+	{
+		// A run that told the user something is not kept: reusing it would hide the message next time.
+#if WITH_EDITOR
+		const bool bLoggedOnGraph = Context->Node && Context->HasVisualLogs();
+#else
+		const bool bLoggedOnGraph = false;
+#endif
+		int32 Stored = 0;
+		for (const FPreparedInput& Slot : Prepared)
+		{
+			// Before the emit pass below writes properties and the mesh identity onto the result: those are redone
+			// for a reused result, from the input it is reused for.
+			if (Slot.bStoreInCache && Slot.bProcessed && !bLoggedOnGraph)
+			{
+				PCGUtilsDynMeshProcessResultCache::Store(Slot.CacheKey, *Slot.OutputData, Slot.ProcessSelectionData, Slot.Outcome);
+				++Stored;
+			}
+		}
+		const FPCGUtilsDynMeshResultCache& Cache = FPCGUtilsDynMeshResultCache::Get();
+		UE_LOG(LogPCGUtilsDynMesh, Verbose, TEXT("%s: Cache Result reused %d of %d inputs and stored %d%s. The cache holds %d results, %.1f MB."),
+			*Settings->GetClass()->GetName(), CacheHits, Prepared.Num(), Stored,
+			bLoggedOnGraph ? TEXT(" (nothing stored: the node logged a warning or an error)") : TEXT(""),
+			Cache.NumEntries(), static_cast<double>(Cache.NumBytes()) / (1024.0 * 1024.0));
 	}
 
 	for (FPreparedInput& Slot : Prepared)

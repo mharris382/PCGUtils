@@ -64,4 +64,11 @@ namespace PCGUtilsDynMeshIdentity
 	 */
 	PCGUTILSDYNMESH_API void Stamp(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names,
 		bool bTopologyChanged);
+
+	/**
+	 * Makes Target's two identity attributes exactly what Source's are: copied where Source has them, removed where it
+	 * does not. For a Target whose @Data came from somewhere other than Source (a result reused from an earlier run),
+	 * so it never answers to an ID from that earlier run. A None name skips that attribute.
+	 */
+	PCGUTILSDYNMESH_API void CopyFrom(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names);
 }

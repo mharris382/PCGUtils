@@ -31,6 +31,9 @@ class PCGUTILSDYNMESH_API UPCGSeparateSelectionSettings : public UPCGUtilsDynMes
 
 
 public:
+	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
+	virtual bool SupportsResultCache() const override { return false; }
+
 	/** Adds, removes or reconnects mesh elements: the DynMesh operation count goes up by one. */
 	virtual bool ChangesMeshTopology() const override { return true; }
 

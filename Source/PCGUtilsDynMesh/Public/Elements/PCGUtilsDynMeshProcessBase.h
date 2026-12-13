@@ -297,6 +297,44 @@ public:
 	/** Whether this node may process its inputs in parallel, from its own gates (not the input count or the console variable). */
 	bool AllowsParallelInputs() const { return SupportsParallelInputs() && !bDisableParallelInputs; }
 
+	// ---- Cache Result (2026-12-13). See Docs/PCGUtilsDynMesh/ResultCache.md. ----
+
+	/**
+	 * Node opt-out from Cache Result. The cache lives in the process base's own executor, so a node whose element runs
+	 * its own loop over the inputs returns false here, as does a node whose result depends on something that is neither
+	 * a setting nor on one of its pins (the level, say), always with the reason in a comment. Its Cache Result row is
+	 * then hidden.
+	 */
+	virtual bool SupportsResultCache() const { return true; }
+
+	/**
+	 * Keep this node's result and reuse it while nothing it reads has changed, so the node costs one hash of its
+	 * input and one mesh copy in place of its work. Turn it on for a slow node whose input rarely changes while you
+	 * work on something after it (a Remesh behind a Static Mesh read, say).
+	 *
+	 * Off by default, because it costs memory (one stored mesh per input) and, on a fast node, more time than it saves.
+	 *
+	 * What is compared: every setting of this node, every input on every pin (meshes by content, so an input that was
+	 * rebuilt but is the same still matches), the PCG actor's transform, and the seed. A change to any of them
+	 * rebuilds. Not compared: anything the node reads that is none of those. Only mesh and selection inputs are
+	 * reused; a Builder input is never built here, so there is nothing to keep.
+	 *
+	 * A run that logged a warning or an error is not kept, so the message shows every time.
+	 * pcgutils.DynMeshResultCache.Clear drops everything stored; pcgutils.DynMeshResultCache.Enabled 0 turns this off
+	 * on every node; pcgutils.DynMeshResultCache.MaxMegabytes is the memory limit.
+	 * Not overridable: it describes how the node runs, not data a graph should drive.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations",
+		meta=(DisplayName="Cache Result", EditCondition="bShowCacheResult", EditConditionHides, HideEditConditionToggle))
+	bool bCacheResult = false;
+
+	/** True when this node class offers Cache Result. Set from SupportsResultCache(); drives the row's visibility. */
+	UPROPERTY(Transient, DuplicateTransient, NonPIEDuplicateTransient)
+	bool bShowCacheResult = true;
+
+	/** True when this node reuses stored results now: the setting, the node's own gate and the console variable. */
+	bool UsesResultCache() const;
+
 	//~Begin UObject interface
 	virtual void PostInitProperties() override;
 	virtual void PostLoad() override;

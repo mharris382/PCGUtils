@@ -16,6 +16,9 @@ class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionToPathsSettings : public UPCGU
 	GENERATED_BODY()
 
 public:
+	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
+	virtual bool SupportsResultCache() const override { return false; }
+
 	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
 	virtual bool SupportsParallelInputs() const override { return false; }
 
