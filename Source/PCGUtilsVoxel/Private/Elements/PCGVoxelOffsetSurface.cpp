@@ -53,6 +53,117 @@ namespace PCGVoxelOffsetSurfacePrivate
 		float Dist = 0.0f;
 	};
 
+	/** What a growing cell's box is to an empty cell it reaches. */
+	enum class EHitKind : uint8
+	{
+		None, // the clipped box has no volume
+		Partial,
+		Full,
+	};
+
+	/**
+	 * The box of a growing cell (Offset) clipped to the cell D away from it, in that cell's frame, with the reach it
+	 * has to spare there and its squared distance. Fills Out.Lo, Hi, Spare and Dist only.
+	 */
+	EHitKind ComputeHit(const FCellOffset& Offset, const FIntVector& D, const FVector& ReserveWeight, const FVector& VoxelSize, FPartialHit& Out)
+	{
+		bool bFull = true;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			const double Centre = -static_cast<double>(D[Axis]);
+			// A side the grower shrinks on (a negative Amount Scale axis) pulls its growth in by the same
+			// fraction, so cells grown sideways match the grower's shrunk height.
+			Out.Lo[Axis] = FMath::Max(-0.5, Centre - 0.5 - Offset.GrowMagnitude[0][Axis] + Offset.ShrinkFraction[0][Axis]);
+			Out.Hi[Axis] = FMath::Min(0.5, Centre + 0.5 + Offset.GrowMagnitude[1][Axis] - Offset.ShrinkFraction[1][Axis]);
+			if (Out.Hi[Axis] - Out.Lo[Axis] <= 1e-6)
+			{
+				return EHitKind::None;
+			}
+			bFull &= Out.Lo[Axis] <= -0.5 + 1e-9 && Out.Hi[Axis] >= 0.5 - 1e-9;
+		}
+		// Reach left over on the axes the offset grows along (an axis it does not grow along has no reach
+		// to spare), measured in the direction of this cell.
+		double SpareMin = TNumericLimits<double>::Max();
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			const double MLo = Offset.GrowMagnitude[0][Axis];
+			const double MHi = Offset.GrowMagnitude[1][Axis];
+			if (MLo <= 0.0 && MHi <= 0.0)
+			{
+				continue;
+			}
+			const double M = D[Axis] > 0 ? MHi : (D[Axis] < 0 ? MLo : FMath::Max(MLo, MHi));
+			SpareMin = FMath::Min(SpareMin, (M - FMath::Abs(D[Axis])) * ReserveWeight[Axis]);
+		}
+		if (SpareMin == TNumericLimits<double>::Max())
+		{
+			SpareMin = 0.0;
+		}
+		Out.Spare = static_cast<float>(SpareMin);
+		Out.Dist = static_cast<float>((FVector(D) * VoxelSize).SizeSquared());
+		return bFull ? EHitKind::Full : EHitKind::Partial;
+	}
+
+	/** Whether New takes a place from Old, which came first: more reach to spare, or the same and closer. */
+	bool HitReplaces(float NewSpare, float NewDist, float OldSpare, float OldDist)
+	{
+		return NewSpare > OldSpare + 1e-4f || (NewSpare > OldSpare - 1e-4f && NewDist < OldDist - 1e-3f);
+	}
+
+	/**
+	 * Drops the hits on one cell (in grower order) that can show nowhere: a hit whose box lies inside another hit's
+	 * box, where that other hit also wins every place they share. With per-cell amounts most hits on a cell are like
+	 * this, and UnionHits' cost grows steeply with the hits it is given. Order is kept.
+	 */
+	void PruneHits(TArray<FPartialHit>& Hits)
+	{
+		const int32 Num = Hits.Num();
+		if (Num < 2)
+		{
+			return;
+		}
+		TArray<bool, TInlineAllocator<64>> Dead;
+		Dead.Init(false, Num);
+		for (int32 B = 0; B < Num; ++B)
+		{
+			const FPartialHit& Inner = Hits[B];
+			for (int32 A = 0; A < Num; ++A)
+			{
+				if (A == B || Dead[A])
+				{
+					continue;
+				}
+				const FPartialHit& Outer = Hits[A];
+				if (Outer.Lo.X > Inner.Lo.X || Outer.Lo.Y > Inner.Lo.Y || Outer.Lo.Z > Inner.Lo.Z
+					|| Outer.Hi.X < Inner.Hi.X || Outer.Hi.Y < Inner.Hi.Y || Outer.Hi.Z < Inner.Hi.Z)
+				{
+					continue;
+				}
+				const bool bOuterWins = A < B
+					? !HitReplaces(Inner.Spare, Inner.Dist, Outer.Spare, Outer.Dist)
+					: HitReplaces(Outer.Spare, Outer.Dist, Inner.Spare, Inner.Dist);
+				if (bOuterWins)
+				{
+					Dead[B] = true;
+					break;
+				}
+			}
+		}
+		int32 Kept = 0;
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			if (!Dead[Index])
+			{
+				if (Kept != Index)
+				{
+					Hits[Kept] = Hits[Index];
+				}
+				++Kept;
+			}
+		}
+		Hits.SetNum(Kept, EAllowShrinking::No);
+	}
+
 	/** Sorted, de-duplicated cut planes on one axis, always including the cell faces. */
 	void FinishCuts(TArray<double>& Cuts)
 	{
@@ -526,8 +637,16 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 				}
 			});
 
-			TArray<float> Reserve;
-			TArray<float> Distance;
+			// The growers with somewhere to grow, bucketed by their coordinate on the dense box's longest axis. Each slab
+			// of that axis (one layer of target cells) is then filled by one task from the growers within reach of it,
+			// in input order, so the slabs run in parallel and give exactly what one pass over the growers in order would.
+			const int32 SlabAxis = (Dims.Z >= Dims.X && Dims.Z >= Dims.Y) ? 2 : (Dims.Y >= Dims.X ? 1 : 0);
+			const int32 AxisU = (SlabAxis + 1) % 3;
+			const int32 AxisV = (SlabAxis + 2) % 3;
+			const int32 NumSlabs = Dims[SlabAxis];
+			TArray<TArray<int32>> Buckets;
+			Buckets.SetNum(NumSlabs);
+			bool bAnyGrower = false;
 			for (int32 Index = 0; Index < Grid.NumCells(); ++Index)
 			{
 				const FCellOffset& Offset = Offsets[Index];
@@ -536,86 +655,134 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 				{
 					continue;
 				}
-				if (Origin.IsEmpty())
+				Buckets[From[SlabAxis] - Source.Min[SlabAxis]].Add(Index);
+				bAnyGrower = true;
+			}
+			if (bAnyGrower)
+			{
+				TArray<float> Reserve;
+				TArray<float> Distance;
+				Origin.Init(INDEX_NONE, Count);
+				Reserve.Init(-1.0f, Count);
+				Distance.Init(0.0f, Count);
+				TArray<TArray<FPartialHit>> SlabHits;
+				SlabHits.SetNum(NumSlabs);
+				const int32 SlabReach = GrowReach[SlabAxis];
+				ParallelFor(TEXT("PCGVoxelOffsetSurface.Grow"), NumSlabs, 1, [&](int32 Slab)
 				{
-					Origin.Init(INDEX_NONE, Count);
-					Reserve.Init(-1.0f, Count);
-					Distance.Init(0.0f, Count);
-				}
-				const FIntVector RLo = Offset.GrowReach[0];
-				const FIntVector RHi = Offset.GrowReach[1];
-				for (int32 DZ = -RLo.Z; DZ <= RHi.Z; ++DZ)
-					for (int32 DY = -RLo.Y; DY <= RHi.Y; ++DY)
-						for (int32 DX = -RLo.X; DX <= RHi.X; ++DX)
+					TArray<int32> Growers;
+					for (int32 Bucket = FMath::Max(0, Slab - SlabReach); Bucket <= FMath::Min(NumSlabs - 1, Slab + SlabReach); ++Bucket)
+					{
+						Growers.Append(Buckets[Bucket]);
+					}
+					if (Growers.IsEmpty())
+					{
+						return;
+					}
+					Growers.Sort();
+					const int32 SlabCoord = Source.Min[SlabAxis] + Slab;
+
+					// Calls Visit(dense index, grower, D) for every empty cell of this slab each grower's reach box touches.
+					auto ForEachReached = [&](auto&& Visit)
+					{
+						for (const int32 Index : Growers)
 						{
-							const FIntVector Cell = From + FIntVector(DX, DY, DZ);
-							const int64 I = Source.Index(Cell);
-							if (Source.Bits[I])
+							const FCellOffset& Offset = Offsets[Index];
+							const FIntVector From = Grid.Cells[Index];
+							const FIntVector RLo = Offset.GrowReach[0];
+							const FIntVector RHi = Offset.GrowReach[1];
+							FIntVector D;
+							D[SlabAxis] = SlabCoord - From[SlabAxis];
+							if (D[SlabAxis] < -RLo[SlabAxis] || D[SlabAxis] > RHi[SlabAxis])
 							{
 								continue;
 							}
-							// The grower's box in this cell's frame (its centre is at -D), clipped to the cell.
-							const FIntVector D(DX, DY, DZ);
-							FVector Lo, Hi;
-							bool bFull = true;
-							bool bNone = false;
-							for (int32 Axis = 0; Axis < 3; ++Axis)
+							for (D[AxisV] = -RLo[AxisV]; D[AxisV] <= RHi[AxisV]; ++D[AxisV])
 							{
-								const double Centre = -static_cast<double>(D[Axis]);
-								// A side the grower shrinks on (a negative Amount Scale axis) pulls its growth in by the same
-								// fraction, so cells grown sideways match the grower's shrunk height.
-								Lo[Axis] = FMath::Max(-0.5, Centre - 0.5 - Offset.GrowMagnitude[0][Axis] + Offset.ShrinkFraction[0][Axis]);
-								Hi[Axis] = FMath::Min(0.5, Centre + 0.5 + Offset.GrowMagnitude[1][Axis] - Offset.ShrinkFraction[1][Axis]);
-								bNone |= Hi[Axis] - Lo[Axis] <= 1e-6;
-								bFull &= Lo[Axis] <= -0.5 + 1e-9 && Hi[Axis] >= 0.5 - 1e-9;
-							}
-							if (bNone)
-							{
-								continue;
-							}
-							// Reach left over on the axes the offset grows along (an axis it does not grow along has no reach
-							// to spare), measured in the direction of this cell.
-							double SpareMin = TNumericLimits<double>::Max();
-							for (int32 Axis = 0; Axis < 3; ++Axis)
-							{
-								const double MLo = Offset.GrowMagnitude[0][Axis];
-								const double MHi = Offset.GrowMagnitude[1][Axis];
-								if (MLo <= 0.0 && MHi <= 0.0)
+								for (D[AxisU] = -RLo[AxisU]; D[AxisU] <= RHi[AxisU]; ++D[AxisU])
 								{
-									continue;
+									const int64 I = Source.Index(From + D);
+									if (!Source.Bits[I])
+									{
+										Visit(I, Index, D);
+									}
 								}
-								const double M = D[Axis] > 0 ? MHi : (D[Axis] < 0 ? MLo : FMath::Max(MLo, MHi));
-								SpareMin = FMath::Min(SpareMin, (M - FMath::Abs(D[Axis])) * ReserveWeight[Axis]);
-							}
-							if (SpareMin == TNumericLimits<double>::Max())
-							{
-								SpareMin = 0.0;
-							}
-							const float Spare = static_cast<float>(SpareMin);
-							const float Dist = static_cast<float>((FVector(D) * Grid.VoxelSize).SizeSquared());
-							if (!bFull)
-							{
-								Partials.Add({ I, Index, Lo, Hi, Spare, Dist });
-								continue;
-							}
-							const bool bBetter = Origin[I] == INDEX_NONE || Spare > Reserve[I] + 1e-4f
-								|| (Spare > Reserve[I] - 1e-4f && Dist < Distance[I] - 1e-3f);
-							if (bBetter)
-							{
-								Origin[I] = Index;
-								Reserve[I] = Spare;
-								Distance[I] = Dist;
-								Result.Bits[I] = 1;
 							}
 						}
-			}
-			// Cells reached only in part, grouped by cell in dense order (growers stay in input order within a cell).
-			Algo::StableSort(Partials, [](const FPartialHit& A, const FPartialHit& B) { return A.I < B.I; });
-			for (const FPartialHit& Hit : Partials)
-			{
-				if (Result.Bits[Hit.I] == 0)
+					};
+
+					// First the cells a grower covers whole: each takes the grower with the most reach to spare.
+					FPartialHit Hit;
+					ForEachReached([&](int64 I, int32 Index, const FIntVector& D)
+					{
+						if (ComputeHit(Offsets[Index], D, ReserveWeight, Grid.VoxelSize, Hit) != EHitKind::Full)
+						{
+							return;
+						}
+						if (Origin[I] == INDEX_NONE || HitReplaces(Hit.Spare, Hit.Dist, Reserve[I], Distance[I]))
+						{
+							Origin[I] = Index;
+							Reserve[I] = Hit.Spare;
+							Distance[I] = Hit.Dist;
+							Result.Bits[I] = 1;
+						}
+					});
+
+					// Then the cells no grower covers whole: which growers reach each in part. Only (cell, grower) is
+					// kept here, since a cell can be reached by hundreds of growers; the boxes are worked out again per
+					// cell below, and most are dropped at once.
+					struct FReached
+					{
+						int64 I;
+						int32 From;
+					};
+					TArray<FReached> Reached;
+					ForEachReached([&](int64 I, int32 Index, const FIntVector& D)
+					{
+						if (!Result.Bits[I] && ComputeHit(Offsets[Index], D, ReserveWeight, Grid.VoxelSize, Hit) == EHitKind::Partial)
+						{
+							Reached.Add({ I, Index });
+						}
+					});
+					Algo::Sort(Reached, [](const FReached& A, const FReached& B) { return A.I != B.I ? A.I < B.I : A.From < B.From; });
+					TArray<FPartialHit>& Out = SlabHits[Slab];
+					TArray<FPartialHit> CellHits;
+					for (int32 First = 0; First < Reached.Num();)
+					{
+						const int64 I = Reached[First].I;
+						const FIntVector Cell = Source.Cell(I);
+						CellHits.Reset();
+						int32 End = First;
+						for (; End < Reached.Num() && Reached[End].I == I; ++End)
+						{
+							const int32 Index = Reached[End].From;
+							FPartialHit& CellHit = CellHits.AddDefaulted_GetRef();
+							ComputeHit(Offsets[Index], Cell - Grid.Cells[Index], ReserveWeight, Grid.VoxelSize, CellHit);
+							CellHit.I = I;
+							CellHit.From = Index;
+						}
+						PruneHits(CellHits);
+						Out.Append(CellHits);
+						Result.Bits[I] = 2;
+						First = End;
+					}
+				}, EParallelForFlags::Unbalanced);
+
+				// Cells reached only in part, grouped by cell in dense order (growers stay in input order within a cell).
+				int64 NumPartials = 0;
+				for (const TArray<FPartialHit>& Hits : SlabHits)
 				{
-					Result.Bits[Hit.I] = 2;
+					NumPartials += Hits.Num();
+				}
+				Partials.Reserve(static_cast<int32>(FMath::Min<int64>(NumPartials, MAX_int32)));
+				for (TArray<FPartialHit>& Hits : SlabHits)
+				{
+					Partials.Append(Hits);
+					Hits.Empty();
+				}
+				if (SlabAxis != 2)
+				{
+					Algo::StableSort(Partials, [](const FPartialHit& A, const FPartialHit& B) { return A.I < B.I; });
 				}
 			}
 		}
@@ -838,112 +1005,151 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 		// Split Inner Corners it is also carved near every empty neighbour; when that leaves anything but the face box,
 		// the cell is written as its carved boxes instead. Several boxes on one cell go largest first, so a node reading
 		// one point per cell gets the most of it. No box leaves its cell.
+		// Cells are independent here, so they are worked in batches in parallel and the batches joined in order.
+		struct FPieceBatch
+		{
+			TArray<FPiece> Pieces;
+			TArray<bool> Split;
+			TArray<bool> Shows;
+			TArray<bool> Clamped;
+		};
+		const int32 PieceBatchSize = 1024;
+		const int32 NumPieceBatches = (ResultCells.Num() + PieceBatchSize - 1) / PieceBatchSize;
+		TArray<FPieceBatch> PieceBatches;
+		PieceBatches.SetNum(NumPieceBatches);
+		ParallelFor(TEXT("PCGVoxelOffsetSurface.Pieces"), NumPieceBatches, 1, [&](int32 BatchIndex)
+		{
+			FPieceBatch& Batch = PieceBatches[BatchIndex];
+			TArray<FPiece> Carved;
+			TArray<FIntVector, TInlineAllocator<26>> EmptyNeighbours;
+			auto VolumeOf = [](const FPiece& P) { const FVector Size = P.Hi - P.Lo; return Size.X * Size.Y * Size.Z; };
+			auto AddSorted = [&](TArray<FPiece>& List, bool bClamped)
+			{
+				Algo::StableSort(List, [&](const FPiece& A, const FPiece& B) { return VolumeOf(A) > VolumeOf(B) + 1e-12; });
+				for (const FPiece& Piece : List)
+				{
+					Batch.Pieces.Add(Piece);
+					Batch.Split.Add(List.Num() > 1);
+					Batch.Shows.Add(true);
+					Batch.Clamped.Add(bClamped);
+				}
+			};
+			const int32 BatchEnd = FMath::Min(ResultCells.Num(), (BatchIndex + 1) * PieceBatchSize);
+			for (int32 Index = BatchIndex * PieceBatchSize; Index < BatchEnd; ++Index)
+			{
+				const FIntVector& Cell = ResultCells[Index];
+				if (PartialHits[Index].Y > PartialHits[Index].X)
+				{
+					const TConstArrayView<FPartialHit> Hits(Partials.GetData() + PartialHits[Index].X, PartialHits[Index].Y - PartialHits[Index].X);
+					Carved.Reset();
+					UnionHits(Hits, [&](int32 Hit, const FVector& Lo, const FVector& Hi)
+					{
+						FPiece& Piece = Carved.AddDefaulted_GetRef();
+						Piece.Cell = Cell;
+						Piece.Source = Grid.CellPoint[Hits[Hit].From];
+						Piece.bFreshEntry = Settings->AddedValues == EPCGVoxelOffsetAddedValues::None;
+						Piece.bAdded = true;
+						Piece.Lo = Lo;
+						Piece.Hi = Hi;
+					});
+					AddSorted(Carved, false);
+					continue;
+				}
+				if (ThinRemoved[Index])
+				{
+					continue; // Min Thickness, Remove
+				}
+				const FShrink& Fraction = ShrinkFraction[Index];
+				FPiece Whole;
+				Whole.Cell = Cell;
+				Whole.Source = Own[Index];
+				Whole.bFreshEntry = Added[Index] && Settings->AddedValues == EPCGVoxelOffsetAddedValues::None;
+				Whole.bAdded = Added[Index];
+
+				if (!Fraction.IsZero())
+				{
+					for (int32 Axis = 0; Axis < 3; ++Axis)
+					{
+						FIntVector Step(0);
+						Step[Axis] = 1;
+						if (!IsWhole(Cell + Step)) { Whole.Hi[Axis] -= Fraction.Hi[Axis]; }
+						if (!IsWhole(Cell - Step)) { Whole.Lo[Axis] += Fraction.Lo[Axis]; }
+					}
+					if ((Whole.Hi - Whole.Lo).GetMin() <= 1e-6)
+					{
+						continue; // shrunk to nothing: the cell is gone
+					}
+
+					if (Settings->bSplitInnerCorners)
+					{
+						EmptyNeighbours.Reset();
+						for (int32 Z = -1; Z <= 1; ++Z)
+							for (int32 Y = -1; Y <= 1; ++Y)
+								for (int32 X = -1; X <= 1; ++X)
+								{
+									const FIntVector D(X, Y, Z);
+									if (D != FIntVector::ZeroValue && !IsWhole(Cell + D))
+									{
+										EmptyNeighbours.Add(D);
+									}
+								}
+						if (!EmptyNeighbours.IsEmpty())
+						{
+							FPiece Cube = Whole;
+							Cube.Lo = FVector(-0.5);
+							Cube.Hi = FVector(0.5);
+							Carved.Reset();
+							CarveCell(Cube, Fraction, EmptyNeighbours, Carved);
+							const bool bSameAsFaces = Carved.Num() == 1
+								&& Carved[0].Lo.Equals(Whole.Lo, 1e-9) && Carved[0].Hi.Equals(Whole.Hi, 1e-9);
+							if (!bSameAsFaces && !Carved.IsEmpty())
+							{
+								AddSorted(Carved, Clamped[Index]);
+								if (Carved.Num() == 1)
+								{
+									Batch.Split.Last() = true; // carved, even when one box is left
+								}
+								continue;
+							}
+						}
+					}
+				}
+
+				Batch.Pieces.Add(Whole);
+				Batch.Split.Add(false);
+				Batch.Shows.Add(false);
+				Batch.Clamped.Add(Clamped[Index]);
+			}
+		}, EParallelForFlags::Unbalanced);
+
 		TArray<FPiece> Pieces;
 		TArray<bool> PieceSplit; // Was Split: one of several boxes on its cell
 		TArray<bool> PieceShows; // a carved or part box: shows even when its cell's six neighbours are filled
 		TArray<bool> PieceClamped; // Was Clamped: its cell's shrink was limited by Min Thickness
-		Pieces.Reserve(ResultCells.Num());
-		PieceClamped.Reserve(ResultCells.Num());
-		PieceSplit.Reserve(ResultCells.Num());
-		PieceShows.Reserve(ResultCells.Num());
-		TArray<FPiece> Carved;
-		TArray<FIntVector, TInlineAllocator<26>> EmptyNeighbours;
-		auto VolumeOf = [](const FPiece& P) { const FVector Size = P.Hi - P.Lo; return Size.X * Size.Y * Size.Z; };
-		auto AddSorted = [&](TArray<FPiece>& List, bool bClamped)
 		{
-			Algo::StableSort(List, [&](const FPiece& A, const FPiece& B) { return VolumeOf(A) > VolumeOf(B) + 1e-12; });
-			for (const FPiece& Piece : List)
+			int64 NumPieces = 0;
+			for (const FPieceBatch& Batch : PieceBatches)
 			{
-				Pieces.Add(Piece);
-				PieceSplit.Add(List.Num() > 1);
-				PieceShows.Add(true);
-				PieceClamped.Add(bClamped);
+				NumPieces += Batch.Pieces.Num();
 			}
-		};
-		for (int32 Index = 0; Index < ResultCells.Num(); ++Index)
-		{
-			const FIntVector& Cell = ResultCells[Index];
-			if (PartialHits[Index].Y > PartialHits[Index].X)
+			if (NumPieces >= MAX_int32)
 			{
-				const TConstArrayView<FPartialHit> Hits(Partials.GetData() + PartialHits[Index].X, PartialHits[Index].Y - PartialHits[Index].X);
-				Carved.Reset();
-				UnionHits(Hits, [&](int32 Hit, const FVector& Lo, const FVector& Hi)
-				{
-					FPiece& Piece = Carved.AddDefaulted_GetRef();
-					Piece.Cell = Cell;
-					Piece.Source = Grid.CellPoint[Hits[Hit].From];
-					Piece.bFreshEntry = Settings->AddedValues == EPCGVoxelOffsetAddedValues::None;
-					Piece.bAdded = true;
-					Piece.Lo = Lo;
-					Piece.Hi = Hi;
-				});
-				AddSorted(Carved, false);
+				Fail(FText::Format(LOCTEXT("TooManyBoxes", "the result is {0} boxes; this node writes under 2^31 points. Lower the amounts, or split the set."),
+					FText::AsNumber(NumPieces)), InputIndex);
 				continue;
 			}
-			if (ThinRemoved[Index])
+			Pieces.Reserve(static_cast<int32>(NumPieces));
+			PieceSplit.Reserve(static_cast<int32>(NumPieces));
+			PieceShows.Reserve(static_cast<int32>(NumPieces));
+			PieceClamped.Reserve(static_cast<int32>(NumPieces));
+			for (FPieceBatch& Batch : PieceBatches)
 			{
-				continue; // Min Thickness, Remove
+				Pieces.Append(Batch.Pieces);
+				PieceSplit.Append(Batch.Split);
+				PieceShows.Append(Batch.Shows);
+				PieceClamped.Append(Batch.Clamped);
+				Batch = FPieceBatch();
 			}
-			const FShrink& Fraction = ShrinkFraction[Index];
-			FPiece Whole;
-			Whole.Cell = Cell;
-			Whole.Source = Own[Index];
-			Whole.bFreshEntry = Added[Index] && Settings->AddedValues == EPCGVoxelOffsetAddedValues::None;
-			Whole.bAdded = Added[Index];
-
-			if (!Fraction.IsZero())
-			{
-				for (int32 Axis = 0; Axis < 3; ++Axis)
-				{
-					FIntVector Step(0);
-					Step[Axis] = 1;
-					if (!IsWhole(Cell + Step)) { Whole.Hi[Axis] -= Fraction.Hi[Axis]; }
-					if (!IsWhole(Cell - Step)) { Whole.Lo[Axis] += Fraction.Lo[Axis]; }
-				}
-				if ((Whole.Hi - Whole.Lo).GetMin() <= 1e-6)
-				{
-					continue; // shrunk to nothing: the cell is gone
-				}
-
-				if (Settings->bSplitInnerCorners)
-				{
-					EmptyNeighbours.Reset();
-					for (int32 Z = -1; Z <= 1; ++Z)
-						for (int32 Y = -1; Y <= 1; ++Y)
-							for (int32 X = -1; X <= 1; ++X)
-							{
-								const FIntVector D(X, Y, Z);
-								if (D != FIntVector::ZeroValue && !IsWhole(Cell + D))
-								{
-									EmptyNeighbours.Add(D);
-								}
-							}
-					if (!EmptyNeighbours.IsEmpty())
-					{
-						FPiece Cube = Whole;
-						Cube.Lo = FVector(-0.5);
-						Cube.Hi = FVector(0.5);
-						Carved.Reset();
-						CarveCell(Cube, Fraction, EmptyNeighbours, Carved);
-						const bool bSameAsFaces = Carved.Num() == 1
-							&& Carved[0].Lo.Equals(Whole.Lo, 1e-9) && Carved[0].Hi.Equals(Whole.Hi, 1e-9);
-						if (!bSameAsFaces && !Carved.IsEmpty())
-						{
-							AddSorted(Carved, Clamped[Index]);
-							if (Carved.Num() == 1)
-							{
-								PieceSplit.Last() = true; // carved, even when one box is left
-							}
-							continue;
-						}
-					}
-				}
-			}
-
-			Pieces.Add(Whole);
-			PieceSplit.Add(false);
-			PieceShows.Add(false);
-			PieceClamped.Add(Clamped[Index]);
 		}
 
 		// ---- Compression: whole cells joined into chunks by the shared rules (Voxel/PCGVoxelChunking.h) ----
@@ -1069,7 +1275,7 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 			TPCGValueRange<FVector> Maxs = Out->GetBoundsMaxValueRange();
 			TPCGValueRange<int64> Entries = Out->GetMetadataEntryValueRange();
 			FPCGMetadataDomain* OutDomain = Out->MutableMetadata()->GetMetadataDomain(PCGMetadataDomainID::Elements);
-			for (int32 Index = 0; Index < List.Num(); ++Index)
+			ParallelFor(TEXT("PCGVoxelOffsetSurface.Bounds"), List.Num(), 4096, [&](int32 Index)
 			{
 				const FPiece& Piece = List[Index];
 				// The box in grid axes, relative to the cell centre (where WriteCells put the point), into the point's frame.
@@ -1091,9 +1297,15 @@ bool FPCGVoxelOffsetSurfaceElement::ExecuteInternal(FPCGContext* Context) const
 				}
 				Mins[Index] = Local.Min / Scale;
 				Maxs[Index] = Local.Max / Scale;
-				if (Piece.bFreshEntry && OutDomain)
+			});
+			if (OutDomain)
+			{
+				for (int32 Index = 0; Index < List.Num(); ++Index)
 				{
-					Entries[Index] = OutDomain->AddEntry();
+					if (List[Index].bFreshEntry)
+					{
+						Entries[Index] = OutDomain->AddEntry();
+					}
 				}
 			}
 			return Out;

@@ -1072,6 +1072,23 @@ be any size and corners come out right. It takes over the planned phase-2 `Dilat
   off) also join neighbouring cells with the same offset into box chunks in the same pass. The chunking must be the
   shared code `Voxel | Compress` uses, moved out of `PCGVoxelCompress.cpp` into a `Voxel/` library first (designer:
   no element reimplements compression).
+- **Speed (2026-12-13).** Growing used to run on one thread and keep a record for every (growing cell, part-covered
+  cell) pair, then union all of a cell's records; with per-point amounts that union's cost rose with roughly the
+  fourth power of the records on a cell, and a modest set could hang the editor. Now:
+  - Growing runs one task per slab of the dense box's longest axis. Each slab takes the growers within reach of it in
+    input order, so the result is exactly what one pass in order gives.
+  - A slab first settles the cells covered whole, then collects only (cell, grower) pairs for the cells covered in
+    part, and works the boxes out again per cell.
+  - `PruneHits` drops every box that lies inside another box which also wins wherever they overlap (more reach to
+    spare, then closer, then earlier). Such a box can show nowhere. The comparison uses the same small tolerances
+    as the union, so the output is the same unless three or more growers on one cell sit within those tolerances of
+    each other in a chain.
+  - Building the boxes per result cell and writing point bounds run in parallel batches, joined in cell order.
+  - Still on one thread: Min Thickness, Compression, and listing the result cells. Input sets still run one after
+    another (the node runs off the game thread, where `PCGUtilsParallelInputs` does not fan out).
+  - Benchmark: `PCGUtilsPerf.Voxel.OffsetSurface.Timings` (terrain with a random per-point Amount; prints time,
+    point count and a checksum of the output). DebugGame scratch build, 48 x 48 terrain, Amount 1.5 to 3.5: 136 s
+    before, 0.26 s after, same checksum. 256 x 256 (1.3M cells, Amount 0.5 to 4.5, 2.7M points out): 6.7 s.
 
 ## 4l. Voxel | Fill Gaps
 

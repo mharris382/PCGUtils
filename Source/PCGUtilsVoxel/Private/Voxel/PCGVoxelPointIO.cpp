@@ -64,7 +64,7 @@ UPCGBasePointData* PCGVoxelPointIO::WriteCells(FPCGContext* Context, const UPCGB
 	TPCGValueRange<FVector> Mins = Out->GetBoundsMinValueRange();
 	TPCGValueRange<FVector> Maxs = Out->GetBoundsMaxValueRange();
 	TPCGValueRange<int32> Seeds = Out->GetSeedValueRange();
-	for (int32 Index = 0; Index < Num; ++Index)
+	ParallelFor(TEXT("PCGVoxelPointIO.WriteCells"), Num, 4096, [&](int32 Index)
 	{
 		const FPCGVoxelCellOut& Cell = Cells[Index];
 		const int32 From = Cell.SourcePoint;
@@ -88,7 +88,7 @@ UPCGBasePointData* PCGVoxelPointIO::WriteCells(FPCGContext* Context, const UPCGB
 		{
 			Seeds[Index] = PCGHelpers::ComputeSeed(Cell.First.X, Cell.First.Y, Cell.First.Z);
 		}
-	}
+	});
 
 	MakeEntriesUnique(Out);
 	if (bWriteSpan)
