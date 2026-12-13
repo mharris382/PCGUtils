@@ -52,15 +52,15 @@ public:
 	 * PolyGroup layers lose it.
 	 */
 	/** The cut itself: the edges the plane left on the mesh (the cross-section outline). Natively edges, ready for Selection To Paths; vertices are their ends, faces those either side. Exact: the old Cut selector. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cut"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Cut"))
 	FPCGUtilsDynMeshSelectorOutputSettings CutOutput;
 
 	/** The cap: the faces that fill the cut. Natively faces. Exact: the old Fill selector. Only offered with Fill Holes on (otherwise there is no cap). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Fill", EditCondition="IsFillAvailable()"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Fill", EditCondition="IsFillAvailable()"))
 	FPCGUtilsDynMeshSelectorOutputSettings FillOutput;
 
 	/** The kept side: every face that is not cap (including faces the Selector kept out of the cut). Natively faces. Exact. The removed side cannot be selected: it no longer exists. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Kept Faces"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Kept Faces"))
 	FPCGUtilsDynMeshSelectorOutputSettings KeptFacesOutput;
 
 	/**
@@ -70,7 +70,7 @@ public:
 	 * plus the open edges of faces marked 2. None generates a name from this node's path (PCGUtils.PlanarCut.<path>).
 	 * Select | By PolyGroup with this name and Group IDs 1 selects the cap. Reusing a name replaces that region.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="ShowSelectionLayerName()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(PCG_Overridable, EditCondition="ShowSelectionLayerName()", EditConditionHides))
 	FName SelectionLayerName = NAME_None;
 
 	/**
@@ -97,19 +97,19 @@ public:
 	FName GetSelectionLayerName() const;
 
 	/** Legacy combined pin: include the Cut Selector. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Cut (Legacy)", EditCondition="bOutputSelectors", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(DisplayName="Combined Pin: Cut (Legacy)", EditCondition="bOutputSelectors", EditConditionHides))
 	bool bCutSelector = true;
 
 	/** Legacy combined pin: tag of the Cut Selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Cut Tag (Legacy)", EditCondition="bOutputSelectors && bCutSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(DisplayName="Combined Pin: Cut Tag (Legacy)", EditCondition="bOutputSelectors && bCutSelector", EditConditionHides))
 	FName CutSelectorTag = TEXT("Cut");
 
 	/** Legacy combined pin: include the Fill Selector (Fill Holes on only). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Fill (Legacy)", EditCondition="ShowFillSelector()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(DisplayName="Combined Pin: Fill (Legacy)", EditCondition="ShowFillSelector()", EditConditionHides))
 	bool bFillSelector = true;
 
 	/** Legacy combined pin: tag of the Fill Selector. None omits the category tag. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(PCG_Overridable, DisplayName="Combined Pin: Fill Tag (Legacy)", EditCondition="ShowFillSelectorTag()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated", meta=(DisplayName="Combined Pin: Fill Tag (Legacy)", EditCondition="ShowFillSelectorTag()", EditConditionHides))
 	FName FillSelectorTag = TEXT("Fill");
 
 	UFUNCTION()
@@ -139,7 +139,7 @@ public:
 #endif
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

@@ -310,46 +310,46 @@ public:
 	 * Needs Inset Surface with an amount above 0; otherwise that mesh has no such selection. Not overridable,
 	 * because it adds a pin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
 	bool bOutputInsetSelector = false;
 
 	/** The data tag put on the inset selection, so it can be told from the others on the Selections pin. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs",
-		meta = (PCG_Overridable, EditCondition = "bOutputInsetSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
+		meta = (EditCondition = "bOutputInsetSelector", EditConditionHides))
 	FString InsetSelectorTag = TEXT("Inset");
 
 	/** What the inset selection holds: the faces, or their vertices or edges. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs",
-		meta = (PCG_Overridable, EditCondition = "bOutputInsetSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
+		meta = (EditCondition = "bOutputInsetSelector", EditConditionHides))
 	EPCGUtilsDynMeshSelectionElementType InsetSelectorDomain = EPCGUtilsDynMeshSelectionElementType::Triangle;
 
 	/**
 	 * Adds the Selections pin and puts on it, per mesh that had holes cut, a selection of the hole rims: the edges
 	 * that run along a hole path (on a solid, on both sides). Not overridable, because it adds a pin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
 	bool bOutputHoleSelector = false;
 
 	/** The data tag put on the hole selection. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs",
-		meta = (PCG_Overridable, EditCondition = "bOutputHoleSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
+		meta = (EditCondition = "bOutputHoleSelector", EditConditionHides))
 	FString HoleSelectorTag = TEXT("Hole");
 
 	/** What the hole selection holds: the rim edges, or their vertices or the faces that touch them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs",
-		meta = (PCG_Overridable, EditCondition = "bOutputHoleSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
+		meta = (EditCondition = "bOutputHoleSelector", EditConditionHides))
 	EPCGUtilsDynMeshSelectionElementType HoleSelectorDomain = EPCGUtilsDynMeshSelectionElementType::Edge;
 
 	/**
 	 * Adds the Selections pin and puts on it, per mesh, a vertex selection of the vertices that sit at the path's
 	 * points (on a solid, the side the path lies on). Not overridable, because it adds a pin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
 	bool bOutputPathVertSelector = false;
 
 	/** The data tag put on the path vertex selection. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs",
-		meta = (PCG_Overridable, EditCondition = "bOutputPathVertSelector", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
+		meta = (EditCondition = "bOutputPathVertSelector", EditConditionHides))
 	FString PathVertSelectorTag = TEXT("PathVerts");
 
 protected:

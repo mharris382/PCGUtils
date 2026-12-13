@@ -1,7 +1,7 @@
 #include "PCGUtilsEditorStyle.h"
 
 #include "Brushes/SlateImageBrush.h"
-#include "Elements/Selections/PCGDynMeshExpandContractSelection.h"
+#include "DynMesh/PCGDynMeshExpandContractSelection.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/Paths.h"
 #include "Styling/AppStyle.h"
@@ -251,6 +251,11 @@ void FPCGUtilsEditorStyle::RegisterActionIcons(const TSharedRef<FSlateStyleSet>&
 	// EPCGUtilsInputValueType (input shorthands): Constant vs @Data.
 	PCGUTILS_ADD_ACTION_ICON(Constant, AIS_Med)
 	PCGUTILS_ADD_ACTION_ICON(DataAttribute, AIS_Med)
+
+	// Element domain drawer (PCGUtilsElementDomainCustomization): vertices, edges, triangles.
+	PCGUTILS_ADD_ACTION_ICON(Domain_Vertices, AIS_Med)
+	PCGUTILS_ADD_ACTION_ICON(Domain_Edges, AIS_Med)
+	PCGUTILS_ADD_ACTION_ICON(Domain_Triangles, AIS_Med)
 
 #undef PCGUTILS_ADD_ACTION_ICON
 

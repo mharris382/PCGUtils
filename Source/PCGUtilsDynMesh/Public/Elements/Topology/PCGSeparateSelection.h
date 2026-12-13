@@ -59,7 +59,7 @@ public:
 	EPCGDynMeshSeparationMode SeparationMode = EPCGDynMeshSeparationMode::Triangles;
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

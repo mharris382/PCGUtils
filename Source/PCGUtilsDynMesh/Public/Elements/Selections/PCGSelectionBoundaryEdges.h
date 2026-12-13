@@ -37,6 +37,8 @@ public:
 	int32 Priority = 0;
 
 protected:
+	/** Its output is always edges, so there is no Selection Domain to choose. */
+	virtual bool ExposesSelectionDomain() const override { return false; }
 	virtual TArray<FPCGPinProperties> SelectorInputPinProperties() const override;
 	virtual UPCGUtilsDynMeshSelectionFactoryData* CreateDecoratorFactory(
 		FPCGContext* InContext,

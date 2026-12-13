@@ -49,7 +49,8 @@ protected:
  * load unchanged.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Intersect Add Union Invert Selection Logic Selector DynMesh Select AND OR NOT Compound"))
+	meta=(Keywords="Intersect Add Union Invert Selection Logic Selector DynMesh Select AND OR NOT Compound",
+		AutomaticDomain="Dynamic", AutomaticDomainTooltip="Auto: the element type comes from whatever consumes this Selector (vertices, edges or triangles), decided when the graph runs. Every input is tested per element of that type and the results are combined. Inputs with different Selection Domains are not an error: each is tested in its own domain, converted to the consumer's type, then combined."))
 class PCGUTILSSELECTORS_API UPCGDynMeshCompoundSelectorSettings : public UPCGUtilsDynMeshSelectionSourceSettings
 {
 	GENERATED_BODY()

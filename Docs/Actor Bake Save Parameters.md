@@ -1,16 +1,13 @@
-# Param | Write Save Parameters / Param | Get Actor Bake Save Parameters
+# Param | Write Save Parameters
 
 One native node (`UPCGGetActorBakeSaveParametersSettings`) works out the name, folder and soft reference a baked
-asset is saved under. It neither saves nor loads an asset. The palette has two entries for it:
+asset is saved under. It neither saves nor loads an asset. It annotates the data you are about to save: In and
+Out are typeless, and the three attributes are written to `@Data`.
 
-| Palette entry | Preset | Use it for |
-| --- | --- | --- |
-| **Param \| Write Save Parameters** | Use Input Data on, Write To Data Domain on, Save Parameters Source = Bake Settings, Else Node | Annotating the data you are about to save. Typeless In/Out. |
-| **Param \| Get Actor Bake Save Parameters** | No input, Attribute Set output, Save Parameters Source = Bake Settings Required | The original node: one Attribute Set from the actor's `BakeSettings`. |
-
-The title follows the settings: pass-through mode reads *Write Save Parameters*; Attribute Set modes read
-*Get Actor Bake Save Parameters* when bake settings are required and *Get Save Parameters* otherwise. The subtitle
-names Save Parameters Source only when the title does not already imply it.
+**Param | Get Actor Bake Save Parameters was withdrawn from the palette (2026-12-12).** It repeated the engine's
+Get Actor Property on `BakeSettings` while hiding what it read. To use an actor's bake settings explicitly, read
+them with Get Actor Property and wire the result into this node's **Bake Settings** override pin, with Check Actor
+Bake Settings off. Nodes already placed in saved graphs still load and work as they did (see Saved graphs).
 
 ## Write Save Parameters: typeless pass-through
 
@@ -30,32 +27,42 @@ If an input cannot hold `@Data` it is passed through unchanged, with an error na
   output unchanged, without save parameters.`
 - `... input 2 is <Class>, which does not support the @Data domain; ...` (metadata present, no `@Data` domain).
 
-## Base name and folder
+## Bake Settings: where the folder and name come from
 
-**Save Parameters Source** chooses where they come from. The node finds the property by reflection: any actor
-class with a visible `FPCGUtilsBakeSettings` property named `BakeSettings` works; `APCGActorBase` is not required.
+The folder and base name always come from one `FPCGUtilsBakeSettings` value: the source actor's, or the node's own.
 
-| Save Parameters Source | Actor has `BakeSettings` | No actor, or no `BakeSettings` property |
+| Setting | Default | Meaning |
 | --- | --- | --- |
-| **Bake Settings, Else Node** (default for new nodes) | `BakedAssetSaveName` + `BakedAssetSavePath`, exactly as before | Node fallback (below) |
-| **Node Settings** | Ignored; node fallback | Node fallback |
-| **Bake Settings Required** (the original behaviour) | As above | Error, input passed through unchanged |
+| **Check Actor Bake Settings** | on | Use the source actor's `BakeSettings` property when it has one. The node's own Bake Settings are greyed out while this is on. |
+| **Bake Settings** | project defaults | The node's own bake settings: used when Check Actor Bake Settings is off, and as the fallback when it is on and the actor has none. Overridable, so Get Actor Property can feed it. |
+| **Require Actor Bake Settings** (Advanced) | off | Turns the missing-bake-settings warning into an error; the input is then passed through unchanged. |
 
-A `BakeSettings` property of the wrong type, or one with an empty `BakedAssetSaveName` or `BakedAssetSavePath`, is
-an error in every mode except Node Settings: the actor declares bake settings, so they are not silently replaced.
+With Check Actor Bake Settings on and no `BakeSettings` on the actor (or no actor), the node **warns and uses its
+own Bake Settings**, which start from the project defaults. It does not fail. The property is found by reflection:
+any actor class with a visible `FPCGUtilsBakeSettings` property named `BakeSettings` works; `APCGActorBase` is
+not required.
 
-**The source actor** is Self (the original PCG component's owner, also under partitioned generation) unless
-**Use Self** is off, in which case it is **Source Actor** (loaded actors only; a set but unloaded Source Actor is
-an error). With **Read Source Actor From Data** on, an input whose `@Data.<Source Actor Attribute Name>`
-(default `ActorReference`, Soft Object Path or String) names a loaded actor uses that actor instead; an input
-without the attribute uses Self / Source Actor; a value that names no loaded object, or a non-actor, is an error
-for that input only.
+### Save Folder Mode
 
-**Node fallback:**
+Bake Settings carry **Save Folder Mode**:
 
-- **Default Save Path**: a long package folder such as `/Game/Baked`. Empty uses Project Settings > PCGUtils >
-  Default Asset Save Path (`/Game/_Generated` out of the box), the same default `APCGActorBase` starts with.
-- **Default Base Name**: used verbatim. Empty derives one:
+- **Local Folder** (default): a folder beside the level the actor is in, `{level folder}/_Generated`, the way
+  Modeling Mode saves the meshes it creates. A level at `/Game/Maps/Island/L_Island` bakes to
+  `/Game/Maps/Island/_Generated`. The folder name is Project Settings > PCGUtils > Local Generated Folder Name.
+  A level that has not been saved yet has no folder: the Global Folder is used instead, with a warning.
+- **Global Folder**: `Baked Asset Save Path`; empty uses Project Settings > PCGUtils > Default Asset Save Path
+  (`/Game/_Generated` out of the box).
+
+Project Settings > PCGUtils > Default Bake Folder Mode sets what a new PCG Actor starts with. Bake Settings saved
+before this change load as Global Folder, so existing bakes stay where they are.
+
+Only this node (and `FPCGUtilsBakeSettings::ResolveSaveFolder` in C++) follows Save Folder Mode. A graph that
+reads `BakeSettings.BakedAssetSavePath` directly with Get Actor Property gets the Global path whatever the mode.
+
+### Base name
+
+- The actor's `BakedAssetSaveName` when actor bake settings are used and it is set.
+- Otherwise the node's **Base Name**, used verbatim. Empty derives one:
 
   `{ActorLabel}_{GraphName}_{Id}`
 
@@ -64,14 +71,27 @@ for that input only.
     BakeMesh); the executing node's graph when there is no component.
   - `Id`: 8 hex digits, CRC32 of the actor's GUID (its path name outside the editor) plus the PCG component's name.
 
-  The Id is what keeps two actors apart even when their labels match, and two PCG components on one actor apart
-  even when they run the same graph. It is stable across sessions (actor GUIDs are saved) and changes when the
-  actor is duplicated, which is the point. Renaming the actor's label changes the name. Characters other than
-  letters, digits, `_` and `-` become `_`. With no actor and no component there is nothing to derive from: set
-  Default Base Name.
+  The Id keeps two actors apart even when their labels match, and two PCG components on one actor apart even when
+  they run the same graph. It is stable across sessions and changes when the actor is duplicated. Characters other
+  than letters, digits, `_` and `-` become `_`. With no actor and no component there is nothing to derive from:
+  set Base Name.
 
-Folders are normalized the same way in both paths, matching `FPCGUtilsBakeSettings::GetBakedAssetObjectPath`:
-surrounding space trimmed, `\` to `/`, trailing slashes removed, a leading `/` added.
+**Group label.** `Baked Asset Group Label` is now empty by default (it was `DefaultGroup`, which put
+`DefaultGroup_` on every baked asset). When it is set, names are `{GroupLabel}_{Name}`; when empty, nothing is
+added. Bake Settings saved before this change keep `DefaultGroup`, so existing baked assets keep their names.
+
+**Append Number** (off by default): when several inputs of one execution resolve to the same folder and name
+(no label, or the same label, and no LOD attribute to tell them apart), `_1`, `_2`, `_3` are appended in input
+order. Inputs with a unique name are left alone.
+
+**The source actor** is Self (the original PCG component's owner, also under partitioned generation) unless
+**Use Self** is off, in which case it is **Source Actor** (loaded actors only; a set but unloaded Source Actor is
+an error). With **Read Source Actor From Data** on, an input whose `@Data.<Source Actor Attribute Name>`
+(default `ActorReference`, Soft Object Path or String) names a loaded actor uses that actor instead; an input
+without the attribute uses Self / Source Actor; a value that names no loaded object, or a non-actor, is an error
+for that input only.
+
+Folders are normalized: surrounding space trimmed, `\` to `/`, trailing slashes removed, a leading `/` added.
 
 ## Labels
 
@@ -105,20 +125,27 @@ tags) write regular row attributes, not `@Data`.
 
 Each failed check is its own message naming the setting or attribute, the value and the expectation, and the input
 index where one applies: an empty or invalid output name, duplicate output names, an invalid label or actor
-attribute name, an unresolved Source Actor, a missing or mistyped `BakeSettings`, an empty bake name or folder,
-an empty fallback folder (node and project setting both empty), nothing to derive a name from, an unresolved
+attribute name, an unresolved Source Actor, a mistyped `BakeSettings`, missing actor bake settings (a warning, or an error
+with Require Actor Bake Settings), no folder to save to (Global path and project default both empty), nothing to derive a name from, an unresolved
 `@Data` actor, and a planned reference that `FPackageName::IsValidObjectPath` rejects (for example a label
-containing `/`). In pass-through mode a failure keeps the affected input flowing unchanged; a node-level failure
+containing `/`). A failure keeps the affected input flowing unchanged; a node-level failure
 (bad names, missing required bake settings) forwards every input unchanged.
 
 The node runs on the main thread and is not cached on its inputs, so actor edits are read on the next generation.
 
 ## Saved graphs
 
-Nodes saved before Save Parameters Source existed load as **Bake Settings Required** with their other settings
-unchanged (custom version `FPCGUtilsCustomVersion::SaveParametersSource`), so they produce the same output and the
-same errors as before. Their title only changes if they were in pass-through mode, which now reads *Write Save
-Parameters*.
+Nodes saved before 2026-12-12 (custom version `FPCGUtilsCustomVersion::BakeSettingsLocalFolderAndNoGroup`) load
+with settings that give the same result as before:
+
+| Saved Save Parameters Source | Loads as |
+| --- | --- |
+| Bake Settings, Else Node | Check Actor Bake Settings on; node Bake Settings = Global Folder with the old Default Save Path |
+| Node Settings | Check Actor Bake Settings off; node Bake Settings as above |
+| Bake Settings Required (including every old Get Actor Bake Save Parameters node) | Check Actor Bake Settings on, Require Actor Bake Settings on |
+
+One difference: an actor whose bake settings have an empty save name or folder is no longer an error; the node
+falls back to its Base Name / the project default folder.
 
 ## Replacing the BakeMesh reference subgraphs
 
@@ -137,11 +164,11 @@ Equivalent node settings:
 
 | Old | Native equivalent |
 | --- | --- |
-| `GetAssetSaveName` | Get Actor Bake Save Parameters, `AssetName` output (or Write Save Parameters, `@Data.AssetName`). |
+| `GetAssetSaveName` | Write Save Parameters, `@Data.AssetName`. |
 | `GetAssetSavePath` | The same node's `AssetPath` output. The native folder is normalized (no trailing slash, leading `/`), matching `GetBakedAssetObjectPath`; the subgraph passed `BakedAssetSavePath` through as typed. |
 | `GetActorPropertyRef`'s `@Data.ActorReference` lookup | Read Source Actor From Data on, Source Actor Attribute Name `ActorReference`. Off by default. |
-| `GetSaveProperties` with `SaveData` connected | Write Save Parameters, Save Parameters Source = Bake Settings Required for strict parity (the default Bake Settings, Else Node gives the same result whenever the actor has `BakeSettings`). Asset Label Attribute Name `Label`. Output names `AssetName` / `AssetPath` match its `AssetNameAttributeName` / `AssetPathAttributeName` parameters. Output is the input itself with `@Data` added, not a separate Attribute Set; set Write To Data Domain off to get one Attribute Set per input instead. |
-| `GetSaveProperties` with nothing connected | Get Actor Bake Save Parameters. |
+| `GetSaveProperties` with `SaveData` connected | Write Save Parameters, with Require Actor Bake Settings on for strict parity (the default gives the same result whenever the actor has `BakeSettings`). Asset Label Attribute Name `Label`. Output names `AssetName` / `AssetPath` match its `AssetNameAttributeName` / `AssetPathAttributeName` parameters. Output is the input itself with `@Data` added, not a separate Attribute Set; set Write To Data Domain off to get one Attribute Set per input instead. |
+| `GetSaveProperties` with nothing connected | Get Actor Property on `BakeSettings` (the withdrawn Get Actor Bake Save Parameters did this). |
 | `GetSaveProperties` `Suffix` / `AddSuffix` | Asset Label (empty = off). |
 
 Not determined from the bytes, so confirm in the editor before deleting the subgraphs:

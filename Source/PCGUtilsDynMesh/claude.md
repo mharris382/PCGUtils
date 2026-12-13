@@ -174,6 +174,10 @@ For example, configuration contained inside an inline operation/settings object 
 
 Do not omit `PCG_Overrideable` from normal PCG settings simply because an override is not immediately required by the current use case.
 
+### Exceptions: Mesh Stats, legacy properties, selection outputs (2026-12-12)
+
+These are never `PCG_Overridable`, anywhere in the plugin: Mesh Stats options (a pin per stat on every node), any property kept only for old graphs (`Deprecated` header or `(Legacy)` in its name), and settings that control a selection output (toggle, tag, domain, options that only change what an output selects). A setting that writes PolyGroups stays overridable. `Docs/Settings Panel Conventions.md` has the rules, the Selections header layout and the element domain drawer metadata (`AutomaticDomain`, `AutomaticDomainTooltip`, `HideAutomaticDomainButton`).
+
 ---
 
 ## Custom PCG Data Types Must Have a Distinct Pin Color

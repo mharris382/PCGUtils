@@ -84,13 +84,25 @@ namespace PCGUtilsParallelInputs
 
 	bool ForEach(FPCGContext* Context, int32 Num, bool bParallel, TFunctionRef<void(int32 Index)> Body)
 	{
-		if (!bParallel || Num < 2 || !IsInGameThread())
+		// A worker of a run that is already going may fan out again (islands of one input): its objects go to that
+		// run's scope, which the game thread, still blocked in the outer ParallelFor, clears when the run ends.
+		FAllocationScope* OuterScope = !IsInGameThread() ? GetCurrentScope() : nullptr;
+		if (!bParallel || Num < 2 || (!IsInGameThread() && !OuterScope))
 		{
 			for (int32 Index = 0; Index < Num; ++Index)
 			{
 				Body(Index);
 			}
 			return false;
+		}
+		if (OuterScope)
+		{
+			ParallelFor(Num, [OuterScope, &Body](int32 Index)
+			{
+				FBodyScope BodyScope(OuterScope);
+				Body(Index);
+			}, EParallelForFlags::Unbalanced);
+			return true;
 		}
 
 		++GParallelRunCount;

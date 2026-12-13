@@ -177,6 +177,9 @@ namespace PCGUtilsGeometryCollectionHelpers
 	 *                                         the caller.
 	 * @param OutBones                         The bones reached, excluding the queried ones unless they were
 	 *                                         reached back through a neighbour. Sorted.
+	 * @param InFilterStep                     Optional. Called once per step with the bones that step reached for
+	 *                                         the first time; whatever it removes is neither reported nor walked
+	 *                                         from (the Random option of GC | Select | Contact).
 	 * @return false if proximity could not be determined; OutBones is then untouched.
 	 */
 	PCGUTILSFRACTURE_API bool GatherContactNeighbors(
@@ -184,5 +187,6 @@ namespace PCGUtilsGeometryCollectionHelpers
 		TConstArrayView<int32> InBones,
 		bool bIncludeNeighborsInParentLevels,
 		int32 InIterations,
-		TArray<int32>& OutBones);
+		TArray<int32>& OutBones,
+		const TFunction<void(int32 /*Step*/, TArray<int32>& /*InOutNewlyReached*/)>& InFilterStep = nullptr);
 }

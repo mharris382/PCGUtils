@@ -67,7 +67,10 @@ public:
 	 * faces' vertices are evaluated. The cap follows the per-vertex distances, so it is no longer flat or parallel to
 	 * the original faces where they differ. Off by default. See Docs/PCGUtilsDynMesh/VertexValueModifier.md.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	// Not exposed in the first Fab release (2026-12-12, too experimental): not shown and no override pins. The feature
+	// is intact: a node saved with Vertex Scale on keeps applying it, and C++ can still set it. To expose it again,
+	// restore UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable)).
+	UPROPERTY()
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
 	/**
@@ -108,23 +111,26 @@ public:
 	bool bSolidsToShells = true;
 
 	/** Faces retained as the active selection, and used for result PolyGroup assignment and the Result Selector. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
+	// No longer offered (2026-12-12): the named Selection Outputs give each region its own pin. The row only shows on a
+	// node saved with another value than Cap / Inner Faces, so that graph keeps its result and can be set back.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay,
+		meta=(EditCondition="ResultRegion != EPCGUtilsDynMeshFaceRegionResult::Faces", EditConditionHides))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	/** The cap: the selected faces moved to their new place (region value 1). What Iterations feeds back. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cap"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Cap"))
 	FPCGUtilsDynMeshSelectorOutputSettings CapOutput;
 
 	/** The sides: the new faces joining the cap to where it was (region value 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Sides"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Sides"))
 	FPCGUtilsDynMeshSelectorOutputSettings SidesOutput;
 
 	/** The edges between the cap and the sides. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Cap Rim"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Cap Rim"))
 	FPCGUtilsDynMeshSelectorOutputSettings CapRimOutput;
 
 	/** The edges where the sides meet the rest of the mesh, plus the sides' open edges. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Base Rim"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Base Rim"))
 	FPCGUtilsDynMeshSelectorOutputSettings BaseRimOutput;
 
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
@@ -149,6 +155,12 @@ public:
 
 	/** Opts in to per-vertex Distance: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
+
+	/** Each island of the mesh is extruded on its own, several at once; islands with nothing selected are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshOptimizationSettings Optimizations = FPCGUtilsDynMeshOptimizationSettings::WithoutLimit();
+
+	virtual const FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const override { return &Optimizations; }
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;

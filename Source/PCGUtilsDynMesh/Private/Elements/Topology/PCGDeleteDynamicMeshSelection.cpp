@@ -9,17 +9,13 @@
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
 #include "PCGPin.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGDeleteDynamicMeshSelection"
 
-namespace
-{
-	const FName DeleteSelectionPin = TEXT("Selection");
-	const FName DeleteMeshPin = TEXT("Mesh");
-}
 
 #if WITH_EDITOR
 FText UPCGDeleteDynamicMeshSelectionSettings::GetDefaultNodeTitle() const
@@ -33,15 +29,19 @@ FText UPCGDeleteDynamicMeshSelectionSettings::GetNodeTooltipText() const
 }
 #endif
 
-FName UPCGDeleteDynamicMeshSelectionSettings::GetMainInputPinLabel() const
+#if WITH_EDITOR
+void UPCGDeleteDynamicMeshSelectionSettings::ApplyDeprecationBeforeUpdatePins(
+	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins)
 {
-	return DeleteSelectionPin;
+	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
+	if (InOutNode)
+	{
+		// Until 2026-12-11 this node's pins were Selection and Mesh, not the standard In and Out.
+		InOutNode->RenameInputPin(TEXT("Selection"), PCGUtilsDynMeshProcessConstants::InputPin);
+		InOutNode->RenameOutputPin(TEXT("Mesh"), PCGUtilsDynMeshProcessConstants::OutputPin);
+	}
 }
-
-FName UPCGDeleteDynamicMeshSelectionSettings::GetMainOutputPinLabel() const
-{
-	return DeleteMeshPin;
-}
+#endif
 
 TArray<FPCGPinProperties> UPCGDeleteDynamicMeshSelectionSettings::OutputPinProperties() const
 {
@@ -52,7 +52,7 @@ TArray<FPCGPinProperties> UPCGDeleteDynamicMeshSelectionSettings::OutputPinPrope
 	{
 		OutputTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	}
-	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(DeleteMeshPin, MoveTemp(OutputTypes), true, true)};
+	TArray<FPCGPinProperties> Pins = {FPCGPinProperties(GetMainOutputPinLabel(), MoveTemp(OutputTypes), true, true)};
 	AppendSelectorOutputPins(Pins);
 	return Pins;
 }

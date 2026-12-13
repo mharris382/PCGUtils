@@ -123,9 +123,23 @@ public:
 	FName CopyIndexAttributeName = TEXT("ArrayIndex");
 
 	//~ UPCGUtilsComponentModifier
-	virtual EPCGUtilsModifierTarget GetSupportedTargets() const override { return EPCGUtilsModifierTarget::Marker | EPCGUtilsModifierTarget::Path; }
+	virtual EPCGUtilsModifierTarget GetSupportedTargets() const override { return EPCGUtilsModifierTarget::Marker | EPCGUtilsModifierTarget::Path | EPCGUtilsModifierTarget::Mesh; }
 	virtual void ModifyPoints(const FPCGUtilsModifierContext& Context, const UPCGBasePointData* In, TArray<UPCGBasePointData*>& Out) const override;
 	virtual void ModifyPath(const FPCGUtilsModifierContext& Context, const UPCGSplineData* In, TArray<UPCGSplineData*>& Out) const override;
+	/**
+	 * Appends the copies to the mesh. Transform and Circle use the copy matrices as they are. Line turns and scales
+	 * each copy about its own bounds centre, and its Relative Offset follows the copies' size: with a Scale Step, each
+	 * copy's bounds corner (Min for a positive offset, Max for a negative one) lands Relative Offset x the previous
+	 * copy's size from the previous copy's corner, so (0, 0, 1) keeps shrinking copies end to end. Merge welds open
+	 * edges of neighbouring copies within Merge Distance. The copy index is not written on a mesh.
+	 */
+	virtual void ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const override;
+
+	/**
+	 * Line mode on a mesh: copy c's translation of the copy's bounds centre, for a source of the given modifier-space
+	 * bounds size. Equal to c x the step when Scale Step is 1.
+	 */
+	FVector GetLineMeshTranslation(int32 CopyIndex, const FVector& BoundsSize) const;
 
 	/** The step translation D for an input of the given component-space bounds size. */
 	FVector GetStepTranslation(const FVector& BoundsSize) const;

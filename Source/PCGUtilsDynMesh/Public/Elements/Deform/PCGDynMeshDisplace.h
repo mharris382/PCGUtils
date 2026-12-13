@@ -281,7 +281,10 @@ public:
 	 * With Source Painter the Painter pin carries the displacement value, so Vertex Scale cannot also read a Painter (an
 	 * error names it); use Vertex Color, or blend the two Painters first.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	// Not exposed in the first Fab release (2026-12-12, too experimental): not shown and no override pins. The feature
+	// is intact: a node saved with Vertex Scale on keeps applying it, and C++ can still set it. To expose it again,
+	// restore UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable)).
+	UPROPERTY()
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
 	/**
@@ -321,11 +324,11 @@ public:
 	bool bRecomputeNormals = true;
 
 	/** How the selected region's new positions blend into the rest of the mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(DisplayName="Selection Restoration", PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Selection Restoration", PCG_Overridable))
 	FPCGUtilsSelectionBlendOptions SelectionBlend;
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

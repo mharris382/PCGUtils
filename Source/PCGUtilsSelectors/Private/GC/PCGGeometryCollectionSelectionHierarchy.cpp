@@ -1,6 +1,6 @@
 // Copyright Max Harris
 
-#include "Elements/Selections/PCGGeometryCollectionSelectionHierarchy.h"
+#include "GC/PCGGeometryCollectionSelectionHierarchy.h"
 
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "GeometryCollection/Facades/CollectionTransformSelectionFacade.h"
@@ -82,6 +82,7 @@ bool UPCGGeometryCollectionSelectionHierarchyFactoryData::TransformSelection(
 	TArray<int32>& InOutBones) const
 {
 	const FGeometryCollection& Collection = InEvaluationContext.Collection;
+	const TArray<int32> InputBones = InOutBones;
 	const int32 NumTransforms = Collection.NumElements(FGeometryCollection::TransformGroup);
 
 	// Every facade selector below takes and returns a plain bone array, which is why the decorator base hands
@@ -262,6 +263,22 @@ bool UPCGGeometryCollectionSelectionHierarchyFactoryData::TransformSelection(
 		break;
 	}
 
+	if (bRandom)
+	{
+		// Bones already in the input that the operation keeps stay; only the ones it brings in are picked from.
+		const TSet<int32> Input(InputBones);
+		TArray<int32> Kept;
+		TArray<int32> Added;
+		for (const int32 Bone : InOutBones)
+		{
+			(Input.Contains(Bone) ? Kept : Added).Add(Bone);
+		}
+		PCGUtilsRandomSubset::Pick(Random, /*Step=*/0, Added);
+		Kept.Append(Added);
+		Kept.Sort();
+		InOutBones = MoveTemp(Kept);
+	}
+
 	UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("GC Selection Hierarchy: %s -> %d bone(s)"),
 		*OperationTitle(Operation).ToString(), InOutBones.Num());
 	return true;
@@ -285,6 +302,12 @@ void UPCGGeometryCollectionSelectionHierarchyFactoryData::AddToCrc(FArchiveCrc32
 	Ar << LocalInvertDomain;
 	Ar << bLocalPiecesOnly;
 	Ar << LocalLevel;
+	bool bLocalRandom = bRandom;
+	Ar << bLocalRandom;
+	if (bRandom)
+	{
+		PCGUtilsRandomSubset::AddToCrc(Ar, Random);
+	}
 }
 
 #if WITH_EDITOR
@@ -360,6 +383,16 @@ void UPCGGeometryCollectionSelectionHierarchySettings::ApplyPreconfiguredSetting
 UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData*
 UPCGGeometryCollectionSelectionHierarchySettings::CreateDecoratorFactory(FPCGContext* InContext) const
 {
+#if WITH_EDITOR
+	const FString NodeTitle = GetUndecoratedNodeTitle().ToString();
+#else
+	const FString NodeTitle = GetClass()->GetName();
+#endif
+	if (bRandom && !PCGUtilsRandomSubset::Validate(InContext, NodeTitle, Random))
+	{
+		return nullptr;
+	}
+
 	UPCGGeometryCollectionSelectionHierarchyFactoryData* Factory =
 		FPCGContext::NewObject_AnyThread<UPCGGeometryCollectionSelectionHierarchyFactoryData>(InContext);
 	if (!Factory)
@@ -372,6 +405,8 @@ UPCGGeometryCollectionSelectionHierarchySettings::CreateDecoratorFactory(FPCGCon
 	Factory->InvertDomain = InvertDomain;
 	Factory->bPiecesOnly = bPiecesOnly;
 	Factory->Level = Level;
+	Factory->bRandom = bRandom;
+	Factory->Random = Random;
 	return Factory;
 }
 

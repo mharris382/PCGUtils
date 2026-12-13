@@ -69,6 +69,62 @@ void UPCGUtilsDynMeshSelectionOperationSettings::ApplyPreconfiguredSettings(
 }
 #endif
 
+void UPCGUtilsDynMeshSelectionOperationSettings::PostInitProperties()
+{
+	Super::PostInitProperties();
+	bShowSelectionDomain = ExposesSelectionDomain();
+}
+
+#if WITH_EDITOR
+FString UPCGUtilsDynMeshSelectionOperationSettings::GetNodeTitleDomainGlyph() const
+{
+	if (!ExposesSelectionDomain())
+	{
+		return FString();
+	}
+	switch (SelectionDomain)
+	{
+	case EPCGUtilsDynMeshSelectorDomain::Vertices: return PCGUtilsNodeTitleMarks::VertexGlyph;
+	case EPCGUtilsDynMeshSelectorDomain::Edges: return PCGUtilsNodeTitleMarks::EdgeGlyph;
+	case EPCGUtilsDynMeshSelectorDomain::Triangles: return PCGUtilsNodeTitleMarks::TriangleGlyph;
+	default: return FString();
+	}
+}
+
+bool UPCGUtilsDynMeshSelectionOperationSettings::IsNodeTitleDecorationProperty(const FName& InPropertyName) const
+{
+	return Super::IsNodeTitleDecorationProperty(InPropertyName) ||
+		InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshSelectionOperationSettings, SelectionDomain);
+}
+#endif
+
+UPCGUtilsDynMeshSelectionFactoryData* UPCGUtilsDynMeshSelectionOperationSettings::CreateConfiguredDecorator(
+	FPCGContext* InContext, const UPCGUtilsDynMeshSelectionFactoryData* ChildSelector) const
+{
+	UPCGUtilsDynMeshSelectionFactoryData* Decorator = CreateDecoratorFactory(InContext, ChildSelector);
+	if (!Decorator || !ExposesSelectionDomain())
+	{
+		return Decorator;
+	}
+
+	Decorator->SelectionDomain = SelectionDomain;
+	UE::Geometry::EGeometryElementType FixedElementType;
+	if (Decorator->GetFixedElementType(FixedElementType) && !Decorator->SupportsSelectionDomain(FixedElementType))
+	{
+#if WITH_EDITOR
+		const FText NodeName = GetUndecoratedNodeTitle();
+#else
+		const FText NodeName = FText::FromString(GetClass()->GetName());
+#endif
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("UnsupportedDecoratorDomain",
+			"{0}: Selection Domain is '{1}', but this decorator cannot work in that element type. Set Selection Domain to Auto or to another type."),
+			NodeName, StaticEnum<EPCGUtilsDynMeshSelectorDomain>()->GetDisplayNameTextByValue(static_cast<int64>(SelectionDomain))),
+			InContext);
+		return nullptr;
+	}
+	return Decorator;
+}
+
 #if WITH_EDITOR
 void UPCGUtilsDynMeshSelectionOperationSettings::ApplyDeprecationBeforeUpdatePins(
 	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins,
@@ -135,7 +191,7 @@ UPCGUtilsDynMeshFactoryData* UPCGUtilsDynMeshSelectionOperationSettings::CreateF
 #else
 	const FString NodeName = GetClass()->GetName();
 #endif
-	return PCGUtilsDynMeshBoundSelectors::BindComposition(InContext, CreateDecoratorFactory(InContext, ChildSelectors[0]),
+	return PCGUtilsDynMeshBoundSelectors::BindComposition(InContext, CreateConfiguredDecorator(InContext, ChildSelectors[0]),
 		PCGUtilsDynMeshBoundSelectors::GatherInputs(InContext, SelectorPins[0].Label), SelectorPins[0].Label, NodeName);
 }
 
@@ -266,7 +322,7 @@ bool FPCGUtilsDynMeshSelectionOperationElement::ExecuteInternal(FPCGContext* Con
 		LiteralSelector->bAllowPartialInclusion = Settings->bAllowPartialInclusion;
 
 		UPCGUtilsDynMeshSelectionFactoryData* Decorator =
-			Settings->CreateDecoratorFactory(Context, LiteralSelector);
+			Settings->CreateConfiguredDecorator(Context, LiteralSelector);
 		if (!Decorator || !Decorator->Prepare(Context))
 		{
 			PCGLog::LogErrorOnGraph(
@@ -275,7 +331,11 @@ bool FPCGUtilsDynMeshSelectionOperationElement::ExecuteInternal(FPCGContext* Con
 		}
 
 		FPCGUtilsDynMeshSelectionDomain Domain;
-		Domain.ElementType = Settings->GetMaterializedOutputElementType(SelectionData);
+		// A fixed Selection Domain is also the output Selection's type; Auto keeps the decorator's own choice.
+		if (!Decorator->GetFixedElementType(Domain.ElementType))
+		{
+			Domain.ElementType = Settings->GetMaterializedOutputElementType(SelectionData);
+		}
 		Domain.TopologyType = UE::Geometry::EGeometryTopologyType::Triangle;
 		FPCGUtilsDynMeshSelectionEvaluationContext EvaluationContext(MeshData, *Mesh, Domain);
 		UE::Geometry::FGeometrySelection ResultSelection;

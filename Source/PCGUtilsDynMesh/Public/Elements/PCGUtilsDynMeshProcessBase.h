@@ -77,7 +77,7 @@ public:
 	virtual bool RequiresSelection() const { return bRequireSelection; }
 
 	/** Skip an input with a warning when neither Selection data nor a Selector is supplied. An empty selection is valid. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay, meta=(PCG_Overridable))
 	bool bRequireSelection = false;
 
 	/** Conversion policy used whenever the base implicitly converts an incoming selection domain. */
@@ -96,7 +96,7 @@ public:
 	 *     passes all of them. The effective selection keeps the order of the incoming selection / pin Selector result,
 	 *     so adding an inline Selector never reorders the elements an operation receives.
 	 *   - They are evaluated in the same effective domain as the pin Selector: GetRequiredSelectionDomain(), otherwise
-	 *     Selection Factory Evaluation Domain; with neither a required domain nor a pin Selector, an incoming selection
+	 *     Selector Domain; with neither a required domain nor a pin Selector, an incoming selection
 	 *     keeps its own domain and they are evaluated in that.
 	 *   - A node that returns one has a selection even for a bare mesh with nothing on the pin, so its operation receives
 	 *     the inline result instead of "no selection" (whole mesh). An empty result means no work, never the whole mesh.
@@ -234,8 +234,11 @@ public:
 	virtual void Serialize(FArchive& Ar) override;
 	//~End UObject interface
 
-	/** Evaluation domain for the optional Selector when the derived process does not require a domain. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
+	/**
+	 * The element type a Selector on the Selector pin is evaluated in: vertices, edges or triangles. Hidden on nodes whose
+	 * operation needs one element type (Bevel Edges always asks for edges).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(PCG_Overridable, DisplayName="Selector Domain"))
 	EPCGUtilsDynMeshSelectionElementType SelectionFactoryEvaluationDomain =
 		EPCGUtilsDynMeshSelectionElementType::Triangle;
 
@@ -249,7 +252,7 @@ public:
 	 * of a node, or a Selector, instead.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
-		meta=(PCG_Overridable, EditCondition="bOutputSelectionData", EditConditionHides, HideEditConditionToggle))
+		meta=(EditCondition="bOutputSelectionData", EditConditionHides, HideEditConditionToggle))
 	bool bOutputSelectionData = false;
 
 	/**
@@ -260,8 +263,7 @@ public:
 	 * pin into the next node's Selector instead. New nodes never have it.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
-		meta=(DisplayName="Pass Selection On In Builders (Legacy)", PCG_Overridable,
-			EditCondition="bLegacyBuilderSelectionHandoff", EditConditionHides, HideEditConditionToggle))
+		meta=(DisplayName="Pass Selection On In Builders (Legacy)", EditCondition="bLegacyBuilderSelectionHandoff", EditConditionHides, HideEditConditionToggle))
 	bool bLegacyBuilderSelectionHandoff = false;
 
 	/**
@@ -348,7 +350,7 @@ public:
 	 * a Selector wired and you want to pass the same elements on. Only shown on nodes that have a Selector input pin. The
 	 * Tag is added to the emitted Selector.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections",
 		meta=(DisplayName="Selected", EditCondition="bShowSelectedOutput", EditConditionHides, HideEditConditionToggle))
 	FPCGUtilsDynMeshSelectorOutputSettings SelectedOutput;
 
@@ -407,6 +409,14 @@ protected:
 
 	/** Emit mesh-independent companion data after immediate results and deferred Builders have been produced. */
 	virtual void EmitAdditionalOutputs(FPCGContext* Context) const {}
+
+	/**
+	 * The node's Optimizations header, for a node whose cost can explode with its input: return the node's own
+	 * FPCGUtilsDynMeshOptimizationSettings member (Category="Optimizations", ShowOnlyInnerProperties). The process base
+	 * then enforces the island vertex limit and, when the operation's SupportsIslandExecute allows, processes islands
+	 * in parallel. Null (the default): the node has no such settings and runs as before.
+	 */
+	virtual const struct FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const { return nullptr; }
 
 	/**
 	 * Folds this node's configuration into a deferred Builder decorator's cache identity. The default serializes

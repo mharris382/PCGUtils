@@ -57,12 +57,26 @@ protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };
 
+/**
+ * Deprecated 2026-12-11: hidden from the palette in favour of Selector | By Distance (PCGUtilsSelectors), which works
+ * on every domain. Saved nodes still load and run exactly as before; they are not upgraded automatically.
+ */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Proximity Range Selection Selector DynMesh Select"))
+	meta=(Keywords="Proximity Range Selection Selector DynMesh Select",
+		DeprecatedNode, DeprecationMessage="Use Selector | By Distance (any domain)."))
 class PCGUTILSDYNMESH_API UPCGDynMeshDistanceSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshSelectionSourceSettings
 {
 	GENERATED_BODY()
+
+public:
+	UPCGDynMeshDistanceSelectionFactoryProviderSettings()
+	{
+#if WITH_EDITORONLY_DATA
+		// Deprecated: Selector | By Distance replaces it in the palette.
+		bExposeToLibrary = false;
+#endif
+	}
 
 protected:
 	/** Tests any element type directly, so Selection Domain is meaningful here. */

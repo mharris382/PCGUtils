@@ -137,7 +137,10 @@ public:
 	 * the requested profile by one factor. Off by default. A Painter source refuses Builders. See
 	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	// Not exposed in the first Fab release (2026-12-12, too experimental): not shown and no override pins. The feature
+	// is intact: a node saved with Vertex Scale on keeps applying it, and C++ can still set it. To expose it again,
+	// restore UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable)).
+	UPROPERTY()
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
 	/**
@@ -160,29 +163,38 @@ public:
 	/** Opts in to per-endpoint Bevel Distance: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
 
+	/**
+	 * Bevel time grows much faster than the mesh, so a merged set of meshes is beveled one island at a time, in
+	 * parallel, and an island that is too large cancels the operation instead of locking the editor.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshOptimizationSettings Optimizations;
+
+	virtual const FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const override { return &Optimizations; }
+
 	/** Every new face the bevel made: the strips along the edges and the corner patches (region values 1 and 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Faces"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Bevel Faces"))
 	FPCGUtilsDynMeshSelectorOutputSettings BevelFacesOutput;
 
 	/**
 	 * The border of the bevel: the edges between the new faces and the rest, plus their open edges. Both rails together.
 	 * Houdini PolyBevel calls these edges the offset group.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Bevel Border"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Bevel Border"))
 	FPCGUtilsDynMeshSelectorOutputSettings BevelBorderOutput;
 
 	/**
 	 * The corner patches: the faces filling each vertex where three or more beveled edges meet, such as the triangles at
 	 * a box's corners (region value 2). Houdini PolyBevel's point fillet group.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Point Fillet"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Point Fillet"))
 	FPCGUtilsDynMeshSelectorOutputSettings PointFilletOutput;
 
 	/**
 	 * The strips along the beveled edges, including the faces that close a strip where it ends at a vertex with no other
 	 * beveled edge (region value 1). Houdini PolyBevel's edge fillet group.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Edge Fillet"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Edge Fillet"))
 	FPCGUtilsDynMeshSelectorOutputSettings EdgeFilletOutput;
 
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
@@ -206,6 +218,24 @@ protected:
 /** Uses the process base's default executor: all the work lives in the reusable operation. */
 class PCGUTILSDYNMESH_API FPCGBevelEdgesElement : public FPCGUtilsDynMeshProcessBaseElement
 {
+};
+
+/** What one Bevel Edges run would tell the user; summed over the islands of an input and logged once. */
+struct FPCGUtilsDynMeshBevelReport final : public FPCGUtilsDynMeshIslandReport
+{
+	/** Runs added up: 1 for a whole mesh, the number of islands processed otherwise. */
+	int32 Runs = 0;
+	int32 ZeroWeightEdges = 0;
+	int32 ShortEdges = 0;
+	int32 LengthTestedEdges = 0;
+	/** Runs whose mesh was left unchanged because no safe amount was found. */
+	int32 UnresolvedRuns = 0;
+	FString FailureReason;
+	int32 SkippedEdges = 0;
+	double MinimumEdgeLengthFactor = 0.0;
+	double BevelDistance = 0.0;
+	double MinimumBevelDistance = 0.0;
+	virtual void Merge(const FPCGUtilsDynMeshIslandReport& Other) override;
 };
 
 /**
@@ -235,6 +265,19 @@ public:
 
 	virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override;
+
+	/**
+	 * A bevel only touches the faces around its edges, so islands can be beveled apart. Not when something spans the
+	 * mesh: Whole Mesh overlap clamping (one amount for the whole selection), Vertex Scale (values addressed by the
+	 * input's vertex IDs), one shared PolyGroup for every result face, or a pass or inline transform (their pivots
+	 * come from the whole result).
+	 */
+	virtual void LogIslandReport(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshIslandReport& Report) const override;
+
+	virtual bool SupportsIslandExecute() const override
+	{
+		return !(bClampOverlap && ClampMode == EPCGUtilsDynMeshAmountClampMode::WholeMesh) && TopologyOptionsAllowIslands();
+	}
 
 protected:
 	virtual bool Apply(UE::Geometry::FDynamicMesh3& Mesh,

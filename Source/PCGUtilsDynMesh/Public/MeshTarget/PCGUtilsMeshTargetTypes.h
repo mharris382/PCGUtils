@@ -17,14 +17,14 @@ struct PCGUTILSDYNMESH_API FPCGUtilsSelectionBlendOptions
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", meta = (PCG_Overridable))
 	EPCGUtilsSelectionBlendMode Mode = EPCGUtilsSelectionBlendMode::Hard;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
 		meta = (ClampMin = "0.0", EditCondition = "Mode==EPCGUtilsSelectionBlendMode::Feathered", EditConditionHides, PCG_Overridable))
 	double FeatherDistance = 100.0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
 		meta = (ClampMin = "0.01", EditCondition = "Mode==EPCGUtilsSelectionBlendMode::Feathered", EditConditionHides, PCG_Overridable))
 	double FeatherSharpness = 1.0;
 };

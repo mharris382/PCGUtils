@@ -1,6 +1,6 @@
 // Copyright Max Harris
 
-#include "Elements/Selections/PCGDynMeshExpandContractSelection.h"
+#include "DynMesh/PCGDynMeshExpandContractSelection.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
@@ -72,13 +72,54 @@ namespace
 		}
 	}
 
+	/** The element IDs of Selection, in ElementType. False when the selection cannot be read in that type. */
+	bool ToElementIDs(const UE::Geometry::FDynamicMesh3& Mesh, const UE::Geometry::FGeometrySelection& Selection,
+		EGeometryScriptIndexType IndexType, TArray<int32>& OutIDs)
+	{
+		OutIDs.Reset();
+		if (Selection.IsEmpty())
+		{
+			return true;
+		}
+		FGeometryScriptMeshSelection ScriptSelection;
+		ScriptSelection.SetSelection(Selection);
+		return ScriptSelection.ConvertToMeshIndexArray(Mesh, OutIDs, IndexType) == IndexType;
+	}
+
+	/** One Geometry Script expand / contract of Iterations steps, read back in the incoming element type. */
+	bool ExpandContractOnce(UDynamicMesh* DynamicMesh, const UE::Geometry::FDynamicMesh3& Mesh,
+		const UE::Geometry::FGeometrySelection& IncomingSelection, int32 Iterations, bool bContract,
+		bool bOnlyExpandToFaceNeighbours, EGeometryScriptIndexType IndexType, TArray<int32>& OutIDs)
+	{
+		FGeometryScriptMeshSelection ScriptSelection;
+		ScriptSelection.SetSelection(IncomingSelection);
+		FGeometryScriptMeshSelection ScriptResult;
+		UGeometryScriptLibrary_MeshSelectionFunctions::ExpandContractMeshSelection(
+			DynamicMesh, ScriptSelection, ScriptResult, Iterations, bContract, bOnlyExpandToFaceNeighbours);
+		OutIDs.Reset();
+		return ScriptResult.IsEmpty() || ScriptResult.ConvertToMeshIndexArray(Mesh, OutIDs, IndexType) == IndexType;
+	}
+
+	void IDsToSelection(const UE::Geometry::FDynamicMesh3& Mesh, UE::Geometry::EGeometryElementType ElementType,
+		TConstArrayView<int32> IDs, UE::Geometry::FGeometrySelection& OutSelection)
+	{
+		OutSelection = UE::Geometry::FGeometrySelection();
+		OutSelection.InitializeTypes(ElementType, UE::Geometry::EGeometryTopologyType::Triangle);
+		for (const int32 ID : IDs)
+		{
+			AddElementToSelection(Mesh, ElementType, ID, OutSelection);
+		}
+	}
+
+	/**
+	 * Expands or contracts IncomingSelection by Iterations steps. With Random, each step is one Geometry Script step
+	 * whose changes (the elements it adds, or removes) are cut down to a random pick before the next step starts.
+	 */
 	bool ExpandContractSelection(
 		const UPCGDynamicMeshData* MeshData,
 		const UE::Geometry::FGeometrySelection& IncomingSelection,
-		int32 Iterations,
-		bool bContract,
-		bool bOnlyExpandToFaceNeighbours,
-		UE::Geometry::FGeometrySelection& OutSelection)
+		const UPCGDynMeshExpandContractSelectionFactoryData& Factory,
+		TArray<int32>& OutIDs)
 	{
 		const UDynamicMesh* DynamicMesh = MeshData ? MeshData->GetDynamicMesh() : nullptr;
 		const UE::Geometry::FDynamicMesh3* Mesh = DynamicMesh ? DynamicMesh->GetMeshPtr() : nullptr;
@@ -89,30 +130,63 @@ namespace
 			return false;
 		}
 
-		if (IncomingSelection.IsEmpty() || Iterations <= 0)
+		UDynamicMesh* MutableMesh = const_cast<UDynamicMesh*>(DynamicMesh);
+		if (IncomingSelection.IsEmpty() || Factory.Iterations <= 0)
 		{
-			OutSelection = IncomingSelection;
-			return true;
+			return ToElementIDs(*Mesh, IncomingSelection, IndexType, OutIDs);
+		}
+		if (!Factory.bRandom)
+		{
+			return ExpandContractOnce(MutableMesh, *Mesh, IncomingSelection, Factory.Iterations, Factory.bContract,
+				Factory.bOnlyExpandToFaceNeighbours, IndexType, OutIDs);
 		}
 
-		FGeometryScriptMeshSelection ScriptSelection;
-		ScriptSelection.SetSelection(IncomingSelection);
-		FGeometryScriptMeshSelection ScriptResult;
-		UGeometryScriptLibrary_MeshSelectionFunctions::ExpandContractMeshSelection(
-			const_cast<UDynamicMesh*>(DynamicMesh), ScriptSelection, ScriptResult,
-			Iterations, bContract, bOnlyExpandToFaceNeighbours);
-
-		TArray<int32> ResultIDs;
-		if (ScriptResult.ConvertToMeshIndexArray(*Mesh, ResultIDs, IndexType) != IndexType)
+		TArray<int32> CurrentIDs;
+		if (!ToElementIDs(*Mesh, IncomingSelection, IndexType, CurrentIDs))
 		{
 			return false;
 		}
-
-		OutSelection.InitializeTypes(IncomingSelection.ElementType, UE::Geometry::EGeometryTopologyType::Triangle);
-		for (const int32 ResultID : ResultIDs)
+		UE::Geometry::FGeometrySelection Current = IncomingSelection;
+		for (int32 Step = 0; Step < Factory.Iterations && !Current.IsEmpty(); ++Step)
 		{
-			AddElementToSelection(*Mesh, IncomingSelection.ElementType, ResultID, OutSelection);
+			TArray<int32> NextIDs;
+			if (!ExpandContractOnce(MutableMesh, *Mesh, Current, 1, Factory.bContract,
+				Factory.bOnlyExpandToFaceNeighbours, IndexType, NextIDs))
+			{
+				return false;
+			}
+
+			const TSet<int32> CurrentSet(CurrentIDs);
+			const TSet<int32> NextSet(NextIDs);
+			TArray<int32> Changed;
+			for (const int32 ID : Factory.bContract ? CurrentIDs : NextIDs)
+			{
+				if (!(Factory.bContract ? NextSet : CurrentSet).Contains(ID))
+				{
+					Changed.AddUnique(ID);
+				}
+			}
+			if (Changed.IsEmpty())
+			{
+				break;
+			}
+
+			PCGUtilsRandomSubset::Pick(Factory.Random, Step, Changed);
+			if (Factory.bContract)
+			{
+				const TSet<int32> Removed(Changed);
+				CurrentIDs.RemoveAll([&Removed](int32 ID) { return Removed.Contains(ID); });
+			}
+			else
+			{
+				for (const int32 ID : Changed)
+				{
+					CurrentIDs.AddUnique(ID);
+				}
+			}
+			IDsToSelection(*Mesh, IncomingSelection.ElementType, CurrentIDs, Current);
 		}
+		OutIDs = MoveTemp(CurrentIDs);
 		return true;
 	}
 
@@ -162,20 +236,8 @@ namespace
 				for (const int32 ID : Mesh.TriangleIndicesItr()) { AddIfSelected(ID); }
 			}
 
-			UE::Geometry::FGeometrySelection ResultSelection;
-			if (!ExpandContractSelection(
-				InSelectionContext.MeshData, SeedSelection, Factory->Iterations,
-				Factory->bContract, Factory->bOnlyExpandToFaceNeighbours, ResultSelection))
-			{
-				return false;
-			}
-
-			FGeometryScriptMeshSelection ScriptResult;
-			ScriptResult.SetSelection(ResultSelection);
-			EGeometryScriptIndexType IndexType = EGeometryScriptIndexType::Any;
 			TArray<int32> ResultIDs;
-			if (!GetIndexType(InSelectionContext.Domain.ElementType, IndexType) ||
-				ScriptResult.ConvertToMeshIndexArray(Mesh, ResultIDs, IndexType) != IndexType)
+			if (!ExpandContractSelection(InSelectionContext.MeshData, SeedSelection, *Factory, ResultIDs))
 			{
 				return false;
 			}
@@ -205,15 +267,18 @@ FText UPCGDynMeshExpandContractSelectionSettings::GetUndecoratedNodeTitle() cons
 FText UPCGDynMeshExpandContractSelectionSettings::GetNodeTooltipText() const
 {
 	return bContract
-		? LOCTEXT("ContractTooltip", "Shrinks an incoming DynMesh selection by removing connected boundary elements for each iteration.")
-		: LOCTEXT("ExpandTooltip", "Grows an incoming DynMesh selection to connected neighbouring elements for each iteration.");
+		? LOCTEXT("ContractTooltip", "Shrinks an incoming DynMesh selection by removing connected boundary elements for each iteration. Selection Domain sets the element type it works in (the input is converted to it); Random removes only a random share each step.")
+		: LOCTEXT("ExpandTooltip", "Grows an incoming DynMesh selection to connected neighbouring elements for each iteration. Selection Domain sets the element type it works in (the input is converted to it); Random adds only a random share each step.");
 }
 
 EPCGChangeType UPCGDynMeshExpandContractSelectionSettings::GetChangeTypeForProperty(
 	FPropertyChangedEvent& PropertyChangedEvent) const
 {
 	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
-	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExpandContractSelectionSettings, bContract))
+	// The compact title is Expand or Contract, plus the Selection Domain glyph.
+	const FName Name = PropertyChangedEvent.GetMemberPropertyName();
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExpandContractSelectionSettings, bContract) ||
+		Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExpandContractSelectionSettings, SelectionDomain))
 	{
 		ChangeType |= EPCGChangeType::Cosmetic;
 	}
@@ -278,6 +343,12 @@ void UPCGDynMeshExpandContractSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, 
 		Ar << bIsContract;
 		Ar << bFaceNeighboursOnly;
 		Ar << ChildCrc;
+		bool bLocalRandom = bRandom;
+		Ar << bLocalRandom;
+		if (bRandom)
+		{
+			PCGUtilsRandomSubset::AddToCrc(Ar, Random);
+		}
 	}
 }
 
@@ -290,6 +361,10 @@ UPCGDynMeshExpandContractSelectionSettings::CreateDecoratorFactory(
 	{
 		return nullptr;
 	}
+	if (bRandom && !PCGUtilsRandomSubset::Validate(InContext, bContract ? TEXT("Select | Contract") : TEXT("Select | Expand"), Random))
+	{
+		return nullptr;
+	}
 	UPCGDynMeshExpandContractSelectionFactoryData* Factory =
 		PCGUtilsAsyncObjects::NewObject<UPCGDynMeshExpandContractSelectionFactoryData>(InContext);
 	Factory->Priority = Priority;
@@ -297,6 +372,8 @@ UPCGDynMeshExpandContractSelectionSettings::CreateDecoratorFactory(
 	Factory->Iterations = Iterations;
 	Factory->bContract = bContract;
 	Factory->bOnlyExpandToFaceNeighbours = bOnlyExpandToFaceNeighbours;
+	Factory->bRandom = bRandom;
+	Factory->Random = Random;
 	return Factory;
 }
 

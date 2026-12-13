@@ -46,6 +46,7 @@ APCGActorBase::APCGActorBase()
     PCGComponent->GenerationRadii = Settings->DefaultGenerationRadii;
     
 	BakeSettings.BakedAssetSavePath = Settings->DefaultAssetSavePath;
+	BakeSettings.SaveFolderMode = Settings->DefaultBakeFolderMode;
 	BakedAssetSavePath = Settings->DefaultAssetSavePath;
 }
 
@@ -58,6 +59,8 @@ void APCGActorBase::PostLoad()
 		BakeSettings.BakedAssetSaveName = BakedAssetSaveName;
 		BakeSettings.BakedAssetSavePath = BakedAssetSavePath;
 		BakeSettings.BakedAssetGroupLabel = BakedAssetGroupLabel;
+		// These actors predate Save Folder Mode and always baked to Baked Asset Save Path.
+		BakeSettings.SaveFolderMode = EPCGUtilsBakeFolderMode::GlobalFolder;
 		BakeSettings.PreBakeGraph = PreBakeGraph;
 		BakeSettings.PostBakeGraph = PostBakeGraph;
 		bBakeSettingsMigrated = true;
@@ -83,7 +86,7 @@ void APCGActorBase::OnConstruction(const FTransform& Transform)
     Super::OnConstruction(Transform);
     BoundsBox->ShapeColor = GetBoxEditorColor();
     ApplyBoundsToBox();
-	BakeSettings.BakedAssetSaveName = BakeSettings.BakedAssetGroupLabel + TEXT("_") + GetActorGuid().ToString();
+	BakeSettings.BakedAssetSaveName = BakeSettings.WithGroupLabel(GetActorGuid().ToString());
 #endif
 }
 

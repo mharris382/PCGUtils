@@ -33,6 +33,16 @@ namespace
 		 */
 		mutable TMap<int32, int32> CarriedValueVertex;
 
+		/**
+		 * Islands can be extruded apart, except along one Average Face Normal for the entire selection: that direction
+		 * is the average over every selected face of the mesh.
+		 */
+		virtual bool SupportsIslandExecute() const override
+		{
+			return TopologyOptionsAllowIslands() && !(ExtrudeDirection == EPCGUtilsDynMeshExtrudeDirection::AverageFaceNormal &&
+				Options.AreaMode == EGeometryScriptPolyOperationArea::EntireSelection);
+		}
+
 		virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 			FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override
 		{

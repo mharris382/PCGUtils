@@ -47,7 +47,8 @@ public:
 	 * selectors that can test more than one element type; see the node documentation for which ones each supports.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, DisplayName="Selection Domain", EditCondition="bShowSelectionDomain", EditConditionHides))
+		meta=(PCG_Overridable, DisplayName="Selection Domain", EditCondition="bShowSelectionDomain", EditConditionHides,
+			AutomaticDomain="Dynamic", AutomaticDomainTooltip="Auto: the element type is decided when the graph runs. This selector tests the element type of whatever consumes it: vertices for a vertex consumer, edges for Bevel Edges, triangles for Extrude."))
 	EPCGUtilsDynMeshSelectorDomain SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Auto;
 
 	/** Set from ExposesSelectionDomain(); hides Selection Domain on selectors that only have one meaningful domain. */

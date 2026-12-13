@@ -33,14 +33,6 @@
             ]
         },
         {
-            "Name": "PCGUtilsModifiers",
-            "Type": "Runtime",
-            "LoadingPhase": "PreDefault",
-            "PlatformAllowList": [
-                "Win64"
-            ]
-        },
-        {
             "Name": "PCGUtilsEditor",
             "Type": "UncookedOnly",
             "LoadingPhase": "PostEngineInit",
@@ -50,6 +42,14 @@
         },
         {
             "Name": "PCGUtilsDynMesh",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGUtilsModifiers",
             "Type": "Runtime",
             "LoadingPhase": "PreDefault",
             "PlatformAllowList": [

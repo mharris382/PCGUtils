@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/PCGBakeSettings.h"
 #include "PCGSettings.h"
 #include "PCGElement.h"
 #include "PCGUtilsSettingsCategories.h"
@@ -10,7 +11,10 @@
 
 class AActor;
 
-/** Where Write Save Parameters takes the base asset name and folder from. */
+/**
+ * Saved-value only (2026-12-12): replaced by Check Actor Bake Settings and Require Actor Bake Settings. Kept so nodes
+ * saved with it load; see UPCGGetActorBakeSaveParametersSettings::ApplyBakeSettingsLoadDefaults.
+ */
 UENUM()
 enum class EPCGUtilsSaveParametersSource : uint8
 {
@@ -25,13 +29,15 @@ enum class EPCGUtilsSaveParametersSource : uint8
 /**
  * Works out the asset name, folder and soft reference a baked asset is saved under, without saving or loading it.
  *
- * Two palette entries share this class:
- *  - Param | Write Save Parameters: one typeless In/Out pair. Each input is output with AssetName, AssetPath and
- *    Asset added to its @Data, everything else on it preserved. Pins take the type of whatever is connected.
- *  - Param | Get Actor Bake Save Parameters: no input; one Attribute Set read from the actor's BakeSettings.
+ * One palette entry, Param | Write Save Parameters: one typeless In/Out pair. Each input is output with AssetName,
+ * AssetPath and Asset added to its @Data, everything else on it preserved. Pins take the type of whatever is
+ * connected. (Param | Get Actor Bake Save Parameters, the no-input form of this class, was withdrawn from the palette
+ * on 2026-12-12: Get Actor Property on BakeSettings wired into this node's Bake Settings does the same in the open.
+ * Nodes already in graphs keep working.)
  *
- * The base name and folder come from a BakeSettings property (FPCGUtilsBakeSettings, found by reflection on any
- * actor class) or from the node's fallback settings, chosen by Save Parameters Source.
+ * The base name and folder come from Bake Settings (FPCGUtilsBakeSettings): the source actor's BakeSettings property
+ * when Check Actor Bake Settings is on and the actor has one (found by reflection on any actor class), otherwise this
+ * node's own Bake Settings.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), meta=(Keywords="Bake Settings Save Name Path Asset Label Write Get Actor Parameters"))
 class PCGUTILS_API UPCGGetActorBakeSaveParametersSettings : public UPCGSettings
@@ -69,6 +75,17 @@ public:
 	 */
 	void ApplyLegacyLoadDefaults();
 
+	/**
+	 * What a node saved before FPCGUtilsCustomVersion::BakeSettingsLocalFolderAndNoGroup must keep doing: Save
+	 * Parameters Source becomes Check / Require Actor Bake Settings, and Default Save Path becomes this node's Bake
+	 * Settings in Global Folder mode (those nodes never used a folder beside the level). PostLoad applies it; public
+	 * for tests.
+	 */
+	void ApplyBakeSettingsLoadDefaults();
+
+	/** The withdrawn no-input form that requires the actor's bake settings (Get Actor Bake Save Parameters). */
+	bool IsActorOnlyForm() const { return !bUseInputData && bCheckActorBakeSettings && bRequireActorBakeSettings; }
+
 	/** Take data on In: one output per input dataset. Disabled: no data input, one Attribute Set. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
 	bool bUseInputData = false;
@@ -99,28 +116,52 @@ public:
 	FName SourceActorAttributeName = TEXT("ActorReference");
 
 	/**
-	 * Where the base name and folder come from. Bake Settings, Else Node: the source actor's BakeSettings when it has
-	 * that property, otherwise the node's Default Save Path and Default Base Name (a plain PCG component in a level
-	 * works). Node Settings: always the node's. Bake Settings Required: error when the actor or property is missing.
+	 * Look for a BakeSettings property (FPCGUtilsBakeSettings) on the source actor and use it. When the actor has
+	 * none, the node warns and uses its own Bake Settings below (Require Actor Bake Settings, under Advanced, makes
+	 * that an error). Off: always use this node's Bake Settings, which is where Get Actor Property on any bake
+	 * settings property can be wired in.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bCheckActorBakeSettings = true;
+
+	/**
+	 * Used when Check Actor Bake Settings is off, or the actor has no BakeSettings. Save Folder Mode picks a
+	 * _Generated folder beside the level (Local Folder, the default, as Modeling Mode saves its meshes) or one
+	 * project folder (Global Folder: Baked Asset Save Path, else Project Settings > PCGUtils > Default Asset Save
+	 * Path). Group Label, when set, starts the name. Baked Asset Save Name, when set (by an override pin), is the
+	 * base name as it is; otherwise Base Name below is used. The bake graphs are not used by this node.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="!bCheckActorBakeSettings"))
+	FPCGUtilsBakeSettings BakeSettings;
+
+	/**
+	 * Base asset name used with this node's Bake Settings when their Baked Asset Save Name is empty. Empty derives
+	 * one per source: {ActorLabel}_{GraphName}_{Id}, where Id is 8 hex digits hashed from the actor's GUID (its path
+	 * outside the editor) and the PCG component's name, so two actors, or two components on one actor, never share a
+	 * name by default. Characters other than letters, digits, '_' and '-' become '_'.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Base Name"))
+	FString DefaultBaseName;
+
+	/**
+	 * Number inputs that would get the same asset name: when two or more inputs resolve to the same name in the same
+	 * folder (no label, or the same label), _1, _2, _3... is appended to each, in input order. Inputs with a name of
+	 * their own are left alone. Off: such inputs share one name, and a save node downstream overwrites.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bUseInputData", EditConditionHides))
+	bool bAppendNumber = false;
+
+	/** With Check Actor Bake Settings: a source actor without a BakeSettings property is an error instead of a warning, and nothing is written for that input. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable, EditCondition="bCheckActorBakeSettings"))
+	bool bRequireActorBakeSettings = false;
+
+	/** Saved value only: replaced by Check Actor Bake Settings and Require Actor Bake Settings. Not shown, no override pin. */
+	UPROPERTY()
 	EPCGUtilsSaveParametersSource SaveParametersSource = EPCGUtilsSaveParametersSource::PreferBakeSettings;
 
-	/**
-	 * Folder used when no BakeSettings are used: a long package path such as /Game/Baked. Empty uses Project
-	 * Settings > PCGUtils > Default Asset Save Path (/Game/_Generated by default).
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="SaveParametersSource != EPCGUtilsSaveParametersSource::RequireBakeSettings", EditConditionHides))
+	/** Saved value only: moved into Bake Settings (Baked Asset Save Path) on load. Not shown, no override pin. */
+	UPROPERTY()
 	FString DefaultSavePath;
-
-	/**
-	 * Base asset name used when no BakeSettings are used. Empty derives one per source: {ActorLabel}_{GraphName}_{Id},
-	 * where Id is 8 hex digits hashed from the actor's GUID (its path outside the editor) and the PCG component's
-	 * name, so two actors, or two components on one actor, never share a name by default. Characters other than
-	 * letters, digits, '_' and '-' become '_'.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="SaveParametersSource != EPCGUtilsSaveParametersSource::RequireBakeSettings", EditConditionHides))
-	FString DefaultBaseName;
 
 	/**
 	 * Optional String appended verbatim to the base name, after any per-input @Data label. Include an underscore

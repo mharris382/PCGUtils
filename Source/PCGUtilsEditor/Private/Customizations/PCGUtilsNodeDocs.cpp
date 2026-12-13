@@ -2,6 +2,8 @@
 
 #include "Customizations/PCGUtilsNodeDocs.h"
 
+#include "Customizations/PCGUtilsCategoryOrder.h"
+
 #include "DetailCategoryBuilder.h"
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
@@ -70,6 +72,7 @@ namespace PCGUtilsNodeDocs
 		{
 			static const TMap<FString, FString> Pages = {
 				{TEXT("/Script/PCGUtilsDynMesh"), TEXT("PCGUtilsDynMesh.md")},
+				{TEXT("/Script/PCGUtilsModifiers"), TEXT("PCGUtilsComponentModifiers.md")},
 				{TEXT("/Script/PCGUtilsFracture"), TEXT("PCGUtilsFracture.md")},
 				{TEXT("/Script/PCGUtilsPainter"), TEXT("PCGUtilsPainter.md")},
 				{TEXT("/Script/PCGUtilsSelectors"), TEXT("PCGUtilsSelectors.md")},
@@ -86,6 +89,11 @@ namespace PCGUtilsNodeDocs
 			virtual void CustomizeDetails(IDetailLayoutBuilder& DetailBuilder) override
 			{
 				const UClass* Class = DetailBuilder.GetBaseClass();
+				// This is the one customization every PCGUtils node gets, so the shared header order is applied here.
+				if (IsPCGUtilsNode(Class))
+				{
+					PCGUtilsCategoryOrder::Apply(DetailBuilder);
+				}
 				const FString URL = GetDocumentationURL(Class);
 				if (URL.IsEmpty())
 				{

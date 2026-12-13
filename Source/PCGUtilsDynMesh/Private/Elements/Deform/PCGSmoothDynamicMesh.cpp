@@ -332,7 +332,7 @@ bool FPCGUtilsDynMeshSmoothOperation::Execute(
 				BlendWeight[VertexID] *= FMath::Clamp(AttributeValue, 0.0f, 1.0f);
 			}
 		}
-		else
+		else if (Invocation.LogsSharedMessages())
 		{
 			// Safer default: fall back to behaving as if the attribute toggle were off, rather than
 			// silently locking the whole mesh, so a missing/misnamed attribute cannot be mistaken for a

@@ -41,6 +41,24 @@ public:
 		meta=(PCG_Overridable, DisplayName="Representation"))
 	EPCGUtilsDynMeshSelectionOperationMode OperationMode = EPCGUtilsDynMeshSelectionOperationMode::Selection;
 
+	/**
+	 * Element type this decorator works in. Auto (default) works in the consumer's element type (as a Selection, the
+	 * incoming Selection's type). Vertices, Edges or Triangles work in that type whatever the input is: the input is
+	 * converted to it first (Allow Partial Inclusion says how), the decorator runs, and its result is converted to the
+	 * consumer's type. Expand on Edges grows along edges even when a triangle selection comes in and a triangle
+	 * consumer reads the result. As a Selection, a fixed type is also the output Selection's type.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, DisplayName="Selection Domain", EditCondition="bShowSelectionDomain", EditConditionHides,
+			AutomaticDomain="Dynamic", AutomaticDomainTooltip="Auto: the element type is decided when the graph runs. As a Selector, this works in the element type of whatever consumes it; as a Selection, in the element type of the incoming Selection."))
+	EPCGUtilsDynMeshSelectorDomain SelectionDomain = EPCGUtilsDynMeshSelectorDomain::Auto;
+
+	/** Set from ExposesSelectionDomain(); hides Selection Domain on decorators that have one intrinsic element type. */
+	UPROPERTY(Transient)
+	bool bShowSelectionDomain = true;
+
+	virtual void PostInitProperties() override;
+
 	virtual FName GetMainOutputPin() const override;
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
@@ -54,9 +72,23 @@ public:
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
 	virtual bool GroupPreconfiguredSettings() const override { return false; }
 	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
+
+	/** A fixed Selection Domain shows its glyph after the title (Auto shows none: the consumer decides). */
+	virtual FString GetNodeTitleDomainGlyph() const override;
+	virtual bool IsNodeTitleDecorationProperty(const FName& InPropertyName) const override;
 #endif
 
 protected:
+	/** Whether Selection Domain is shown. False for a decorator whose output has one intrinsic element type. */
+	virtual bool ExposesSelectionDomain() const { return true; }
+
+	/**
+	 * CreateDecoratorFactory, then the settings every decorator shares: Selection Domain (checked against what the
+	 * decorator can work in, with an error naming the domain when it cannot).
+	 */
+	UPCGUtilsDynMeshSelectionFactoryData* CreateConfiguredDecorator(
+		FPCGContext* InContext, const UPCGUtilsDynMeshSelectionFactoryData* ChildSelector) const;
+
 #if WITH_EDITOR
 	/** Centralized palette formatting for one canonical operation name in both public representations. */
 	static TArray<FPCGPreConfiguredSettingsInfo> MakeRepresentationPresets(

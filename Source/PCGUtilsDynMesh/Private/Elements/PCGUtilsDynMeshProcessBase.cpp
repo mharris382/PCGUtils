@@ -1,5 +1,7 @@
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 
+#include "Data/PCGUtilsDynMeshData.h"
+
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "PCGUtilsDynMesh.h"
@@ -341,6 +343,9 @@ void UPCGUtilsDynMeshProcessBaseSettings::EmitSelectorOutputs(FPCGContext* Conte
 		Selector->Rule = Output.Rule;
 		Selector->SourceNode = SourceNode;
 		Selector->OutputLabel = Output.PinLabel;
+		// A domain chosen on the output's row fixes the Selector to that element type; Auto leaves it to the consumer, so
+		// the rule is read in the consumer's type as before.
+		if (Output.Settings) { Selector->SelectionDomain = Output.Settings->Domain; }
 		for (const UPCGData* Target : Targets) { Selector->BoundTargets.Add(Target); }
 		FPCGTaggedData& Emitted = Context->OutputData.TaggedData.Emplace_GetRef();
 		Emitted.Data = Selector;
@@ -409,6 +414,20 @@ FText UPCGUtilsDynMeshProcessBaseSettings::GetBuilderInputRejectionReason() cons
 TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshProcessBaseSettings::CreateResolvedProcessOperation(FPCGContext* InContext) const
 {
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation = CreateProcessOperation(InContext);
+	if (const FPCGUtilsDynMeshOptimizationSettings* Optimizations = Operation ? GetOptimizationSettings() : nullptr)
+	{
+		// The operation was made just now and nothing else holds it yet.
+		FPCGUtilsDynMeshIslandOptions& Options = const_cast<FPCGUtilsDynMeshProcessOperation*>(Operation.Get())->IslandOptions;
+		Options.bEnabled = true;
+		Options.bProcessIslandsInParallel = Optimizations->bProcessIslandsInParallel;
+		Options.bEnforceMaxVertexLimit = Optimizations->bEnforceMaxVertexLimit;
+		Options.IslandMaxVertexLimit = Optimizations->IslandMaxVertexLimit;
+#if WITH_EDITOR
+		Options.NodeLabel = GetDefaultNodeTitle().ToString();
+#else
+		Options.NodeLabel = GetClass()->GetName();
+#endif
+	}
 	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
 	if (!Operation || !VertexScaleModifier)
 	{
@@ -1055,7 +1074,8 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		// still the input, modified: it starts from the input's metadata (every domain, @Data included) and target
 		// actor, and only the mesh is replaced. A bare new data here silently drops every attribute upstream nodes
 		// wrote, for every process node at once.
-		UPCGDynamicMeshData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshData>(Context);
+		// PCGUtils DynMesh data: a DynMesh to every node, plus the records the next PCGUtils node can reuse.
+		UPCGDynamicMeshData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshData>(Context);
 		OutputData->InitializeFromData(SourceData);
 		OutputData->Initialize(UE::Geometry::FDynamicMesh3(*SourceMesh), MoveTemp(Materials));
 
@@ -1125,7 +1145,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 			Invocation.InputIndex = Slot.InvocationInputIndex;
 			Invocation.InputCount = ConcreteInputCount;
 
-			Slot.bProcessed = Operation->Execute(Invocation, Slot.Outcome);
+			Slot.bProcessed = Operation->ExecuteOnIslands(Invocation, Slot.Outcome);
 		});
 	}
 	else

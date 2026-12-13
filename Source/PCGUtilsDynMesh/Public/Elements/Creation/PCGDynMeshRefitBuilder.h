@@ -7,17 +7,18 @@
 #include "Details/PCGUtilsFittingDetails.h"
 #include "PCGDynMeshRefitBuilder.generated.h"
 
-/** What Builder | Refit fits the finished result to. */
-UENUM(BlueprintType)
+/**
+ * Saved Target Mode of a Builder | Refit. No longer a setting (2026-12-12): a Builder connected to Target is the
+ * target, and with nothing connected the seed is. Kept so a node saved as Incoming Axes keeps measuring that way.
+ */
+UENUM()
 enum class EPCGUtilsRefitTarget : uint8
 {
-	/** The incoming fitting target: the seed's bounds, or the target a Builder | Retarget around this node set. */
-	Seed UMETA(DisplayName = "Seed"),
-	/** The geometry bounds of the Builder connected to Target, measured in that Builder's own frame. */
-	TargetBuilder UMETA(DisplayName = "Target Builder"),
-	/** The geometry bounds of the Builder connected to Target, measured along the incoming axes (for example the
-	 * seed's up). */
-	TargetBuilderIncomingAxes UMETA(DisplayName = "Target Builder (Incoming Axes)")
+	Seed,
+	/** The Target Builder's bounds measured in that Builder's own frame. What every node does now. */
+	TargetBuilder,
+	/** The Target Builder's bounds measured along the incoming axes (for example the seed's up). */
+	TargetBuilderIncomingAxes
 };
 
 UCLASS()
@@ -70,23 +71,20 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	virtual FText GetNodeTooltipText() const override
 	{
 		return NSLOCTEXT("BuilderRefit", "Tip",
-		                 "Changes only the ticked fitting settings of the completed Builder, fitted as one object. With "
+		                 "Changes only the ticked fitting settings of the completed Builder, fitted as one object. It "
+		                 "fits to the Builder connected to Target, or to the seed when nothing is connected. With "
 		                 "nothing ticked the Builder is unchanged. Whole-object operation; active selections travel with "
 		                 "the geometry.");
 	}
-	/** Target Mode adds or removes the Target pin. */
-	using Super::GetChangeTypeForProperty;
-	virtual EPCGChangeType GetChangeTypeForProperty(const FName &InPropertyName) const override;
 #endif
 
 	/**
-	 * What the result is refitted to. Seed: the seed's own bounds (or the target a Builder | Retarget around this node
-	 * set); no Target pin. Target Builder: the bounds of the Builder connected to Target, which is never included in
-	 * the output, measured in that Builder's own frame. Target Builder (Incoming Axes): the same bounds measured along
-	 * the incoming axes. With nothing connected to Target, both Target Builder modes use the seed.
+	 * Not a setting any more (2026-12-12), not shown and not overridable. The target is whatever is connected to the
+	 * Target pin, measured in that Builder's own frame; with nothing connected it is the seed's bounds (or the target
+	 * a Builder | Retarget around this node set). Only a node saved as Target Builder (Incoming Axes) still reads
+	 * this, and keeps measuring along the incoming axes.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
-	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
+	UPROPERTY()
 	EPCGUtilsRefitTarget TargetMode = EPCGUtilsRefitTarget::Seed;
 
 	/**
@@ -144,10 +142,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	          meta = (PCG_Overridable, EditCondition = "bOverridePaddingMax"))
 	FVector PaddingMax = FVector::ZeroVector;
 
-	/** Reorients the fitting axes while keeping the target volume. Padding uses target axes; fitting uses the remapped
-	 * axes. The result turns with them only when Align To Target Frame is on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
-	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
+	/**
+	 * Removed from the node (2026-12-12): not shown and not overridable. A Refit saved with an axis order or rotation
+	 * construction keeps applying it, so that graph keeps its result.
+	 */
+	UPROPERTY()
 	FPCGUtilsFittingOrientation Orientation;
 
 	/**
@@ -165,22 +164,18 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	UPROPERTY()
 	FPCGUtilsFittingDetails Fitting;
 
-	/** Reorders the reference frame without changing its physical volume before reevaluating the source recipe. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
-	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
+	/**
+	 * Builder | Retarget's old Target settings, removed from the node (2026-12-12): not shown and not overridable. The
+	 * Builder connected to Target is the target, measured in its own frame, with no padding and no reorientation. A
+	 * Retarget saved with other values keeps applying them, so that graph keeps its result.
+	 */
+	UPROPERTY()
 	FPCGUtilsFittingOrientation TargetOrientation;
-	/** Insets the target minimum in its original axes before orientation. Positive is inward, negative outward. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
-	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
+	UPROPERTY()
 	FVector TargetPaddingMin = FVector::ZeroVector;
-	/** Insets the target maximum in its original axes before orientation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
-	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
+	UPROPERTY()
 	FVector TargetPaddingMax = FVector::ZeroVector;
-	/** Measure Target in its own rigid Builder frame. Disable to keep incoming target axes (for example parent up).
-	 * Builder | Retarget only; Builder | Refit chooses this with Target Mode. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Target",
-	          meta = (PCG_Overridable, EditCondition = "bRetarget", EditConditionHides))
+	UPROPERTY()
 	bool bUseTargetFrame = true;
 	UPROPERTY() bool bRetarget = false;
 
@@ -197,15 +192,10 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	/**
 	 * Override pin labels the Refit had before 2026-12-11 that no longer match a setting, with the label each now has.
 	 * The Justify From/To members were under Fitting, so their clash-resolved labels carried a "Fitting/" prefix. Every
-	 * other old override label (Scale To Fit members, bDoJustify*, PaddingMin, PaddingMax, LocalTransform, Orientation,
-	 * Target settings) is unchanged.
+	 * other old override label still offered (Scale To Fit members, bDoJustify*, PaddingMin, PaddingMax,
+	 * LocalTransform) is unchanged. Orientation and the Target settings have no override pin since 2026-12-12.
 	 */
 	static TConstArrayView<TPair<FName, FName>> GetLegacyOverridePinRenames();
-	/** Whether this node shows and reads the Target pin. */
-	bool UsesTargetPin() const
-	{
-		return bRetarget || TargetMode != EPCGUtilsRefitTarget::Seed;
-	}
 	virtual FName GetMainOutputPin() const override
 	{
 		return TEXT("Builder");
@@ -252,9 +242,10 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRetargetBuilderSettings : public UPCGDynMes
 	virtual FText GetNodeTooltipText() const override
 	{
 		return NSLOCTEXT("BuilderRefit", "RetargetTip",
-		                 "Reevaluates the source recipe against the optional Target Builder's geometry bounds. Source "
-		                 "leaf fitting is retained. Target is evaluated in the incoming context and is not included in "
-		                 "the output. Original seed attributes remain available.");
+		                 "Reevaluates the source recipe against the geometry bounds of the Builder connected to Target. "
+		                 "Source leaf fitting is retained. Target is evaluated in the incoming context and is not "
+		                 "included in the output. With nothing connected to Target the source is unchanged. Original "
+		                 "seed attributes remain available.");
 	}
 #endif
 };

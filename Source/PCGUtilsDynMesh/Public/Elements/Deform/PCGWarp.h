@@ -143,7 +143,7 @@ public:
 		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
 	bool bScaleStrengthByPointDensity = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
 		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
 	FPCGUtilsSelectionBlendOptions SelectionBlend;
 

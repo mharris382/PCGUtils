@@ -895,7 +895,7 @@ out.
   - **None**: attribute defaults; properties from the nearest In cell.
   An In set with no cells has nothing to take values from, so Union outputs it unchanged with a warning.
 - **Speed** (DebugGame): a 216k-cell block against the 85k-cell sphere, Subtract 0.31 s, Union 0.39 s.
-- **Selector outputs** (2026-12-01, mirroring DynMesh | Boolean's Output Selectors). `Output Selectors` (Settings > Selection Outputs; off by default,
+- **Selector outputs** (2026-12-01, mirroring DynMesh | Boolean's Output Selectors). `Output Selectors` (Selections header; off by default,
   not overridable since it changes the pins) adds one output pin, `Selector`, carrying one Voxel Selector
   (`UPCGVoxelBooleanSelectorData`) per enabled region. Each holds one cell set per In set the node wrote (that set's
   Voxel Size and grid transform plus cell indices), so the pin carries one datum per region whatever the number of In

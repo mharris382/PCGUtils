@@ -119,7 +119,7 @@ public:
 	float MinimumTriangleAreaRatio = 0.1f;
 
 	/** Controls how selected vertex positions are blended back when the input is a selection or factory. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGUtilsSelectionBlendOptions SelectionBlend;
 
 	/** Logs input/output vertex & triangle counts and the effective settings used for each processed mesh. */
@@ -131,6 +131,12 @@ public:
 
 	/** Smoothing only moves vertices, so a Builder's active selection survives it. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+
+	/** Each island of the mesh is smoothed on its own, several at once; islands with nothing selected are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshOptimizationSettings Optimizations = FPCGUtilsDynMeshOptimizationSettings::WithoutLimit();
+
+	virtual const FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const override { return &Optimizations; }
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;
@@ -166,6 +172,12 @@ public:
 	bool bPreventDegenerateTriangles = true;
 	float MinimumTriangleAreaRatio = 0.1f;
 	bool bLogMeshStats = false;
+
+	/**
+	 * A vertex is only ever moved toward its connected neighbours, so islands can be smoothed apart. Not with Log
+	 * Mesh Stats, which reports the whole mesh's counts.
+	 */
+	virtual bool SupportsIslandExecute() const override { return !bLogMeshStats; }
 
 	virtual bool Execute(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,

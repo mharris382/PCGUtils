@@ -295,33 +295,77 @@ bool FPCGUtilsDynMeshBevelEdgesOperation::Execute(const FPCGUtilsDynMeshProcessI
 		Resolved.InvocationZeroWeightEdges = &ZeroWeightEdges;
 	}
 	const bool bSuccess = Resolved.FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
-	if (ZeroWeightEdges > 0)
+	const TSharedRef<FPCGUtilsDynMeshBevelReport> Report = MakeShared<FPCGUtilsDynMeshBevelReport>();
+	Report->Runs = 1;
+	Report->ZeroWeightEdges = ZeroWeightEdges;
+	Report->ShortEdges = ShortEdges;
+	Report->LengthTestedEdges = LengthTestedEdges;
+	Report->UnresolvedRuns = ClampResult.bCouldNotFindSafeAmount ? 1 : 0;
+	Report->FailureReason = ClampResult.FailureReason;
+	Report->SkippedEdges = ClampResult.bCouldNotFindSafeAmount ? 0 : ClampResult.SkippedEdges;
+	Report->MinimumEdgeLengthFactor = Resolved.MinimumEdgeLengthFactor;
+	Report->BevelDistance = Resolved.BevelDistance;
+	Report->MinimumBevelDistance = Resolved.MinimumBevelDistance;
+	if (Invocation.bIsIsland)
+	{
+		// One of several runs for this input: ExecuteOnIslands adds the reports up and logs them once.
+		OutOutcome.IslandReport = Report;
+	}
+	else
+	{
+		LogIslandReport(Invocation, *Report);
+	}
+	return bSuccess;
+}
+
+void FPCGUtilsDynMeshBevelReport::Merge(const FPCGUtilsDynMeshIslandReport& Other)
+{
+	const FPCGUtilsDynMeshBevelReport& Bevel = static_cast<const FPCGUtilsDynMeshBevelReport&>(Other);
+	Runs += Bevel.Runs;
+	ZeroWeightEdges += Bevel.ZeroWeightEdges;
+	ShortEdges += Bevel.ShortEdges;
+	LengthTestedEdges += Bevel.LengthTestedEdges;
+	UnresolvedRuns += Bevel.UnresolvedRuns;
+	SkippedEdges += Bevel.SkippedEdges;
+	if (FailureReason.IsEmpty()) { FailureReason = Bevel.FailureReason; }
+}
+
+void FPCGUtilsDynMeshBevelEdgesOperation::LogIslandReport(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshIslandReport& InReport) const
+{
+	const FPCGUtilsDynMeshBevelReport& Report = static_cast<const FPCGUtilsDynMeshBevelReport&>(InReport);
+	if (Report.ZeroWeightEdges > 0)
 	{
 		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("ZeroWeightEdges", "Bevel Edges input {0}: Vertex Scale gave {1} selected edges an endpoint with a distance of 0 or less; those edges were not beveled."),
-			FText::AsNumber(Invocation.InputIndex), FText::AsNumber(ZeroWeightEdges)), Invocation.Context);
+			FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Report.ZeroWeightEdges)), Invocation.Context);
 	}
 	// Removing some short runs is what the filter is for and needs no message; removing every one leaves the mesh
 	// unbeveled, which is worth saying.
-	if (ShortEdges > 0 && ShortEdges == LengthTestedEdges)
+	if (Report.ShortEdges > 0 && Report.ShortEdges == Report.LengthTestedEdges)
 	{
 		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AllEdgesTooShort", "Bevel Edges input {0}: Filter By Edge Length removed all {1} selected edges, so nothing was beveled. Every run of selected edges is shorter than Minimum Length Factor ({2}) times the bevel distance at its ends ({3} where both ends use Bevel Distance). Lower the factor or the distance to bevel them."),
-			FText::AsNumber(Invocation.InputIndex), FText::AsNumber(ShortEdges), FText::AsNumber(Resolved.MinimumEdgeLengthFactor), FText::AsNumber(Resolved.MinimumEdgeLengthFactor * Resolved.BevelDistance)), Invocation.Context);
+			FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Report.ShortEdges), FText::AsNumber(Report.MinimumEdgeLengthFactor), FText::AsNumber(Report.MinimumEdgeLengthFactor * Report.BevelDistance)), Invocation.Context);
 	}
-	if (ClampResult.bCouldNotFindSafeAmount && !bClampOverlap)
+	if (Report.UnresolvedRuns > 0 && Report.Runs > 1)
+	{
+		// Islands processed separately: say how many were left alone, with the first reason.
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("IslandsUnresolved", "Bevel Edges input {0}: {1} left {2} of the {3} islands processed unchanged. First reason: {4}"),
+			FText::AsNumber(Invocation.InputIndex), bClampOverlap ? LOCTEXT("ClampOverlapName", "Clamp Overlap") : LOCTEXT("VertexScaleName", "Vertex Scale"),
+			FText::AsNumber(Report.UnresolvedRuns), FText::AsNumber(Report.Runs), FText::FromString(Report.FailureReason)), Invocation.Context);
+	}
+	else if (Report.UnresolvedRuns > 0 && !bClampOverlap)
 	{
 		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("VertexScaleUnresolved", "Bevel Edges input {0}: Vertex Scale could not compose per-endpoint distances, so this mesh was left unchanged. {1}"),
-			FText::AsNumber(Invocation.InputIndex), FText::FromString(ClampResult.FailureReason)), Invocation.Context);
+			FText::AsNumber(Invocation.InputIndex), FText::FromString(Report.FailureReason)), Invocation.Context);
 	}
-	else if (ClampResult.bCouldNotFindSafeAmount)
+	else if (Report.UnresolvedRuns > 0)
 	{
 		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("ClampUnresolved", "Bevel Edges input {0}: Clamp Overlap left this mesh unchanged. {1}"),
-			FText::AsNumber(Invocation.InputIndex), FText::FromString(ClampResult.FailureReason)), Invocation.Context);
+			FText::AsNumber(Invocation.InputIndex), FText::FromString(Report.FailureReason)), Invocation.Context);
 	}
-	else if (ClampResult.SkippedEdges > 0)
+	if (Report.SkippedEdges > 0)
 	{
-		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("ClampPartial", "Bevel Edges input {0}: omitted {1} selected edges incident to endpoints without a usable offset. Remaining edges were beveled; Minimum Bevel Distance is {2}."), FText::AsNumber(Invocation.InputIndex), FText::AsNumber(ClampResult.SkippedEdges), FText::AsNumber(Resolved.MinimumBevelDistance)), Invocation.Context);
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("ClampPartial", "Bevel Edges input {0}: omitted {1} selected edges incident to endpoints without a usable offset. Remaining edges were beveled; Minimum Bevel Distance is {2}."), FText::AsNumber(Invocation.InputIndex), FText::AsNumber(Report.SkippedEdges), FText::AsNumber(Report.MinimumBevelDistance)), Invocation.Context);
 	}
-	return bSuccess;
 }
 
 bool FPCGUtilsDynMeshBevelEdgesOperation::Apply(UE::Geometry::FDynamicMesh3& Mesh,

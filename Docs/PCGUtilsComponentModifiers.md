@@ -13,6 +13,60 @@ modifier comes out of `Get PCG Path Data` as a symmetrical closed path.
 Modifiers never change the component. The stack takes the component's data in and gives modified data out. It
 does not write back to the component's own settings, such as its closed-loop flag or transform.
 
+## Modifier nodes (2026-12-12)
+
+The same modifiers run as PCG nodes, from this module (`Elements/PCGUtilsModifierElement.h`):
+
+| Node | Runs |
+| --- | --- |
+| **Modifier \| Array** | One Array modifier. |
+| **Modifier \| Mirror** | One Mirror modifier. Has the **Mirror Object** pin. |
+| **Modifier \| Stack** | A whole stack: the list a component shows, applied top to bottom. |
+
+The settings a node shows are the modifier object's own, so a node and a component are set up the same way and
+share one implementation. A node class only says which modifiers it runs
+(`UPCGUtilsModifierElementSettings::GetModifiers`); the base runs them. Adding a modifier class makes it available
+in Modifier | Stack with no node code, and a node of its own is a class with one instanced property.
+
+**What the nodes take.** One input pin takes all of these, mixed freely, and each comes out as the same kind of
+data with its tags and metadata:
+
+| Input | What runs | Selector pin |
+| --- | --- | --- |
+| DynMesh, DynMesh Selection | `ModifyMesh`, on the mesh or its selected region | applies |
+| Builder | `ModifyMesh`, deferred until the Builder is realised | applies |
+| Point data | `ModifyPoints` (the marker form) | ignored |
+| Spline data | `ModifyPath`; a modifier that makes several paths gives several outputs | ignored |
+
+On DynMesh and Builder inputs the nodes are DynMesh process nodes (`UPCGUtilsDynMeshProcessBaseSettings`), so the
+Selector pin, Selections, Mesh Stats, parallel inputs and deferred Builders work as on any DynMesh node. A
+modifier that does not handle a kind of data is skipped for it, with a warning.
+
+**Space.** On a component the modifier space is the component's transform. On a node it is the **Space** setting:
+for DynMesh and Builder inputs as on DynMesh | Transform (Builder Local is the Builder's own frame; on a DynMesh
+it falls back to DynMesh Local, the mesh's bounds centre); for points and splines, World is the world origin and
+every other choice is the PCG target actor's frame.
+
+**Mirror Object.** Mirror Space on the modifier names components, which a node has none of. On Modifier | Mirror
+the optional Mirror Object pin takes that role and is always used when connected: Mirror Plane is then relative to
+that object's frame. One point gives its transform; one DynMesh its bounds centre; one Builder its own origin and
+axes (for a Builder input, realised for the same seed; for other inputs, as authored in the actor's space).
+
+**On a mesh.**
+
+- *Array.* Transform and Circle apply the copy matrices as they are. Line turns and scales each copy about its
+  own bounds centre, and Relative Offset follows the copies' size: with a Scale Step, each copy's corner lands
+  Relative Offset x the previous copy's size from the previous copy's corner, so (0, 0, 1) with Scale Step 0.8
+  keeps the copies end to end. Merge welds open edges of neighbouring copies within Merge Distance. The copy
+  index attribute is not written on a mesh.
+- *Mirror.* Mirrors across each enabled plane in turn. Clip cuts the mesh at the plane first and keeps the side
+  its bounds centre is on. Merge welds the halves along the plane. Fuse, Union Tolerance and the mirror side
+  attribute are for paths and markers and are not used on a mesh.
+
+**Not in the Modifier nodes yet.** DynMesh | Array's Points, Spline and Fit Bounds modes, and DynMesh | Mirror's
+Bounds Relative plane placement, have no counterpart on the modifiers. Until they do, those two nodes stay in the
+palette beside the Modifier nodes.
+
 ## Where things live
 
 | Piece | Module | What it is |
@@ -21,6 +75,7 @@ does not write back to the component's own settings, such as its closed-loop fla
 | `FPCGUtilsModifierStack` | PCGUtilsModifiers | `TArray<TObjectPtr<UPCGUtilsComponentModifier>>` (Instanced) plus `Apply*` helpers. |
 | `IPCGUtilsModifierStackOwner` | PCGUtilsModifiers | Interface returning the stack, so any component (CourseGen ones too) can opt in. |
 | `UPCGUtilsArrayModifier`, `UPCGUtilsMirrorModifier` | PCGUtilsModifiers | The two first modifiers. |
+| `UPCGUtilsModifierElementSettings` and the three Modifier nodes | PCGUtilsModifiers | The modifiers as PCG nodes; see Modifier nodes. |
 | `FPCGUtilsModifierVisualizerRegistry` | PCGUtilsEditor | `UClass*` → visualizer factory. Lookup walks up the class chain. |
 | `FPCGUtilsModifierCustomization` | PCGUtilsEditor | Shared header row: enabled, show visualization, **Edit in Scene**. |
 | `UPCGUtilsModifierEdMode` | PCGUtilsEditor | Lightweight editor mode that owns the gizmo while a modifier is being edited. |
@@ -35,7 +90,7 @@ special to opt in.
 
 ```cpp
 UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
-enum class EPCGUtilsModifierTarget : uint8 { None = 0, Marker = 1 << 0, Path = 1 << 1, Volume = 1 << 2 };
+enum class EPCGUtilsModifierTarget : uint8 { None = 0, Marker = 1 << 0, Path = 1 << 1, Volume = 1 << 2, Mesh = 1 << 3 };
 ```
 
 A modifier returns its supported targets from `GetSupportedTargets()` and overrides the matching virtuals:
@@ -44,7 +99,12 @@ A modifier returns its supported targets from `GetSupportedTargets()` and overri
 virtual void ModifyPoints (const FPCGUtilsModifierContext&, const UPCGBasePointData* In,  TArray<UPCGBasePointData*>& Out) const;
 virtual void ModifyPath   (const FPCGUtilsModifierContext&, const UPCGSplineData* In,     TArray<UPCGSplineData*>& Out) const;
 virtual void ModifyVolume (const FPCGUtilsModifierContext&, const UPCGSpatialData* In,    TArray<UPCGSpatialData*>& Out) const;
+virtual void ModifyMesh   (const FPCGUtilsModifierContext&, UE::Geometry::FDynamicMesh3& Mesh) const;   // in place
 ```
+
+`ModifyMesh` changes a mesh in place (the DynMesh, or the selected region of it) and may run on a worker thread
+for several meshes at once, so it must only read the modifier. `FPCGUtilsModifierStack::ApplyToMesh` runs a stack
+on a mesh. No component feeds a mesh through its stack yet; the Modifier nodes are the mesh entry point.
 
 Each virtual takes one dataset in and gives a list out, because Array and unfused Mirror turn one path into
 several. The stack feeds every output of one modifier into the next. The context carries the component, its

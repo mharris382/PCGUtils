@@ -80,26 +80,32 @@ public:
 	 * fold faces. Only the selected faces' vertices are evaluated. Off by default. A Painter source refuses Builders. See
 	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	// Not exposed in the first Fab release (2026-12-12, too experimental): not shown and no override pins. The feature
+	// is intact: a node saved with Vertex Scale on keeps applying it, and C++ can still set it. To expose it again,
+	// restore UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable)).
+	UPROPERTY()
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
+	// No longer offered (2026-12-12): the named Selection Outputs give each region its own pin. The row only shows on a
+	// node saved with another value than Cap / Inner Faces, so that graph keeps its result and can be set back.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay,
+		meta=(EditCondition="ResultRegion != EPCGUtilsDynMeshFaceRegionResult::Faces", EditConditionHides))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	/** The inner faces: the selected faces after their border moved in (region value 1). What Iterations feeds back. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Inner"))
 	FPCGUtilsDynMeshSelectorOutputSettings InnerOutput;
 
 	/** The ring: the new faces between the old border and the inset one (region value 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Ring"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Ring"))
 	FPCGUtilsDynMeshSelectorOutputSettings RingOutput;
 
 	/** The inset border: the edges between the inner faces and the ring. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner Loop"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Inner Loop"))
 	FPCGUtilsDynMeshSelectorOutputSettings InnerLoopOutput;
 
 	/** The original border: the edges between the ring and the faces round it, plus the ring's open edges. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Outer Loop"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Outer Loop"))
 	FPCGUtilsDynMeshSelectorOutputSettings OuterLoopOutput;
 
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;
@@ -120,6 +126,12 @@ public:
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }
 
 	virtual void PostLoad() override;
+
+	/** Each island of the mesh is inset on its own, several at once; islands with nothing selected are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshOptimizationSettings Optimizations = FPCGUtilsDynMeshOptimizationSettings::WithoutLimit();
+
+	virtual const FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const override { return &Optimizations; }
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;

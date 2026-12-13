@@ -131,7 +131,10 @@ public:
 	 * not applied (orientation can differ per vertex). A Painter source refuses Builder inputs. See
 	 * Docs/PCGUtilsDynMesh/VertexValueModifier.md.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	// Not exposed in the first Fab release (2026-12-12, too experimental): not shown and no override pins. The feature
+	// is intact: a node saved with Vertex Scale on keeps applying it, and C++ can still set it. To expose it again,
+	// restore UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable)).
+	UPROPERTY()
 	FPCGUtilsDynMeshVertexScaleModifier VertexScale;
 
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(

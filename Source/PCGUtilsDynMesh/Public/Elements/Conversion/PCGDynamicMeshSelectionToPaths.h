@@ -72,6 +72,10 @@ public:
 	FVector ProjectionAxis = FVector::UpVector;
 
 protected:
+#if WITH_EDITOR
+	virtual void ApplyDeprecationBeforeUpdatePins(
+		UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins) override;
+#endif
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
 	virtual FPCGElementPtr CreateElement() const override;

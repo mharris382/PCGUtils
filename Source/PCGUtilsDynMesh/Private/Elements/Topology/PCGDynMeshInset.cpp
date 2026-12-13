@@ -34,6 +34,9 @@ namespace
 		FPCGContext* LogContext = nullptr;
 		int32 LogInputIndex = 0;
 
+		/** An inset only touches the faces it insets and their ring, so islands can be inset apart. */
+		virtual bool SupportsIslandExecute() const override { return TopologyOptionsAllowIslands(); }
+
 		virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 			FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override
 		{

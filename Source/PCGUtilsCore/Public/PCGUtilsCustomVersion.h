@@ -162,6 +162,14 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		PathToMeshActorLocalByDefault,
 
+		/**
+		 * Bake Settings (2026-12-12): Group Label defaults to empty (was "DefaultGroup") and Save Folder Mode defaults
+		 * to Local Folder. Bake Settings saved before this keep "DefaultGroup" and the Global Folder, so their baked
+		 * assets keep their names and folders. Write Save Parameters saved before this maps Save Parameters Source,
+		 * Default Save Path onto Check Actor Bake Settings, Require Actor Bake Settings and its own Bake Settings.
+		 */
+		BakeSettingsLocalFolderAndNoGroup,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

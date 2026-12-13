@@ -152,6 +152,12 @@ public:
 	/** True when this build can run Method (always, except Catmull-Clark and Loop outside the editor). */
 	static bool IsMethodAvailable(EPCGUtilsDynMeshSubdivideMethod InMethod);
 
+	/** Each island of the mesh is subdivided on its own, several at once; islands with nothing selected are skipped. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
+	FPCGUtilsDynMeshOptimizationSettings Optimizations = FPCGUtilsDynMeshOptimizationSettings::WithoutLimit();
+
+	virtual const FPCGUtilsDynMeshOptimizationSettings* GetOptimizationSettings() const override { return &Optimizations; }
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshTopologyOperation> CreateTopologyOperation(FPCGContext* Context) const override;
 };

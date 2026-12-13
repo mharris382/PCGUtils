@@ -1,6 +1,6 @@
 // Copyright Max Harris
 
-#include "Elements/Selections/PCGGeometryCollectionSelectContact.h"
+#include "GC/PCGGeometryCollectionSelectContact.h"
 
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "GeometryCollection/GeometryCollection.h"
@@ -17,8 +17,16 @@ bool UPCGGeometryCollectionSelectContactFactoryData::TransformSelection(
 	TArray<int32>& InOutBones) const
 {
 	TArray<int32> Neighbors;
+	TFunction<void(int32, TArray<int32>&)> FilterStep;
+	if (bRandom)
+	{
+		FilterStep = [this](int32 Step, TArray<int32>& InOutNewlyReached)
+		{
+			PCGUtilsRandomSubset::Pick(Random, Step, InOutNewlyReached);
+		};
+	}
 	if (!PCGUtilsGeometryCollectionHelpers::GatherContactNeighbors(
-		InEvaluationContext.Collection, InOutBones, bIncludeNeighborsInParentLevels, Iterations, Neighbors))
+		InEvaluationContext.Collection, InOutBones, bIncludeNeighborsInParentLevels, Iterations, Neighbors, FilterStep))
 	{
 		PCGLog::LogWarningOnGraph(
 			LOCTEXT("NoProximity",
@@ -47,6 +55,12 @@ void UPCGGeometryCollectionSelectContactFactoryData::AddToCrc(FArchiveCrc32& Ar,
 	int32 LocalIterations = Iterations;
 	Ar << bLocalIncludeParentLevels;
 	Ar << LocalIterations;
+	bool bLocalRandom = bRandom;
+	Ar << bLocalRandom;
+	if (bRandom)
+	{
+		PCGUtilsRandomSubset::AddToCrc(Ar, Random);
+	}
 }
 
 UPCGGeometryCollectionSelectContactSettings::UPCGGeometryCollectionSelectContactSettings()
@@ -80,6 +94,11 @@ FString UPCGGeometryCollectionSelectContactSettings::GetAdditionalTitleInformati
 UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData*
 UPCGGeometryCollectionSelectContactSettings::CreateDecoratorFactory(FPCGContext* InContext) const
 {
+	if (bRandom && !PCGUtilsRandomSubset::Validate(InContext, TEXT("GC | Select | Contact"), Random))
+	{
+		return nullptr;
+	}
+
 	UPCGGeometryCollectionSelectContactFactoryData* Factory =
 		FPCGContext::NewObject_AnyThread<UPCGGeometryCollectionSelectContactFactoryData>(InContext);
 	if (!Factory)
@@ -89,6 +108,8 @@ UPCGGeometryCollectionSelectContactSettings::CreateDecoratorFactory(FPCGContext*
 
 	Factory->bIncludeNeighborsInParentLevels = bIncludeNeighborsInParentLevels;
 	Factory->Iterations = FMath::Max(1, Iterations);
+	Factory->bRandom = bRandom;
+	Factory->Random = Random;
 	return Factory;
 }
 

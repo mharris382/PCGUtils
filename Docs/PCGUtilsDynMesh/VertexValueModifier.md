@@ -1,5 +1,7 @@
 # Per-vertex amounts (Vertex Scale modifier)
 
+> **Not exposed in the first Fab release (2026-12-12).** Vertex Scale is too experimental to ship, so its settings are not shown on Displace, Transform, Extrude, Inset or Bevel and have no override pins. The code is intact: a node saved with Vertex Scale on keeps applying it. To expose it again, restore `EditAnywhere` and `PCG_Overridable` on each node's `VertexScale` property. The rest of this page describes the feature as built.
+
 A DynMesh process node with one amount per mesh (a constant, or an `@Data` value through an input shorthand) can
 let that amount vary per vertex. The node embeds `FPCGUtilsDynMeshVertexScaleModifier` (shown as **Vertex Scale**
 in the Details panel). For each vertex the node affects, the modifier reads a value, shapes it, and combines it

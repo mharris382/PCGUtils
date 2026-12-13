@@ -10,7 +10,7 @@ its own pins. A **wrapper** joins the two: it is an ordinary selector of one dom
 
 Since 2026-12-03 this is two nodes, not one:
 
-1. A `Selector | ...` node (In Bounds, All, None, and `SelectorEx | By Filters` in the interop plugin) puts out a
+1. A `Selector | ...` node (In Bounds, By Distance, By Painter, All, None, and `SelectorEx | By Filters` in the interop plugin) puts out a
    **Selector**: its own pin type (`FPCGUtilsSelectorDataTypeInfo`, neutral slate `8A94A6`) that belongs to no
    domain. Each is in the palette **once**.
 2. A `Selector | To Voxel`, `Selector | To DynMesh` or `Selector | To GC` node turns Selectors into that domain's own
@@ -44,6 +44,7 @@ node's Conversion if the old node's was not the default.
 | `UPCGUtilsPointSelectorProviderSettings` | PCGUtilsSelectors (`Elements/PCGUtilsPointSelectorProvider.h`) | Base of every `Selector \| ...` node: the Selector output pin and Invert. No per-domain code. |
 | `Selector \| To Voxel`, `To DynMesh`, `To GC` | PCGUtilsSelectors (`Elements/PCGSelectorConversions.h`) | `UPCGUtilsSelectorConversionSettings` and its three nodes: Selectors in, one domain selector out per input (input order, input tags). Each holds its domain's Conversion; To DynMesh also holds Priority. The module registers them as conversions at startup. |
 | `Selector \| In Bounds` | PCGUtilsSelectors | The first point selector: data, operation, box maths and node. |
+| `Selector \| By Distance` | PCGUtilsSelectors (`Elements/PCGSelectorByDistance.h`, `Selectors/PCGUtilsDistancePointSelector.h`) | Distance to the nearest target point; replaces the DynMesh `Select \| By Distance`. |
 | `Selector \| All`, `Selector \| None` | PCGUtilsSelectors (`Elements/PCGSelectorConstant.h`, `Selectors/PCGUtilsConstantPointSelector.h`) | The constant point selector and its node: everything or nothing. |
 | AND / OR / NOT of every family | PCGUtilsSelectors (`Compound/`) | The shared compound core and one typed node per family: DynMesh, GC, Voxel, Selector. See "Compound selectors". |
 
@@ -123,6 +124,30 @@ Selection, `Select | AND / OR / NOT`) re-sort them highest first. Voxel and GC j
 "any of them", so their To nodes have no Priority. Since 2026-12-09 a compound selector's Priority is not part of its
 cache identity (see "Compound selectors").
 
+## Selector | By Distance
+
+Replaces the DynMesh-only `Select | By Distance` (2026-12-11; that node and the DynMesh `Select | In Bounds` are
+hidden from the palette, saved nodes still run). Node `UPCGSelectorByDistanceSettings`, selector data
+`UPCGUtilsDistancePointSelectorData`. Measures from each point's position to the nearest target and selects when
+`distance <Comparison> Distance` holds.
+
+| Setting | Meaning |
+|---|---|
+| Comparison | The shared PCGUtils comparison (default Equal or Smaller). |
+| Distance | World units, 0 or more (default 100). |
+| Tolerance | Nearly Equal / Nearly Not Equal only; 0 or more. |
+| Target Shape | Center (the target's position), Sphere Bounds (a sphere of radius = its scaled extents' length) or Box Bounds (its oriented bounds box). Targets with inside-out bounds are skipped with a warning when the shape reads bounds. |
+| Overlap Is Zero | Sphere / Box only: inside a target is distance 0; off, the distance to its surface. |
+| Metric | Euclidean, Manhattan or Chebyshev. |
+
+**Pins:** `Targets` (points, required, world space). No target points selects nothing (with Invert, everything).
+
+Differences from the DynMesh node: targets are always in world space, like every Selector (the To DynMesh node
+places the mesh's elements in the world by its target actor), so there is no Convert Targets To Local Space; and a
+point with bounds is measured from its position, never its box.
+
+Tests: `PCGUtils.Selectors.ByDistance.*`.
+
 ## Selector | By Painter
 
 Turns a Painter into a Selector (`UPCGSelectorByPainterSettings`, selector data `UPCGUtilsPainterPointSelectorData`).
@@ -148,6 +173,28 @@ with Keep Islands Separate) fails with its own error, then this node's, as on `P
 this node and the matching `Selector | To` node, chained. Or set Domain on this node.
 
 Tests: `PCGUtils.Selectors.ByPainter.*`.
+
+## Random picks and the domain-only decorators
+
+`Utilities/PCGUtilsRandomSubset.h` (2026-12-11): `FPCGUtilsRandomSubsetSettings` (Mode Count / Percent, Count,
+Percent, Seed) and `PCGUtilsRandomSubset::Pick`, the one seeded random pick every node that picks at random uses.
+The pick depends on the candidates as a set, the seed and the step, never on the order the candidates were found in.
+`Validate` reports an out-of-range Count or Percent on its own ("Random Count is -1; expected 0 or more.").
+
+Users, each still a node of one domain only, kept in a folder named for it:
+
+| Node | Folder | Random means |
+|---|---|---|
+| `Select \| Expand`, `Select \| Contract` | `DynMesh/` (moved from PCGUtilsDynMesh) | each step changes only a random pick of what it would add / remove |
+| `Select \| Random` (new) | `DynMesh/` | a random Count / Percent of the mesh's elements |
+| `GC \| Select \| Contact` | `GC/` (moved from PCGUtilsFracture) | each step adds only a random pick of the bones it reaches first |
+| `GC \| Select \| Parent` ... `To Level` | `GC/` (moved from PCGUtilsFracture) | only a random pick of the bones the operation brings in |
+
+They moved here only for the shared settings; they are not general Selectors. Direction, distance and min / max
+filters on these steps are deferred (TODO, see PCGUtilsDynMesh.md): they need a general adjacency description across
+DynMesh, GC and voxels, which the library does not have yet.
+
+Tests: `PCGUtils.Selectors.Random.*`, `PCGUtils.Fracture.Selectors.RandomSteps`.
 
 ## Compound selectors: AND, OR, NOT
 

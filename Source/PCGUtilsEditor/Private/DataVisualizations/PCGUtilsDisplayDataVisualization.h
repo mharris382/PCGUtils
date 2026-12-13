@@ -9,7 +9,9 @@
 #include "DataVisualizations/PCGDataVisualizationHelpers.h"
 #include "DataVisualizations/PCGUtilsDataDisplay.h"
 #include "Editor.h"
+#include "EditorViewportClient.h"
 #include "PCGDataVisualization.h"
+#include "PCGEditorSettings.h"
 #include "PCGModule.h"
 #include "PCGParamData.h"
 #include "UObject/StrongObjectPtr.h"
@@ -103,6 +105,7 @@ public:
 			}
 			InOutParams.Scene->AddComponent(Component, FTransform::Identity);
 			InOutParams.FocusBounds = Component->CalcLocalBounds();
+			FocusOnDataElsewhere(InOutParams);
 		};
 	}
 
@@ -115,6 +118,26 @@ protected:
 	virtual FString GetElementsDomainName() const { return TEXT("Elements"); }
 
 private:
+	/**
+	 * The data viewport focuses only when a new node is inspected, not when another data of the same node is picked in
+	 * the attribute list's data dropdown. Datasets of one pin often sit in different places (one per display area), so
+	 * the newly picked one was drawn out of view and read as "no preview". When the viewport's Auto Focus is on and the
+	 * mesh now shown does not overlap the one last focused, focus on it. A regenerate of data in the same place keeps
+	 * the camera where the user left it.
+	 */
+	void FocusOnDataElsewhere(const FPCGSceneSetupParams& Params) const
+	{
+		if (!GetDefault<UPCGEditorSettings>()->bAutoFocusViewport) { return; }
+		const FBox Box = Params.FocusBounds.GetBox();
+		const bool bElsewhere = LastFocusBox.IsValid && !LastFocusBox.Intersect(Box);
+		LastFocusBox = Box;
+		if (bElsewhere && Params.EditorViewportClient)
+		{
+			// The same margin SPCGEditorViewport::OnFocusViewportToSelection uses.
+			Params.EditorViewportClient->FocusViewportOnBox(Params.FocusBounds.ExpandBy(Params.FocusBounds.SphereRadius * 0.1f).GetBox());
+		}
+	}
+
 	TSharedPtr<const DisplayType> GetOrBuildDisplay(const UPCGData* Data) const
 	{
 		if (!Data) { return nullptr; }
@@ -138,4 +161,6 @@ private:
 	mutable TWeakObjectPtr<const UPCGData> CachedData;
 	mutable TSharedPtr<const DisplayType> CachedDisplay;
 	mutable TStrongObjectPtr<UPCGParamData> CachedTable;
+	/** Bounds of the mesh last shown in the data viewport with Auto Focus on. */
+	mutable FBox LastFocusBox = FBox(ForceInit);
 };

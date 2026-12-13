@@ -9,6 +9,7 @@
 
 class UPCGBasePointData;
 class UPCGSplineData;
+namespace UE::Geometry { class FDynamicMesh3; }
 class UPCGSpatialData;
 class UPCGUtilsComponentModifier;
 
@@ -23,6 +24,8 @@ enum class EPCGUtilsModifierTarget : uint8
 	Path   = 1 << 1,
 	/** Volume data. No modifier implements this yet. */
 	Volume = 1 << 2,
+	/** A DynMesh, or a Builder's mesh when it is realised: the mesh (or its selected region) is changed in place. */
+	Mesh   = 1 << 3,
 };
 ENUM_CLASS_FLAGS(EPCGUtilsModifierTarget);
 
@@ -47,8 +50,16 @@ struct PCGUTILSMODIFIERS_API FPCGUtilsModifierContext
 	FPCGContext* PCGContext = nullptr;
 	/** The component that owns the stack. */
 	const UObject* Owner = nullptr;
-	/** Modifier space to world. */
+	/**
+	 * Modifier space to the space the data is in: world for points and paths, the mesh's own coordinates for a mesh
+	 * (DynMesh data is in its target actor's local space).
+	 */
 	FTransform ModifierToWorld = FTransform::Identity;
+	/**
+	 * A frame handed in from outside, in the same space as the data: the Mirror Object pin of a Modifier node. A
+	 * modifier that can take its frame from another object (Mirror's Mirror Space) uses this one instead when set.
+	 */
+	TOptional<FTransform> ReferenceFrame;
 	/** Optional sink for warnings. */
 	TArray<FPCGUtilsModifierWarning>* Warnings = nullptr;
 
@@ -100,4 +111,11 @@ public:
 
 	/** Volume data: append results to Out. The default passes the input through. */
 	virtual void ModifyVolume(const FPCGUtilsModifierContext& Context, const UPCGSpatialData* In, TArray<UPCGSpatialData*>& Out) const;
+
+	/**
+	 * A mesh, changed in place: Mesh is the DynMesh, or the selected region of it when a Selection or Selector narrows
+	 * the node. Context.ModifierToWorld maps modifier space to Mesh's coordinates. May run on a worker thread and for
+	 * several meshes at once, so it must only read the modifier. The default leaves the mesh as it is.
+	 */
+	virtual void ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const {}
 };

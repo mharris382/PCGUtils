@@ -103,6 +103,26 @@ namespace PCGUtilsModifierStack
 	}
 }
 
+void FPCGUtilsModifierStack::ApplyToMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const
+{
+	for (int32 Index = 0; Index < Modifiers.Num(); ++Index)
+	{
+		const UPCGUtilsComponentModifier* Modifier = Modifiers[Index];
+		if (!Modifier || !Modifier->bEnabled)
+		{
+			continue;
+		}
+		if (!Modifier->SupportsTarget(EPCGUtilsModifierTarget::Mesh))
+		{
+			Context.Warn(Modifier, FText::Format(
+				LOCTEXT("UnsupportedMeshTarget", "Modifier {0} ({1}) does not modify mesh data; it was skipped."),
+				FText::AsNumber(Index), Modifier->GetModifierDisplayName()));
+			continue;
+		}
+		Modifier->ModifyMesh(Context, Mesh);
+	}
+}
+
 bool FPCGUtilsModifierStack::HasActiveModifiers(EPCGUtilsModifierTarget Target) const
 {
 	return Modifiers.ContainsByPredicate([Target](const UPCGUtilsComponentModifier* Modifier)

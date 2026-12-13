@@ -41,7 +41,7 @@ Tangents are not recomputed. Run **DynMesh | Compute Tangents** afterwards if a 
   whatever it had. A PolyGroup face selection means every triangle of those groups.
 - **Vertex selection:** edges whose two ends are both selected.
 
-The Selector input is evaluated in **Edges** by default (Selection Input > Selection Factory Evaluation Domain). A face
+The Selector input is evaluated in **Edges** by default (Selections > Selector Domain). A face
 rule such as By Normal then picks the edges of the matching faces, as the Selector's own domain conversion does.
 
 **Angle Threshold** (optional, off by default) filters the chosen edges by the angle between their two faces:

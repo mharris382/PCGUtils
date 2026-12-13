@@ -130,7 +130,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
 	bool bConvertSplineToLocalSpace = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selection Input",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
 		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
 	FPCGUtilsSelectionBlendOptions SelectionBlend;
 

@@ -21,11 +21,12 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
 4. **Flow inside Settings:** what the node does, then how (options), then what it writes.
 5. **Standard group names.** Use these when they fit, and do not invent a synonym:
    - `Settings|Output`: what the main output carries (attributes written, tags, naming).
-   - `Settings|Selection Outputs`: optional selection or selector output pins and their tags. Replaces `Output Selectors`.
    - `Settings|Attributes`: names of attributes the node reads.
    - `Settings|Filtering`, `Settings|Space`, `Settings|Seed`, `Settings|Fitting`, `Settings|UVs`, `Settings|Materials` where the content matches.
 6. **Base-class and rarely used features get their own header below Settings.** The fixed names are:
-   - `Selection Input`: the optional selector / selection pin of a process node (Require Selection, Evaluation Domain). Replaces `Selector`.
+   - `Selections`: everything about selections, as the second header, straight after Settings. The node's Selection Outputs come first (one row each, see below), then the Selector Domain; Require Selection, the Result options (Output Result Selector, Assign Result PolyGroup, Result PolyGroup Name) and the region layer name are under its Advanced fold. Replaces `Selection Input`, `Settings|Selection Outputs` and `Selector`.
+   - `Optimizations`: Process Islands In Parallel and the Island Max Vertex Limit, on nodes whose cost can grow far faster than their input (Bevel Edges). Sits straight after Selections. A node opts in with `GetOptimizationSettings()`; see `PCGUtilsDynMesh/IslandProcessing.md`.
+   - `Mesh Stats`: the inline `@Data` mesh properties. Rarely used, so it sits below Debug. On DynMesh | Properties, whose whole job is mesh stats, it sits straight after Settings.
    - `Grid`: the voxel grid read settings.
    - `Advanced`: threading switches, Mesh ID / identity writing, compatibility switches. Replaces `Identity`.
    - `Debug`: debug drawing and logging.
@@ -34,6 +35,34 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
 7. **`AdvancedDisplay`** is for a rarely changed property that still belongs to a group; it folds to the bottom of that group.
 8. **No header named after an internal idea** (`Free`, `Computed`, `Result`, `Process`). Name what the user gets.
 9. **Reorganising never changes behaviour.** Only `Category`, `AdvancedDisplay` and declaration order change. Property names, types, defaults, `DisplayName`, tooltips, `EditCondition` and `PCG_Overridable` stay as they are. Do not add `PCG_Overridable` while reorganising: each one adds an override pin to the node.
+10. **One level of nesting.** A struct shown as an expandable row (Inline Transform) sits directly in its header, never inside a group made only to hold it.
+
+## Override pins (`PCG_Overridable`)
+
+Settings are overridable by default, with three exceptions that hold across the whole plugin:
+
+1. **Mesh Stats are never overridable.** They are not useful as overrides, and they add a pin per stat to every node that offers them.
+2. **No legacy pins.** A property kept only so old graphs load (header `Deprecated`, or `(Legacy)` in its name) is never overridable.
+3. **Settings that control a selection output are not overridable**: its toggle, tag, domain, and options that only change what an output selects. The exception is a setting that writes PolyGroups (Assign Result PolyGroup, Result PolyGroup Name, region and selection layer names), which stays overridable.
+
+`PCGUtils.SettingsPanel.Contract` (PCGUtilsTests) checks the headers and the first two rules.
+
+## Header order and the Selections header
+
+The order of the headers and of the rows inside Selections is set in one place, `Customizations/PCGUtilsCategoryOrder` in `PCGUtilsEditor`, for every PCGUtils node. A node does not arrange its own Selections header: it declares its outputs (`GetSelectorOutputs`) and puts each output's `FPCGUtilsDynMeshSelectorOutputSettings` property in `Selections`; the base draws them.
+
+A **Selection Output row** has its toggle on the row itself, beside the output's name, and the element domain buttons in the value column. Only the Tag is inside the row's expander. The domain starts on the element type the output selects by itself (edges for a rim, triangles for a face region); choosing another fixes the emitted Selector to that type.
+
+## Element domain drawer
+
+Every property that picks a mesh element type (`EPCGUtilsDynMeshSelectorDomain`, `EPCGUtilsDynMeshSelectionElementType`) is drawn as three icon buttons, Select Mesh Vertices, Select Mesh Edges and Select Mesh Triangles, plus an **Auto** button when the enum has an Auto value. Three metadata keys control the Auto button. They are read from the property, and a node class can set them as `UCLASS(meta=(...))` to describe a property it inherits.
+
+| Metadata | Meaning |
+| --- | --- |
+| `AutomaticDomain="Vertices"` (or `Edges`, `Triangles`) | Auto is that domain: the selection is made in it and nothing is converted. While Auto is chosen, that domain's button is drawn selected too. |
+| `AutomaticDomain="Dynamic"` (the default) | The domain is only known when the graph runs (a Selector that takes its consumer's type, AND / OR). No domain button is drawn selected while Auto is chosen. `AutomaticDomainTooltip` is then required. |
+| `AutomaticDomainTooltip="..."` | The Auto button's tooltip. It must say where the domain comes from; for AND and OR, what happens when the inputs have different domains. |
+| `HideAutomaticDomainButton` | No Auto button. With a named `AutomaticDomain` the value still starts on Auto, drawn as that domain. Selection Output rows use this. |
 
 ## Node Documentation button
 

@@ -75,7 +75,9 @@ namespace PCGUtilsParallelInputs
 	 *
 	 * Only the game thread may start a parallel run, because only there can the Async flags of worker-created
 	 * objects be cleared afterwards (see FAllocationScope). An element already running off the game thread runs
-	 * the body serially, allocating through FPCGContext::NewObject_AnyThread as usual.
+	 * the body serially, allocating through FPCGContext::NewObject_AnyThread as usual. The one exception is a call
+	 * from inside a body of a run that is already going (a nested fan-out, such as the islands of one input): it runs
+	 * in parallel and records its objects with that run's scope.
 	 */
 	PCGUTILSCORE_API bool ForEach(FPCGContext* Context, int32 Num, bool bParallel, TFunctionRef<void(int32 Index)> Body);
 

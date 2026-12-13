@@ -90,9 +90,11 @@ public:
 	int32 Count = 2;
 
 	/**
-	 * Translation per copy as a component-wise multiple of the source's bounds size measured in Space, matching Blender
-	 * Relative Offset. Always measured on the source, so it stays the same step when Copy Transform scales the copies.
-	 * Added to Copy Transform's Offset.
+	 * Translation per copy as a component-wise multiple of the bounds size measured in Space, matching Blender Relative
+	 * Offset: (0, 0, 1) puts each copy on top of the one before. While Copy Transform does not scale, the size is the
+	 * source's. While it scales (Count mode), each step is measured on the copy before it, so copies stay end to end as
+	 * they shrink or grow: the new copy's Min corner (Max for a negative offset) lands Relative Offset x the previous
+	 * copy's size from the previous copy's corner. Added to Copy Transform's Offset.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
@@ -125,7 +127,7 @@ public:
 	 * load, unless its override pin (ConstantOffset) is wired; it keeps working so such overrides still apply.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
-		meta=(PCG_Overridable, DisplayName="Constant Offset (Legacy)", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
+		meta=(DisplayName="Constant Offset (Legacy)", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	FVector ConstantOffset = FVector::ZeroVector;
 
 	/**
@@ -166,7 +168,7 @@ public:
 	int32 MaxCopies = 10000;
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

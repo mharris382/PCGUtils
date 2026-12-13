@@ -103,9 +103,15 @@ public:
 	FName MirrorSideAttributeName = TEXT("MirrorSide");
 
 	//~ UPCGUtilsComponentModifier
-	virtual EPCGUtilsModifierTarget GetSupportedTargets() const override { return EPCGUtilsModifierTarget::Marker | EPCGUtilsModifierTarget::Path; }
+	virtual EPCGUtilsModifierTarget GetSupportedTargets() const override { return EPCGUtilsModifierTarget::Marker | EPCGUtilsModifierTarget::Path | EPCGUtilsModifierTarget::Mesh; }
 	virtual void ModifyPoints(const FPCGUtilsModifierContext& Context, const UPCGBasePointData* In, TArray<UPCGBasePointData*>& Out) const override;
 	virtual void ModifyPath(const FPCGUtilsModifierContext& Context, const UPCGSplineData* In, TArray<UPCGSplineData*>& Out) const override;
+	/**
+	 * Mirrors the mesh across each enabled plane, X then Y then Z. Clip cuts the mesh at the plane first, keeping the
+	 * side its bounds centre is on. Merge welds the two halves along the plane. Fuse, Union Tolerance and the mirror
+	 * side attribute are for paths and markers and are not used on a mesh.
+	 */
+	virtual void ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const override;
 
 	/** The axes in use, X Y Z order (0, 1, 2). */
 	TArray<int32> GetActiveAxes() const;

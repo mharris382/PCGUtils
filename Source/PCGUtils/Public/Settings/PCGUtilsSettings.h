@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "PCGComponent.h"
+#include "Data/PCGBakeSettings.h"
 #include "Engine/DeveloperSettings.h"
 #include "PCGUtilsSettings.generated.h"
 
@@ -21,6 +22,14 @@ public:
 	
 	UPROPERTY(Config, EditAnywhere, Category="PCG Actor Defaults", meta = (ToolTip = "Default Save Path where PCGActors will save assets"))
 	FDirectoryPath DefaultAssetSavePath = FDirectoryPath(TEXT("/Game/_Generated"));
+
+	/** Name of the folder made beside a level for baked assets when Bake Settings use Save Folder Mode: Local Folder. */
+	UPROPERTY(Config, EditAnywhere, Category="PCG Actor Defaults")
+	FString LocalGeneratedFolderName = TEXT("_Generated");
+
+	/** Save Folder Mode a new PCG Actor's Bake Settings start with. Local Folder bakes beside the level, as Modeling Mode does; Global Folder uses Default Asset Save Path. */
+	UPROPERTY(Config, EditAnywhere, Category="PCG Actor Defaults")
+	EPCGUtilsBakeFolderMode DefaultBakeFolderMode = EPCGUtilsBakeFolderMode::LocalFolder;
 	
 	UPROPERTY(Config, EditAnywhere, Category="PCG Actor Defaults", meta = (ToolTip = "Default GenerationTrigger for the PCGActor's PCG Component"))
 	EPCGComponentGenerationTrigger DefaultGenerationTrigger = EPCGComponentGenerationTrigger::GenerateOnDemand;

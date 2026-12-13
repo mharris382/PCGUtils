@@ -314,13 +314,6 @@ void UPCGDynMeshRefitBuilderSettings::ApplyDeprecationBeforeUpdatePins(UPCGNode 
 	for (const TPair<FName, FName> &Rename : GetLegacyOverridePinRenames())
 		InOutNode->RenameInputPin(Rename.Key, Rename.Value);
 }
-EPCGChangeType UPCGDynMeshRefitBuilderSettings::GetChangeTypeForProperty(const FName &InPropertyName) const
-{
-	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
-	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRefitBuilderSettings, TargetMode))
-		ChangeType |= EPCGChangeType::Structural;
-	return ChangeType;
-}
 #endif
 void UPCGDynMeshRefitBuilderSettings::PostLoad()
 {
@@ -338,8 +331,8 @@ TArray<FPCGPinProperties> UPCGDynMeshRefitBuilderSettings::InputPinProperties() 
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace_GetRef(TEXT("Builder"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false)
 	    .SetRequiredPin();
-	if (UsesTargetPin())
-		Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false);
+	// Optional on both nodes: connected, it is the fitting target; not connected, the seed (or an outer Retarget) is.
+	Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false);
 	return Pins;
 }
 UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCGContext *Context,
@@ -355,7 +348,7 @@ UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCG
 		    Context, FString::Printf(TEXT("Builder input contains %d recipes; exactly 1 is required."), Sources.Num()));
 		return nullptr;
 	}
-	if (UsesTargetPin() && !Context->InputData.GetInputsByPin(TEXT("Target")).IsEmpty())
+	if (!Context->InputData.GetInputsByPin(TEXT("Target")).IsEmpty())
 	{
 		if (!PCGUtilsDynMeshFactories::GetInputFactories(Context, TEXT("Target"), Targets,
 		                                                 PCGUtilsDynMeshFactories::GetBuilderFactoryTypes()))
@@ -385,7 +378,8 @@ UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCG
 	Result->bOverridePaddingMax = bOverridePaddingMax;
 	Result->bAlignToTargetFrame = bAlignToTargetFrame;
 	Result->bRetarget = bRetarget;
-	Result->bUseTargetFrame = bRetarget ? bUseTargetFrame : TargetMode == EPCGUtilsRefitTarget::TargetBuilder;
+	// The Target Builder's own frame, except on a node saved with the removed incoming-axes choice.
+	Result->bUseTargetFrame = bRetarget ? bUseTargetFrame : TargetMode != EPCGUtilsRefitTarget::TargetBuilderIncomingAxes;
 	if (bRetarget)
 	{
 		Result->Fitting.Orientation = TargetOrientation;

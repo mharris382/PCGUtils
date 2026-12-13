@@ -181,39 +181,69 @@ namespace
 
 	/**
 	 * Count mode with a Copy Transform that turns, scales, or moves islands apart: each copy is made from the previous one
-	 * by the shared inline transform (pivot and orientation resolved on that copy), then moved by StepMesh (Relative and
-	 * legacy Constant Offset, already in mesh coordinates), and appended. Vertex IDs never change, so one target serves
-	 * every copy.
+	 * by the shared inline transform (pivot and orientation resolved on that copy), then moved by the Relative Offset and
+	 * the legacy Constant Offset, and appended. Vertex IDs never change, so one target serves every copy.
+	 *
+	 * Relative Offset follows the copies' size. A Copy Transform that does not scale steps by Relative Offset x the
+	 * source's bounds size (SourceStep), the same for every copy. One that scales measures each step on the copy before
+	 * it: on every axis with a Relative Offset, the new copy's bounds corner (Min for a positive offset, Max for a
+	 * negative one, along ArrayFrame's axes) lands Relative Offset x the previous copy's size from the previous copy's
+	 * corner, plus Copy Transform's Offset. So (0, 0, 1) keeps copies end to end on Z however much they shrink. An axis
+	 * with no Relative Offset is left where the Copy Transform put it.
 	 */
 	void AppendCumulativeArrayCopies(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		const FPCGUtilsDynMeshArrayOperation& Operation,
 		const UE::Geometry::FDynamicMesh3& SourceMesh,
-		const FVector& StepMesh,
+		const FTransform& ArrayFrame,
+		const FVector& SourceStep,
 		UDynamicMesh* TargetMesh,
 		FString& OutNote)
 	{
+		const FVector StepMesh = ArrayFrame.TransformVector(SourceStep);
+		const bool bStepFollowsSize = Operation.CopyTransform.bEnabled && !Operation.RelativeOffset.IsZero() &&
+			!Operation.CopyTransform.GetMaskedScale().Equals(FVector::OneVector, 0.0);
 		UDynamicMesh* Current = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Invocation.Context);
 		Current->SetMesh(SourceMesh);
 		const FPCGUtilsDynMeshTransformTarget Target = ArrayWholeMeshTarget(SourceMesh);
 		const FPCGUtilsDynMeshTransformFrames Frames = MakeArrayTransformFrames(Invocation, Operation.CopyTransform);
 		const FVector Scale = Operation.CopyTransform.GetMaskedScale();
 		const bool bMirrors = Operation.CopyTransform.bEnabled && Scale.X * Scale.Y * Scale.Z < 0.0;
+		// Copy Transform's Offset along ArrayFrame's axes: the part of each copy's move that is not the Relative Offset's.
+		const FVector OffsetInFrame = bStepFollowsSize
+			? ArrayFrame.InverseTransformVector(ArrayOffsetInMesh(SourceMesh, Operation.CopyTransform, Frames, OutNote))
+			: FVector::ZeroVector;
 		for (int32 CopyIndex = 1; CopyIndex < Operation.Count; ++CopyIndex)
 		{
 			Current->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh)
 			{
+				const FBox Previous = bStepFollowsSize ? ComputeBoundsInFrame(Mesh, ArrayFrame) : FBox(ForceInit);
 				PCGUtilsDynMeshInlineTransforms::Apply(Mesh, Target, Operation.CopyTransform, Frames, 1.0, &OutNote);
 				if (bMirrors)
 				{
 					// The normals Apply recomputed follow the mirrored winding (inward); flipping both points the copy outward.
 					Mesh.ReverseOrientation(true);
 				}
-				if (!StepMesh.IsZero())
+				FVector Move = StepMesh;
+				if (bStepFollowsSize)
+				{
+					const FBox Placed = ComputeBoundsInFrame(Mesh, ArrayFrame);
+					FVector MoveInFrame = Operation.ConstantOffset;
+					for (int32 Axis = 0; Axis < 3; ++Axis)
+					{
+						const double Relative = Operation.RelativeOffset[Axis];
+						if (Relative == 0.0) { continue; }
+						const double PreviousCorner = Relative > 0.0 ? Previous.Min[Axis] : Previous.Max[Axis];
+						const double PlacedCorner = Relative > 0.0 ? Placed.Min[Axis] : Placed.Max[Axis];
+						MoveInFrame[Axis] += PreviousCorner + Relative * Previous.GetSize()[Axis] + OffsetInFrame[Axis] - PlacedCorner;
+					}
+					Move = ArrayFrame.TransformVector(MoveInFrame);
+				}
+				if (!Move.IsZero())
 				{
 					for (const int32 VertexID : Target.Vertices)
 					{
-						Mesh.SetVertex(VertexID, Mesh.GetVertex(VertexID) + FVector3d(StepMesh));
+						Mesh.SetVertex(VertexID, Mesh.GetVertex(VertexID) + FVector3d(Move));
 					}
 				}
 			}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
@@ -696,7 +726,7 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 			(CopyTransform.Orientation == EPCGUtilsDynMeshTransformOrientation::IndividualNormals && !Offset.IsZero()))
 		{
 			// Turns, scales, or moves islands apart: built copy by copy from the previous one.
-			AppendCumulativeArrayCopies(Invocation, *this, *SourceMesh, ArrayFrame.TransformVector(Step), TargetMesh, TransformNote);
+			AppendCumulativeArrayCopies(Invocation, *this, *SourceMesh, ArrayFrame, Step, TargetMesh, TransformNote);
 			bAppendedCumulative = true;
 		}
 		else if (bOffsetInSpace)

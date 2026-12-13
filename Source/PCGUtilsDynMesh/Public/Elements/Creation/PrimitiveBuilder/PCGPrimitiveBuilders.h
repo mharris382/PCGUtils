@@ -251,8 +251,7 @@ public:
 	 * per wall column. Wall group 0 and cap groups 1 and 2 keep their IDs either way. New nodes never have it.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated",
-		meta = (DisplayName = "Shared Wall PolyGroup (Legacy)", PCG_Overridable,
-			EditCondition = "bLegacySharedWallGroup", EditConditionHides, HideEditConditionToggle))
+		meta = (DisplayName = "Shared Wall PolyGroup (Legacy)", EditCondition = "bLegacySharedWallGroup", EditConditionHides, HideEditConditionToggle))
 	bool bLegacySharedWallGroup = false;
 
 	/** What PostLoad applies to a Star saved before FPCGUtilsCustomVersion::StarWallColumnGroups. */

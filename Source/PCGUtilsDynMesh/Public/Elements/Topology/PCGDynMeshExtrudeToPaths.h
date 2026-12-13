@@ -173,23 +173,26 @@ public:
 	float UVScale = 1.0f;
 
 	/** Which faces come out as the result selection: the faces that were selected, the new strip, or both. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
+	// No longer offered (2026-12-12): the named Selection Outputs give each region its own pin. The row only shows on a
+	// node saved with another value than Cap / Inner Faces, so that graph keeps its result and can be set back.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay,
+		meta=(EditCondition="ResultRegion != EPCGUtilsDynMeshFaceRegionResult::Faces", EditConditionHides))
 	EPCGUtilsDynMeshFaceRegionResult ResultRegion = EPCGUtilsDynMeshFaceRegionResult::Faces;
 
 	/** The inner faces: the selected faces after their rim moved to the paths; in Rebuild, the fill inside the last level (region value 1). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Inner"))
 	FPCGUtilsDynMeshSelectorOutputSettings InnerOutput;
 
 	/** The strip: the new faces between the old rim and the paths; in Rebuild, every level's ring (region value 2). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Strip"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Strip"))
 	FPCGUtilsDynMeshSelectorOutputSettings StripOutput;
 
 	/** The path edges that bound the inner faces: the edges between the inner faces and the strip. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Inner Loop"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Inner Loop"))
 	FPCGUtilsDynMeshSelectorOutputSettings InnerLoopOutput;
 
 	/** The original rim: the edges between the strip and the faces round it, plus the strip's open edges. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(DisplayName="Outer Loop"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(DisplayName="Outer Loop"))
 	FPCGUtilsDynMeshSelectorOutputSettings OuterLoopOutput;
 
 	virtual void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const override;

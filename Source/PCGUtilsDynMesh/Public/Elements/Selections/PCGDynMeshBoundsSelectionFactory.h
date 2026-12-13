@@ -54,8 +54,13 @@ protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };
 
+/**
+ * Deprecated 2026-12-11: hidden from the palette in favour of Selector | In Bounds (PCGUtilsSelectors), which works on
+ * every domain. Saved nodes still load and run exactly as before; they are not upgraded automatically.
+ */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Select Bounds Point Bounds Selection Selector DynMesh"))
+	meta=(Keywords="Select Bounds Point Bounds Selection Selector DynMesh",
+		DeprecatedNode, DeprecationMessage="Use Selector | In Bounds (any domain)."))
 class PCGUTILSDYNMESH_API UPCGDynMeshBoundsSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshSelectionSourceSettings
 {

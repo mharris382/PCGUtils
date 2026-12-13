@@ -191,7 +191,7 @@ public:
 	 * adds must be selected. Origin: only the cell it starts on. Both: both. Selectors never change what probes
 	 * read: an unselected cell still counts as filled.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selection Input", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", meta=(PCG_Overridable))
 	EPCGVoxelPatternSelectorScope SelectorScope = EPCGVoxelPatternSelectorScope::Cells;
 
 protected:

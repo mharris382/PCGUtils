@@ -431,7 +431,7 @@ back to +Y), **Radial** (from the mesh's bounds centre to the selection's or isl
 two modes may differ (the documented Builder exception).
 
 **Where it appears.**
-- **Inline Transform** on Extrude, Inset and Bevel (Settings > Inline Transform): applied once after the operation (after
+- **Inline Transform** on Extrude, Inset and Bevel (Settings > Inline Transform, one expandable row, with Inline Transform Target below it while it is on): applied once after the operation (after
   the last pass). **Target** picks what it moves: **Result** (default, the Result pin's faces) or one of the node's
   Selection Outputs by pin name (Cap, Sides, Cap Rim, ... ). The output does not need to be enabled: the node writes the
   region layer for the transform and removes it again unless an output is enabled. One transform with a target dropdown
@@ -467,35 +467,45 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   Mesh**. The cut removes the side the normal points to; to keep the side above a Z Min plane turn Flip Cut Side on
   (or use -Z with it off). A non-finite Plane Offset or Custom anchor value is an error naming the value, and the input
   is passed on unchanged. Coverage: `PCGUtils.DynMesh.Mirror.*`.
-- **Mirror Object** (Blender's Mirror modifier "Mirror Object"). In Bounds Relative, `Bounds Reference` picks what the
-  box is measured from: **Self** (default, everything above) or **Mirror Object**, the one data on the optional
-  `Mirror Object` pin (appended after `In` and `Selector`; always shown, marked unused unless selected). Plane Axis,
-  Plane Anchor, Plane Anchor Value and Plane Offset apply unchanged; Bounds Source is hidden and ignored. One reference
-  serves every input on `In`. Frame rules per reference:
-  - **DynMesh** (DynMesh inputs): its vertices measured along `Space`, exactly as Self is (DynMesh data is
-    target-actor-local, so both meshes are already in one space; DynMesh Local's origin is the mirrored mesh's centre).
+- **Mirror Object** (Blender's Mirror modifier "Mirror Object"). Connect one data to the optional `Mirror Object` pin
+  (after `In` and `Selector`) and the mesh is mirrored about that object. There is no setting for it (the Bounds
+  Reference setting was removed 2026-12-12): whatever is connected is used, and with nothing connected the mesh is
+  mirrored about itself, as above. The object is the space and the bounds for both placements:
+  - **Explicit Transform**: Mirror Plane is typed in the object's frame (its rotation and origin; its scale only sizes
+    its bounds).
+  - **Bounds Relative**: Plane Axis, Plane Anchor, Plane Anchor Value and Plane Offset place the plane on the object's
+    bounds, measured in its frame. Bounds Source is not used.
+  One reference serves every input on `In`. Frame per reference:
+  - **DynMesh** (DynMesh inputs): a DynMesh has no frame of its own, so `Space` gives the axes. Bounds Relative
+    measures its vertices along `Space`, exactly as the mesh itself is measured (DynMesh data is target-actor-local, so
+    both meshes are already in one space). Explicit puts the frame's origin at its bounds centre.
   - **Point** (DynMesh inputs): exactly one point. Its transform is the frame and its Bounds Min/Max the box, so its axes
     define the plane and `Space` is not used; a zero-size point is a plane through its position, like a Blender empty.
     It is brought from world to the mesh's space through the target actor transform
     (`PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform`, as the point selectors do), the normal by inverse
     transpose so scaled frames stay exact.
-  - **Builder** (Builder inputs): stays deferred. Nothing is realised when the node runs; the reference Builder is
-    realised beside the mirrored Builder for each seed in Realize Builders (Builders do not expose bounds without
-    realising, so this is one extra build per seed). With `Space` Builder Local the frame is the reference Builder's own
-    placed frame, so its local axes define the plane; with any other Space its realised mesh is measured like a DynMesh
-    reference. The reference is part of the Builder's CRC (role included, so swapping the two Builders changes it).
-  Allowed pairs: DynMesh input with a DynMesh or point reference; Builder input with a Builder reference. Each other
-  case is its own error naming the pin and the data class, as are: nothing connected while Mirror Object is selected,
-  more than one data on the pin, a point data without exactly one point, and a target actor whose zero scale leaves the
-  point's plane no normal in the mesh's space (a zero scale on the point itself is fine: a flat point is still a plane
-  along that axis; a negative scale flips the normal). On any of them every input is passed on unchanged. A Selection or Selector still narrows what is
-  mirrored. With the cut and weld on, the result is closed for Self and Object references alike (tested with a box and a
-  24-sided cylinder).
+  - **Builder** (Builder or DynMesh inputs): the frame is the Builder's own placed frame, so its local axes define the
+    plane and `Space` is not used (a Builder that reports no frame is measured along `Space`, like a DynMesh). For a
+    **Builder input** the node stays deferred: nothing is realised when it runs, and the reference Builder is realised
+    beside the mirrored Builder for each seed in Realize Builders (one extra build per seed). The reference is part of
+    the Builder's CRC (role included, so swapping the two Builders changes it). For a **DynMesh input** (2026-12-12)
+    the reference Builder is realised once when the node runs, as authored in Actor Local space, the way Realize
+    Builders' No Seeds mode places it.
+  Allowed pairs: DynMesh input with a DynMesh, point or Builder reference; Builder input with a Builder reference. A
+  Builder input with a DynMesh or point reference is an error naming the pin and the data class, as are: more than one
+  data on the pin, a point data without exactly one point, a Builder reference that cannot be realised, and a target
+  actor whose zero scale leaves the point's plane no normal in the mesh's space (a zero scale on the point itself is
+  fine: a flat point is still a plane along that axis; a negative scale flips the normal). On any of them every input
+  is passed on unchanged. A Selection or Selector still narrows what is mirrored. With the cut and weld on, the result
+  is closed with and without a Mirror Object (tested with a box and a 24-sided cylinder).
+  *Graphs saved before 2026-12-12:* a node with something wired to Mirror Object that did not select it (Explicit, or
+  Bounds Reference Self) now uses it; disconnect the wire to get the old result. With a Builder reference, Bounds
+  Relative now always uses the Builder's own frame, where it used to need Space Builder Local.
   *Example: ears on a head.* Head Builder: `Builder | Sphere` (or Box) centred in the seed. Ear Builder: a small
   `Builder | Cylinder` justified to the seed's +X side, its Radius the ear size. `DynMesh | Mirror` with the ear on `In`
-  and the head on `Mirror Object`, Plane Placement Bounds Relative, Bounds Reference Mirror Object, Space Builder Local,
-  Plane Axis X, Plane Anchor Center, Apply Plane Cut off: the ear is copied to the head's -X side, and stays there as the
-  head or ear size changes. Put both on one Realize Builders node to get the head and both ears per seed.
+  and the head on `Mirror Object`, Plane Placement Bounds Relative, Plane Axis X, Plane Anchor Center, Apply Plane Cut
+  off: the ear is copied to the head's -X side, and stays there as the head or ear size changes. Put both on one Realize
+  Builders node to get the head and both ears per seed.
 - **DynMesh | Array** supports four placement modes. **Count** combines Blender-style **Relative Offset** with a
   cumulative **Copy Transform**; **Points** places copies at point transforms; **Spline** samples tangent-oriented
   frames along a PCG spline; and **Fit Bounds** fills one oriented point bound. **Fit Bounds Perfectly** retains the
@@ -509,14 +519,21 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
     each copy 15 degrees more than the one before.
   - **Pivot default: Selection Bounds, anchor 0.5**, the centre of each copy's own bounding box. The transform runs on
     the copy being made alone, so Median Point, Selection Bounds, DynMesh Bounds and Individual Origins all measure that
-    copy, never the whole result. An upward Offset (or Relative Offset Z 1) with Scale below 1 therefore gives
-    concentric, shrinking copies stacked along the axis, evenly spaced; anchor (0.5, 0.5, 0) scales each copy about its
+    copy, never the whole result. An upward Offset with Scale below 1 therefore gives
+    concentric, shrinking copies stacked along the axis, evenly spaced (Relative Offset Z 1 stacks them end to end
+    instead, see below); anchor (0.5, 0.5, 0) scales each copy about its
     own bottom instead. A fixed pivot (Builder Local Origin, Actor Local Origin, World Origin) gives Blender's Object
     Offset: the spacing shrinks and turns too, so a turning array spirals. **Orientation default: Builder Local**, the
     same frame as Space, so Offset turns with the seed as Relative Offset does. Copy Transform is on by default with
     identity values, and an identity transform gives exactly the mesh the node gave before.
-  - **Relative Offset** is still measured on the source's bounds in Space, so it is the same step for every copy even
-    when Copy Transform shrinks them. It is added to Copy Transform's Offset as Constant Offset was.
+  - **Relative Offset** follows the copies' size (2026-12-12). While Copy Transform does not scale, the step is Relative
+    Offset x the source's bounds size in Space, the same for every copy. While it scales, each step is measured on the
+    copy before it: on every axis with a Relative Offset, the new copy's bounds corner (Min for a positive offset, Max
+    for a negative one, along Space's axes) lands Relative Offset x the previous copy's size from the previous copy's
+    corner. So (0, 0, 1) with Scale 0.9 keeps every copy sitting on the one below, whatever the Pivot. An axis with no
+    Relative Offset is left where Copy Transform put it. Copy Transform's Offset is added on top (a gap between copies),
+    as Constant Offset was. Before this, a scaling array stepped by the source's size for every copy, so shrinking copies
+    drifted apart; such graphs now give the end-to-end result.
   - A copy that turns or scales is built from the previous copy by `PCGUtilsDynMeshInlineTransforms::Apply` (exact for
     non-uniform scale in a turned frame), so its normals are recomputed; tangents are not updated. A negative Scale
     product mirrors the copy and its faces are flipped to keep pointing outward. A copy that only moves is placed with
@@ -525,7 +542,7 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   - A non-finite Offset, Rotation, Scale or Pivot Anchor is an error naming the field.
   - **Example: a stack of rings.** `Builder | Torus` into DynMesh | Array, Count 4, Relative Offset (0, 0, 1), Copy
     Transform Scale 0.8 (and Rotation Yaw 20 to turn each ring). Each ring is 0.8 of the one below, centred on the
-    same axis.
+    same axis and resting on it.
   - **Saved graphs.** Nodes saved before `FPCGUtilsCustomVersion::ArrayInlineTransform` have their Constant Offset
     moved into Copy Transform's Offset on load, with the Orientation that matches their Space (World to World, Builder
     Local to Builder Local, Actor Local and DynMesh Local to Actor Local), and the mesh is unchanged. Constant Offset
@@ -691,8 +708,10 @@ InB applies to passes through by reference.
 
 #### Selection Outputs: named Selector pins (2026-12-08)
 
-A node that can say which elements it made offers **named Selection Outputs** (Settings > Selection Outputs). Each
-possible output is one row: a toggle and an optional **Tag**. Every enabled output adds **its own gold pin** (the bound
+A node that can say which elements it made offers **named Selection Outputs** (the **Selections** header, straight after Settings). Each
+possible output is one row: a toggle beside its name, the element domain buttons (vertices, edges, triangles), and an
+optional **Tag** inside the row's expander. The domain starts on the type the output selects by itself (edges for a rim,
+triangles for a face region); choosing another fixes the emitted Selector to that type. Every enabled output adds **its own gold pin** (the bound
 Selector type, `DynMesh Selector (Bound)`) carrying **one bound Selector** for all of the node's results, DynMesh or
 Builder. Nothing is enabled by default, so a node that can output nine Selectors shows none until you ask, the way a
 Houdini Bevel offers its output groups. The pin label is fixed by the node (saved graphs connect by it); the Tag is
@@ -763,7 +782,7 @@ it gold and layer-backed. Nothing changes on load: existing assets behave exactl
 ##### Adding selector outputs to a node
 
 1. The node derives from `UPCGUtilsDynMeshProcessBaseSettings` (or the operand or topology base). Add one
-   `FPCGUtilsDynMeshSelectorOutputSettings` UPROPERTY per possible output in `Settings|Selection Outputs`, with a
+   `FPCGUtilsDynMeshSelectorOutputSettings` UPROPERTY per possible output in `Selections`, with a
    `DisplayName` equal to the pin label and a tooltip saying exactly what it selects, its native element type, and
    whether it is exact. Not `PCG_Overridable`: toggles change pins. Use an `EditCondition` UFUNCTION for outputs only
    some configurations can make.
@@ -1503,7 +1522,7 @@ plain average of its neighbours, which on a boolean's uneven triangles can lie o
 **DynMesh | Properties** writes facts about each mesh to its `@Data` domain and passes the mesh through. The
 properties are split by cost, and each has its own `bOutput<Thing>` flag and `<Thing>AttributeName`:
 
-- **Mesh Stats** (`FPCGUtilsDynMeshFreeProperties`, constant time; group Settings > Mesh Stats): triangle, vertex and edge counts, Euler
+- **Mesh Stats** (`FPCGUtilsDynMeshFreeProperties`, constant time; the Mesh Stats header, below Debug; never overridable): triangle, vertex and edge counts, Euler
   characteristic (V − E + T; 2 per closed piece without handles), whether IDs are compact, material slot count and
   slot materials, UV channel count, whether normals / vertex colors / default PolyGroups exist, and the extended
   PolyGroup layer count. Triangle and vertex count are on by default on this node.
@@ -1526,7 +1545,7 @@ as open. The other Boolean properties are attribute-only for now.
 not on the node. A process node exposes a `FPCGUtilsDynMeshFreeProperties` UPROPERTY and returns it from
 `GetInlineFreeProperties()`; the process base validates the names once and writes after each successful input.
 Simplify, Remesh, Self Union, Merge by Distance, Delete, Planar Cut, Mirror, Array, Separate (both outputs) and
-every topology-base node (Extrude, Extrude to Paths, Inset, Bevel, Fill Holes) offer this under *Settings > Mesh Stats*, all off by
+every topology-base node (Extrude, Extrude to Paths, Inset, Bevel, Fill Holes) offer this under the *Mesh Stats* header, all off by
 default. Default names match the Properties node, so a renamed write before an operation (`PrevTriCount`) and a
 default-named write after it can be subtracted. Builder results are the exception: realizing a Builder keeps the
 mesh but not intermediate `@Data`, so a node given a Builder with inline writes on logs a note instead. Boolean
@@ -1860,8 +1879,14 @@ that mixes with the selectors above (`Docs/PCGUtilsSelectors.md`). They select b
 points: the To node's Conversion says what stands for an edge or a triangle (its centre, its centre with the
 box round it, or its vertices with an Any / All / At Least Fraction rule), placed in the world by the mesh's target
 actor. `PCGUtilsDynMeshElementPoints::ElementsToPoints` is that conversion, public for anything else that wants
-mesh elements as points. See `PCGUtilsSelectors.md`. The existing `Select | In Bounds` and distance selectors are
-unchanged.
+mesh elements as points. See `PCGUtilsSelectors.md`.
+
+**Deprecated (2026-12-11): `Select | In Bounds` and `Select | By Distance`** (`UPCGDynMeshBoundsSelectionFactoryProviderSettings`,
+`UPCGDynMeshDistanceSelectionFactoryProviderSettings`). Hidden from the palette in favour of `Selector | In Bounds`
+and `Selector | By Distance`, which work on every domain (set their Domain to a mesh domain, or let the To DynMesh
+node be inserted). Saved nodes still load and run exactly as before; they are not upgraded automatically. The one
+feature with no general equivalent yet is In Bounds' **Compare Normal** (a direction per bounding point, below);
+`AND(Selector | In Bounds, Select | By Normal)` covers the single-direction case.
 
 Every reusable DynMesh selector exposes **Invert Selection**. Inversion is applied by the shared selector
 operation, so it works consistently inside Selection Logic and other nested selector graphs. Selectors with a
@@ -2076,22 +2101,46 @@ switch provides two graph forms from the same element:
 Expand Selection, Contract Selection, Select Connected, and Select Boundary follow this contract. Older
 standalone/provider duplicates remain loadable only for graph compatibility and are deprecated.
 
-**Expand and Contract draw compact** (2026-12-08), like the AND / OR / NOT nodes, with the designer's icons
-(`Resources/Icons/PCGUtils_Icons_Selection_Expand.svg` and `..._Contract.svg`). They are one settings class
-(`UPCGDynMeshExpandContractSelectionSettings`); the icon follows **Contract**, and toggling it rebuilds the node so
-the icon swaps. Nothing else changed: same class, same pins, same properties, so saved graphs load as they were, and
-**Iterations** and **Only Expand To Face Neighbours** are still in the details panel. What compact drawing hides:
-the pin labels (`Selection`, or `Seed Selector` in Selector representation; the pin colour and icon still tell them
-apart), the title text (the palette entry is still `Select | Expand` / `Select | Contract`), and any subtitle. The
-icon reflects the authored Contract value; an override pin driving `bContract` changes behaviour but not the icon.
-Select Connected, Select Boundary and the deprecated Expand To Connected are separate classes and still draw as
-normal nodes.
+**Expand and Contract draw compact**, titled with text (2026-12-11; the designer's icons of 2026-12-08 are
+withdrawn until redrawn). The title is `Select | Expand` or `Select | Contract`, plus the Selection Domain glyph
+(▲ △ ●) when the domain is not Auto. They are one settings class (`UPCGDynMeshExpandContractSelectionSettings`);
+toggling Contract or Selection Domain rebuilds the node. Compact drawing hides the pin labels (`Selection`, or `Seed
+Selector` in Selector representation). An override pin driving `bContract` changes behaviour but not the title.
 
-The PCG editor looks compact icons up only in its own style set (`SPCGEditorGraphNodeCompact` reads
-`FPCGEditorStyle`, which is not exported), so `FPCGUtilsEditorStyle` registers each compact icon in its own set and
-also adds it to the registered `PCGEditorStyle` set (once; a name that already resolves is left alone). Brush names
-are `PCGUtils.Node.Compact.<Name>`, 22 x 22 like the engine's compact Convert icon; add new ones to
-`PCGUtilsEditorCompactIcons::GetAll()` in `PCGUtilsEditorStyle.cpp`. Test: `PCGUtils.DynMesh.ExpandContract.CompactIcons`.
+**Random** (2026-12-11): a toggle plus the shared `FPCGUtilsRandomSubsetSettings` (Mode Count / Percent, Count,
+Percent, Seed). Each iteration becomes one Geometry Script step whose changes (the elements it adds, or for
+Contract removes) are cut to a random pick before the next step; Count 1 with 5 iterations adds 5 elements, each
+next to what is already selected. Off: unchanged.
+
+**Selection Domain on every decorator** (2026-12-11). `UPCGUtilsDynMeshSelectionOperationSettings` shows Selection
+Domain (Auto, Vertices, Edges, Triangles) on Expand / Contract and Select Connected; Select Boundary hides it (its
+output is always edges). Auto works in the consumer's element type (as a Selection, the incoming Selection's), as
+before. A fixed type converts the input to that type first (Allow Partial Inclusion says how), runs the decorator
+there, and converts the result to the consumer's type: Expand on Vertices of a triangle selection grows the
+triangle's vertices one ring and hands the consumer every triangle touching them. As a Selection, a fixed type is
+also the output's type. A type the decorator cannot work in is an error naming it. Implemented once, in
+`CreateConfiguredDecorator`, through the factory's existing Selection Domain wrapper.
+
+**Expand / Contract moved** (2026-12-11) from PCGUtilsDynMesh to PCGUtilsSelectors (`Public/DynMesh/`), so it can use
+that module's shared Random settings; it is still a DynMesh-only node. Redirected in `Config/DefaultPCGUtils.ini`.
+**Select | Random** (`UPCGDynMeshRandomSelectionSettings`, same folder) is new: a seeded random Count or Percent of
+the mesh's vertices, edges or triangles (the type it is evaluated in), counted over the whole mesh.
+
+Not built yet (TODO, after the Fab submission): a direction filter on Expand / Contract (the By Normal comparison
+plus a space enum, and Any / All over the selected neighbours: a step only goes where it passes), a distance filter
+(constant or attribute shorthand), and a min / max clamp on how many elements a step may change. They need
+adjacency, which voxels and GC also have, so they wait for a general adjacency description in the selection library
+rather than one per domain.
+
+The compact icon brushes stay registered: the PCG editor looks compact icons up only in its own style set
+(`SPCGEditorGraphNodeCompact` reads `FPCGEditorStyle`, which is not exported), so `FPCGUtilsEditorStyle` registers each
+compact icon in its own set and also adds it to the registered `PCGEditorStyle` set. Brush names are
+`PCGUtils.Node.Compact.<Name>`, 22 x 22; returning one from `GetCompactNodeIcon` brings it back. Tests:
+`PCGUtils.DynMesh.ExpandContract.CompactIcons`, `PCGUtils.Selectors.Random.*`.
+
+**Pin names (2026-12-11).** `DynMesh | Delete Selection` and `DynMesh | Selection To Paths` used `Selection` (and
+Delete `Mesh` for its output) where every other DynMesh process uses `In` / `Out`. They now use `In` / `Out`; saved
+nodes are renamed on load (`ApplyDeprecationBeforeUpdatePins`).
 
 **`Select | AND / OR / NOT` moved** (2026-12-09) from PCGUtilsDynMesh to PCGUtilsSelectors, as the DynMesh member
 of the compound selector family shared with GC, Voxel and Selector (`PCGUtilsSelectors.md`, "Compound selectors").
@@ -2208,8 +2257,9 @@ When adding an operation:
    an explicit context; keep no state shared across invocations. Read pins, settings and assets in
    `CreateProcessOperation`. If the operation can't run in parallel, override `SupportsParallelExecute()` (it depends
    on the settings) or the settings' `SupportsParallelInputs()` (the whole node), with a comment saying why.
-10. Build the module and visually inspect the node's pins and overrides.
-11. If one amount could vary per vertex, opt in to Vertex Scale with `GetVertexScaleModifier()` and evaluate it in
+10. If the operation's cost can grow much faster than its input, give the node the Optimizations header (see [Island processing and the vertex limit](PCGUtilsDynMesh/IslandProcessing.md)). Process nodes output `UPCGUtilsDynMeshData`, which is DynMesh data plus the mesh's island record.
+11. Build the module and visually inspect the node's pins and overrides.
+12. If one amount could vary per vertex, opt in to Vertex Scale with `GetVertexScaleModifier()` and evaluate it in
     the operation with `EvaluateVertexScale` ([Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md#adopting-it-in-a-node)).
 
 ## Recommended base-class evolution

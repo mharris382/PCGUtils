@@ -2,9 +2,13 @@
 
 #pragma once
 
+// GC only. Lives in PCGUtilsSelectors (moved from PCGUtilsFracture 2026-12-11) so it can use the selector module's
+// shared step settings (Random); it is still a GC selection decorator, not a general Selector.
+
 #include "CoreMinimal.h"
 #include "PCGUtilsSettingsCategories.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionDecorator.h"
+#include "Utilities/PCGUtilsRandomSubset.h"
 
 #include "PCGGeometryCollectionSelectionHierarchy.generated.h"
 
@@ -67,7 +71,7 @@ enum class EPCGGeometryCollectionInvertDomain : uint8
 
 /** Walks a Geometry Collection's hierarchy from an existing selection. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections")
-class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectionHierarchyFactoryData
+class PCGUTILSSELECTORS_API UPCGGeometryCollectionSelectionHierarchyFactoryData
 	: public UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData
 {
 	GENERATED_BODY()
@@ -88,6 +92,13 @@ public:
 	UPROPERTY()
 	int32 Level = 1;
 
+	/** Keep only a random pick of the bones the operation brings in (those not in its input). */
+	UPROPERTY()
+	bool bRandom = false;
+
+	UPROPERTY()
+	FPCGUtilsRandomSubsetSettings Random;
+
 protected:
 	virtual bool TransformSelection(
 		const FPCGUtilsGeometryCollectionSelectionEvaluationContext& InEvaluationContext,
@@ -107,7 +118,7 @@ protected:
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections",
 	meta=(Keywords="Geometry Collection GC Selection Hierarchy Parent Children Siblings Ancestors Descendants Level Invert Cluster Piece Leaf"))
-class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectionHierarchySettings
+class PCGUTILSSELECTORS_API UPCGGeometryCollectionSelectionHierarchySettings
 	: public UPCGUtilsGeometryCollectionSelectionDecoratorSettings
 {
 	GENERATED_BODY()
@@ -124,14 +135,9 @@ public:
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
-	virtual bool ShouldDrawNodeCompact() const override
-	{
-		return Operation == EPCGGeometryCollectionHierarchyOperation::Invert;
-	}
-	virtual bool ShouldShowCompactNodeTitle() const override
-	{
-		return Operation == EPCGGeometryCollectionHierarchyOperation::Invert;
-	}
+	/** Compact, titled with the operation (2026-12-11). */
+	virtual bool ShouldDrawNodeCompact() const override { return true; }
+	virtual bool ShouldShowCompactNodeTitle() const override { return true; }
 	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
 	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
 	virtual bool GroupPreconfiguredSettings() const override { return false; }
@@ -168,6 +174,18 @@ public:
 		meta=(PCG_Overridable,
 			EditCondition="Operation == EPCGGeometryCollectionHierarchyOperation::Invert", EditConditionHides))
 	EPCGGeometryCollectionInvertDomain InvertDomain = EPCGGeometryCollectionInvertDomain::AllBones;
+
+	/**
+	 * Keep only a random pick of the bones the operation brings in: of the bones in its result that were not in its
+	 * input, Random's Count or Percent of them. Bones that were already selected and stay selected are kept. Off:
+	 * the whole result.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bRandom = false;
+
+	/** How many of the bones the operation brings in are kept, and the seed that picks them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bRandom"))
+	FPCGUtilsRandomSubsetSettings Random;
 
 protected:
 	virtual UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData* CreateDecoratorFactory(

@@ -350,6 +350,10 @@ void UPCGDynMeshBoundsSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFu
 UPCGDynMeshBoundsSelectionFactoryProviderSettings::UPCGDynMeshBoundsSelectionFactoryProviderSettings()
 {
 	NormalDirectionAttribute.Update(TEXT("$Rotation.Forward"));
+#if WITH_EDITORONLY_DATA
+	// Deprecated: Selector | In Bounds replaces it in the palette.
+	bExposeToLibrary = false;
+#endif
 }
 
 #if WITH_EDITOR

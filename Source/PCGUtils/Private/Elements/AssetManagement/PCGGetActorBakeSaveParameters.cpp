@@ -34,7 +34,7 @@ namespace PCGActorBakeSaveParametersPrivate
 	FText SaveParametersNodeName(const UPCGGetActorBakeSaveParametersSettings& Settings)
 	{
 		if (Settings.HasDynamicPins()) return LOCTEXT("WriteName", "Write Save Parameters");
-		if (Settings.SaveParametersSource == EPCGUtilsSaveParametersSource::RequireBakeSettings) return LOCTEXT("ActorName", "Get Actor Bake Save Parameters");
+		if (Settings.IsActorOnlyForm()) return LOCTEXT("ActorName", "Get Actor Bake Save Parameters");
 		return LOCTEXT("GetName", "Get Save Parameters");
 	}
 
@@ -160,7 +160,7 @@ namespace PCGActorBakeSaveParametersPrivate
 			return true;
 		}
 		OutActor = Settings.SourceActor.Get();
-		if (!OutActor && !Settings.SourceActor.IsNull() && Settings.SaveParametersSource != EPCGUtilsSaveParametersSource::NodeSettings)
+		if (!OutActor && !Settings.SourceActor.IsNull() && Settings.bCheckActorBakeSettings)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MissingActor", "{0}: Source Actor '{1}' does not resolve to a loaded actor."), SaveParametersNodeName(Settings), FText::FromString(Settings.SourceActor.ToString())), Context);
 			return false;
@@ -212,8 +212,9 @@ namespace PCGActorBakeSaveParametersPrivate
 	bool ResolveSaveParametersBase(FPCGContext* Context, const UPCGGetActorBakeSaveParametersSettings& Settings, const AActor* Actor, const UPCGComponent* Component, FSaveParametersBase& Out)
 	{
 		const FText Node = SaveParametersNodeName(Settings);
-		const EPCGUtilsSaveParametersSource Source = Settings.SaveParametersSource;
-		if (Source != EPCGUtilsSaveParametersSource::NodeSettings)
+		const FPCGUtilsBakeSettings* Bake = &Settings.BakeSettings;
+		bool bFromActor = false;
+		if (Settings.bCheckActorBakeSettings)
 		{
 			const FProperty* Property = Actor ? Actor->GetClass()->FindPropertyByName(TEXT("BakeSettings")) : nullptr;
 			if (Property)
@@ -224,50 +225,55 @@ namespace PCGActorBakeSaveParametersPrivate
 					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("WrongSettingsType", "{0}: actor '{1}' has BakeSettings of type '{2}'; expected FPCGUtilsBakeSettings."), Node, FText::FromString(Actor->GetPathName()), FText::FromString(Property->GetCPPType())), Context);
 					return false;
 				}
-				const FPCGUtilsBakeSettings* Bake = Struct->ContainerPtrToValuePtr<FPCGUtilsBakeSettings>(Actor);
-				if (Bake->BakedAssetSaveName.IsEmpty())
-				{
-					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("EmptyBaseName", "{0}: BakeSettings.BakedAssetSaveName is empty on actor '{1}'; expected an asset name."), Node, FText::FromString(Actor->GetPathName())), Context);
-					return false;
-				}
-				Out.Folder = NormalizeSaveParametersFolder(Bake->BakedAssetSavePath.Path);
-				if (Out.Folder.IsEmpty())
-				{
-					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("EmptyDirectory", "{0}: BakeSettings.BakedAssetSavePath is empty on actor '{1}'; expected a long package folder such as /Game/Baked."), Node, FText::FromString(Actor->GetPathName())), Context);
-					return false;
-				}
-				Out.BaseName = Bake->BakedAssetSaveName;
-				return true;
+				Bake = Struct->ContainerPtrToValuePtr<FPCGUtilsBakeSettings>(Actor);
+				bFromActor = true;
 			}
-			if (Source == EPCGUtilsSaveParametersSource::RequireBakeSettings)
+			else
 			{
-				PCGLog::LogErrorOnGraph(!Actor
+				const FText Missing = !Actor
 					? (Settings.bUseSelf
-						? FText::Format(LOCTEXT("MissingSelf", "{0}: Self has no source actor; execute from an actor's PCG component or disable Use Self and select a loaded Source Actor."), Node)
-						: FText::Format(LOCTEXT("NoSourceActor", "{0}: Source Actor is not set; Save Parameters Source is Bake Settings Required."), Node))
-					: FText::Format(LOCTEXT("MissingSettings", "{0}: actor '{1}' has no BakeSettings property; Save Parameters Source is Bake Settings Required."), Node, FText::FromString(Actor->GetPathName())), Context);
-				return false;
+						? FText::Format(LOCTEXT("MissingSelf", "{0}: Check Actor Bake Settings is on but Self has no source actor (the graph is not running from an actor's PCG component)"), Node)
+						: FText::Format(LOCTEXT("NoSourceActor", "{0}: Check Actor Bake Settings is on but Source Actor is not set"), Node))
+					: FText::Format(LOCTEXT("MissingSettings", "{0}: Check Actor Bake Settings is on but actor '{1}' has no BakeSettings property"), Node, FText::FromString(Actor->GetPathName()));
+				if (Settings.bRequireActorBakeSettings)
+				{
+					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MissingRequired", "{0}, and Require Actor Bake Settings is on."), Missing), Context);
+					return false;
+				}
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("MissingFallback", "{0}; this node's Bake Settings are used. Turn Check Actor Bake Settings off if that is intended."), Missing), Context);
 			}
 		}
 
-		const bool bProjectFolder = Settings.DefaultSavePath.TrimStartAndEnd().IsEmpty();
-		Out.Folder = NormalizeSaveParametersFolder(bProjectFolder ? GetDefault<UPCGUtilsSettings>()->DefaultAssetSavePath.Path : Settings.DefaultSavePath);
-		if (Out.Folder.IsEmpty())
+		FText FolderNote;
+		const bool bHasFolder = Bake->ResolveSaveFolder(Actor, Out.Folder, &FolderNote);
+		const FText Owner = bFromActor ? FText::Format(LOCTEXT("ActorOwner", "BakeSettings on actor '{0}'"), FText::FromString(Actor->GetPathName())) : LOCTEXT("NodeOwner", "this node's Bake Settings");
+		if (!bHasFolder)
 		{
-			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("EmptyFallbackFolder", "{0}: Default Save Path is empty and Project Settings > PCGUtils > Default Asset Save Path is empty; expected a long package folder such as /Game/Baked."), Node), Context);
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoFolder", "{0}: {1}: {2}"), Node, Owner, FolderNote), Context);
 			return false;
 		}
-		Out.BaseName = Settings.DefaultBaseName.TrimStartAndEnd();
+		if (!FolderNote.IsEmpty())
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("FolderNote", "{0}: {1}: {2}"), Node, Owner, FolderNote), Context);
+		}
+
+		// A Baked Asset Save Name is used as it is (a PCG Actor's already carries its group label).
+		Out.BaseName = Bake->BakedAssetSaveName;
 		if (Out.BaseName.IsEmpty())
 		{
-			if (!Actor && !Component)
+			FString Name = bFromActor ? FString() : Settings.DefaultBaseName.TrimStartAndEnd();
+			if (Name.IsEmpty())
 			{
-				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NothingToDeriveFrom", "{0}: Default Base Name is empty and there is no source actor or PCG component to derive a name from; set Default Base Name."), Node), Context);
-				return false;
+				if (!Actor && !Component)
+				{
+					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NothingToDeriveFrom", "{0}: Base Name is empty and there is no source actor or PCG component to derive a name from; set Base Name."), Node), Context);
+					return false;
+				}
+				const UPCGGraph* Graph = Component ? Component->GetGraph() : nullptr;
+				if (!Graph && Context->Node) Graph = Context->Node->GetGraph();
+				Name = DeriveSaveParametersBaseName(Actor, Component, Graph);
 			}
-			const UPCGGraph* Graph = Component ? Component->GetGraph() : nullptr;
-			if (!Graph && Context->Node) Graph = Context->Node->GetGraph();
-			Out.BaseName = DeriveSaveParametersBaseName(Actor, Component, Graph);
+			Out.BaseName = Bake->WithGroupLabel(Name);
 		}
 		return true;
 	}
@@ -307,6 +313,18 @@ void UPCGGetActorBakeSaveParametersSettings::PostLoad()
 	{
 		ApplyLegacyLoadDefaults();
 	}
+	if (!HasAnyFlags(RF_ClassDefaultObject) && GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BakeSettingsLocalFolderAndNoGroup)
+	{
+		ApplyBakeSettingsLoadDefaults();
+	}
+}
+
+void UPCGGetActorBakeSaveParametersSettings::ApplyBakeSettingsLoadDefaults()
+{
+	bCheckActorBakeSettings = SaveParametersSource != EPCGUtilsSaveParametersSource::NodeSettings;
+	bRequireActorBakeSettings = SaveParametersSource == EPCGUtilsSaveParametersSource::RequireBakeSettings;
+	BakeSettings.SaveFolderMode = EPCGUtilsBakeFolderMode::GlobalFolder;
+	BakeSettings.BakedAssetSavePath.Path = DefaultSavePath;
 }
 
 void UPCGGetActorBakeSaveParametersSettings::ApplyLegacyLoadDefaults()
@@ -321,30 +339,29 @@ void UPCGGetActorBakeSaveParametersSettings::ApplyLegacyLoadDefaults()
 
 FString UPCGGetActorBakeSaveParametersSettings::GetAdditionalTitleInformation() const
 {
-	// The title already implies Bake Settings Required (Get Actor Bake) or the default (the other two titles).
-	const bool bTitleSaysIt = SaveParametersSource == EPCGUtilsSaveParametersSource::PreferBakeSettings
-		|| (!HasDynamicPins() && SaveParametersSource == EPCGUtilsSaveParametersSource::RequireBakeSettings);
-	return bTitleSaysIt ? FString() : StaticEnum<EPCGUtilsSaveParametersSource>()->GetDisplayNameTextByValue(static_cast<int64>(SaveParametersSource)).ToString();
+	// Only what differs from the default (check the actor, warn when it has none) and from what the title says.
+	if (!bCheckActorBakeSettings) return TEXT("Node Bake Settings");
+	return bRequireActorBakeSettings && !IsActorOnlyForm() ? TEXT("Actor Bake Settings Required") : FString();
 }
 
 #if WITH_EDITOR
 FName UPCGGetActorBakeSaveParametersSettings::GetDefaultNodeName() const
 {
 	if (HasDynamicPins()) return TEXT("WriteSaveParameters");
-	return SaveParametersSource == EPCGUtilsSaveParametersSource::RequireBakeSettings ? FName(TEXT("GetActorBakeSaveParameters")) : FName(TEXT("GetSaveParameters"));
+	return IsActorOnlyForm() ? FName(TEXT("GetActorBakeSaveParameters")) : FName(TEXT("GetSaveParameters"));
 }
 
 FText UPCGGetActorBakeSaveParametersSettings::GetDefaultNodeTitle() const
 {
 	if (HasDynamicPins()) return LOCTEXT("WriteTitle", "Param | Write Save Parameters");
-	return SaveParametersSource == EPCGUtilsSaveParametersSource::RequireBakeSettings
+	return IsActorOnlyForm()
 		? LOCTEXT("Title", "Param | Get Actor Bake Save Parameters")
 		: LOCTEXT("GetTitle", "Param | Get Save Parameters");
 }
 
 FText UPCGGetActorBakeSaveParametersSettings::GetNodeTooltipText() const
 {
-	return LOCTEXT("Tooltip", "Works out the save name, folder and soft reference for a baked asset from the source actor's BakeSettings, or from this node's Default Save Path and Default Base Name when there are none. Optional labels are appended to the name. Outputs AssetName (String), AssetPath (String) and Asset (Soft Object Path), on each input's @Data or as an Attribute Set. No asset is saved or loaded.");
+	return LOCTEXT("Tooltip", "Works out the save name, folder and soft reference for a baked asset from the source actor's BakeSettings, or from this node's own Bake Settings when Check Actor Bake Settings is off or the actor has none (a warning). The folder is a _Generated folder beside the level (Local Folder) or one project folder (Global Folder). Optional labels are appended to the name. Outputs AssetName (String), AssetPath (String) and Asset (Soft Object Path), on each input's @Data or as an Attribute Set. No asset is saved or loaded.");
 }
 
 EPCGChangeType UPCGGetActorBakeSaveParametersSettings::GetChangeTypeForProperty(FPropertyChangedEvent& Event) const
@@ -356,7 +373,8 @@ EPCGChangeType UPCGGetActorBakeSaveParametersSettings::GetChangeTypeForProperty(
 	{
 		Change |= EPCGChangeType::Structural;
 	}
-	if (Name == GET_MEMBER_NAME_CHECKED(UPCGGetActorBakeSaveParametersSettings, SaveParametersSource))
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGGetActorBakeSaveParametersSettings, bCheckActorBakeSettings)
+		|| Name == GET_MEMBER_NAME_CHECKED(UPCGGetActorBakeSaveParametersSettings, bRequireActorBakeSettings))
 	{
 		Change |= EPCGChangeType::Cosmetic;
 	}
@@ -366,11 +384,10 @@ EPCGChangeType UPCGGetActorBakeSaveParametersSettings::GetChangeTypeForProperty(
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGetActorBakeSaveParametersSettings::GetPreconfiguredInfo() const
 {
 	TArray<FPCGPreConfiguredSettingsInfo> Infos;
-	Infos.Emplace(static_cast<int32>(EPreset::GetActorBakeSaveParameters), LOCTEXT("ActorPreset", "Param | Get Actor Bake Save Parameters"),
-		LOCTEXT("ActorPresetTip", "One Attribute Set with AssetName, AssetPath and Asset read from the actor's BakeSettings. Errors when the actor has none."));
+	// Get Actor Bake Save Parameters (index 0) is withdrawn from the palette; ApplyPreconfiguredSettings still knows it.
 	Infos.Emplace(static_cast<int32>(EPreset::WriteSaveParameters), LOCTEXT("WritePreset", "Param | Write Save Parameters"),
-		LOCTEXT("WritePresetTip", "Adds AssetName, AssetPath and Asset to each input's @Data, any data type, from the actor's BakeSettings or this node's fallback folder and name."),
-		LOCTEXT("WritePresetHints", "BakeMesh GetSaveProperties GetAssetSaveName GetAssetSavePath"));
+		LOCTEXT("WritePresetTip", "Adds AssetName, AssetPath and Asset to each input's @Data, any data type, from the actor's BakeSettings or this node's own Bake Settings."),
+		LOCTEXT("WritePresetHints", "BakeMesh GetSaveProperties GetAssetSaveName GetAssetSavePath GetActorBakeSaveParameters"));
 	return Infos;
 }
 
@@ -380,13 +397,15 @@ void UPCGGetActorBakeSaveParametersSettings::ApplyPreconfiguredSettings(const FP
 	{
 		bUseInputData = false;
 		bWriteToDataDomain = false;
-		SaveParametersSource = EPCGUtilsSaveParametersSource::RequireBakeSettings;
+		bCheckActorBakeSettings = true;
+		bRequireActorBakeSettings = true;
 	}
 	else if (ensureMsgf(Info.PreconfiguredIndex == static_cast<int32>(EPreset::WriteSaveParameters), TEXT("Unknown save parameters preconfiguration index: %d"), Info.PreconfiguredIndex))
 	{
 		bUseInputData = true;
 		bWriteToDataDomain = true;
-		SaveParametersSource = EPCGUtilsSaveParametersSource::PreferBakeSettings;
+		bCheckActorBakeSettings = true;
+		bRequireActorBakeSettings = false;
 	}
 }
 #endif
@@ -483,6 +502,8 @@ bool FPCGGetActorBakeSaveParametersElement::ExecuteInternal(FPCGContext* Context
 		return true;
 	}
 
+	struct FPendingSaveParameters { FPCGMetadataDomain* Domain; FString Name; FString Folder; };
+	TArray<FPendingSaveParameters> Pending;
 	TArray<FPCGTaggedData> Inputs;
 	if (Settings->bUseInputData) Inputs = Context->InputData.GetInputsByPin(PCGPinConstants::DefaultInputLabel);
 	else Inputs.Emplace();
@@ -528,7 +549,6 @@ bool FPCGGetActorBakeSaveParametersElement::ExecuteInternal(FPCGContext* Context
 			ForwardOneUnchanged(Context, *Settings, Input);
 			continue;
 		}
-		const FSoftObjectPath Reference(ReferenceString);
 		UPCGData* Data = nullptr;
 		FPCGMetadataDomain* Domain = nullptr;
 		if (Settings->HasDynamicPins())
@@ -555,12 +575,30 @@ bool FPCGGetActorBakeSaveParametersElement::ExecuteInternal(FPCGContext* Context
 			ForwardOneUnchanged(Context, *Settings, Input);
 			continue;
 		}
-		PCGUtilsDataDomain::WriteValue(*Domain, Settings->OutputAssetNameAttribute, AssetName);
-		PCGUtilsDataDomain::WriteValue(*Domain, Settings->OutputAssetPathAttribute, AssetPath);
-		PCGUtilsDataDomain::WriteValue(*Domain, Settings->OutputAssetReferenceAttribute, Reference);
+		Pending.Add({Domain, AssetName, AssetPath});
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = Data;
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
+	}
+
+	// Append Number: inputs that resolved to the same name in the same folder are numbered from 1, in input order.
+	TMap<FString, int32> Sharing;
+	if (Settings->bUseInputData && Settings->bAppendNumber)
+	{
+		for (const FPendingSaveParameters& Item : Pending) { ++Sharing.FindOrAdd(Item.Folder / Item.Name); }
+	}
+	TMap<FString, int32> Numbered;
+	for (const FPendingSaveParameters& Item : Pending)
+	{
+		FString AssetName = Item.Name;
+		const FString Key = Item.Folder / Item.Name;
+		if (Sharing.FindRef(Key) > 1)
+		{
+			AssetName += FString::Printf(TEXT("_%d"), ++Numbered.FindOrAdd(Key));
+		}
+		PCGUtilsDataDomain::WriteValue(*Item.Domain, Settings->OutputAssetNameAttribute, AssetName);
+		PCGUtilsDataDomain::WriteValue(*Item.Domain, Settings->OutputAssetPathAttribute, Item.Folder);
+		PCGUtilsDataDomain::WriteValue(*Item.Domain, Settings->OutputAssetReferenceAttribute, FSoftObjectPath(FString::Printf(TEXT("%s/%s.%s"), *Item.Folder, *AssetName, *AssetName)));
 	}
 	return true;
 }

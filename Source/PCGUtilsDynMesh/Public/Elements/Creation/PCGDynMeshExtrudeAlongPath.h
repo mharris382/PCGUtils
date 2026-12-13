@@ -291,14 +291,14 @@ public:
 	bool bCopyDataAttributes = true;
 
 	/** Adds a Caps pin: a face selection of the end caps of each mesh. Not overridable, because it adds a pin. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
 	bool bOutputCaps = false;
 
 	/**
 	 * Adds a Seams pin: a vertex selection of the welded rings between segments (Profile: the rings at the path points
 	 * where segments meet). Not overridable, because it adds a pin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
 	bool bOutputSeams = false;
 
 	/** Stamp each mesh with a new mesh ID and an operation count of 0 (see Mesh identity in the DynMesh docs). */

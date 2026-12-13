@@ -4,6 +4,10 @@
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGSplineData.h"
+#include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/MeshNormals.h"
+#include "DynamicMeshEditor.h"
+#include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
 #include "Modifiers/PCGUtilsModifierStack.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsArrayModifier"
@@ -314,6 +318,110 @@ void UPCGUtilsArrayModifier::ModifyPath(const FPCGUtilsModifierContext& Context,
 			FPCGUtilsModifierHelpers::WriteDataInt(Result, CopyIndexAttributeName, Copy);
 		}
 		Out.Add(Result);
+	}
+}
+
+FVector UPCGUtilsArrayModifier::GetLineMeshTranslation(int32 CopyIndex, const FVector& BoundsSize) const
+{
+	FVector Translation = GetStepTranslation(BoundsSize) * static_cast<double>(CopyIndex);
+	if (!bUseRelativeOffset || CopyIndex <= 0)
+	{
+		return Translation;
+	}
+	// Each copy scales about its own centre, so its size on an axis is |Scale Step|^c of the source's. For the corners
+	// to step by Relative Offset x the previous copy's size, the centre moves by the sum of the earlier sizes plus half
+	// the size the copy lost (or gained).
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		const double Relative = RelativeOffset[Axis];
+		const double Scale = FMath::Abs(ScaleStep[Axis]);
+		if (Relative == 0.0 || FMath::IsNearlyEqual(Scale, 1.0, UE_DOUBLE_SMALL_NUMBER))
+		{
+			continue;
+		}
+		double SumOfSizes = 0.0;
+		double Power = 1.0;
+		for (int32 Index = 0; Index < CopyIndex; ++Index)
+		{
+			SumOfSizes += Power;
+			Power *= Scale;
+		}
+		const double Size = BoundsSize[Axis];
+		Translation[Axis] += Relative * Size * (SumOfSizes - CopyIndex) + (Relative > 0.0 ? 0.5 : -0.5) * Size * (Power - 1.0);
+	}
+	return Translation;
+}
+
+void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const
+{
+	using namespace PCGUtilsArrayModifier;
+	using namespace UE::Geometry;
+
+	if (Mesh.VertexCount() == 0)
+	{
+		return;
+	}
+
+	// The mesh's bounds in modifier space, as Blender measures the object's local bounds.
+	const FMatrix MeshToModifier = Context.ModifierToWorld.ToInverseMatrixWithScale();
+	const FMatrix ModifierToMesh = Context.ModifierToWorld.ToMatrixWithScale();
+	FBox Bounds(ForceInit);
+	for (const int32 VertexID : Mesh.VertexIndicesItr())
+	{
+		Bounds += MeshToModifier.TransformPosition(FVector(Mesh.GetVertex(VertexID)));
+	}
+	const FVector BoundsSize = Bounds.GetSize();
+	const FVector Centre = Bounds.GetCenter();
+
+	const TArray<FMatrix> CopyMatrices = ComputeCopyMatrices(BoundsSize, &Context);
+	if (CopyMatrices.Num() <= 1)
+	{
+		return;
+	}
+
+	const FDynamicMesh3 Source = Mesh;
+	FDynamicMeshEditor Editor(&Mesh);
+	for (int32 Copy = 1; Copy < CopyMatrices.Num(); ++Copy)
+	{
+		FMatrix InModifier = CopyMatrices[Copy];
+		if (Mode == EPCGUtilsArrayMode::Line)
+		{
+			FMatrix RotationScale;
+			FVector Unused;
+			GetLineCopyParts(Copy, BoundsSize, RotationScale, Unused);
+			InModifier = FTranslationMatrix(-Centre) * RotationScale * FTranslationMatrix(Centre + GetLineMeshTranslation(Copy, BoundsSize));
+		}
+		const FMatrix InMesh = MeshToModifier * InModifier * ModifierToMesh;
+
+		FDynamicMesh3 CopyMesh = Source;
+		for (const int32 VertexID : CopyMesh.VertexIndicesItr())
+		{
+			CopyMesh.SetVertex(VertexID, FVector3d(InMesh.TransformPosition(FVector(CopyMesh.GetVertex(VertexID)))));
+		}
+		// A copy that only moved keeps its normals. One that turned or scaled has them recomputed (tangents are not
+		// updated); a mirrored one (negative scale product) is flipped first so its faces still point outward.
+		const bool bOnlyMoves = InMesh.RemoveTranslation().Equals(FMatrix::Identity, UE_KINDA_SMALL_NUMBER);
+		if (!bOnlyMoves)
+		{
+			if (InMesh.RotDeterminant() < 0.0)
+			{
+				CopyMesh.ReverseOrientation(false);
+			}
+			if (CopyMesh.HasAttributes() && CopyMesh.Attributes()->PrimaryNormals())
+			{
+				FMeshNormals::QuickRecomputeOverlayNormals(CopyMesh);
+			}
+		}
+		FMeshIndexMappings Mappings;
+		Editor.AppendMesh(&CopyMesh, Mappings);
+	}
+
+	if (bMerge)
+	{
+		FMergeCoincidentMeshEdges Merger(&Mesh);
+		Merger.MergeVertexTolerance = FMath::Max(MergeDistance, 0.0);
+		Merger.MergeSearchTolerance = 2.0 * Merger.MergeVertexTolerance;
+		Merger.Apply();
 	}
 }
 

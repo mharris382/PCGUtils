@@ -13,6 +13,7 @@
 #include "CoreMinimal.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "Elements/Selections/PCGUtilsDynMeshSelectionTypes.h"
 #include "Selections/GeometrySelection.h"
 
 #include "PCGUtilsDynMeshSelectorOutputs.generated.h"
@@ -40,6 +41,15 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshSelectorOutputSettings
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector Output", meta=(EditCondition="bEnabled"))
 	FName Tag = NAME_None;
+
+	/**
+	 * The element type the emitted Selector is fixed to. Auto (default) is the type the output selects by itself: edges for
+	 * a rim, loop or seam, triangles for a region of faces. The details panel shows that type as the selected one. Choosing
+	 * another type makes the Selector test that type (a rim as its end vertices, a face region as its edges) whatever
+	 * consumes it, and the consumer then converts the result to its own type. Not overridable: it describes the pin.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selector Output", meta=(EditCondition="bEnabled", HideAutomaticDomainButton))
+	EPCGUtilsDynMeshSelectorDomain Domain = EPCGUtilsDynMeshSelectorDomain::Auto;
 };
 
 /** What one term of a layer rule picks. */

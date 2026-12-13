@@ -7,6 +7,9 @@
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGSplineData.h"
 #include "Data/PCGSplineStruct.h"
+#include "DynamicMesh/DynamicMesh3.h"
+#include "Operations/MeshMirror.h"
+#include "Operations/MeshPlaneCut.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
 #include "Modifiers/PCGUtilsModifierStack.h"
@@ -108,7 +111,14 @@ bool UPCGUtilsMirrorModifier::GetMirrorFrameToWorld(const UObject* Owner, const 
 FTransform UPCGUtilsMirrorModifier::ResolvePlane(const FPCGUtilsModifierContext& Context) const
 {
 	FTransform Plane = MirrorPlane;
-	if (MirrorSpace != EPCGUtilsMirrorSpace::Component)
+	if (Context.ReferenceFrame.IsSet())
+	{
+		// A frame handed in from outside (a Modifier node's Mirror Object pin) takes the place of Mirror Space.
+		FTransform Frame = Context.ReferenceFrame.GetValue();
+		Frame.SetScale3D(FVector::OneVector);
+		Plane = (MirrorPlane * Frame).GetRelativeTransform(Context.ModifierToWorld);
+	}
+	else if (MirrorSpace != EPCGUtilsMirrorSpace::Component)
 	{
 		FTransform FrameToWorld;
 		FText Problem;
@@ -501,6 +511,49 @@ bool UPCGUtilsMirrorModifier::UnionClosed(const FPCGUtilsModifierContext& Contex
 		}
 	}
 	return true;
+}
+
+void UPCGUtilsMirrorModifier::ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const
+{
+	using namespace UE::Geometry;
+
+	if (Mesh.VertexCount() == 0)
+	{
+		return;
+	}
+	const FTransform Plane = ResolvePlane(Context);
+	// The same tolerance Geometry Script's mirror uses for "on the plane".
+	const double PlaneTolerance = FMathf::ZeroTolerance * 10.0;
+
+	for (const int32 Axis : GetActiveAxes())
+	{
+		// The plane in the mesh's coordinates. A scaled frame keeps an axis plane an axis plane; a negative scale flips it.
+		const FVector Origin = Context.ModifierToWorld.TransformPosition(Plane.GetLocation());
+		const FVector FrameScale = Context.ModifierToWorld.GetScale3D();
+		const FVector Signs(FrameScale.X < 0.0 ? -1.0 : 1.0, FrameScale.Y < 0.0 ? -1.0 : 1.0, FrameScale.Z < 0.0 ? -1.0 : 1.0);
+		FVector Normal = Context.ModifierToWorld.GetRotation().RotateVector(PlaneNormal(Plane, Axis) * Signs).GetSafeNormal();
+		if (Normal.IsNearlyZero())
+		{
+			continue;
+		}
+		if (bClip)
+		{
+			// The cut removes the side the normal points to: point it away from the side the mesh mostly is on.
+			const FVector Centre(Mesh.GetBounds().Center());
+			if (FVector::DotProduct(Centre - Origin, Normal) > 0.0)
+			{
+				Normal = -Normal;
+			}
+			FMeshPlaneCut Cutter(&Mesh, FVector3d(Origin), FVector3d(Normal));
+			Cutter.PlaneTolerance = PlaneTolerance;
+			Cutter.Cut();
+		}
+		FMeshMirror Mirrorer(&Mesh, FVector3d(Origin), FVector3d(Normal));
+		Mirrorer.bWeldAlongPlane = bMerge;
+		Mirrorer.bAllowBowtieVertexCreation = false;
+		Mirrorer.PlaneTolerance = PlaneTolerance;
+		Mirrorer.MirrorAndAppend(nullptr);
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -245,6 +245,22 @@ as the cluster output. It is the expensive one: proximity is recomputed from the
 Raise **Iterations** to spread further rather than chaining several of these, since proximity is then computed
 once for the whole walk.
 
+**Compact, Random, and where they live (2026-12-11).** The decorators (`GC | Select | Parent / Children / Siblings /
+Ancestors / Descendants / To Pieces / To Clusters / Same Level / To Level` and `GC | Select | Contact`) draw as
+compact nodes titled with their name. Both have **Random** (a toggle plus Mode Count / Percent, Count, Percent,
+Seed; the shared `FPCGUtilsRandomSubsetSettings` of PCGUtilsSelectors):
+
+- Contact: each step adds only a random pick of the bones it reaches for the first time, and only those spread on
+  the next step, so several Iterations creep outward unevenly. A bone the walk reaches back (the starting bone, two
+  steps on) is still reported, as before.
+- Hierarchy: of the bones in the result that were not in the input, a random pick is kept; bones already selected
+  that the operation keeps stay.
+
+Their classes moved from PCGUtilsFracture to PCGUtilsSelectors (`Public/GC/`), so they can use that module's shared
+step settings; they are still GC-only nodes. `Config/DefaultPCGUtils.ini` redirects the classes and their three
+enums, so saved graphs load unchanged. `PCGUtilsGeometryCollectionHelpers::GatherContactNeighbors` takes an
+optional per-step filter for this. Test: `PCGUtils.Fracture.Selectors.RandomSteps`.
+
 **GC | Select | AND / OR / NOT** (2026-12-09) are the GC member of the compound selector family in PCGUtilsSelectors
 (`PCGUtilsSelectors.md`, "Compound selectors"): one multi-connection `Selection` pin; AND keeps bones every input
 selects, OR bones any input selects, NOT (exactly one input) every other bone of the collection, clusters and root
@@ -264,7 +280,7 @@ independent collections: the selected piece branches and their complement. Use i
 through the graph; use `GC | Prune` when only one side is needed.
 
 `GC | Fracture` can expose an opt-in **Result** selector containing every bone created by its operation sequence
-(**Output Result Selector**, in the **Settings > Selection Outputs** group). The pin is hidden while disabled. Result membership is stored by stable Bone ID and tied to the output GC lineage,
+(**Output Result Selector**, under the **Selections** header). The pin is hidden while disabled. Result membership is stored by stable Bone ID and tied to the output GC lineage,
 so it survives later bone reindexing without matching an unrelated collection.
 
 ---

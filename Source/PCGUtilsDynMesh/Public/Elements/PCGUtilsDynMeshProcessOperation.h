@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Elements/PCGUtilsDynMeshOptimizationSettings.h"
 #include "Elements/Selections/PCGUtilsDynMeshSelectionTypes.h"
 #include "Selections/GeometrySelection.h"
 #include "Types/PCGUtilsDynMeshVertexScaleModifier.h"
@@ -134,6 +135,21 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessInvocation
 	 */
 	const UPCGDynamicMeshData* ReferenceMeshData = nullptr;
 	bool bHasReferenceBuilderFrame = false;
+
+	/**
+	 * Set by ExecuteOnIslands: MeshData is one island of the input, and Execute is one of several calls for this
+	 * input. An operation that sums something up for the user (a count of skipped edges, "nothing was changed") must
+	 * not log it from such a call: it puts it in the outcome's IslandReport, and logs once in LogIslandReport.
+	 */
+	bool bIsIsland = false;
+	/** With bIsIsland: which of this input's island runs this is, from 0. */
+	int32 IslandIndex = 0;
+
+	/**
+	 * True on the one run per input that should log a message which would be the same for every island (a setting
+	 * that has no effect, a missing attribute). Always true when the mesh is not split.
+	 */
+	bool LogsSharedMessages() const { return !bIsIsland || IslandIndex == 0; }
 	FTransform ReferenceBuilderFrame = FTransform::Identity;
 
 	/**
@@ -167,9 +183,24 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshAuxiliaryDataOutput
 	TSet<FString> Tags;
 };
 
+/**
+ * What an operation would tell the user about one run, kept as numbers so the runs on a mesh's islands can be added
+ * up and reported once for the input. Derive, fill it in Execute when Invocation.bIsIsland, and log it in the
+ * operation's LogIslandReport.
+ */
+struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIslandReport
+{
+	virtual ~FPCGUtilsDynMeshIslandReport() = default;
+	/** Adds Other (the same derived type, from another island of the same input) into this. */
+	virtual void Merge(const FPCGUtilsDynMeshIslandReport& Other) = 0;
+};
+
 /** How the operation left the active selection. Defaults to the topology-preserving answer. */
 struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshProcessOutcome
 {
+	/** Only on island runs (Invocation.bIsIsland): this run's part of the per-input summary. */
+	TSharedPtr<FPCGUtilsDynMeshIslandReport> IslandReport;
+
 	EPCGUtilsDynMeshProcessSelectionOutcome SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Preserve;
 
 	/** Only read when SelectionOutcome is Replace. Must reference the invocation's MeshData. */
@@ -250,6 +281,36 @@ public:
 	 */
 	bool EvaluateVertexScale(const FPCGUtilsDynMeshProcessInvocation& Invocation, const UE::Geometry::FDynamicMesh3& Mesh,
 		const TArray<int32>* VertexIDs, PCGUtilsDynMeshVertexScale::FPCGUtilsDynMeshVertexScaleValues& OutValues) const;
+
+	/**
+	 * The node's Optimizations, for nodes that opt in with UPCGUtilsDynMeshProcessBaseSettings::GetOptimizationSettings().
+	 * Captured by the process base right after CreateProcessOperation; disabled on every other node.
+	 */
+	FPCGUtilsDynMeshIslandOptions IslandOptions;
+
+	/**
+	 * Whether ExecuteOnIslands may run this operation on each island of the mesh on its own, in its current settings.
+	 * False by default. Return true only when the result on a mesh is exactly the results on its islands put together:
+	 * nothing the operation does may depend on the rest of the mesh (whole-mesh bounds or pivots, one value shared by
+	 * every result face, per-vertex inputs addressed by the input's vertex IDs). Auxiliary outputs and a reported
+	 * GeometryTransform are not carried. An operation that leaves the topology alone keeps every element ID, so its
+	 * Preserve outcome holds; one that changes it gets new IDs on the islands it processed and must report Replace or
+	 * Clear.
+	 */
+	virtual bool SupportsIslandExecute() const { return false; }
+
+	/** Logs, once for the input, the summary merged from every island's IslandReport. Invocation is the whole input's. */
+	virtual void LogIslandReport(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshIslandReport& Report) const {}
+
+	/**
+	 * What the executors call instead of Execute. With IslandOptions off it is Execute. Otherwise it enforces the
+	 * island vertex limit and, when the mesh has more than one island and SupportsIslandExecute allows, runs Execute
+	 * once per island that has something selected (every island without a selection), in parallel, and joins the
+	 * results back into the invocation's mesh. See Docs/PCGUtilsDynMesh/IslandProcessing.md.
+	 */
+	bool ExecuteOnIslands(
+		const FPCGUtilsDynMeshProcessInvocation& Invocation,
+		FPCGUtilsDynMeshProcessOutcome& OutOutcome) const;
 
 	/** Runs the algorithm. Returns false (already logged) to discard this input/seed. */
 	virtual bool Execute(

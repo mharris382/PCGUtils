@@ -105,7 +105,7 @@ namespace
 			}
 
 			FPCGUtilsDynMeshProcessOutcome Outcome;
-			if (!Factory->Operation->Execute(Invocation, Outcome))
+			if (!Factory->Operation->ExecuteOnIslands(Invocation, Outcome))
 			{
 				return false;
 			}

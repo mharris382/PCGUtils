@@ -63,7 +63,7 @@ public:
 	int32 InternalMaterialID = 0;
 
 	/** Emit a reusable Selector containing every bone created by this fracture execution. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections")
 	bool bOutputResultSelector = false;
 
 	virtual bool HasDynamicPins() const override { return true; }

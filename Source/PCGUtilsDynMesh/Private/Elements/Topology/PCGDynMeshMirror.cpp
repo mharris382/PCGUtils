@@ -6,6 +6,7 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
@@ -160,18 +161,12 @@ FText UPCGDynMeshMirrorSettings::GetNodeTooltipText() const
 	return LOCTEXT("NodeTooltip",
 		"Mirrors a DynMesh across a plane, with optional cutting and seam welding. The plane may use actor, world, "
 		"DynMesh-local, or Builder-local coordinates, typed as a transform or placed from bounds (Bounds Relative: an "
-		"axis, a Min/Center/Max/Pivot/Custom anchor and an offset), so it follows the geometry as it changes size. The "
-		"bounds are the mesh's own, or, with Bounds Reference Mirror Object, those of the one DynMesh, point or Builder on "
-		"the Mirror Object pin (Blender's Mirror Object: mirror this part about that part). Selection inputs mirror only "
-		"the selected triangle region; Builder inputs defer the operation until realization.");
+		"axis, a Min/Center/Max/Pivot/Custom anchor and an offset), so it follows the geometry as it changes size. Connect "
+		"one DynMesh, point or Builder to Mirror Object to mirror about that object instead: its frame becomes the space "
+		"and its bounds place the plane (Blender's Mirror Object: mirror this part about that part). Selection inputs "
+		"mirror only the selected triangle region; Builder inputs defer the operation until realization.");
 }
 #endif
-
-bool UPCGDynMeshMirrorSettings::UsesMirrorObject() const
-{
-	return PlanePlacement == EPCGUtilsPlaneTransformMode::BoundsRelative
-		&& BoundsReference == EPCGUtilsDynMeshMirrorBoundsReference::MirrorObject;
-}
 
 TArray<FPCGPinProperties> UPCGDynMeshMirrorSettings::InputPinProperties() const
 {
@@ -182,32 +177,19 @@ TArray<FPCGPinProperties> UPCGDynMeshMirrorSettings::InputPinProperties() const
 	ReferenceTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	Pins.Emplace(PCGDynMeshMirrorConstants::MirrorObjectPin, ReferenceTypes, /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
 		LOCTEXT("MirrorObjectTooltip",
-			"Used when Plane Placement is Bounds Relative and Bounds Reference is Mirror Object: one DynMesh or one single-point "
-			"point data for DynMesh inputs, one Builder for Builder inputs. The plane is placed on its bounds instead of the mesh's."));
+			"Optional. When connected, the mesh is mirrored about this object: its frame is the space the plane is in and its "
+			"bounds place a Bounds Relative plane. One DynMesh, one single-point point data or one Builder for DynMesh inputs; "
+			"one Builder for Builder inputs."));
 	return Pins;
-}
-
-bool UPCGDynMeshMirrorSettings::IsPinUsedByNodeExecution(const UPCGPin* InPin) const
-{
-	if (InPin && InPin->Properties.Label == PCGDynMeshMirrorConstants::MirrorObjectPin)
-	{
-		return UsesMirrorObject();
-	}
-	return Super::IsPinUsedByNodeExecution(InPin);
 }
 
 bool UPCGDynMeshMirrorSettings::ValidateMirrorObject(FPCGContext* InContext, FText& OutError) const
 {
-	if (!UsesMirrorObject())
-	{
-		return true;
-	}
 	const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGDynMeshMirrorConstants::MirrorObjectPin);
 	if (References.IsEmpty())
 	{
-		OutError = LOCTEXT("NoMirrorObject",
-			"DynMesh | Mirror: Bounds Reference is Mirror Object, but nothing is connected to the Mirror Object pin. The input was left unchanged.");
-		return false;
+		// Nothing connected: the mesh is mirrored about itself.
+		return true;
 	}
 	if (References.Num() != 1)
 	{
@@ -245,20 +227,13 @@ bool UPCGDynMeshMirrorSettings::ValidateMirrorObject(FPCGContext* InContext, FTe
 				FText::AsNumber(Index), MirrorDataClassName(Reference));
 			return false;
 		}
-		if (!bBuilderInput && bBuilderReference)
-		{
-			OutError = FText::Format(LOCTEXT("ConcreteNeedsConcreteReference",
-				"DynMesh | Mirror: input {0} is {1}, not a Builder, but the Mirror Object pin has a Builder ({2}), which has no geometry until DynMesh | Realize Builders. Use a DynMesh or a point. The input was left unchanged."),
-				FText::AsNumber(Index), MirrorDataClassName(Inputs[Index].Data), MirrorDataClassName(Reference));
-			return false;
-		}
 	}
 	return true;
 }
 
 const UPCGUtilsDynMeshBuilderFactoryData* UPCGDynMeshMirrorSettings::GetDeferredReferenceBuilder(FPCGContext* InContext) const
 {
-	if (!InContext || !UsesMirrorObject())
+	if (!InContext)
 	{
 		return nullptr;
 	}
@@ -305,8 +280,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshMirrorSettings::Cr
 	Operation->PlaneOffset = PlaneOffset;
 	Operation->BoundsSource = BoundsSource;
 	Operation->Options = Options;
-	Operation->BoundsReference = BoundsReference;
-	if (UsesMirrorObject() && InContext)
+	if (InContext)
 	{
 		// Captured by value while this node runs; ValidateMirrorObject has already checked count and type.
 		const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGDynMeshMirrorConstants::MirrorObjectPin);
@@ -325,9 +299,24 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshMirrorSettings::Cr
 				Operation->ReferencePointBounds = FBox(PointReference->GetConstBoundsMinValueRange()[0], PointReference->GetConstBoundsMaxValueRange()[0]);
 			}
 		}
-		else if (Reference && Reference->IsA<UPCGUtilsDynMeshBuilderFactoryData>())
+		else if (const UPCGUtilsDynMeshBuilderFactoryData* BuilderReference = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Reference))
 		{
 			Operation->ReferenceKind = FPCGUtilsDynMeshMirrorOperation::EReferenceKind::Builder;
+			// A Builder input realises the reference for its own seed. A DynMesh input has no seed, so the reference is
+			// realised once here, as authored in the actor's local space, which is the space DynMesh data is in.
+			const bool bAnyMeshInput = InContext->InputData.GetInputsByPin(GetMainInputPinLabel()).ContainsByPredicate(
+				[](const FPCGTaggedData& Input) { return Input.Data && !Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>(); });
+			if (bAnyMeshInput)
+			{
+				FPCGUtilsDynMeshBuildResult Authored;
+				if (PCGUtilsDynMeshBuilderRealization::BuildAuthored(InContext, *BuilderReference,
+					EPCGUtilsDynMeshBuilderSpace::ActorLocal, LOCTEXT("MirrorObjectNodeName", "DynMesh | Mirror (Mirror Object)"), Authored))
+				{
+					Operation->ReferenceVertices = MakeShared<const TArray<FVector>>(MirrorMeshPositions(Authored.MeshData));
+					Operation->bHasReferenceFrame = Authored.bHasBuilderFrame;
+					Operation->ReferenceFrame = Authored.BuilderFrame;
+				}
+			}
 		}
 	}
 	return Operation;
@@ -341,23 +330,38 @@ FPCGElementPtr UPCGDynMeshMirrorSettings::CreateElement() const
 bool FPCGUtilsDynMeshMirrorOperation::ComputeMirrorObjectPlane(
 	const FPCGUtilsDynMeshProcessInvocation& Invocation, const FTransform& SpaceFrame, FTransform& OutPlane) const
 {
+	const bool bBounds = PlanePlacement == EPCGUtilsPlaneTransformMode::BoundsRelative;
+	// A typed plane sits in a rigid frame: the object's rotation and origin. Its scale only sizes its bounds.
+	auto TypedPlaneIn = [this](const FQuat& Rotation, const FVector& Origin)
+	{
+		return MirrorPlane * FTransform(Rotation, Origin);
+	};
 	switch (ReferenceKind)
 	{
 	case EReferenceKind::Mesh:
 	{
-		// The same rule as Self: the reference's vertices (already in DynMesh data coordinates) measured along Space.
-		const FBox Box = ReferenceVertices ? MirrorBoundsOfPositions(*ReferenceVertices, SpaceFrame) : FBox(ForceInit);
-		OutPlane = ComputeBoundsPlane(Box) * SpaceFrame;
+		// A DynMesh has no frame of its own: Space gives the axes. Bounds: its vertices (already in DynMesh data
+		// coordinates) measured along Space, the same rule as the mesh itself. Typed: Space's axes at its bounds centre.
+		if (bBounds)
+		{
+			const FBox Box = ReferenceVertices ? MirrorBoundsOfPositions(*ReferenceVertices, SpaceFrame) : FBox(ForceInit);
+			OutPlane = ComputeBoundsPlane(Box) * SpaceFrame;
+			return true;
+		}
+		const FBox Box = ReferenceVertices ? MirrorBoundsOfPositions(*ReferenceVertices, FTransform::Identity) : FBox(ForceInit);
+		OutPlane = TypedPlaneIn(SpaceFrame.GetRotation(), Box.IsValid ? Box.GetCenter() : SpaceFrame.GetLocation());
 		return true;
 	}
 	case EReferenceKind::Point:
 	{
 		// The point is its own frame: its local box, its axes. World to mesh space through the target actor, the way
 		// the point selectors convert (PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform).
-		const FTransform WorldPlane = MirrorPlaneOutOfFrame(ReferencePointTransform, ComputeBoundsPlane(ReferencePointBounds));
 		const FTransform Actor = Invocation.Context
 			? PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Invocation.Context, Invocation.MeshData, /*bConvertToLocalSpace=*/true)
 			: FTransform::Identity;
+		const FTransform WorldPlane = bBounds
+			? MirrorPlaneOutOfFrame(ReferencePointTransform, ComputeBoundsPlane(ReferencePointBounds))
+			: TypedPlaneIn(ReferencePointTransform.GetRotation(), ReferencePointTransform.GetLocation());
 		const FVector Origin = Actor.InverseTransformPosition(WorldPlane.GetLocation());
 		const FVector Normal = (Actor.GetScale3D() * Actor.GetRotation().UnrotateVector(WorldPlane.GetUnitAxis(EAxis::Z))).GetSafeNormal();
 		if (Normal.IsNearlyZero())
@@ -372,24 +376,51 @@ bool FPCGUtilsDynMeshMirrorOperation::ComputeMirrorObjectPlane(
 	}
 	case EReferenceKind::Builder:
 	{
-		if (!Invocation.ReferenceMeshData)
+		// A Builder input realised the reference for its own seed; a DynMesh input uses the one realised as authored.
+		TArray<FVector> SeedPositions;
+		const TArray<FVector>* Positions = nullptr;
+		bool bHasFrame = false;
+		FTransform ObjectFrame = FTransform::Identity;
+		if (Invocation.ReferenceMeshData)
+		{
+			SeedPositions = MirrorMeshPositions(Invocation.ReferenceMeshData);
+			Positions = &SeedPositions;
+			bHasFrame = Invocation.bHasReferenceBuilderFrame;
+			ObjectFrame = Invocation.ReferenceBuilderFrame;
+		}
+		else if (ReferenceVertices)
+		{
+			Positions = ReferenceVertices.Get();
+			bHasFrame = bHasReferenceFrame;
+			ObjectFrame = ReferenceFrame;
+		}
+		else
 		{
 			PCGLog::LogErrorOnGraph(LOCTEXT("BuilderReferenceNotRealised",
-				"DynMesh | Mirror: the Mirror Object Builder was not realised for this seed (a Builder reference only works on Builder inputs). The input was left unchanged."),
+				"DynMesh | Mirror: the Builder on the Mirror Object pin could not be realised, so it gives no plane. The input was left unchanged."),
 				Invocation.Context);
 			return false;
 		}
-		// Builder Local: the reference Builder's own placed frame, so its local axes define the plane. Otherwise the
-		// realised reference is measured along Space like a DynMesh reference.
-		const FTransform Frame = Space == EPCGUtilsDynMeshTransformSpace::BuilderLocal && Invocation.bHasReferenceBuilderFrame
-			? Invocation.ReferenceBuilderFrame : SpaceFrame;
-		const FBox Box = MirrorBoundsOfPositions(MirrorMeshPositions(Invocation.ReferenceMeshData), Frame);
-		OutPlane = MirrorPlaneOutOfFrame(Frame, ComputeBoundsPlane(Box));
+		// The reference Builder's own placed frame is the space, so its local axes define the plane, as Blender's Mirror
+		// Object does. A Builder that reports no frame is measured along Space, like a DynMesh.
+		if (bBounds)
+		{
+			const FTransform Frame = bHasFrame ? ObjectFrame : SpaceFrame;
+			OutPlane = MirrorPlaneOutOfFrame(Frame, ComputeBoundsPlane(MirrorBoundsOfPositions(*Positions, Frame)));
+			return true;
+		}
+		if (bHasFrame)
+		{
+			OutPlane = TypedPlaneIn(ObjectFrame.GetRotation(), ObjectFrame.GetLocation());
+			return true;
+		}
+		const FBox Box = MirrorBoundsOfPositions(*Positions, FTransform::Identity);
+		OutPlane = TypedPlaneIn(SpaceFrame.GetRotation(), Box.IsValid ? Box.GetCenter() : SpaceFrame.GetLocation());
 		return true;
 	}
 	default:
 		PCGLog::LogErrorOnGraph(LOCTEXT("NoReferenceCaptured",
-			"DynMesh | Mirror: Bounds Reference is Mirror Object, but no Mirror Object was captured. The input was left unchanged."),
+			"DynMesh | Mirror: no Mirror Object was captured. The input was left unchanged."),
 			Invocation.Context);
 		return false;
 	}
@@ -424,7 +455,8 @@ bool FPCGUtilsDynMeshMirrorOperation::Execute(
 
 	// Measured before the region is extracted, so Whole Mesh sees every triangle.
 	const FTransform SpaceFrame = ResolveMirrorSpaceFrame(Invocation, Space);
-	const bool bObject = bBounds && BoundsReference == EPCGUtilsDynMeshMirrorBoundsReference::MirrorObject;
+	// Something on the Mirror Object pin: that object is the space, for a typed plane and for a bounds plane.
+	const bool bObject = ReferenceKind != EReferenceKind::None;
 	FTransform ObjectPlane = FTransform::Identity;
 	if (bObject && !ComputeMirrorObjectPlane(Invocation, SpaceFrame, ObjectPlane))
 	{

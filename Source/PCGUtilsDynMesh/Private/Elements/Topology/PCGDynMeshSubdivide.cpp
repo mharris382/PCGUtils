@@ -381,10 +381,31 @@ namespace PCGUtilsDynMeshSubdivide
 
 namespace PCGDynMeshSubdivideInternal
 {
+	/** Selected-region edges that fell back, summed over the islands of an input. */
+	struct FSubdivideIslandReport final : public FPCGUtilsDynMeshIslandReport
+	{
+		int32 Crossing = 0;
+		virtual void Merge(const FPCGUtilsDynMeshIslandReport& Other) override { Crossing += static_cast<const FSubdivideIslandReport&>(Other).Crossing; }
+	};
+
 	class FSubdivideOperation final : public FPCGUtilsDynMeshTopologyOperation
 	{
 	public:
 		PCGUtilsDynMeshSubdivide::FOptions Options;
+
+		/** Subdivision is local to connected faces, so islands can be subdivided apart. */
+		virtual bool SupportsIslandExecute() const override { return TopologyOptionsAllowIslands(); }
+
+		virtual void LogIslandReport(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshIslandReport& Report) const override
+		{
+			const int32 Crossing = static_cast<const FSubdivideIslandReport&>(Report).Crossing;
+			if (Crossing > 0)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InputFallback", "DynMesh | Subdivide (input {0}): {1}"),
+					FText::AsNumber(Invocation.InputIndex), PCGUtilsDynMeshSubdivide::DescribeSelectiveFallback(Options, Crossing)),
+					Invocation.Context);
+			}
+		}
 
 		virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation, FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override
 		{
@@ -404,12 +425,17 @@ namespace PCGDynMeshSubdivideInternal
 				const int32 Crossing = bHasSelection ? PCGUtilsDynMeshSubdivide::CountSelectiveFallbackEdges(Mesh, &Selected, Options) : 0;
 				if (Crossing > 0)
 				{
-					PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InputFallback", "DynMesh | Subdivide (input {0}): {1}"),
-						FText::AsNumber(Invocation.InputIndex), PCGUtilsDynMeshSubdivide::DescribeSelectiveFallback(Options, Crossing)),
-						Invocation.Context);
+					// One message per input: an island run hands its count to the base, which adds them up.
+					const TSharedRef<FSubdivideIslandReport> Report = MakeShared<FSubdivideIslandReport>();
+					Report->Crossing = Crossing;
+					if (Invocation.bIsIsland) { OutOutcome.IslandReport = Report; }
+					else { LogIslandReport(Invocation, *Report); }
 				}
 			}
-			return FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
+			TSharedPtr<FPCGUtilsDynMeshIslandReport> Report = OutOutcome.IslandReport;
+			const bool bResult = FPCGUtilsDynMeshTopologyOperation::Execute(Invocation, OutOutcome);
+			OutOutcome.IslandReport = Report;
+			return bResult;
 		}
 
 	protected:

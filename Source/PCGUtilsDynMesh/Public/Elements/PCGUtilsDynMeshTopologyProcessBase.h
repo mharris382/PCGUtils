@@ -133,6 +133,17 @@ public:
 	FPCGUtilsDynMeshTopologyResultOptions ResultOptions;
 	FPCGUtilsDynMeshTopologyIterationOptions IterationOptions;
 
+	/**
+	 * For a derived SupportsIslandExecute: false when one of the options shared by every topology node spans the mesh.
+	 * Vertex Scale (values addressed by the input's vertex IDs), one shared PolyGroup for every result face, or a pass
+	 * or inline transform (their pivots come from the whole result).
+	 */
+	bool TopologyOptionsAllowIslands() const
+	{
+		return !IsVertexScaleEnabled() && !ResultOptions.bMergeIntoOneDefaultGroup &&
+			IterationOptions.PassTransform.IsIdentity() && IterationOptions.InlineTransform.IsIdentity();
+	}
+
 	virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override;
 
@@ -190,7 +201,7 @@ public:
 	 * Select | PolyGroup Edges still finds every modelling edge. Turn on Result Faces Share One PolyGroup for the old
 	 * behaviour of also merging the result into one default group.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, EditCondition="!bOutputResultSelector"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay, meta=(PCG_Overridable, EditCondition="!bOutputResultSelector"))
 	bool bAssignResultPolygroup = false;
 
 	/**
@@ -201,7 +212,7 @@ public:
 	 * Builders, so an unwired Result costs nothing; inspecting an unwired Result pin therefore shows nothing. Changes
 	 * graph layout, so this option cannot be overridden during execution.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay)
 	bool bOutputResultSelector = true;
 
 	/**
@@ -220,7 +231,7 @@ public:
 	 * then with either on keep it. It merges, for example, an extrude's side strips into one group, so the edges
 	 * between them stop being PolyGroup edges. Off (default): the named result layer alone records the result.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay, meta=(PCG_Overridable,
 		DisplayName="Result Faces Share One PolyGroup", EditCondition="bAssignResultPolygroup || bOutputResultSelector"))
 	bool bMergeResultIntoOneDefaultGroup = false;
 
@@ -234,7 +245,7 @@ public:
 	 * node's path. Explicitly reusing a name replaces that region. Unlike numeric default groups, names can be
 	 * referenced before a Builder runs. Select by PolyGroup can retrieve this named layer with group ID 1.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay, meta=(PCG_Overridable,
 		EditCondition="bAssignResultPolygroup || bOutputResultSelector"))
 	FName ResultPolygroupName = NAME_None;
 
@@ -318,14 +329,14 @@ public:
 	 * Moves, turns or scales part of the result after the operation (after the last pass), without a Transform node. Which
 	 * part is Inline Transform Target. Off by default.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Inline Transform", meta=(EditCondition="ShowInlineTransform()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(EditCondition="ShowInlineTransform()", EditConditionHides))
 	FPCGUtilsDynMeshInlineTransform InlineTransform;
 
 	/**
 	 * What Inline Transform moves: Result (default, the Result pin's faces) or one of this node's Selection Outputs, by its
 	 * pin name. The output does not need to be enabled. Faces and edges move their vertices.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Inline Transform", meta=(PCG_Overridable, DisplayName="Target", GetOptions="GetInlineTransformTargetOptions", EditCondition="ShowInlineTransformTarget()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, DisplayName="Inline Transform Target", GetOptions="GetInlineTransformTargetOptions", EditCondition="ShowInlineTransformTarget()", EditConditionHides))
 	FName InlineTransformTarget = TEXT("Result");
 
 	/**
@@ -333,11 +344,11 @@ public:
 	 * while an output is enabled: 1 = the primary faces (Cap, Inner, Bevel Faces), 2 = the secondary faces (Sides, Ring), 0
 	 * = every other face. None uses PCGUtils.Regions.<node path>. Kept on the result only while an output is enabled.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Selection Outputs", meta=(PCG_Overridable, DisplayName="Region Layer Name", EditCondition="ShowRegionLayerName()", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections", AdvancedDisplay, meta=(PCG_Overridable, DisplayName="Region Layer Name", EditCondition="ShowRegionLayerName()", EditConditionHides))
 	FName RegionLayerName = NAME_None;
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Mesh Stats", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
 
 	virtual const FPCGUtilsDynMeshFreeProperties* GetInlineFreeProperties() const override { return &OutputProperties; }

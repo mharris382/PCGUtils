@@ -66,7 +66,7 @@ bookkeeping is automated where practical.
 | `PCGUtilsPainter` | Procedural vertex-color and vertex-mask authoring for Dynamic Meshes and Static Mesh Components |
 | `PCGUtils` | Provider interfaces, shared path/bake data, bake settings, save parameters, general PCG nodes |
 | `PCGUtilsComponents` | **Authoring.** PCG Actor, PCG spline/marker/volume/shape path components, Static Mesh Brushes, and the Get nodes that read them |
-| `PCGUtilsModifiers` | **Authoring.** Component modifier stacks (Array, Mirror) applied by the Get nodes |
+| `PCGUtilsModifiers` | **Authoring.** Modifiers (Array, Mirror): as stacks on components, applied by the Get nodes, and as the `Modifier \|` nodes that run them on DynMeshes, Builders, points and splines |
 | `PCGUtilsCore` | Shared factory foundation used by the Selector, Builder and Painter families |
 | `PCGUtilsFracture` | **Experimental.** Geometry Collection fracture as a step in a procedural geometry pipeline |
 | `PCGUtilsDataCache` | Saving and reloading PCG data as cache assets |
@@ -485,11 +485,14 @@ modify or replace the source.
 
 **Param | Write Save Parameters** adds `AssetName`, `AssetPath` and the planned `Asset` soft reference to the
 `@Data` of whatever you are about to save. Its In/Out pins are typeless and take the type of what is connected
-(DynMesh, points, PCGEx data, anything with `@Data`). It reads the actor's bake settings when there are some and
-otherwise falls back to a folder and name set on the node, deriving a unique name per actor and PCG component
-when the name is left empty, so it works on a plain PCG component in a level. An optional `@Data.Label` and a
-constant label on the node are appended. **Param | Get Actor Bake Save Parameters** is the same node preset to
-the original behaviour: one Attribute Set, bake settings required. See
+(DynMesh, points, PCGEx data, anything with `@Data`). It reads the actor's Bake Settings when there are some and otherwise warns and uses the
+Bake Settings on the node, which start from the project defaults (turn on Require Actor Bake Settings to make
+that an error). Bake Settings choose the folder: **Local Folder** (default) is a `_Generated` folder beside the
+level, as Modeling Mode does; **Global Folder** is one project-wide path. A unique name per actor and PCG
+component is derived when none is set, so it works on a plain PCG component in a level. An optional `@Data.Label`
+and a constant label on the node are appended, and Append Number adds `_1`, `_2` when several inputs would get
+the same name. The group label is empty by default (no more `DefaultGroup_` prefix). **Param | Get Actor Bake
+Save Parameters** is withdrawn from the palette (use Get Actor Property on `BakeSettings`); placed nodes still work. See
 [Docs/Actor Bake Save Parameters.md](Docs/Actor%20Bake%20Save%20Parameters.md).
 
 **Bake settings** are convention-based rather than interface-based. Bake subgraphs read a visible actor
@@ -667,10 +670,10 @@ them) in two runtime modules of their own, so a project that only wants the PCG 
 
 | Module | Contents |
 |---|---|
-| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers. Depends only on the engine, PCG and `PCGUtilsCore` (shared vocabulary enums such as `EPCGUtilsAxis`). |
+| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers, and the nodes Modifier \| Array, Modifier \| Mirror and Modifier \| Stack. Depends on `PCGUtilsDynMesh` (and so on `PCGUtils` and `PCGUtilsCore`): a modifier can target a DynMesh, and the Modifier nodes are DynMesh process nodes that also take points and splines. Removing this module removes those three nodes. |
 | `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UShapePathComponent` and its shape generators; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache) and `PCGUtilsModifiers`. |
 
-The dependency only runs one way. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,
+The dependency only runs one way: `PCGUtilsModifiers` builds on `PCGUtilsDynMesh`, never the reverse. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,
 `PCGUtilsSelectors`, `PCGUtilsVoxel`, `PCGUtilsFracture`, `PCGUtilsTextures`, `PCGUtilsTexturesShaders`,
 `PCGUtilsDataCache` and `PCGUtilsNiagara` never depend on the authoring modules. Edit-triggered regeneration in
 `PCGUtils` reaches `APCGActorBase` through hooks `PCGUtilsComponents` registers at startup
@@ -733,7 +736,7 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md` | `DynMesh \| Extrude Along Path`: profile and mesh sweeps, mitred corners, the side convention |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
 | `Docs/PCGUtils/AssignStaticMeshes.md` | `Param \| Assign Static Meshes`: assigning baked meshes to existing Static Mesh Components by label, clearing, regeneration safety |
-| `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters` / `Get Actor Bake Save Parameters`: bake settings or node fallback, derived names, labels, replacing the BakeMesh reference subgraphs |
+| `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters`: actor or node Bake Settings, Local / Global folder, derived names, labels, replacing the BakeMesh reference subgraphs |
 
 Full node and API reference documentation is planned for a dedicated documentation site; this README is an
 overview of what the plugin is and how its pieces fit together.

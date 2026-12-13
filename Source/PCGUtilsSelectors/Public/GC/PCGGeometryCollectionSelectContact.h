@@ -2,15 +2,19 @@
 
 #pragma once
 
+// GC only. Lives in PCGUtilsSelectors (moved from PCGUtilsFracture 2026-12-11) so it can use the selector module's
+// shared step settings (Random); it is still a GC selection decorator, not a general Selector.
+
 #include "CoreMinimal.h"
 #include "PCGUtilsSettingsCategories.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionDecorator.h"
+#include "Utilities/PCGUtilsRandomSubset.h"
 
 #include "PCGGeometryCollectionSelectContact.generated.h"
 
 /** Expands a bone selection to the bones physically touching it. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections")
-class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectContactFactoryData
+class PCGUTILSSELECTORS_API UPCGGeometryCollectionSelectContactFactoryData
 	: public UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData
 {
 	GENERATED_BODY()
@@ -21,6 +25,13 @@ public:
 
 	UPROPERTY()
 	int32 Iterations = 1;
+
+	/** Each step adds only a random pick of the bones it reaches for the first time. */
+	UPROPERTY()
+	bool bRandom = false;
+
+	UPROPERTY()
+	FPCGUtilsRandomSubsetSettings Random;
 
 protected:
 	virtual bool TransformSelection(
@@ -45,7 +56,7 @@ protected:
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections",
 	meta=(Keywords="Geometry Collection GC Select Contact Neighbors Neighbours Adjacent Touching Proximity Grow"))
-class PCGUTILSFRACTURE_API UPCGGeometryCollectionSelectContactSettings
+class PCGUTILSSELECTORS_API UPCGGeometryCollectionSelectContactSettings
 	: public UPCGUtilsGeometryCollectionSelectionDecoratorSettings
 {
 	GENERATED_BODY()
@@ -64,6 +75,9 @@ public:
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Compact, titled with its name (2026-12-11). */
+	virtual bool ShouldDrawNodeCompact() const override { return true; }
+	virtual bool ShouldShowCompactNodeTitle() const override { return true; }
 #endif
 
 	/**
@@ -83,6 +97,17 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="1"))
 	int32 Iterations = 1;
+
+	/**
+	 * Make each step random: of the bones a step reaches for the first time, only Random's Count or Percent of them,
+	 * picked at random, are added, and only those spread further on the next step. Off: every touching bone.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	bool bRandom = false;
+
+	/** How many of the newly reached bones each step adds, and the seed that picks them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bRandom"))
+	FPCGUtilsRandomSubsetSettings Random;
 
 protected:
 	virtual UPCGUtilsGeometryCollectionSelectionDecoratorFactoryData* CreateDecoratorFactory(

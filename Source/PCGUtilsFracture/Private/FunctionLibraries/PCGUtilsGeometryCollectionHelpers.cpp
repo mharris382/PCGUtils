@@ -273,7 +273,8 @@ namespace PCGUtilsGeometryCollectionHelpers
 		TConstArrayView<int32> InBones,
 		bool bIncludeNeighborsInParentLevels,
 		int32 InIterations,
-		TArray<int32>& OutBones)
+		TArray<int32>& OutBones,
+		const TFunction<void(int32, TArray<int32>&)>& InFilterStep)
 	{
 		const int32 NumGeometry = InCollection.NumElements(FGeometryCollection::GeometryGroup);
 		if (NumGeometry == 0 || InBones.IsEmpty())
@@ -354,20 +355,35 @@ namespace PCGUtilsGeometryCollectionHelpers
 				AddNeighborsOf(Bone, Neighbors);
 			}
 
-			Result.Append(Neighbors);
-
 			// Only bones reached for the first time are worth expanding again; without this a dense collection
 			// re-walks the same pieces every iteration.
 			Frontier.Reset();
 			for (const int32 Neighbor : Neighbors)
 			{
-				bool bAlreadyVisited = false;
-				Visited.Add(Neighbor, &bAlreadyVisited);
-				if (!bAlreadyVisited)
+				if (!Visited.Contains(Neighbor))
 				{
 					Frontier.Add(Neighbor);
 				}
 			}
+
+			if (InFilterStep)
+			{
+				// A filtered-out bone is dropped this step, so it is neither reported nor walked from.
+				Frontier.Sort();
+				const TSet<int32> Reached(Frontier);
+				InFilterStep(Iteration, Frontier);
+				const TSet<int32> Kept(Frontier);
+				for (const int32 Bone : Reached)
+				{
+					if (!Kept.Contains(Bone))
+					{
+						Neighbors.Remove(Bone);
+					}
+				}
+			}
+
+			Result.Append(Neighbors);
+			Visited.Append(Frontier);
 		}
 
 		OutBones = Result.Array();

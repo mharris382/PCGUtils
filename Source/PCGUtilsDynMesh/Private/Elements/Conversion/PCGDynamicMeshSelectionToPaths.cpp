@@ -13,6 +13,7 @@
 #include "Metadata/PCGMetadataDomain.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
 #include "PCGPin.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -21,7 +22,8 @@
 
 namespace
 {
-	const FName SelectionToPathsInputPin = TEXT("Selection");
+	// The standard DynMesh process input (it was "Selection" until 2026-12-11; renamed on load).
+	const FName SelectionToPathsInputPin = PCGUtilsDynMeshProcessConstants::InputPin;
 	const FName SelectionToPathsOutputPin = TEXT("Paths");
 
 	bool IsNegativeProjectedWinding(const TArray<FVector>& Positions, const FVector& ProjectionAxis)
@@ -98,6 +100,18 @@ FText UPCGDynamicMeshSelectionToPathsSettings::GetNodeTooltipText() const
 		"Outputs one closed, ordered point-data path for each boundary loop of the selection's implied triangle region. "
 		"Vertex and edge selections expand to incident triangles. Each path keeps the source mesh's @Data attributes. "
 		"Optional hole tagging uses projected winding and the PCGEx convention.");
+}
+#endif
+
+#if WITH_EDITOR
+void UPCGDynamicMeshSelectionToPathsSettings::ApplyDeprecationBeforeUpdatePins(
+	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins)
+{
+	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
+	if (InOutNode)
+	{
+		InOutNode->RenameInputPin(TEXT("Selection"), PCGUtilsDynMeshProcessConstants::InputPin);
+	}
 }
 #endif
 
