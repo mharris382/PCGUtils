@@ -339,6 +339,12 @@ arrays: elements 0 to N - 1 and, for each, the elements it touches. A domain exp
 | `PCGUtilsAdjacencyOps::Expand` | PCGUtilsCore | Each step selects every unselected element with a selected neighbour. |
 | `PCGUtilsAdjacencyOps::Contract` | PCGUtilsCore | Each step deselects every selected element with an unselected neighbour. From Boundary also deselects elements marked `Boundary`. |
 | `PCGUtilsAdjacencyOps::LabelComponents` | PCGUtilsCore | Connected parts, numbered by their lowest element. |
+| `Lengths` | PCGUtilsCore | Optional length per connection (`BuildFromPairs` takes one per pair). Without them every connection counts as 1. |
+| `PCGUtilsAdjacencyOps::SplitIntoChains` | PCGUtilsCore | Unbranched runs between ends and junctions, plus closed rings. Every connection is in exactly one chain; the order is fixed. For turning a graph into paths. |
+| `PCGUtilsAdjacencyOps::DistanceFromSeeds` | PCGUtilsCore | Shortest distance along the graph from any seed, with an optional limit and the seed each element was reached from. |
+| `PCGUtilsAdjacencyOps::GroupByComponent` | PCGUtilsCore | The elements of each connected part, for running one unit of work per part. |
+| `PCGUtilsWorkUnits::Run` | PCGUtilsCore (`Helpers/PCGUtilsWorkUnits.h`) | Runs one body per independent part: the first alone (a failure all would repeat is reported once), the rest in parallel. The DynMesh island executor uses it. |
+| Cluster writer | PCGUtilsCore (`Data/PCGUtilsClusterInterop.h`) | `WriteVtxData`, `MakeEdgesData`, `TagVtx`, `TagEdges`: the PCGEx-compatible cluster format written in one place. Degrees are counted from the edges emitted. `GC \| Bones To Points` uses it; the voxel nav grid still writes its own. |
 | Step filter | PCGUtilsCore | Expand and Contract hand each step's changes (sorted) to an optional function that may drop some. The random steps are this plus `PCGUtilsRandomSubset::Pick`. |
 | `PCGUtilsDynMeshAdjacency::BuildVertexAdjacency` | PCGUtilsDynMeshCore | Mesh vertices joined by an edge. Element = vertex id. |
 | `PCGVoxel::BuildCellAdjacency` | PCGUtilsVoxel | Filled cells that touch under a Connectivity (6, 18 or 26). Element = index in the grid's cells. Fills `Boundary`: a cell with an empty neighbour. |

@@ -27,7 +27,18 @@ struct PCGUTILSCORE_API FPCGUtilsAdjacency
 	 */
 	TBitArray<> Boundary;
 
+	/**
+	 * Optional, one entry per entry of Neighbours: the length of that connection (a seam edge's length, the distance
+	 * between two cell centres). Empty when the exporter gives none; every connection then counts as 1.
+	 */
+	TArray<double> Lengths;
+
 	int32 Num() const { return FMath::Max(Offsets.Num() - 1, 0); }
+
+	bool HasLengths() const { return Lengths.Num() == Neighbours.Num() && !Neighbours.IsEmpty(); }
+
+	/** The length of the connection at Slot (an index into Neighbours); 1 when the graph has no lengths. */
+	double LengthAt(int32 Slot) const { return Lengths.Num() == Neighbours.Num() ? Lengths[Slot] : 1.0; }
 
 	TConstArrayView<int32> NeighboursOf(int32 Element) const
 	{
@@ -39,8 +50,18 @@ struct PCGUTILSCORE_API FPCGUtilsAdjacency
 	/**
 	 * Builds the graph from undirected pairs. Each pair (A, B) makes A a neighbour of B and B of A, so list each pair
 	 * once. Neighbours of an element keep the order their pairs came in. Pairs must name elements below NumElements.
+	 * PairLengths, when given, has one length per pair and fills Lengths.
 	 */
-	void BuildFromPairs(int32 NumElements, TConstArrayView<FIntPoint> Pairs);
+	void BuildFromPairs(int32 NumElements, TConstArrayView<FIntPoint> Pairs, TConstArrayView<double> PairLengths = TConstArrayView<double>());
+};
+
+/** A run of elements joined end to end, from SplitIntoChains. */
+struct FPCGUtilsAdjacencyChain
+{
+	/** The elements in order. A closed chain does not repeat its first element at the end. */
+	TArray<int32> Elements;
+	/** The last element connects back to the first. */
+	bool bClosed = false;
 };
 
 namespace PCGUtilsAdjacencyOps
@@ -71,4 +92,27 @@ namespace PCGUtilsAdjacencyOps
 	 * element, so the numbering does not depend on how the graph was walked. Returns the number of parts.
 	 */
 	PCGUTILSCORE_API int32 LabelComponents(const FPCGUtilsAdjacency& Adjacency, TArray<int32>& OutComponent);
+
+	/** The elements of each part, in element order, from LabelComponents' output. */
+	PCGUTILSCORE_API void GroupByComponent(TConstArrayView<int32> Component, int32 NumComponents, TArray<TArray<int32>>& OutGroups);
+
+	/**
+	 * Splits the graph into chains: runs of connections that do not branch. A chain ends at an element with one
+	 * connection or with three or more (a junction); a junction is the end of every chain that meets it. A ring with no
+	 * junction becomes one closed chain. Every connection is in exactly one chain.
+	 *
+	 * The order is fixed: chains that start at an end or a junction come first, by starting element and then by the
+	 * order of its neighbours; rings follow, each starting at its lowest element and leaving it towards its first
+	 * neighbour. Elements with no connections are in no chain.
+	 */
+	PCGUTILSCORE_API void SplitIntoChains(const FPCGUtilsAdjacency& Adjacency, TArray<FPCGUtilsAdjacencyChain>& OutChains);
+
+	/**
+	 * The shortest distance from any seed to every element, along connections, using the graph's Lengths (1 per
+	 * connection without them). OutDistance gets one entry per element; an element further than MaxDistance, or not
+	 * connected to a seed, gets -1. MaxDistance below 0 means no limit. OutNearestSeed, when given, gets the seed each
+	 * element was reached from (INDEX_NONE where the distance is -1); equal distances keep the lower seed.
+	 */
+	PCGUTILSCORE_API void DistanceFromSeeds(const FPCGUtilsAdjacency& Adjacency, TConstArrayView<int32> Seeds, double MaxDistance,
+		TArray<double>& OutDistance, TArray<int32>* OutNearestSeed = nullptr);
 }

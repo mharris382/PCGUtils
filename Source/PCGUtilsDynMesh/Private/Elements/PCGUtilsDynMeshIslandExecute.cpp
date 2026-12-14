@@ -12,6 +12,7 @@
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMeshEditor.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
+#include "Helpers/PCGUtilsWorkUnits.h"
 #include "PCGUtilsDynMesh.h"
 #include "Selections/GeometrySelection.h"
 #include "UDynamicMesh.h"
@@ -422,11 +423,14 @@ bool FPCGUtilsDynMeshProcessOperation::ExecuteOnIslands(const FPCGUtilsDynMeshPr
 		IslandInvocation.IslandIndex = Index;
 		Work.bProcessed = Execute(IslandInvocation, Work.Outcome);
 	};
-	// The first island runs alone: a failure every island would repeat (a missing @Data value, a bad setting) is then
-	// reported once, and the rest are not started.
-	RunIsland(0);
-	if (!Works[0].bProcessed) { return false; }
-	PCGUtilsParallelInputs::ForEach(Invocation.Context, Works.Num() - 1, bParallel, [&](int32 Index) { RunIsland(Index + 1); });
+	// The shared runner (PCGUtilsWorkUnits) runs the first island alone: a failure every island would repeat (a missing
+	// @Data value, a bad setting) is then reported once, and the rest are not started.
+	const PCGUtilsWorkUnits::FRunResult RunResult = PCGUtilsWorkUnits::Run(Invocation.Context, Works.Num(), bParallel, [&](int32 Index)
+	{
+		RunIsland(Index);
+		return Works[Index].bProcessed;
+	});
+	if (RunResult.FirstFailed == 0) { return false; }
 
 	// One summary for the input, not one per island.
 	TSharedPtr<FPCGUtilsDynMeshIslandReport> Report;

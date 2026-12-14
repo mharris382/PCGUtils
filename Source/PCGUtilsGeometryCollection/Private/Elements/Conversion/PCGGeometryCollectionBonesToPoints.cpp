@@ -56,9 +56,10 @@ namespace
 		// Only bones that made it into the points output can be cluster vertices; an edge to a bone that was
 		// filtered out (cluster bones excluded, say) would dangle.
 		TSet<int32> EmittedBones(Bones);
-		TMap<int32, int32> DegreeByBone;
 		TArray<PCGUtilsGeometryCollectionHelpers::FBoneAdjacencyEdge> UsableEdges;
 		UsableEdges.Reserve(AdjacencyEdges.Num());
+		TArray<FIntPoint> ClusterEdges;
+		ClusterEdges.Reserve(AdjacencyEdges.Num());
 		for (const PCGUtilsGeometryCollectionHelpers::FBoneAdjacencyEdge& Edge : AdjacencyEdges)
 		{
 			if (!EmittedBones.Contains(Edge.BoneA) || !EmittedBones.Contains(Edge.BoneB))
@@ -66,44 +67,25 @@ namespace
 				continue;
 			}
 			UsableEdges.Add(Edge);
-			DegreeByBone.FindOrAdd(Edge.BoneA)++;
-			DegreeByBone.FindOrAdd(Edge.BoneB)++;
+			ClusterEdges.Emplace(Edge.BoneA, Edge.BoneB);
 		}
 
 		// --- Vtx half -------------------------------------------------------------------------------------
 		// The vertex id is the bone index rather than the point index. PCGEx's reader builds a
 		// VtxId -> point-index map from this attribute, so any unique id is legal - and using the bone index
 		// keeps it identical to GC_BoneIndex, so Select Bones From Points still works on the far side.
-		if (FPCGMetadataDomain* VtxDomain =
-			VtxData->MutableMetadata()->GetMetadataDomain(PCGMetadataDomainID::Elements))
+		// The shared writer counts each vertex's degree from the same edges that are emitted below.
 		{
-			if (FPCGMetadataAttribute<int64>* VtxAttribute =
-				VtxDomain->FindOrCreateAttribute<int64>(VtxDataAttribute, 0, false, true))
-			{
-				const auto VtxEntries = VtxData->GetConstMetadataEntryValueRange();
-				for (int32 Index = 0; Index < Bones.Num() && Index < VtxEntries.Num(); ++Index)
-				{
-					const int32 BoneIndex = Bones[Index];
-					const int32* Degree = DegreeByBone.Find(BoneIndex);
-					VtxAttribute->SetValue(VtxEntries[Index], MakeVtxData(BoneIndex, Degree ? *Degree : 0));
-				}
-			}
+			TArray<int32> VtxIds(Bones);
+			VtxIds.SetNum(VtxData->GetNumPoints());
+			WriteVtxData(VtxData, VtxIds, ClusterEdges);
 		}
 
 		// A pair id shared by both halves is what tells PCGEx these two datas belong together.
-		const int64 PairId = static_cast<int64>(VtxData->GetUniqueID());
-		VtxTaggedData.Tags.Add(VtxTag);
-		VtxTaggedData.Tags.Add(MakeClusterPairTag(PairId));
+		const int64 PairId = MakePairId(VtxData);
+		TagVtx(VtxTaggedData, PairId);
 
-		// --- Edges half -----------------------------------------------------------------------------------
-		UPCGPointArrayData* EdgesData = FPCGContext::NewObject_AnyThread<UPCGPointArrayData>(Context);
-		EdgesData->SetNumPoints(UsableEdges.Num(), /*bInitializeValues=*/false);
-
-		auto EdgeTransforms = EdgesData->GetTransformValueRange();
-		auto EdgeDensities = EdgesData->GetDensityValueRange();
-		auto EdgeBoundsMin = EdgesData->GetBoundsMinValueRange();
-		auto EdgeBoundsMax = EdgesData->GetBoundsMaxValueRange();
-
+		// --- Edges half -------------------------------------------------------------------------------------
 		auto BoneCentre = [&Collection, &GlobalTransforms, &LocalToWorld](int32 BoneIndex) -> FVector
 		{
 			const FTransform BoneToCollection = GlobalTransforms.IsValidIndex(BoneIndex)
@@ -114,23 +96,19 @@ namespace
 			return (BoneToCollection * LocalToWorld).TransformPosition(LocalCentre);
 		};
 
-		for (int32 Index = 0; Index < UsableEdges.Num(); ++Index)
+		// Midway between the two pieces, so the edge reads correctly when the cluster is drawn.
+		TArray<FVector> EdgePositions;
+		EdgePositions.Reserve(UsableEdges.Num());
+		for (const PCGUtilsGeometryCollectionHelpers::FBoneAdjacencyEdge& Edge : UsableEdges)
 		{
-			const PCGUtilsGeometryCollectionHelpers::FBoneAdjacencyEdge& Edge = UsableEdges[Index];
-			// Midway between the two pieces, so the edge reads correctly when the cluster is drawn.
-			EdgeTransforms[Index] =
-				FTransform((BoneCentre(Edge.BoneA) + BoneCentre(Edge.BoneB)) * 0.5);
-			EdgeDensities[Index] = 1.0f;
-			EdgeBoundsMin[Index] = FVector::ZeroVector;
-			EdgeBoundsMax[Index] = FVector::ZeroVector;
+			EdgePositions.Add((BoneCentre(Edge.BoneA) + BoneCentre(Edge.BoneB)) * 0.5);
 		}
+		UPCGPointArrayData* EdgesData = MakeEdgesData(Context, ClusterEdges, EdgePositions);
+		check(EdgesData);
 
 		if (FPCGMetadataDomain* EdgeDomain =
 			EdgesData->MutableMetadata()->GetMetadataDomain(PCGMetadataDomainID::Elements))
 		{
-			FPCGMetadataAttribute<int64>* EndpointsAttribute =
-				EdgeDomain->FindOrCreateAttribute<int64>(EdgeDataAttribute, -1, false, true);
-
 			FPCGMetadataAttribute<double>* ContactAreaAttribute =
 				(Settings->bOutputContactArea && !Settings->ContactAreaAttributeName.IsNone())
 					? EdgeDomain->FindOrCreateAttribute<double>(
@@ -142,18 +120,11 @@ namespace
 						Settings->SharpContactWidthAttributeName, 0.0, false, true)
 					: nullptr;
 
-			auto EdgeEntries = EdgesData->GetMetadataEntryValueRange();
+			const auto EdgeEntries = EdgesData->GetConstMetadataEntryValueRange();
 			for (int32 Index = 0; Index < UsableEdges.Num(); ++Index)
 			{
 				const PCGUtilsGeometryCollectionHelpers::FBoneAdjacencyEdge& Edge = UsableEdges[Index];
-				EdgeEntries[Index] = PCGInvalidEntryKey;
-				EdgeDomain->InitializeOnSet(EdgeEntries[Index]);
 				const PCGMetadataEntryKey Entry = EdgeEntries[Index];
-
-				if (EndpointsAttribute)
-				{
-					EndpointsAttribute->SetValue(Entry, MakeEdgeData(Edge.BoneA, Edge.BoneB));
-				}
 				if (ContactAreaAttribute)
 				{
 					ContactAreaAttribute->SetValue(Entry, static_cast<double>(Edge.ContactArea));
@@ -168,8 +139,7 @@ namespace
 		FPCGTaggedData& EdgesOutput = Context->OutputData.TaggedData.Emplace_GetRef();
 		EdgesOutput.Data = EdgesData;
 		EdgesOutput.Pin = PCGGeometryCollectionBonesToPointsConstants::EdgesOutputPin;
-		EdgesOutput.Tags.Add(EdgesTag);
-		EdgesOutput.Tags.Add(MakeClusterPairTag(PairId));
+		TagEdges(EdgesOutput, PairId);
 
 		return UsableEdges.Num();
 	}

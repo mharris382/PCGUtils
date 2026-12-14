@@ -514,6 +514,10 @@ names are still exposed so they can be matched against that node.
 tags, reproduced in `PCGUtilsClusterInterop` (PCGUtilsCore `Data/PCGUtilsClusterInterop.h`, moved from this module 2026-11-16) with the source files
 it was verified against listed in the comment.
 
+Since 2026-12-14 the vtx attribute, the edges data and the tags are written by the shared writer in that header
+(`WriteVtxData`, `MakeEdgesData`, `TagVtx`, `TagEdges`). Use it for any new cluster output (seams, for one) rather
+than writing the attributes by hand.
+
 Two things to preserve if you touch this:
 
 - **The vertex id is the bone index, not the point index.** PCGEx's `BuildEndpointsLookup` builds a

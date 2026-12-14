@@ -7,10 +7,12 @@ void FPCGUtilsAdjacency::Reset()
 	Offsets.Reset();
 	Neighbours.Reset();
 	Boundary.Reset();
+	Lengths.Reset();
 }
 
-void FPCGUtilsAdjacency::BuildFromPairs(int32 NumElements, TConstArrayView<FIntPoint> Pairs)
+void FPCGUtilsAdjacency::BuildFromPairs(int32 NumElements, TConstArrayView<FIntPoint> Pairs, TConstArrayView<double> PairLengths)
 {
+	const bool bLengths = PairLengths.Num() == Pairs.Num() && !Pairs.IsEmpty();
 	Reset();
 	NumElements = FMath::Max(NumElements, 0);
 	Offsets.Init(0, NumElements + 1);
@@ -27,8 +29,18 @@ void FPCGUtilsAdjacency::BuildFromPairs(int32 NumElements, TConstArrayView<FIntP
 
 	Neighbours.SetNumUninitialized(Offsets[NumElements]);
 	TArray<int32> Next(Offsets.GetData(), NumElements);
-	for (const FIntPoint& Pair : Pairs)
+	if (bLengths)
 	{
+		Lengths.SetNumUninitialized(Neighbours.Num());
+	}
+	for (int32 Index = 0; Index < Pairs.Num(); ++Index)
+	{
+		const FIntPoint& Pair = Pairs[Index];
+		if (bLengths)
+		{
+			Lengths[Next[Pair.X]] = PairLengths[Index];
+			Lengths[Next[Pair.Y]] = PairLengths[Index];
+		}
 		Neighbours[Next[Pair.X]++] = Pair.Y;
 		Neighbours[Next[Pair.Y]++] = Pair.X;
 	}
@@ -207,4 +219,171 @@ int32 PCGUtilsAdjacencyOps::LabelComponents(const FPCGUtilsAdjacency& Adjacency,
 		}
 	}
 	return NumComponents;
+}
+
+void PCGUtilsAdjacencyOps::GroupByComponent(TConstArrayView<int32> Component, int32 NumComponents, TArray<TArray<int32>>& OutGroups)
+{
+	OutGroups.Reset();
+	OutGroups.SetNum(FMath::Max(NumComponents, 0));
+	for (int32 Element = 0; Element < Component.Num(); ++Element)
+	{
+		if (OutGroups.IsValidIndex(Component[Element]))
+		{
+			OutGroups[Component[Element]].Add(Element);
+		}
+	}
+}
+
+void PCGUtilsAdjacencyOps::SplitIntoChains(const FPCGUtilsAdjacency& Adjacency, TArray<FPCGUtilsAdjacencyChain>& OutChains)
+{
+	OutChains.Reset();
+	const int32 Num = Adjacency.Num();
+	// One bit per entry of Neighbours: that connection, seen from that side, has been walked.
+	TBitArray<> Used(false, Adjacency.Neighbours.Num());
+
+	// Marks the other side of the connection walked from From to To: the first unused slot of To that names From.
+	auto UseReverse = [&Adjacency, &Used](int32 From, int32 To, int32 ForwardSlot)
+	{
+		for (int32 Slot = Adjacency.Offsets[To]; Slot < Adjacency.Offsets[To + 1]; ++Slot)
+		{
+			if (Adjacency.Neighbours[Slot] == From && !Used[Slot] && Slot != ForwardSlot)
+			{
+				Used[Slot] = true;
+				return;
+			}
+		}
+	};
+	auto Degree = [&Adjacency](int32 Element) { return Adjacency.Offsets[Element + 1] - Adjacency.Offsets[Element]; };
+
+	// Walks from Start through StartSlot until an end, a junction or Start again.
+	auto Walk = [&](int32 Start, int32 StartSlot)
+	{
+		FPCGUtilsAdjacencyChain& Chain = OutChains.AddDefaulted_GetRef();
+		Chain.Elements.Add(Start);
+		int32 Current = Start;
+		int32 Slot = StartSlot;
+		while (true)
+		{
+			const int32 Next = Adjacency.Neighbours[Slot];
+			Used[Slot] = true;
+			UseReverse(Current, Next, Slot);
+			if (Next == Start)
+			{
+				// Back where it began: a ring, or a loop hanging off a junction (which repeats its start).
+				if (Degree(Start) == 2)
+				{
+					Chain.bClosed = true;
+				}
+				else
+				{
+					Chain.Elements.Add(Next);
+				}
+				return;
+			}
+			Chain.Elements.Add(Next);
+			if (Degree(Next) != 2)
+			{
+				return;
+			}
+			// Exactly one other connection leaves Next.
+			int32 Onward = INDEX_NONE;
+			for (int32 Candidate = Adjacency.Offsets[Next]; Candidate < Adjacency.Offsets[Next + 1]; ++Candidate)
+			{
+				if (!Used[Candidate])
+				{
+					Onward = Candidate;
+					break;
+				}
+			}
+			if (Onward == INDEX_NONE)
+			{
+				return;
+			}
+			Current = Next;
+			Slot = Onward;
+		}
+	};
+
+	for (int32 Element = 0; Element < Num; ++Element)
+	{
+		if (Degree(Element) == 2)
+		{
+			continue;
+		}
+		for (int32 Slot = Adjacency.Offsets[Element]; Slot < Adjacency.Offsets[Element + 1]; ++Slot)
+		{
+			if (!Used[Slot])
+			{
+				Walk(Element, Slot);
+			}
+		}
+	}
+	// What is left has no end and no junction: rings.
+	for (int32 Element = 0; Element < Num; ++Element)
+	{
+		for (int32 Slot = Adjacency.Offsets[Element]; Slot < Adjacency.Offsets[Element + 1]; ++Slot)
+		{
+			if (!Used[Slot])
+			{
+				Walk(Element, Slot);
+			}
+		}
+	}
+}
+
+void PCGUtilsAdjacencyOps::DistanceFromSeeds(const FPCGUtilsAdjacency& Adjacency, TConstArrayView<int32> Seeds, double MaxDistance,
+	TArray<double>& OutDistance, TArray<int32>* OutNearestSeed)
+{
+	const int32 Num = Adjacency.Num();
+	OutDistance.Init(-1.0, Num);
+	TArray<int32> LocalSeed;
+	TArray<int32>& NearestSeed = OutNearestSeed ? *OutNearestSeed : LocalSeed;
+	NearestSeed.Init(INDEX_NONE, Num);
+
+	struct FEntry
+	{
+		double Distance;
+		int32 Seed;
+		int32 Element;
+		bool operator<(const FEntry& Other) const
+		{
+			return Distance != Other.Distance ? Distance < Other.Distance : (Seed != Other.Seed ? Seed < Other.Seed : Element < Other.Element);
+		}
+	};
+	TArray<FEntry> Heap;
+	TArray<int32> SortedSeeds(Seeds.GetData(), Seeds.Num());
+	SortedSeeds.Sort();
+	for (const int32 Seed : SortedSeeds)
+	{
+		if (Seed >= 0 && Seed < Num)
+		{
+			Heap.HeapPush(FEntry{ 0.0, Seed, Seed });
+		}
+	}
+	TBitArray<> Done(false, Num);
+	while (!Heap.IsEmpty())
+	{
+		FEntry Entry;
+		Heap.HeapPop(Entry, EAllowShrinking::No);
+		if (Done[Entry.Element])
+		{
+			continue;
+		}
+		Done[Entry.Element] = true;
+		OutDistance[Entry.Element] = Entry.Distance;
+		NearestSeed[Entry.Element] = Entry.Seed;
+		for (int32 Slot = Adjacency.Offsets[Entry.Element]; Slot < Adjacency.Offsets[Entry.Element + 1]; ++Slot)
+		{
+			const int32 Neighbour = Adjacency.Neighbours[Slot];
+			if (Done[Neighbour])
+			{
+				continue;
+			}
+			const double Distance = Entry.Distance + FMath::Max(Adjacency.LengthAt(Slot), 0.0);
+			if (MaxDistance < 0.0 || Distance <= MaxDistance)
+			{
+				Heap.HeapPush(FEntry{ Distance, Entry.Seed, Neighbour });
+			}
+		}
+	}
 }

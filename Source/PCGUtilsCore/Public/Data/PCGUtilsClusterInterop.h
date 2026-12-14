@@ -5,6 +5,12 @@
 
 #include "CoreMinimal.h"
 
+class UPCGBasePointData;
+class UPCGData;
+class UPCGPointArrayData;
+struct FPCGContext;
+struct FPCGTaggedData;
+
 /**
  * The convention PCGEx uses to recognise a pair of point datas as a cluster.
  *
@@ -69,4 +75,38 @@ namespace PCGUtilsClusterInterop
 
 	/** Builds the "PCGEx/Cluster:<id>" value tag that pairs a vtx data with its edges data. */
 	PCGUTILSCORE_API FString MakeClusterPairTag(int64 InPairId);
+
+	/*
+	 * The shared writer. A node that emits a cluster makes its vtx point data itself (positions, bounds, its own
+	 * attributes), then calls these, so the parts PCGEx is strict about are written in one place:
+	 *   WriteVtxData(Vtx, Ids, Edges);  Edges = MakeEdgesData(Context, Edges, Positions);
+	 *   TagVtx(VtxTagged, MakePairId(Vtx));  TagEdges(EdgesTagged, MakePairId(Vtx));
+	 * Edges names vtx ids (FIntPoint X and Y), each undirected edge once. Extra edge attributes are written by the
+	 * caller on the returned data, one entry per edge in order.
+	 */
+
+	/**
+	 * Writes PCGEx/VData on every point of VtxData: VtxIds[Point] with the number of entries of Edges that name it. The
+	 * degree is counted here, from the same edges the caller emits, because PCGEx sizes its adjacency from it and a
+	 * wrong degree corrupts the cluster without an error. False when VtxIds does not have one id per point or the
+	 * attribute could not be made.
+	 */
+	PCGUTILSCORE_API bool WriteVtxData(UPCGBasePointData* VtxData, TConstArrayView<int32> VtxIds, TConstArrayView<FIntPoint> Edges);
+
+	/**
+	 * Makes the edges half: one point per entry of Edges at Positions[Edge] (the caller's choice, usually midway
+	 * between the two vtx), no bounds, density 1, with PCGEx/EData. Null when Positions does not have one entry per
+	 * edge. Allocates with PCGUtilsAsyncObjects::NewObject, so it may be called inside a parallel body.
+	 */
+	PCGUTILSCORE_API UPCGPointArrayData* MakeEdgesData(FPCGContext* Context, TConstArrayView<FIntPoint> Edges,
+		TConstArrayView<FVector> Positions, const FQuat& Rotation = FQuat::Identity);
+
+	/** The id that pairs the halves of one cluster: the vtx data's unique id. */
+	PCGUTILSCORE_API int64 MakePairId(const UPCGData* VtxData);
+
+	/** Adds the vtx tag and the pair tag to the vtx half's output. */
+	PCGUTILSCORE_API void TagVtx(FPCGTaggedData& VtxOutput, int64 PairId);
+
+	/** Adds the edges tag and the pair tag to an edges half's output. */
+	PCGUTILSCORE_API void TagEdges(FPCGTaggedData& EdgesOutput, int64 PairId);
 }
