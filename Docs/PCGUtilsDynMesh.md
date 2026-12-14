@@ -2185,8 +2185,9 @@ the mesh's vertices, edges or triangles (the type it is evaluated in), counted o
 Not built yet (TODO, after the Fab submission): a direction filter on Expand / Contract (the By Normal comparison
 plus a space enum, and Any / All over the selected neighbours: a step only goes where it passes), a distance filter
 (constant or attribute shorthand), and a min / max clamp on how many elements a step may change. They need
-adjacency, which voxels and GC also have, so they wait for a general adjacency description in the selection library
-rather than one per domain.
+adjacency, which voxels and GC also have, so they belong on the shared neighbour graph rather than in one domain.
+That graph exists since 2026-12-14 (`FPCGUtilsAdjacency`, see "The shared neighbour graph" in PCGUtilsSelectors.md):
+vertex Expand / Contract runs on it, triangles and edges still call Geometry Script.
 
 The compact icon brushes stay registered: the PCG editor looks compact icons up only in its own style set
 (`SPCGEditorGraphNodeCompact` reads `FPCGEditorStyle`, which is not exported), so `FPCGUtilsEditorStyle` registers each

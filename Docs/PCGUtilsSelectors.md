@@ -321,10 +321,57 @@ Users, each still a node of one domain only, kept in a folder named for it:
 | `Select \| Random` (new) | `DynMesh/` | a random Count / Percent of the mesh's elements |
 | `GC \| Select \| Contact` | `GC/` (moved from PCGUtilsFracture) | each step adds only a random pick of the bones it reaches first |
 | `GC \| Select \| Parent` ... `To Level` | `GC/` (moved from PCGUtilsFracture) | only a random pick of the bones the operation brings in |
+| `Voxel \| Select \| Expand`, `Voxel \| Select \| Contract` (2026-12-14) | `Voxel/` | each step changes only a random pick of the cells it would add / remove |
 
 They moved here only for the shared settings; they are not general Selectors. Direction, distance and min / max
-filters on these steps are deferred (TODO, see PCGUtilsDynMesh.md): they need a general adjacency description across
-DynMesh, GC and voxels, which the library does not have yet.
+filters on these steps are deferred (TODO, see PCGUtilsDynMesh.md): they can now be written once on the shared
+neighbour graph below.
+
+## The shared neighbour graph
+
+`FPCGUtilsAdjacency` (PCGUtilsCore, `Adjacency/PCGUtilsAdjacency.h`, 2026-12-14) is one domain's connectivity as flat
+arrays: elements 0 to N - 1 and, for each, the elements it touches. A domain exports it once; the algorithms in
+`PCGUtilsAdjacencyOps` then work for every domain.
+
+| Part | Where | What |
+|---|---|---|
+| `FPCGUtilsAdjacency` | PCGUtilsCore | `Offsets`, `Neighbours`, optional `Boundary` bits (the element lies on the edge of its domain). `BuildFromPairs` makes it from undirected pairs. |
+| `PCGUtilsAdjacencyOps::Expand` | PCGUtilsCore | Each step selects every unselected element with a selected neighbour. |
+| `PCGUtilsAdjacencyOps::Contract` | PCGUtilsCore | Each step deselects every selected element with an unselected neighbour. From Boundary also deselects elements marked `Boundary`. |
+| `PCGUtilsAdjacencyOps::LabelComponents` | PCGUtilsCore | Connected parts, numbered by their lowest element. |
+| Step filter | PCGUtilsCore | Expand and Contract hand each step's changes (sorted) to an optional function that may drop some. The random steps are this plus `PCGUtilsRandomSubset::Pick`. |
+| `PCGUtilsDynMeshAdjacency::BuildVertexAdjacency` | PCGUtilsDynMeshCore | Mesh vertices joined by an edge. Element = vertex id. |
+| `PCGVoxel::BuildCellAdjacency` | PCGUtilsVoxel | Filled cells that touch under a Connectivity (6, 18 or 26). Element = index in the grid's cells. Fills `Boundary`: a cell with an empty neighbour. |
+
+Who uses it today:
+
+- `Select | Expand` and `Select | Contract` on **vertices**. The result is the same as before (tested against the
+  engine's vertex selection for 1 to 3 steps). Triangles and edges still call Geometry Script: its triangle rules
+  treat mesh borders specially (Contract also shrinks from the mesh border, Expand has a face-neighbours-only
+  mode), and they have not been restated as a graph yet.
+- `Voxel | Select | Expand` and `Voxel | Select | Contract` (new).
+
+### Voxel | Select | Expand and Voxel | Select | Contract
+
+One node (`UPCGVoxelExpandContractSelectorSettings`), two palette entries. Pin `Seed Selectors` takes Voxel
+Selectors (a general Selector wire gets its `Selector | To Voxel` node inserted); several select a cell when any of
+them does. The output is a Voxel Selector.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Iterations | 1 | Steps, one ring of neighbouring cells each. 0 passes the seed selection through. |
+| Contract | by palette entry | Shrink instead of grow. |
+| Connectivity | Faces | Which filled cells are neighbours: Faces (6), Edges (18), Corners (26). |
+| Contract From Surface | off | Contract only. Off: a step removes selected cells with an unselected filled neighbour, so a selection covering a whole island does not shrink. On: cells with an empty cell next to them are removed too. |
+| Random | off | Each step changes only a random Count or Percent of the cells it would change. |
+| Invert | off | Select every cell the result does not. |
+
+Rules:
+
+- Only filled cells are in the graph, so growth never crosses a gap and never selects an empty cell.
+- A voxel selector is also asked about empty cells (Add patterns, Extrude). An empty cell gets the seed selectors'
+  own answer, unchanged.
+- The seed selection and the result are worked out once per voxel set, when the selector is prepared.
 
 Tests: `PCGUtils.Selectors.Random.*`, `PCGUtils.Fracture.Selectors.RandomSteps`.
 

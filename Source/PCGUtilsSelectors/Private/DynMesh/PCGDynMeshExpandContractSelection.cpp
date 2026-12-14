@@ -3,6 +3,9 @@
 #include "DynMesh/PCGDynMeshExpandContractSelection.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
+#include "Adjacency/PCGUtilsAdjacency.h"
+#include "Geometry/PCGUtilsDynMeshAdjacency.h"
+
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
@@ -134,6 +137,49 @@ namespace
 		if (IncomingSelection.IsEmpty() || Factory.Iterations <= 0)
 		{
 			return ToElementIDs(*Mesh, IncomingSelection, IndexType, OutIDs);
+		}
+		if (IncomingSelection.ElementType == UE::Geometry::EGeometryElementType::Vertex)
+		{
+			// Vertices run on the shared neighbour graph (PCGUtilsAdjacencyOps), the same code voxel cells use. The rule is
+			// Geometry Script's: Expand adds every vertex one edge away; Contract removes every vertex with an unselected
+			// vertex one edge away.
+			TArray<int32> SeedIDs;
+			if (!ToElementIDs(*Mesh, IncomingSelection, IndexType, SeedIDs))
+			{
+				return false;
+			}
+			FPCGUtilsAdjacency Adjacency;
+			PCGUtilsDynMeshAdjacency::BuildVertexAdjacency(*Mesh, Adjacency);
+			TBitArray<> Selected(false, Adjacency.Num());
+			for (const int32 ID : SeedIDs)
+			{
+				if (Mesh->IsVertex(ID))
+				{
+					Selected[ID] = true;
+				}
+			}
+			PCGUtilsAdjacencyOps::FStepFilter StepFilter;
+			if (Factory.bRandom)
+			{
+				StepFilter = [&Factory](int32 Step, TArray<int32>& InOutChanged)
+				{
+					PCGUtilsRandomSubset::Pick(Factory.Random, Step, InOutChanged);
+				};
+			}
+			if (Factory.bContract)
+			{
+				PCGUtilsAdjacencyOps::Contract(Adjacency, Selected, Factory.Iterations, /*bFromBoundary=*/false, StepFilter);
+			}
+			else
+			{
+				PCGUtilsAdjacencyOps::Expand(Adjacency, Selected, Factory.Iterations, StepFilter);
+			}
+			OutIDs.Reset();
+			for (TConstSetBitIterator<> It(Selected); It; ++It)
+			{
+				OutIDs.Add(It.GetIndex());
+			}
+			return true;
 		}
 		if (!Factory.bRandom)
 		{
