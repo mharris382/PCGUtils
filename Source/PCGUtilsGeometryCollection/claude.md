@@ -323,6 +323,13 @@ every DynMesh input plus one Static Mesh instance per point, converted into coll
 - **Loading a Static Mesh needs the game thread**, so the node opts into
   `UPCGUtilsGeometryCollectionFactoryProviderSettings::RequiresMainThread` when its Points pin has data.
 
+`Fracture | Path` is a cutter builder in front of the same operation: it sweeps a closed channel (or fills a closed
+loop) along each path and emits a `UPCGPathFractureFactoryData`, which is a `UPCGMeshFractureFactoryData` with a
+different description. It adds no cutting code. The shared steps are `PCGMeshFractureCutter::EnsureNormals` and
+`Finish` (self-union, normals, material -1); paths are read by `PCGUtilsDynMeshPathReader` (in `PCGUtilsDynMesh`), the
+same reader `DynMesh | Extrude Along Path` uses, and placed with `PCGUtilsDynMeshPathSweep`'s frames and mitres. A
+future cutter built from other data should follow it: build the mesh, call `Finish`, fill a mesh fracture factory.
+
 ### Mirroring Fracture Mode is a goal
 
 A stated aim of this module is to make Fracture Mode's functionality available inside PCG. When adding an
@@ -559,7 +566,7 @@ has the full rule and the search-text mechanics; `PCGUtils.Palette.SearchContrac
 
 **Fracture factories are the one exception to the `GC | ` prefix.** The operations that plug into `GC | Fracture`'s
 `Fracture` pin - `Fracture | Uniform Voronoi`, `Fracture | Voronoi From Points`, `Fracture | Planar`,
-`Fracture | Slice`, `Fracture | Brick`, `Fracture | Mesh` - use `Fracture | [TYPE]` instead, grouping the whole cutter family
+`Fracture | Slice`, `Fracture | Brick`, `Fracture | Mesh`, `Fracture | Path` - use `Fracture | [TYPE]` instead, grouping the whole cutter family
 together since fracture behavior is implicitly GC-related. `GC | Fracture` itself is the executor, not a
 factory, and keeps the `GC | ` prefix. A factory's title carries no `GC`/`Geometry Collection` text, but its
 `UCLASS(meta=(Keywords=...))` still does, which is what keeps a "GC" search returning the whole module -

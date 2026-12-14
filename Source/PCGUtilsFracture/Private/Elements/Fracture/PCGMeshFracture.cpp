@@ -307,6 +307,46 @@ void UPCGMeshFractureFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc)
 	Ar << bLocalSplit << LocalCloseVertexDistance << LocalBridgeDistance << bLocalSelfUnion;
 }
 
+// --- Shared cutter steps ---------------------------------------------------------------------------------
+
+void PCGMeshFractureCutter::EnsureNormals(UE::Geometry::FDynamicMesh3& Mesh)
+{
+	EnsureMeshFractureCutterNormals(Mesh);
+}
+
+bool PCGMeshFractureCutter::Finish(UE::Geometry::FDynamicMesh3& Cutter, bool bSelfUnion, const FText& NodeLabel, FPCGContext* InContext)
+{
+	if (bSelfUnion)
+	{
+		UE::Geometry::FMeshSelfUnion Union(&Cutter);
+		// Compute() reports failure for many inputs it handled perfectly well - Geometry Script's own wrapper
+		// ignores it for that reason - so the result is judged by what is left instead.
+		Union.Compute();
+		if (Cutter.TriangleCount() == 0)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("SelfUnionEmptied",
+				"{0}: self-union left nothing of the cutter. The inputs are probably open surfaces rather "
+				"than closed volumes; turn Self Union Input off to cut with them as they are."), NodeLabel), InContext);
+			return false;
+		}
+		EnsureMeshFractureCutterNormals(Cutter);
+	}
+
+	// Fracture Mode's cutter conversion tags every cutter face with PlanarCut's "internal material" convention, a
+	// negative material ID. Without it the faces the cut creates would inherit whatever material the cutter had.
+	if (!Cutter.HasAttributes())
+	{
+		Cutter.EnableAttributes();
+	}
+	Cutter.Attributes()->EnableMaterialID();
+	UE::Geometry::FDynamicMeshMaterialAttribute* MaterialIDs = Cutter.Attributes()->GetMaterialID();
+	for (const int32 TriangleID : Cutter.TriangleIndicesItr())
+	{
+		MaterialIDs->SetValue(TriangleID, -1);
+	}
+	return true;
+}
+
 // --- Settings --------------------------------------------------------------------------------------------
 
 UPCGMeshFractureSettings::UPCGMeshFractureSettings()
@@ -500,28 +540,9 @@ UPCGUtilsFractureFactoryData* UPCGMeshFractureSettings::CreateFractureFactory(
 		return nullptr;
 	}
 
-	if (bSelfUnionInput)
+	if (!PCGMeshFractureCutter::Finish(Cutter.Get(), bSelfUnionInput, LOCTEXT("MeshFractureLabel", "Mesh Fracture"), InContext))
 	{
-		UE::Geometry::FMeshSelfUnion Union(&Cutter.Get());
-		// Compute() reports failure for many inputs it handled perfectly well - Geometry Script's own wrapper
-		// ignores it for that reason - so the result is judged by what is left instead.
-		Union.Compute();
-		if (Cutter->TriangleCount() == 0)
-		{
-			PCGLog::LogErrorOnGraph(LOCTEXT("SelfUnionEmptied",
-				"Mesh Fracture: self-union left nothing of the cutter. The inputs are probably open surfaces rather "
-				"than closed volumes; turn Self Union Input off to cut with them as they are."), InContext);
-			return nullptr;
-		}
-		EnsureMeshFractureCutterNormals(Cutter.Get());
-	}
-
-	// Fracture Mode's cutter conversion tags every cutter face with PlanarCut's "internal material" convention, a
-	// negative material ID. Without it the faces the cut creates would inherit whatever material the cutter had.
-	UE::Geometry::FDynamicMeshMaterialAttribute* MaterialIDs = Cutter->Attributes()->GetMaterialID();
-	for (const int32 TriangleID : Cutter->TriangleIndicesItr())
-	{
-		MaterialIDs->SetValue(TriangleID, -1);
+		return nullptr;
 	}
 
 	UPCGMeshFractureFactoryData* Factory = InFactory

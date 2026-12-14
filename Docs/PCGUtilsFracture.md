@@ -62,6 +62,7 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **Fracture \| Slice** | *(none)* | `Fracture` |
 | **Fracture \| Brick** | *(none)* | `Fracture` |
 | **Fracture \| Mesh** | `DynMesh`, `Points` (Static Mesh attribute) - either or both | `Fracture` |
+| **Fracture \| Path** | `Paths` (points in path order, or splines) | `Fracture`, `Cutter` (DynMesh) |
 | **GC \| Bones To Points** | `GC` | `Points`, `Edges` (cluster mode) |
 | **GC \| Transform Bones** | `GC`, `Points` (From Points mode only), `Selection` (optional) | `GC` |
 | **GC \| Apply Points By Bone** | `GC`, `Points`, `Selection` (optional) | `GC` (attributes only) |
@@ -379,6 +380,45 @@ leaving slivers along their internal faces.
 There is no Grout or noise: the engine's mesh cutter supports neither, and Fracture Mode hides both for this
 tool. Static meshes are read from their source mesh description in the editor; at runtime they are read from
 render data, which needs **Allow CPU Access** on the asset.
+
+**`Fracture | Path`** — cut along paths. The node builds a closed cutter along every path and cuts with it the way
+`Fracture | Mesh` does: cracks, grooves, trenches and potholes drawn as paths. Connect point data whose points are in
+path order, or splines. Every path adds to one cutter, so paths that cross make one cut.
+
+| Setting | Notes |
+|---|---|
+| **Closed Path Mode** | Boundary (default) cuts a channel along a closed loop and leaves the material inside it as one piece. Filled cuts out everything the loop encloses, down to Depth. Open paths always cut a channel. |
+| **Cross Section** | Rectangle, V or Round: the channel's shape seen along the path. Not used by a Filled loop. |
+| **Width** | The channel's full width at the path, in cm. A constant, or a number attribute read from each path point (default name `CutWidth`) and blended between points. Must be more than 0. Not used by a Filled loop. |
+| **Depth** | How far the cut goes below the path, in cm. A constant, or a point attribute (default `CutDepth`). Must be more than 0. To cut right through, give a depth larger than the material. |
+| **Surface Offset** | How far the cutter rises above the path, with straight sides. A path lying exactly on a surface needs some, so the cutter's top is clear of the surface. Default 5. |
+| **Cut Direction** | Path Down (default) cuts opposite each point's up axis, so a path laid on a surface cuts into it. Fixed uses one **Fixed Direction** for every path. |
+| **Smooth Point Paths** | Off, a point path runs straight from point to point with mitred corners. On, it curves through the points. Splines always follow their curve. |
+| **Curve Subdivisions** | Extra cross-sections inside each curved segment. |
+| **Path Closed Attribute Name** | The optional `@Data` Boolean that marks a point path closed. Default `IsClosed`. |
+| **Convert Paths To Local Space** | On by default: paths are world space, the collection is in its source mesh's space. |
+| **Self Union Input** | On by default. Resolves crossing paths, and a path that overlaps itself on a tight bend, into one volume. |
+
+The cut partitions; it does not remove. The material inside the cutter becomes its own pieces, so a shallow channel
+gives two pieces (the channel and the rest) and a channel deeper than a slab gives three (the channel and both
+sides). To leave a visible crack, select the channel pieces and prune them: the **Cutter** output is the cutter
+as DynMesh data in the collection's space, for looking at and for picking the pieces inside it.
+
+What it checks, each with its own message naming the path input (and the point, for a per-point value): a path with
+too few points, a width or depth that is not more than 0, a spline with Width or Depth set to Attribute (a spline has
+no points), a zero Fixed Direction, a Filled loop with no area or one that crosses itself seen along the cut
+direction. One bad path stops the whole operation, so a pattern is never cut with part of itself missing.
+
+Limits:
+
+- A Filled loop is triangulated once, seen along the cut direction (the average of the points' up axes in Path Down
+  mode). It must not cross itself in that view. Depth may vary per point; the floor uses the same triangles as the top.
+- A Filled loop on a strongly curved surface is cut from a flat-topped outline, so raise Surface Offset to clear the surface.
+- Corners are mitred up to a stretch of 4; a sharper corner thins out. A bend tighter than half the width makes the
+  channel overlap itself, which Self Union Input resolves.
+- Width and Depth are blended in a straight line between points. Zero is refused, so taper to a small value, not to 0.
+- There is no noise and no profile curve yet; the three cross sections are built in.
+- For a path that should follow an uneven surface, route it onto the mesh first so its points and their up axes lie on the surface.
 
 ### 4. Wire it up
 

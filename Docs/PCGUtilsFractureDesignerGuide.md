@@ -165,6 +165,7 @@ All fracture-operation nodes connect to the same multi-connection `Fracture` pin
 | **Fracture | Slice** | Tiles, panels, slabs, regular grids | Counts are cutting planes, so `1,1,1` produces up to `2 x 2 x 2` divisions |
 | **Fracture | Brick** | Masonry bond patterns | Requires Grout greater than zero |
 | **Fracture | Mesh** | Cutting with a custom closed shape | The cutter can be a DynMesh, points carrying a Static Mesh attribute, or both |
+| **Fracture | Path** | Cracks, grooves, trenches and potholes drawn as paths | Builds the cutter along each path; a closed path cuts a ring or, in Filled mode, everything inside it. Prune the cut pieces to leave a gap |
 
 You may connect several fracture operations to one **GC | Fracture** node. They execute in their **Priority**
 order. Use clearly separated priority values such as 0, 10, and 20 so another operation can be inserted later.

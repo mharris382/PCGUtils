@@ -12,6 +12,7 @@
 #include "PCGMeshFracture.generated.h"
 
 namespace UE::Geometry { class FDynamicMesh3; }
+struct FPCGContext;
 
 namespace PCGMeshFractureConstants
 {
@@ -20,6 +21,19 @@ namespace PCGMeshFractureConstants
 
 	/** Cutter geometry as points carrying a Static Mesh attribute - one mesh instance per point. */
 	inline const FName PointsInputPin = TEXT("Points");
+}
+
+/** The cutter steps every node that builds a mesh cutter shares (Fracture | Mesh, Fracture | Path). */
+namespace PCGMeshFractureCutter
+{
+	/** Gives a cutter (or a part of one) a complete, non-degenerate normal overlay; the cut reads it for the new faces. */
+	PCGUTILSFRACTURE_API void EnsureNormals(UE::Geometry::FDynamicMesh3& Mesh);
+
+	/**
+	 * The last steps before a cutter goes into a UPCGMeshFractureFactoryData: the self-union (when asked), normals, and
+	 * the internal-material tag on every face. False, logged with NodeLabel, when the self-union left nothing.
+	 */
+	PCGUTILSFRACTURE_API bool Finish(UE::Geometry::FDynamicMesh3& Cutter, bool bSelfUnion, const FText& NodeLabel, FPCGContext* InContext);
 }
 
 /**
