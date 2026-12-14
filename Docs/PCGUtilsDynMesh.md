@@ -439,8 +439,64 @@ two modes may differ (the documented Builder exception).
   the choices. Boolean and Planar Cut are not on the topology base, so they do not have it yet.
 - **Pass Transform** on iterating nodes (above).
 
-`DynMesh | Transform` keeps its own FTransform and Space: adopting the struct would change saved graphs (see the
-migration note in the Overhaul note).
+- **DynMesh | Transform** (below) has the same Pivot, Pivot Anchor, Orientation and Tangent Reference as its own
+  settings, resolved by the same function (`PCGUtilsDynMeshInlineTransforms::ResolveGroups`, which `Apply` also uses).
+
+#### DynMesh | Transform (2026-12-14)
+
+Moves, turns and scales a mesh, or only the vertices of a Selection or Selector.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Offset | (0, 0, 0) | Movement along the Orientation axes. Input shorthand: constant, or `@Data` Vector or number (default attribute `TransformOffset`). |
+| Rotation | (0, 0, 0) | Roll about X, Pitch about Y, Yaw about Z of the Orientation frame, about the Pivot. Input shorthand: constant, or `@Data` Rotator (default `TransformRotation`). |
+| Scale | (1, 1, 1) | Scale about the Pivot along the Orientation axes. Input shorthand: constant, or `@Data` Vector or number (default `TransformScale`). |
+| Pivot | Actor Local Origin | Where Rotation and Scale are centred. The Pivot table above. Without a selection, Median Point, Selection Bounds and Individual Origins use the whole mesh (Individual Origins: each connected island). |
+| Pivot Anchor | (0.5, 0.5, 0.5) | Shown for the three bounds pivots. |
+| Orientation | Actor Local | Which way X, Y and Z point. The Orientation table above. |
+| Tangent Reference | Up | Shown for Normal and Individual Normals. |
+| Fix Orientation For Negative Scale (advanced) | on | Whole mesh only: flips the triangles when Scale mirrors the mesh. |
+| Recompute Selection Normals (advanced) | on | Partial transforms: recomputes the normals of triangles touching a moved vertex. |
+
+Scale is applied first, then Rotation, then Offset, all in the frame Pivot and Orientation give. A whole-mesh
+transform also moves the Builder frame; a partial or per-island one does not.
+
+- **`@Data` reads are strict.** In `@Data` mode the attribute must be on every input: a missing attribute or a wrong
+  type fails that input with an error naming the setting, the attribute and the input
+  (`Scale (input 1): attribute 'TransformScale' was not found in the input's @Data domain`). The constant is never used
+  instead. Each of the three settings is checked and reported on its own. A value that is not a finite number fails
+  the same way.
+- **Builders.** With all three on Constant the node defers on a Builder input as before. A Builder has no `@Data`
+  until it is realized, so with any of the three on `@Data` the node refuses Builders and says which setting to change.
+- **Exact scale in a turned frame.** A non-uniform Scale along turned axes (Orientation Normal, World on a rotated
+  actor, Builder Local on a rotated seed) is applied vertex by vertex, as the Inline Transform does, and normals are
+  recomputed. Every other case is one transform through Geometry Script, as before.
+- **Normal orientation without faces.** On a closed mesh with no selection the face normals cancel out. The node
+  warns and uses Actor Local axes.
+
+**Saved graphs.** The node used to have one `Transform` and a `Space`. Nodes saved before
+`FPCGUtilsCustomVersion::TransformDynMeshShorthands` are converted on load: the Transform becomes the three constants
+and Space becomes the Pivot and Orientation that give the same result.
+
+| Old Space | Pivot | Orientation | Notes |
+| --- | --- | --- | --- |
+| Actor Local | Actor Local Origin | Actor Local | Same result. |
+| DynMesh Local | DynMesh Bounds, anchor 0.5 | Actor Local | Same result. |
+| World | World Origin | World | **Single Transform (Legacy)** is switched on. |
+| Builder Local | Builder Local Origin | Builder Local | **Single Transform (Legacy)** is switched on. On realised data both fall back as before: bounds centre, Actor Local axes. |
+
+**Single Transform (Legacy)** (header Deprecated, only shown while on) keeps what the old node did in a turned frame:
+it folded everything into one transform, so a non-uniform Scale acted along the mesh's own axes, not the frame's.
+Untick it for the exact result. With a uniform Scale, or an actor or seed that is not turned, it changes nothing.
+One case is not kept: World on an actor that is both rotated and non-uniformly scaled now pivots on the true world
+origin, where the old node was slightly off.
+
+Two override wires cannot be converted and are dropped with a log warning: a wire into the old `Transform` pin
+(connect `Offset`, `Rotation` and `Scale` instead) and one into `Space` (connect `Pivot` and `Orientation`).
+The override pins are `Offset`, `OffsetAttribute`, `Rotation`, `RotationAttribute`, `Scale`, `ScaleAttribute`,
+`Pivot`, `PivotAnchor`, `Orientation` and `TangentReference`.
+
+Coverage: `PCGUtils.DynMesh.Transform.*`.
 
 #### Recipe: stepped dome with one Inset
 
@@ -558,7 +614,7 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
 
 Both operations preserve mesh overlays, PolyGroups, material IDs, weight layers, and the DynMesh material list.
 Their topology changes invalidate an incoming active selection. Builder Local falls back to the DynMesh bounds
-center for immediate DynMesh inputs, matching **DynMesh | Transform**.
+center for immediate DynMesh inputs, as **DynMesh | Transform**'s Builder Local Origin pivot does.
 
 ### Fill Holes
 

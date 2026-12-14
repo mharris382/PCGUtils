@@ -177,6 +177,13 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		PointIDNodesMatchMeshID,
 
+		/**
+		 * DynMesh | Transform: Offset, Rotation and Scale are separate input shorthands and Pivot + Orientation replace
+		 * Space (2026-12-14). Nodes saved before this have their Transform split into the three constants and their
+		 * Space mapped to the Pivot and Orientation that give the same result.
+		 */
+		TransformDynMeshShorthands,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

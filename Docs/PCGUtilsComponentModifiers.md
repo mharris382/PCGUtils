@@ -43,7 +43,7 @@ Selector pin, Selections, Mesh Stats, parallel inputs and deferred Builders work
 modifier that does not handle a kind of data is skipped for it, with a warning.
 
 **Space.** On a component the modifier space is the component's transform. On a node it is the **Space** setting:
-for DynMesh and Builder inputs as on DynMesh | Transform (Builder Local is the Builder's own frame; on a DynMesh
+for DynMesh and Builder inputs as on DynMesh | Mirror (Builder Local is the Builder's own frame; on a DynMesh
 it falls back to DynMesh Local, the mesh's bounds centre); for points and splines, World is the world origin and
 every other choice is the PCG target actor's frame.
 

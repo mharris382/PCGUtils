@@ -272,13 +272,23 @@ FPCGUtilsDynMeshTransformTarget PCGUtilsDynMeshInlineTransforms::TargetFromSelec
 	return Target;
 }
 
-int32 PCGUtilsDynMeshInlineTransforms::Apply(UE::Geometry::FDynamicMesh3& Mesh, const FPCGUtilsDynMeshTransformTarget& Target,
-	const FPCGUtilsDynMeshInlineTransform& Transform, const FPCGUtilsDynMeshTransformFrames& Frames, double Strength, FString* OutNote)
+FPCGUtilsDynMeshTransformTarget PCGUtilsDynMeshInlineTransforms::TargetFromWholeMesh(const UE::Geometry::FDynamicMesh3& Mesh)
+{
+	FPCGUtilsDynMeshTransformTarget Target;
+	Target.Vertices = PCGUtilsDynMeshInlineTransformInternal::InlineAllVertices(Mesh);
+	Target.Triangles.Reserve(Mesh.TriangleCount());
+	for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { Target.Triangles.Add(TriangleID); }
+	return Target;
+}
+
+void PCGUtilsDynMeshInlineTransforms::ResolveGroups(const UE::Geometry::FDynamicMesh3& Mesh, const FPCGUtilsDynMeshTransformTarget& Target,
+	const FPCGUtilsDynMeshInlineTransform& Transform, const FPCGUtilsDynMeshTransformFrames& Frames,
+	TArray<FPCGUtilsDynMeshTransformGroup>& OutGroups, FString* OutNote)
 {
 	using namespace UE::Geometry;
 	using namespace PCGUtilsDynMeshInlineTransformInternal;
-	if (Transform.IsIdentity() || Strength == 0.0 || Target.Vertices.IsEmpty()) { return 0; }
-	const FTransform Local = Transform.MakeLocalTransform(Strength);
+	OutGroups.Reset();
+	if (Target.Vertices.IsEmpty()) { return; }
 
 	const bool bPerIsland = Transform.Pivot == EPCGUtilsDynMeshTransformPivot::IndividualOrigins ||
 		Transform.Orientation == EPCGUtilsDynMeshTransformOrientation::IndividualNormals;
@@ -287,10 +297,9 @@ int32 PCGUtilsDynMeshInlineTransforms::Apply(UE::Geometry::FDynamicMesh3& Mesh, 
 	else { Groups.Add(Target.Vertices); }
 
 	// Whole-selection and whole-mesh quantities are read before anything moves, so every group sees the same mesh.
-	TArray<FTransform> GroupFrames;
-	GroupFrames.Reserve(Groups.Num());
+	OutGroups.Reserve(Groups.Num());
 	TArray<int32> MeshVertices;
-	for (const TArray<int32>& Group : Groups)
+	for (TArray<int32>& Group : Groups)
 	{
 		TSet<int32> IslandSet;
 		if (bPerIsland) { IslandSet.Append(Group); }
@@ -323,15 +332,29 @@ int32 PCGUtilsDynMeshInlineTransforms::Apply(UE::Geometry::FDynamicMesh3& Mesh, 
 			break;
 		}
 		Frame.SetTranslation(FVector(Pivot));
-		GroupFrames.Add(Frame);
+		FPCGUtilsDynMeshTransformGroup& Out = OutGroups.AddDefaulted_GetRef();
+		Out.Vertices = MoveTemp(Group);
+		Out.Frame = Frame;
 	}
+}
+
+int32 PCGUtilsDynMeshInlineTransforms::Apply(UE::Geometry::FDynamicMesh3& Mesh, const FPCGUtilsDynMeshTransformTarget& Target,
+	const FPCGUtilsDynMeshInlineTransform& Transform, const FPCGUtilsDynMeshTransformFrames& Frames, double Strength, FString* OutNote)
+{
+	using namespace UE::Geometry;
+	using namespace PCGUtilsDynMeshInlineTransformInternal;
+	if (Transform.IsIdentity() || Strength == 0.0 || Target.Vertices.IsEmpty()) { return 0; }
+	const FTransform Local = Transform.MakeLocalTransform(Strength);
+
+	TArray<FPCGUtilsDynMeshTransformGroup> Groups;
+	ResolveGroups(Mesh, Target, Transform, Frames, Groups, OutNote);
 
 	int32 Moved = 0;
 	TSet<int32> Affected;
 	for (int32 GroupIndex = 0; GroupIndex < Groups.Num(); ++GroupIndex)
 	{
-		const FTransform& Frame = GroupFrames[GroupIndex];
-		for (const int32 VertexID : Groups[GroupIndex])
+		const FTransform& Frame = Groups[GroupIndex].Frame;
+		for (const int32 VertexID : Groups[GroupIndex].Vertices)
 		{
 			if (!Mesh.IsVertex(VertexID)) { continue; }
 			// Applied one transform at a time, never composed: FTransform cannot hold the shear a non-uniform scale in a

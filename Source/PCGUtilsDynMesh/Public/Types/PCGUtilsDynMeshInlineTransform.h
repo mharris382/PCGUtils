@@ -181,8 +181,30 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshTransformTarget
 	TArray<int32> Triangles;
 };
 
+/** One group of a transform target and the frame its transform is applied in: Orientation's axes at the group's Pivot. */
+struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshTransformGroup
+{
+	/** The group's vertices: the whole target, or one connected island of it. */
+	TArray<int32> Vertices;
+	/** Maps the frame's coordinates into mesh coordinates: a vertex v becomes Frame(T(Frame^-1(v))). */
+	FTransform Frame = FTransform::Identity;
+};
+
 namespace PCGUtilsDynMeshInlineTransforms
 {
+	/** A target that is the whole mesh: every vertex and every triangle. */
+	PCGUTILSDYNMESH_API FPCGUtilsDynMeshTransformTarget TargetFromWholeMesh(const UE::Geometry::FDynamicMesh3& Mesh);
+
+	/**
+	 * The one place Pivot and Orientation are resolved. Splits the target into groups (each connected island for Individual
+	 * Origins or Individual Normals, else the whole target) and gives each its frame, read from the mesh as it is now. Only
+	 * Transform's Pivot, Pivot Anchor, Orientation and Tangent Reference are read; its values, axis flags and Enabled are
+	 * not. Apply uses this, and so does DynMesh | Transform, which applies its own values in the frames. OutNote as in Apply.
+	 */
+	PCGUTILSDYNMESH_API void ResolveGroups(const UE::Geometry::FDynamicMesh3& Mesh, const FPCGUtilsDynMeshTransformTarget& Target,
+		const FPCGUtilsDynMeshInlineTransform& Transform, const FPCGUtilsDynMeshTransformFrames& Frames,
+		TArray<FPCGUtilsDynMeshTransformGroup>& OutGroups, FString* OutNote = nullptr);
+
 	/**
 	 * A target from a mesh selection by the existing rules: a face selection moves the faces' corners (and gives its faces
 	 * for normals and islands), an edge selection its edges' ends, a vertex selection its vertices.
