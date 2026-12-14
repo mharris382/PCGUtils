@@ -26,6 +26,7 @@ const TSet<FPCGDataTypeBaseId>& PCGVoxelSelectors::GetSelectorTypes()
 void PCGVoxelSelectors::CellsToPoints(const FPCGVoxelPointConversion& Conversion, const FPCGVoxelGrid& Grid,
 	TConstArrayView<FIntVector> Cells, FPCGUtilsElementPoints& OutPoints)
 {
+	OutPoints.Kind = EPCGUtilsElementKind::VoxelCell;
 	OutPoints.Reserve(OutPoints.NumElements() + Cells.Num(), OutPoints.NumPoints() + Cells.Num());
 	const FQuat Rotation = Grid.GridToWorld.GetRotation();
 	const FBox CellBox(-Grid.VoxelSize * 0.5, Grid.VoxelSize * 0.5);

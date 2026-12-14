@@ -170,6 +170,13 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		BakeSettingsLocalFolderAndNoGroup,
 
+		/**
+		 * Select | From Vertex IDs / From Triangle IDs and Painter | By Vertex ID match points to meshes by Mesh ID
+		 * (2026-12-13). Nodes saved before this load with Mesh ID Attribute None, so they keep using every point for
+		 * every mesh (the Select nodes) or pairing datasets with meshes in order (the Painter).
+		 */
+		PointIDNodesMatchMeshID,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

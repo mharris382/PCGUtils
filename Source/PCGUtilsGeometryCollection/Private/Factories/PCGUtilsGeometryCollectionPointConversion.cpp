@@ -2,6 +2,7 @@
 
 #include "Factories/PCGUtilsGeometryCollectionPointConversion.h"
 
+#include "Data/PCGGeometryCollectionData.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
@@ -26,6 +27,8 @@ bool PCGUtilsGeometryCollectionElementPoints::BonesToPoints(
 
 	OutPoints.Match = Conversion.Match;
 	OutPoints.MatchFraction = Conversion.MatchFraction;
+	OutPoints.Kind = EPCGUtilsElementKind::GCBone;
+	OutPoints.SourceData = &EvaluationContext.CollectionData;
 
 	const FGeometryCollection& Collection = EvaluationContext.Collection;
 

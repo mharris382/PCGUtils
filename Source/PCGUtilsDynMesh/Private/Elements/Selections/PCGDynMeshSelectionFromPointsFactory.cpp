@@ -11,6 +11,11 @@
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
+#include "Data/PCGDynamicMeshData.h"
+#include "Data/PCGUtilsDynMeshIdentity.h"
+#include "PCGUtilsCustomVersion.h"
+#include "Points/PCGUtilsElementReferences.h"
+
 #define LOCTEXT_NAMESPACE "PCGDynMeshSelectionFromPointsFactory"
 
 namespace
@@ -47,9 +52,19 @@ namespace
 				return false;
 			}
 
+			// Matching by Mesh ID: a point data that says which mesh its points were made from gives this mesh only those.
+			const bool bCanRoute = !Factory->MeshIDAttribute.IsNone() && InSelectionContext.MeshData != nullptr;
+			const int64 MeshID = bCanRoute ? PCGUtilsDynMeshIdentity::GetMeshID(*InSelectionContext.MeshData, Factory->MeshIDAttribute) : 0;
+			FPCGUtilsElementReferenceRouter Router;
+			Router.InitializeIds(MakeArrayView(&MeshID, 1), bCanRoute ? Factory->MeshIDAttribute : FName(), LOCTEXT("Producer", "DynMesh | To Points"));
+			int32 NumRoutedPoints = 0;
+			int32 NumPointsForThisMesh = 0;
+			int32 DataIndex = INDEX_NONE;
+
 			int32 InvalidIndexCount = 0;
 			for (const UPCGBasePointData* Data : Factory->PointData)
 			{
+				++DataIndex;
 				const UPCGMetadata* Metadata = Data ? Data->ConstMetadata() : nullptr;
 				const FPCGMetadataDomain* ElementsDomain = Metadata
 					? Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Elements) : nullptr;
@@ -63,10 +78,28 @@ namespace
 					continue;
 				}
 
+				FPCGUtilsElementReferenceRouter::FPointDataIdentity Identity;
+				FText IdentityError;
+				if (!Router.ResolveIdentity(*Data, DataIndex, LOCTEXT("NodeName", "Select from Points"), Identity, IdentityError))
+				{
+					PCGLog::LogErrorOnGraph(IdentityError, Context);
+					return false;
+				}
+				const bool bRouted = Identity.HasIdentity();
+
 				const auto Entries = Data->GetConstMetadataEntryValueRange();
 				SelectedElementIDs.Reserve(SelectedElementIDs.Num() + Entries.Num());
 				for (const int64 Entry : Entries)
 				{
+					if (bRouted)
+					{
+						++NumRoutedPoints;
+						if (Identity.GetId(Entry) != MeshID)
+						{
+							continue;
+						}
+						++NumPointsForThisMesh;
+					}
 					const int32 ElementID = Attribute->GetValueFromItemKey(Entry);
 					const bool bValid = bTriangleMode
 						? InSelectionContext.Mesh.IsTriangle(ElementID)
@@ -80,6 +113,15 @@ namespace
 						++InvalidIndexCount;
 					}
 				}
+			}
+
+			if (NumRoutedPoints > 0 && NumPointsForThisMesh == 0)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("NoPointsForMesh",
+					"Select from Points: none of its {0} point(s) carry this mesh's ID ({1}) in '{2}' (Mesh ID Attribute), so nothing "
+					"is selected on it. The points were made from another mesh, or the mesh got a new ID after the points were made "
+					"(it passed a node that does not keep '{2}'). Set Mesh ID Attribute to None to use every point on every mesh."),
+					FText::AsNumber(NumRoutedPoints), FText::AsNumber(MeshID), FText::FromName(Factory->MeshIDAttribute)), Context);
 			}
 
 			if (InvalidIndexCount > 0)
@@ -120,7 +162,17 @@ void UPCGDynMeshSelectionFromPointsFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 		Ar << ModeValue;
 		Ar << VertexAttributeName;
 		Ar << TriangleAttributeName;
+		FName MeshAttributeName = MeshIDAttribute;
+		Ar << MeshAttributeName;
 	}
+}
+
+UPCGDynMeshSelectionFromPointsFactoryProviderSettings::UPCGDynMeshSelectionFromPointsFactoryProviderSettings()
+{
+#if WITH_EDITORONLY_DATA
+	// Deprecated: Selector | From Points replaces it in the palette.
+	bExposeToLibrary = false;
+#endif
 }
 
 #if WITH_EDITOR
@@ -182,6 +234,16 @@ void UPCGDynMeshSelectionFromPointsFactoryProviderSettings::ApplyPreconfiguredSe
 }
 #endif
 
+void UPCGDynMeshSelectionFromPointsFactoryProviderSettings::Serialize(FArchive& Ar)
+{
+	Super::Serialize(Ar);
+	if (Ar.IsLoading() && Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::PointIDNodesMatchMeshID)
+	{
+		// Saved before matching by Mesh ID existed: keep using every point on every mesh.
+		MeshIDAttribute = NAME_None;
+	}
+}
+
 const FPCGDataTypeBaseId& UPCGDynMeshSelectionFromPointsFactoryProviderSettings::GetFactoryTypeId() const
 {
 	return FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId();
@@ -229,6 +291,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshSelectionFromPointsFactoryProviderSettin
 	Factory->IDMode = IDMode;
 	Factory->VertexIndexAttribute = VertexIndexAttribute;
 	Factory->TriangleIdAttribute = TriangleIdAttribute;
+	Factory->MeshIDAttribute = MeshIDAttribute;
 	return Super::CreateFactory(InContext, Factory);
 }
 

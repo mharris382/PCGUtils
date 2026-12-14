@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Data/PCGGeometryCollectionData.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
+#include "Points/PCGUtilsElementReferences.h"
 
 #include "PCGUtilsGeometryCollectionBonePoints.generated.h"
 
@@ -247,31 +248,11 @@ namespace PCGUtilsGeometryCollectionBonePoints
  *   node warns once with the count.
  * - With it absent, the consumer keeps its previous behaviour (every point offered to every GC, checked by the source
  *   state id), and warns once when it has several GC inputs, because bone indices are then ambiguous.
+ *
+ * The id matching itself is FPCGUtilsElementReferenceRouter (PCGUtilsCore), shared with the other domains.
  */
-struct PCGUTILSGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionPointRouter
+struct PCGUTILSGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionPointRouter : public FPCGUtilsElementReferenceRouter
 {
-	/** What a point's Data Id says about one target collection. */
-	enum class ERoute : uint8
-	{
-		/** The point was made from the target. */
-		Target,
-		/** The point was made from another of the node's GC inputs; skip it silently. */
-		OtherInput,
-		/** The point was made from no GC on the node (another GC, or an earlier topology revision). */
-		Unmatched
-	};
-
-	/** How one point data carries its Data Id. */
-	struct FPointDataIdentity
-	{
-		const FPCGMetadataAttribute<int64>* PerPoint = nullptr;
-		int64 DataLevel = 0;
-		bool bHasDataLevel = false;
-
-		bool HasIdentity() const { return PerPoint != nullptr || bHasDataLevel; }
-		int64 GetId(int64 InEntryKey) const;
-	};
-
 	/**
 	 * @param InTargets        The node's GC inputs, in input order. Nulls are skipped.
 	 * @param InDataIdAttribute Point attribute (and @Data attribute) carrying the Data Id.
@@ -281,26 +262,11 @@ struct PCGUTILSGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionPointRouter
 	/** Every GC data on any input pin of the node InContext is executing, in input order. */
 	static void GatherCollectionInputs(const FPCGContext* InContext, TArray<const UPCGGeometryCollectionData*>& OutCollections);
 
-	/**
-	 * Finds the Data Id on one point data: per point first, then on @Data. Absent is not an error (legacy points).
-	 * @return false, with OutError naming the attribute, the data index and the type found, when the attribute exists
-	 *         but is not Integer64.
-	 */
-	bool ResolveIdentity(const UPCGBasePointData& InPoints, int32 InPointsIndex, const FText& InNodeName,
-		FPointDataIdentity& OutIdentity, FText& OutError) const;
-
-	ERoute Classify(int64 InPointDataId, int64 InTargetDataId) const;
-
-	/** Distinct Data Ids among the node's GC inputs. */
-	int32 NumDistinctInputs() const { return InputDataIds.Num(); }
-
 	/** True when InCollection is the first GC input, i.e. where per-node warnings are logged exactly once. */
 	bool IsFirstInput(const UPCGGeometryCollectionData& InCollection) const
 	{
 		return FirstInput == nullptr || FirstInput == &InCollection;
 	}
-
-	FName GetDataIdAttribute() const { return DataIdAttribute; }
 
 	/** "{Node} ignored {Count} point(s) whose '{Attr}' matches none of its {N} GC input(s)..." */
 	void WarnUnmatched(FPCGContext* InContext, const FText& InNodeName, int32 InNumUnmatched) const;
@@ -309,8 +275,5 @@ struct PCGUTILSGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionPointRouter
 	void WarnAmbiguousWithoutIdentity(FPCGContext* InContext, const FText& InNodeName) const;
 
 private:
-	TSet<int64> InputDataIds;
 	const UPCGGeometryCollectionData* FirstInput = nullptr;
-	int32 NumInputs = 0;
-	FName DataIdAttribute;
 };

@@ -2183,6 +2183,12 @@ writes the triangle ID to `Triangle Id Attribute` (default `TriangleId`, the att
 reads), so points filtered or edited in the graph can select their triangles again. Each mode shows only its own
 ID settings.
 
+`Select | From Vertex IDs` and `Select | From Triangle IDs` match points to meshes by Mesh ID since 2026-12-13 (Mesh ID
+Attribute, advanced, default `DynMeshID`, which To Points stamps on its points): point data that carries it gives each
+mesh only the points made from that mesh, so with several meshes an ID never selects on a mesh it was not read from.
+Point data without it is used on every mesh. Nodes saved earlier load with the attribute None (the old behaviour). A
+mesh none of the points name gets an empty selection and a warning. Test: `PCGUtils.DynMesh.SelectFromPoints.MeshID`.
+
 `Output Vertex Index` is on by default (new nodes and existing ones that never changed it), so points can always
 find their vertices again.
 

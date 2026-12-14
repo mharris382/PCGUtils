@@ -2,6 +2,7 @@
 
 #include "Factories/PCGUtilsDynMeshPointConversion.h"
 
+#include "Data/PCGDynamicMeshData.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
@@ -42,6 +43,10 @@ bool PCGUtilsDynMeshElementPoints::ElementsToPoints(
 			"the selection's element type is {0}; expected Vertex, Edge or Face."), FText::AsNumber(static_cast<int32>(ElementType)));
 		return false;
 	}
+	OutPoints.Kind = ElementType == EGeometryElementType::Vertex ? EPCGUtilsElementKind::MeshVertex
+		: (ElementType == EGeometryElementType::Edge ? EPCGUtilsElementKind::MeshEdge : EPCGUtilsElementKind::MeshTriangle);
+	OutPoints.SourceData = EvaluationContext.MeshData;
+	OutPoints.SourceMesh = &EvaluationContext.Mesh;
 	if (Conversion.Match == EPCGUtilsElementPointMatch::AtLeastFraction && (Conversion.MatchFraction < 0.0 || Conversion.MatchFraction > 1.0))
 	{
 		OutError = FText::Format(LOCTEXT("MatchFraction",

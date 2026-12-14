@@ -269,6 +269,14 @@ void UPCGGeometryCollectionSelectionFromPointsFactoryData::AddToCrc(FArchiveCrc3
 	}
 }
 
+UPCGGeometryCollectionSelectionFromPointsSettings::UPCGGeometryCollectionSelectionFromPointsSettings()
+{
+#if WITH_EDITORONLY_DATA
+	// Deprecated: Selector | From Points replaces it in the palette.
+	bExposeToLibrary = false;
+#endif
+}
+
 #if WITH_EDITOR
 FText UPCGGeometryCollectionSelectionFromPointsSettings::GetUndecoratedNodeTitle() const
 {

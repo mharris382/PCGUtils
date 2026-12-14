@@ -99,7 +99,7 @@ three bridges.
 
 ### Bridge 1: a domain-free Selector into either domain
 
-`Selector | In Bounds`, `By Distance`, `By Painter`, `All`, `None` put out a Selector that belongs to no domain. Drop
+`Selector | In Bounds`, `By Distance`, `By Painter`, `From Points`, `All`, `None` put out a Selector that belongs to no domain. Drop
 it on a DynMesh Selector pin and `Selector | To DynMesh` is inserted; drop it on a GC `Selection` pin and
 `Selector | To GC` is inserted. **One Selector can drive both at once**, each through its own To node.
 
@@ -144,6 +144,10 @@ There is no node that converts a GC Selection into a DynMesh Selector. The route
 1. `GC | To DynMesh` (Combined, Interior Faces: Keep).
 2. `Select | PolyGroup` on layer `GC_Bone` for specific pieces, or on `GeometryCollectionInternalFaces` for cut
    surfaces.
+
+To carry a value per bone across (a colour or a weight for each piece), use `Painter | From Points` (was `Painter | By Vertex ID`) with Find By on Automatic or set
+to PolyGroup IDs: it paints each piece of the converted mesh from the point of its bone (`PCGUtilsPainter.md`). Its
+defaults are the names `GC | Bones To Points` and `GC | To DynMesh` write.
 
 To carry "the bones I selected" across, prune or separate first (`GC | Prune`, `GC | Separate Selection`) so the
 selection becomes which geometry is present, or write an attribute on the bones and read it after conversion.
@@ -217,7 +221,33 @@ pin it to a fixed element type, feed it through a DynMesh `AND` with Selection D
 - `GC | Fracture`'s Result Selector stores membership by stable bone ID tied to the output lineage, so it survives
   later reindexing and does not match an unrelated collection.
 - A mesh's identity is `DynMeshID` plus `DynMeshOpCount`. A collection's is `GC_SourceId`, `GC_SourceRevision` and
-  `GC_SourceStateId`. They are separate today; a shared "element reference" contract is planned (phase 4).
+  `GC_SourceStateId`. The attribute names stay separate. The matching of points to the data they were made from is
+  shared since 2026-12-13 (`FPCGUtilsElementReferenceRouter` in PCGUtilsCore): GC nodes route bone points with it,
+  and `Selector | From Points`, `Painter | From Points` and the older `Select | From Vertex IDs / From Triangle IDs`
+  match points to meshes with it.
+- Voxel cells need no identity: `Selector | From Points` finds a cell by where the point is.
+
+---
+
+### Points that name elements by ID: the same rule in every domain (2026-12-13)
+
+| Node | Element ID on the point | Which data a point belongs to | Without that ID |
+|---|---|---|---|
+| `GC \| Apply Points By Bone`, `GC \| Transform Bones`, the older `GC \| Select \| From Points` node | `GC_BoneIndex` | `GC_DataId` | every point offered to every GC, checked by source state |
+| `Select \| From Vertex IDs / From Triangle IDs` (hidden from the palette 2026-12-13) | `VertexIndex` / `TriangleId` | `DynMeshID` (Mesh ID Attribute) | every point used on every mesh |
+| `Painter \| From Points` (was By Vertex ID) | `VertexIndex`, or a PolyGroup ID (`GC_BoneIndex` on layer `GC_Bone`); with neither, each vertex takes its nearest point | `DynMeshID` (Mesh ID Attribute) | datasets paired with meshes in order |
+| `Selector \| From Points` (any domain) | `VertexIndex`, `TriangleId` or `GC_BoneIndex`, whichever serves the element type asked for; voxel cells by position | `DynMeshID` for meshes, `GC_DataId` for GCs | every point used on every data; with no element ID either, each point selects the nearest element |
+
+- `Selector | From Points` is the general node (`PCGUtilsSelectors.md`, "Selector | From Points"). The palette lists
+  it once per domain as well: `Select | Vertices / Triangles / Edges From Points`, `GC | Select | From Points`,
+  `Voxel | Select | From Points`. The older per-domain nodes are hidden from the palette and still load.
+- The data ID may sit on each point or once on `@Data`; per point wins. It must be Integer64.
+- With the ID, the points of several meshes or collections can be filtered and merged freely; each data takes its own.
+- The two mesh nodes got this on 2026-12-13. Nodes saved before then load with Mesh ID Attribute set to None, so
+  saved graphs behave as they did. On a new node, a mesh that none of the points name gets nothing (an empty
+  selection, or no paint) and a warning that gives the mesh's ID and the attribute.
+- A mesh keeps its ID through every PCGUtils process node. A mesh that passes a node which drops `@Data` attributes
+  gets a new ID, and points made before that node no longer match; set Mesh ID Attribute to None in that case.
 
 ---
 

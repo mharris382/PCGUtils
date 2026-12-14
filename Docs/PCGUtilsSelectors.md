@@ -10,7 +10,7 @@ its own pins. A **wrapper** joins the two: it is an ordinary selector of one dom
 
 Since 2026-12-03 this is two nodes, not one:
 
-1. A `Selector | ...` node (In Bounds, By Distance, By Painter, All, None, and `SelectorEx | By Filters` in the interop plugin) puts out a
+1. A `Selector | ...` node (In Bounds, By Distance, By Painter, From Points, All, None, and `SelectorEx | By Filters` in the interop plugin) puts out a
    **Selector**: its own pin type (`FPCGUtilsSelectorDataTypeInfo`, neutral slate `8A94A6`) that belongs to no
    domain. Each is in the palette **once**.
 2. A `Selector | To Voxel`, `Selector | To DynMesh` or `Selector | To GC` node turns Selectors into that domain's own
@@ -148,6 +148,76 @@ point with bounds is measured from its position, never its box.
 
 Tests: `PCGUtils.Selectors.ByDistance.*`.
 
+## Selector | From Points
+
+Turns points back into a selection of the elements they stand for, in any domain (built 2026-12-13). One point
+selects one element: a mesh vertex, edge or triangle, a GC bone or a voxel cell. It is the general form of "convert
+to points, filter the points with any PCG or PCGEx node, select what is left": the same node closes the loop for
+`DynMesh | To Points`, `GC | Bones To Points` and a voxel set (which already is points).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Find By | Automatic | Automatic, per point data: the ID attribute of the element type asked for; failing that another ID attribute the points carry, converted; failing that position. By ID: an ID attribute only, an error naming the point data and the attribute names looked for when there is none. By Position: ID attributes are never read. |
+| Max Distance | 0 | By position on meshes and GCs: a point further than this from every element selects nothing. 0 is no limit. Voxel cells ignore it. |
+| Vertex ID Attribute | `VertexIndex` (advanced) | Integer point attribute of mesh vertex IDs, as `DynMesh \| To Points` writes it. |
+| Triangle ID Attribute | `TriangleId` (advanced) | Integer point attribute of mesh triangle IDs. |
+| Bone ID Attribute | `GC_BoneIndex` (advanced) | Integer point attribute of GC bone indices, as `GC \| Bones To Points` writes it. |
+| Mesh ID Attribute | `DynMeshID` (advanced) | Integer64 point or `@Data` attribute naming the mesh the points were made from. Point data that carries it gives each mesh only its own points, in every Find By mode. None turns it off. |
+| Collection ID Attribute | `GC_DataId` (advanced) | The same for GCs. Points made from an earlier state of the GC whose bones have since changed are skipped. |
+| Domain, Invert | Any, off | As on every `Selector \|` node. |
+
+What each element type is found by, best first:
+
+| Asked for | By ID | Converted from | By position |
+|---|---|---|---|
+| Mesh vertices | Vertex ID | Triangle IDs (the triangles' vertices) | Each point selects the nearest vertex |
+| Mesh triangles | Triangle ID | Vertex IDs (triangles of the selected vertices) | Each point selects the triangle whose point is nearest |
+| Mesh edges | none (no node writes edge IDs) | Vertex IDs, then triangle IDs | Each point selects the edge whose point is nearest |
+| GC bones | Bone ID | none | Each point selects the nearest piece |
+| Voxel cells | none | none | A cell is selected when a point lies in it, or when its centre lies inside a point's bounds |
+
+Rules:
+
+- A converted ID follows the conversion's **Match** setting (on `Selector | To DynMesh`, or the inline Domain
+  settings): Any selects a triangle that has one selected vertex, All needs all three, At Least Fraction is between.
+  The same holds for vertices from triangles and edges from either.
+- By position on a mesh or GC is "each point selects the one element nearest to it", not "each element near a
+  point". It assumes one point per selected element; two points nearest the same element select it once. The
+  element's place is the point the domain's conversion gives it (a triangle's centre or corners, an edge's midpoint,
+  a piece's bounds centre), so the conversion settings change what "nearest" means.
+- Voxel cells are tested one at a time and empty cells are asked about too (Add patterns, Extrude), so there is no
+  "nearest cell" rule: a point with no bounds selects the cell it lies in; a point with bounds (a voxel point, a chunk)
+  selects every cell whose centre its bounds hold, with a tolerance of 1% of the cell. A chunk therefore selects all
+  its cells. Voxel points are not matched by point index: an index stops meaning anything once a filter has removed
+  points, and position costs the same.
+- Each point data on the pin is decided on its own, so data with IDs and data without can be mixed.
+- An ID the target does not have (stale, or from other data) is ignored and counted in one warning. When the points
+  carry a Mesh or Collection ID and none of them names the data asked about, they select nothing on it and a
+  warning says so.
+- No points selects nothing. A consumer that has no elements (a plain point filter) gets the position rule: each
+  point selects the nearest point asked about.
+
+**Palette entries.** The node is listed six times: `Selector | From Points` (Domain Any), and once per domain with
+Domain already set, in that domain's own family: `Select | Vertices From Points`, `Select | Triangles From Points`,
+`Select | Edges From Points`, `GC | Select | From Points`, `Voxel | Select | From Points`. They are the same node: the
+title and palette category follow Domain, so changing Domain on any of them gives the others. The domain entries are
+thin subclasses (`UPCGSelectVerticesFromPointsSettings` and so on) because the palette takes its category and search
+keywords from the class.
+
+**What it replaces.** `Select | From Vertex IDs`, `Select | From Triangle IDs` and the old `GC | Select | From
+Points` node (`UPCGGeometryCollectionSelectionFromPointsSettings`) are hidden from the palette since 2026-12-13 and
+marked deprecated. Saved nodes still load and run as before; they are not upgraded automatically. One difference
+to know when replacing a saved GC node by hand: the old node stops with an error when its points come from a
+stale collection state, the new one skips those points and warns.
+
+The ID attribute names are exposed (advanced) because the nodes that write them expose them; with the plugin's
+defaults on both sides nothing needs setting. The painter counterpart is `Painter | From Points`
+(`PCGUtilsPainter.md`).
+
+Code: `UPCGSelectorFromPointsSettings`, `UPCGUtilsFromPointsPointSelectorData` (it overrides `SelectElements`; element
+sets say what they are through `FPCGUtilsElementPoints::Kind`, `SourceData` and `SourceMesh`). Tests:
+`PCGUtils.Selectors.FromPoints.*`.
+
 ## Selector | By Painter
 
 Turns a Painter into a Selector (`UPCGSelectorByPainterSettings`, selector data `UPCGUtilsPainterPointSelectorData`).
@@ -208,6 +278,7 @@ Voxel compound's pin: the matching `Selector | To` node is inserted, as on any p
 | DynMesh | `Select \| AND`, `Select \| OR`, `Select \| NOT` | `UPCGDynMeshCompoundSelectorSettings` | `Selectors` | DynMesh Selector (or a Selection, with Candidates, in the Selection representation) |
 | GC | `GC \| Select \| AND`, `OR`, `NOT` | `UPCGGeometryCollectionCompoundSelectorSettings` | `Selection` | GC Selection |
 | Voxel | `Voxel \| Select \| AND`, `OR`, `NOT` | `UPCGVoxelCompoundSelectorSettings` | `Selectors` | Voxel Selector |
+
 | Selector | `Selector \| AND`, `OR`, `NOT` | `UPCGUtilsCompoundPointSelectorSettings` | `Selectors` | Selector |
 
 The rules every family shares:

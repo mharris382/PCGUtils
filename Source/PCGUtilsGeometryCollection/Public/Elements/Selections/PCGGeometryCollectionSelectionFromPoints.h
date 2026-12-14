@@ -59,12 +59,16 @@ protected:
  * to the collection state they were read from.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections",
-	meta=(Keywords="Geometry Collection GC Selection Bone Indices From Points"))
+	meta=(Keywords="Geometry Collection GC Selection Bone Indices From Points",
+		DeprecatedNode, DeprecationMessage="Use GC | Select | From Points (Selector | From Points with Domain GC Bones)."))
 class PCGUTILSGEOMETRYCOLLECTION_API UPCGGeometryCollectionSelectionFromPointsSettings : public UPCGUtilsGeometryCollectionSelectionFactoryProviderSettings
 {
 	GENERATED_BODY()
 
 public:
+	/** Deprecated 2026-12-13: hidden from the palette in favour of Selector | From Points. Saved nodes load and run as before. */
+	UPCGGeometryCollectionSelectionFromPointsSettings();
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectionFromPoints"); }
 	virtual FText GetUndecoratedNodeTitle() const override;

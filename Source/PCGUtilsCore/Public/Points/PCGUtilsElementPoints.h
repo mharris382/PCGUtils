@@ -9,7 +9,24 @@
 #include "PCGUtilsElementPoints.generated.h"
 
 class UPCGBasePointData;
+class UPCGData;
 struct FPCGContext;
+namespace UE::Geometry { class FDynamicMesh3; }
+
+/** What the elements of an element set are, so a selector that reads element ids knows what an id means. */
+UENUM()
+enum class EPCGUtilsElementKind : uint8
+{
+	/** Not said: only positions and bounds can be used. */
+	Unknown,
+	MeshVertex,
+	MeshEdge,
+	MeshTriangle,
+	/** A Geometry Collection bone (transform index). */
+	GCBone,
+	/** A voxel cell. Its element id is only its place in the set asked about, not a lasting identity. */
+	VoxelCell,
+};
 
 /** When an element stands as several points: how many of them must be selected for the element to be. */
 UENUM()
@@ -71,6 +88,15 @@ public:
 	const TArray<FBox>& GetLocalBounds() const { return LocalBounds; }
 	/** False when every point has the zero box. */
 	bool HasAnyBounds() const { return bAnyBounds; }
+
+	/**
+	 * What the elements are, and the data they belong to: set by the domain's conversion, read by selectors that match
+	 * elements by id (Selector | From Points). SourceData is the mesh or collection data, used for its identity;
+	 * SourceMesh is the mesh the element ids are ids of. Neither is owned; both outlive the evaluation. Kept by Reset.
+	 */
+	EPCGUtilsElementKind Kind = EPCGUtilsElementKind::Unknown;
+	const UPCGData* SourceData = nullptr;
+	const UE::Geometry::FDynamicMesh3* SourceMesh = nullptr;
 
 	/** How Reduce turns per-point answers into per-element answers. Only matters for elements with several points. */
 	EPCGUtilsElementPointMatch Match = EPCGUtilsElementPointMatch::Any;

@@ -322,7 +322,7 @@ the Painter and the setting (the Builder is skipped):
 |---|---|---|
 | **Painter \| Constant** with `Value` (or `Color`) set to an attribute | reads the mesh's `@Data` | a constant |
 | **Painter \| Blur** with `Radius` set to an attribute | reads the mesh's `@Data` | a constant |
-| **Painter \| By Vertex ID** | pairs its point datasets with the paint node's inputs in order | realise first |
+| **Painter \| From Points** (was By Vertex ID) | pairs its point datasets with the paint node's inputs in order | realise first |
 | **Paint LODs From Highest Detail** on the paint node | groups the node's inputs by their `@Data` | realise first |
 
 Composites (Painter Math, Combine Painters, Selection Painter Switch, Blur's source) are refused when any Painter
@@ -333,6 +333,54 @@ override it. Implementation: the node overrides the process base's `GatherDeferr
 Painter to each deferred decorator as a data dependency, so `PCGUtilsDynMesh` still knows nothing about Painters.
 
 Not done: a Painter used as a per-vertex amount (Extrude and Displace `Amount From Painter`) still refuses Builders.
+
+### Painter | From Points: vertex IDs, PolyGroup IDs, nearest point and matching by Mesh ID
+
+`Painter | From Points` (named `Painter | By Vertex ID` until 2026-12-13; same class, saved nodes load) gives a mesh
+the values of the points made from it. It is the painter counterpart of `Selector | From Points`
+(`PCGUtilsSelectors.md`): the user converted their data to points, and the plugin's default attribute names say how
+to get back. Find By is Automatic by default, decided per painted mesh: Vertex IDs when every point dataset the
+mesh reads carries the Vertex ID Attribute; failing that PolyGroup IDs when they carry the PolyGroup ID Attribute and
+the mesh has the PolyGroup layer; failing that Nearest Point (each vertex takes the value of the point nearest to
+it in world space, so every vertex gets a value). Nodes saved before 2026-12-13 load as Vertex IDs with matching by
+Mesh ID off, so existing graphs behave as before.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Find By | Automatic | Automatic: as above. Vertex IDs: a point names one vertex. PolyGroup IDs: a point names a PolyGroup, and every vertex of that group's triangles takes the point's value. Nearest Point: no IDs are read. |
+| Vertex ID Attribute | `VertexIndex` (advanced) | Vertex IDs mode, required; looked for first in Automatic. Integer point attribute, as `DynMesh \| To Points` writes it. |
+| PolyGroup ID Attribute | `GC_BoneIndex` (advanced) | PolyGroup IDs mode, required; looked for second in Automatic. Integer point attribute holding a group ID. |
+| PolyGroup Layer Name | `GC_Bone` (advanced) | The mesh layer the IDs belong to; None uses the mesh's default PolyGroups. In PolyGroup IDs mode a mesh without the named layer is an error; in Automatic it means PolyGroup IDs are not used on that mesh. |
+| Mesh ID Attribute | `DynMeshID` (advanced) | Optional Integer64 point or `@Data` attribute naming the mesh a point was made from. None turns matching by ID off. Nodes saved before 2026-12-13 load with None. |
+
+**Painting fracture pieces from their bones.** The PolyGroup defaults are the names the GC nodes write, so this chain
+needs no renaming: `GC | Bones To Points` (one point per bone, `GC_BoneIndex`), any point nodes that set a value per
+bone (density, colour, an attribute), then this Painter on the mesh from `GC | To DynMesh` (Combined, Set Polygroup Per
+Bone on, which writes the `GC_Bone` layer). Each piece is painted with its bone's value. Both must come from the same
+collection state, since pruning renumbers bones.
+
+- A group with no point gets zero influence (scalar) or an undefined colour, as an unmapped vertex does.
+- Bones with no geometry in the mesh (clusters, the root, pruned pieces) are ignored.
+- A vertex shared by triangles of several groups takes the value of its lowest-numbered triangle whose group has a
+  point. Pieces from `GC | To DynMesh` with Interior Faces set to Keep share no vertices, so this only matters after a
+  weld or a union.
+- Two points naming one group are an error that names the group, both points and both datasets.
+
+**Pairing point datasets with meshes.**
+
+| Point datasets | Pairing |
+|---|---|
+| Every dataset carries the Mesh ID Attribute | By ID. Each mesh takes the points whose ID equals its own, from every dataset. The number and order of datasets is free, so points of several meshes can be filtered and merged. Points for a mesh that is not being painted are skipped. A painted mesh that no point names is left unpainted, with a warning giving its ID. |
+| No dataset carries it (or the attribute is None) | By order, as before: one dataset per painted mesh, in input order; a different count is an error. |
+| Some carry it and some do not | An error naming one dataset of each kind. |
+
+`DynMesh | To Points` stamps its points with the mesh's ID, so points made from a mesh pair by ID without any setup.
+Bone points carry the collection's ID, not a mesh's, so the fracture chain above pairs by order: one bone point dataset
+per painted mesh. The matching is the shared `FPCGUtilsElementReferenceRouter` (PCGUtilsCore), the same code GC nodes
+use to route bone points.
+
+Tests: `PCGUtils.DynMesh.Painter.ByID.PolyGroupIDs`, `PCGUtils.DynMesh.Painter.ByID.MeshIDRouting`,
+`PCGUtils.DynMesh.Painter.VertexIDMapping`.
 
 ### LOD groups
 
