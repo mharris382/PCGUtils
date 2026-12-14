@@ -5,10 +5,11 @@
 #include "PCGContext.h"
 #include "PCGSettings.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGGetOverrideGraphSets.generated.h"
 
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|Graph Utilities")
-class PCGUTILS_API UPCGGetOverrideGraphSetsSettings : public UPCGSettings
+class PCGUTILS_API UPCGGetOverrideGraphSetsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

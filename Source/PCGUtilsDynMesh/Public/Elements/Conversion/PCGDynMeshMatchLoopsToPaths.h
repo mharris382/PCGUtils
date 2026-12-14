@@ -7,6 +7,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDynMeshMatchLoopsToPaths.generated.h"
 
 namespace PCGDynMeshMatchLoopsToPathsConstants
@@ -33,7 +34,7 @@ namespace PCGDynMeshMatchLoopsToPathsConstants
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh|Conversion",
 	meta=(Keywords="DynMesh mesh boundary loop loops path paths match nearest closest pair hole"))
-class PCGUTILSDYNMESH_API UPCGDynMeshMatchLoopsToPathsSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshMatchLoopsToPathsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

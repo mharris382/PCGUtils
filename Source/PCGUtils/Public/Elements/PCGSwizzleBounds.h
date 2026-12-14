@@ -4,6 +4,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGSwizzleBounds.generated.h"
 
 /** Which pair of local axes Swizzle Bounds exchanges. The third axis is the one the frame turns about. */
@@ -43,7 +44,7 @@ namespace PCGUtilsSwizzleBounds
  * box but along the wrong axis: after swizzling, the box's long side lies along the other axis label.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils", meta=(Keywords="Point Points Swizzle Bounds Swap Axis Axes Rotate Orient Fit PCGEx"))
-class PCGUTILS_API UPCGSwizzleBoundsSettings : public UPCGSettings
+class PCGUTILS_API UPCGSwizzleBoundsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

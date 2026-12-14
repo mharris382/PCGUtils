@@ -7,6 +7,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynamicMeshSelectionToPoints.generated.h"
 
 /**
@@ -19,7 +20,7 @@
  * data - no bare DynMesh input, no Selector pin. A bare mesh's vertices are already served by DynMesh To Points.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector to points convert"))
-class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionToPointsSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionToPointsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

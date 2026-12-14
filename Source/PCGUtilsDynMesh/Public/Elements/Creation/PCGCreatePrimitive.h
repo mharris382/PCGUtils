@@ -6,6 +6,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGCreatePrimitive.generated.h"
 
 class UPCGCreatePrimitiveSettingsBase;
@@ -33,7 +34,7 @@ enum class EPCGCreatePrimitiveSeedPlacement : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
 	meta=(Keywords="DEPRECATED legacy DynMesh create primitive"))
-class PCGUTILSDYNMESH_API UPCGCreatePrimitiveSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGCreatePrimitiveSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

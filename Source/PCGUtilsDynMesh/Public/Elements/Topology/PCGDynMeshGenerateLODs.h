@@ -9,6 +9,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshGenerateLODs.generated.h"
 
 /** How the LODs' reductions are given. */
@@ -68,7 +69,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshLODLevel
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
 	meta=(Keywords="DynMesh mesh LOD LODs level of detail generate decimate simplify reduce triangles ratio tolerance chain"))
-class PCGUTILSDYNMESH_API UPCGDynMeshGenerateLODsSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshGenerateLODsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

@@ -11,6 +11,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshFromStaticMesh.generated.h"
 
 class UMaterialInterface;
@@ -31,7 +32,7 @@ class UMaterialInterface;
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
 	meta = (Keywords = "DynMesh mesh static skeletal asset to from convert load list batch multiple"))
-class PCGUTILSDYNMESH_API UPCGDynMeshFromStaticMeshSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshFromStaticMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

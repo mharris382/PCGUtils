@@ -4,11 +4,12 @@
 #include "PCGElement.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "PCGUtilsSettingsCategories.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDecomposeClosedPath.generated.h"
 
 /** Experimental 3D boundary decomposition. Each input is an ordered closed point path. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils", meta=(Keywords="Path Decompose Closed PCGEx"))
-class PCGUTILS_API UPCGDecomposeClosedPathSettings : public UPCGSettings
+class PCGUTILS_API UPCGDecomposeClosedPathSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 public:

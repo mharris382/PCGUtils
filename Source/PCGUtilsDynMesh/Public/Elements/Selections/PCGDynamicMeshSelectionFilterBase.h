@@ -5,6 +5,7 @@
 #include "Elements/Selections/PCGDynamicMeshSelectionBase.h"
 #include "Selections/GeometrySelection.h"
 
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynamicMeshSelectionFilterBase.generated.h"
 
 class UPCGDynamicMeshData;
@@ -27,7 +28,7 @@ namespace PCGDynamicMeshSelectionFilterConstants
  * elsewhere in this module resolve their source mesh from the selection itself rather than a separate Mesh pin.
  */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections")
-class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionFilterBaseSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionFilterBaseSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

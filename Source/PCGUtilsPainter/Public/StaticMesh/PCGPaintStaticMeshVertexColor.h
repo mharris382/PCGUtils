@@ -8,6 +8,7 @@
 #include "GeometryScript/GeometryScriptTypes.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGPaintStaticMeshVertexColor.generated.h"
 
 /**
@@ -59,7 +60,7 @@ enum class EPCGPaintStaticMeshBaseColor : uint8
  * ignores override vertex colors, and an ISM/HISM shares one override buffer across every instance.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural))
-class PCGUTILSPAINTER_API UPCGPaintStaticMeshVertexColorSettings : public UPCGSettings
+class PCGUTILSPAINTER_API UPCGPaintStaticMeshVertexColorSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

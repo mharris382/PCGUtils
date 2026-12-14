@@ -7,6 +7,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGAssignStaticMeshes.generated.h"
 
 namespace PCGAssignStaticMeshesConstants
@@ -35,7 +36,7 @@ enum class EPCGUtilsAssignStaticMeshesMatchBy : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Params",
 	meta=(Keywords="assign set static mesh component bake baked asset apply label target replace swap"))
-class PCGUTILS_API UPCGAssignStaticMeshesSettings : public UPCGSettings
+class PCGUTILS_API UPCGAssignStaticMeshesSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

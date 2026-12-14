@@ -9,6 +9,7 @@
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDynMeshRealizeBuilders.generated.h"
 
 namespace PCGDynMeshRealizeBuildersConstants
@@ -84,7 +85,7 @@ enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
 	meta=(Keywords="DynMesh Builder Builders Build realize materialize evaluate create primitive shape seeds compound"))
-class PCGUTILSDYNMESH_API UPCGDynMeshRealizeBuildersSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshRealizeBuildersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

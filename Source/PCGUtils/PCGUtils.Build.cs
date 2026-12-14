@@ -17,6 +17,8 @@ public class PCGUtils : ModuleRules
                 "GeometryScriptingCore",
                 "PCG",
                 "PCGUtilsCore",
+                // Mesh settings base for the nodes here that take a dynamic mesh.
+                "PCGUtilsDynMeshCore",
                 "PCGGeometryScriptInterop",
                 "RHI",
                 "RenderCore",

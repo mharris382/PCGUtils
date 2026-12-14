@@ -7,6 +7,7 @@
 #include "Details/PCGUtilsFittingDetails.h"
 #include "GeometryScript/GeometryScriptTypes.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGPaintPoints.generated.h"
 
 /** Where Point | Paint writes the Painter result. */
@@ -72,7 +73,7 @@ enum class EPCGPaintPointsSamplePosition : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils",
 	meta=(Keywords="Point Points Paint Painter DynMesh Color Colour Attribute Sample Field Gradient"))
-class PCGUTILSPAINTER_API UPCGPaintPointsSettings : public UPCGSettings
+class PCGUTILSPAINTER_API UPCGPaintPointsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

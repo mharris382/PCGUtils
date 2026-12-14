@@ -11,6 +11,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshPathToMesh.generated.h"
 
 namespace PCGDynMeshPathToMeshConstants
@@ -43,7 +44,7 @@ namespace PCGDynMeshPathToMeshConstants
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh|Creation",
 	meta = (Keywords = "DynMesh mesh path paths spline splines polygon closed fill cap floor triangulate extrude create"))
-class PCGUTILSDYNMESH_API UPCGDynMeshPathToMeshSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshPathToMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

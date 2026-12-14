@@ -9,6 +9,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDynMeshLoftPaths.generated.h"
 
 namespace PCGDynMeshLoftPathsConstants
@@ -65,7 +66,7 @@ enum class EPCGUtilsLoftProfile : uint8
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh|Creation",
 	meta=(Keywords="DynMesh mesh loft path paths rail rails strip ruled surface slope ramp bank create"))
-class PCGUTILSDYNMESH_API UPCGDynMeshLoftPathsSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshLoftPathsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

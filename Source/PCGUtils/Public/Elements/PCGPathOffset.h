@@ -10,6 +10,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGPathOffset.generated.h"
 
 /** How the offset outline turns a convex corner. Concave corners always meet where the two offset edges cross. */
@@ -71,7 +72,7 @@ enum class EPCGUtilsPathOffsetOutlineEnds : uint8
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils",
 	meta = (Keywords = "path offset inset outset grow shrink expand contract buffer parallel outline stroke polygon clipper mitre miter round square",
 		PCGUtilsDoc = "PCGUtils/PathOffset.md"))
-class PCGUTILS_API UPCGPathOffsetSettings : public UPCGSettings
+class PCGUTILS_API UPCGPathOffsetSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

@@ -10,6 +10,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshToPoints.generated.h"
 
 namespace PCGDynMeshToPointsConstants
@@ -46,7 +47,7 @@ enum class EPCGDynMeshToPointsMode : uint8
 };
 
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to points vertices triangles faces centroid convert Builder"))
-class PCGUTILSDYNMESH_API UPCGDynMeshToPointsSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshToPointsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

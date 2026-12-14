@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "PCGSettings.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGUtilsCaptureRestorePointProperty.generated.h"
 
 UENUM()
@@ -45,7 +46,7 @@ ENUM_CLASS_FLAGS(EPCGUtilsCapturedPointProperties);
  * Out: In, mutated (metadata, tags and every property not chosen are kept).
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Point Attributes")
-class PCGUTILS_API UPCGUtilsCaptureRestorePointPropertySettings : public UPCGSettings
+class PCGUTILS_API UPCGUtilsCaptureRestorePointPropertySettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

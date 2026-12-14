@@ -7,6 +7,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGUtilsFractureElementBase.generated.h"
 
 class UPCGUtilsGeometryCollectionFactoryData;
@@ -19,7 +20,7 @@ class UPCGUtilsGeometryCollectionFactoryData;
  * module from here prevents nodes from silently falling into Generic or the engine's Dynamic Mesh bucket.
  */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture")
-class PCGUTILSFRACTURE_API UPCGUtilsFractureElementBaseSettings : public UPCGSettings
+class PCGUTILSFRACTURE_API UPCGUtilsFractureElementBaseSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

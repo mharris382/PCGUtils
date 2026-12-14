@@ -7,6 +7,7 @@
 #include "PCGSettings.h"
 #include "PCGElement.h"
 #include "PCGUtilsSettingsCategories.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGGetActorBakeSaveParameters.generated.h"
 
 class AActor;
@@ -40,7 +41,7 @@ enum class EPCGUtilsSaveParametersSource : uint8
  * node's own Bake Settings.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), meta=(Keywords="Bake Settings Save Name Path Asset Label Write Get Actor Parameters"))
-class PCGUTILS_API UPCGGetActorBakeSaveParametersSettings : public UPCGSettings
+class PCGUTILS_API UPCGGetActorBakeSaveParametersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 public:

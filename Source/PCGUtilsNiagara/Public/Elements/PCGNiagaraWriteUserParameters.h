@@ -8,6 +8,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGNiagaraWriteUserParameters.generated.h"
 
 /** The Niagara type a scalar user parameter is written as. */
@@ -140,7 +141,7 @@ struct PCGUTILSNIAGARA_API FPCGNiagaraArraySet
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Niagara",
 	meta=(Keywords="Niagara user parameter texture array data interface FX VFX component set write"))
-class PCGUTILSNIAGARA_API UPCGNiagaraWriteUserParametersSettings : public UPCGSettings
+class PCGUTILSNIAGARA_API UPCGNiagaraWriteUserParametersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

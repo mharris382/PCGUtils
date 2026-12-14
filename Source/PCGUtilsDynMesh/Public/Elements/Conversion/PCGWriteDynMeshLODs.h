@@ -8,6 +8,7 @@
 #include "UObject/SoftObjectPtr.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGWriteDynMeshLODs.generated.h"
 
 class UStaticMesh;
@@ -47,7 +48,7 @@ enum class EPCGUtilsLODAssignmentMode : uint8
  * engine DynMesh base rather than UPCGUtilsDynMeshProcessBaseSettings.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh write LOD LODs static"))
-class PCGUTILSDYNMESH_API UPCGWriteDynMeshLODsSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGWriteDynMeshLODsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

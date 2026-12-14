@@ -5,6 +5,7 @@
 #include "Metadata/PCGAttributePropertySelector.h"
 #include "PCGSettings.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGGetAssetSaveParameters.generated.h"
 
 UENUM()
@@ -24,7 +25,7 @@ enum class EPCGUtilsAssetSaveParameterSource : uint8
  * each with the two values added to its @Data, so many meshes can be saved by one DynMesh | Save Static Mesh.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|Asset Management")
-class PCGUTILS_API UPCGGetAssetSaveParametersSettings : public UPCGSettings
+class PCGUTILS_API UPCGGetAssetSaveParametersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

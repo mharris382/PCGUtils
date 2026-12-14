@@ -9,6 +9,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshSaveStaticMesh.generated.h"
 
 namespace PCGDynMeshSaveStaticMeshConstants
@@ -32,7 +33,7 @@ namespace PCGDynMeshSaveStaticMeshConstants
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
 	meta = (Keywords = "DynMesh mesh save static asset export bake write batch multiple"))
-class PCGUTILSDYNMESH_API UPCGDynMeshSaveStaticMeshSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshSaveStaticMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

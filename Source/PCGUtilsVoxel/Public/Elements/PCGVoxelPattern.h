@@ -12,6 +12,7 @@
 #include "Selectors/PCGVoxelSelector.h"
 #include "Voxel/PCGVoxelPatterns.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGVoxelPattern.generated.h"
 
 /**
@@ -128,7 +129,7 @@ enum class EPCGVoxelPatternSource : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Voxel",
 	meta=(Keywords="voxel voxels pattern patterns stencil template corner edge chamfer bevel wedge ramp chunk orient rotate mesh index autotile tile"))
-class PCGUTILSVOXEL_API UPCGVoxelPatternSettings : public UPCGSettings
+class PCGUTILSVOXEL_API UPCGVoxelPatternSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

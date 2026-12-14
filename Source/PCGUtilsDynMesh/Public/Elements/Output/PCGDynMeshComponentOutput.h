@@ -6,13 +6,14 @@
 #include "PCGUtilsSettingsCategories.h"
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "Resources/PCGDynamicMeshManagedComponent.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDynMeshComponentOutput.generated.h"
 
 class AActor;
 
 /** Component output is a side effect, not a mesh process: the input data remains unmodified. */
 UCLASS(Abstract)
-class PCGUTILSDYNMESH_API UPCGDynMeshComponentOutputSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshComponentOutputSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 public:

@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "PCGSettings.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGUtilsFactoryProvider.generated.h"
 
 class UPCGUtilsFactoryData;
@@ -36,7 +37,7 @@ namespace PCGUtilsNodeTitleMarks
  * factory root.
  */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Core")
-class PCGUTILSCORE_API UPCGUtilsFactoryProviderSettings : public UPCGSettings
+class PCGUTILSCORE_API UPCGUtilsFactoryProviderSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

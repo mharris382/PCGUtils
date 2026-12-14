@@ -7,6 +7,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGGetMPCValues.generated.h"
 
 class UMaterialParameterCollection;
@@ -67,7 +68,7 @@ struct PCGUTILS_API FPCGUtilsMPCParameterRead
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Params",
 	meta=(Keywords="MPC material parameter collection scalar vector global read get attribute set params"))
-class PCGUTILS_API UPCGGetMPCValuesSettings : public UPCGSettings
+class PCGUTILS_API UPCGGetMPCValuesSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

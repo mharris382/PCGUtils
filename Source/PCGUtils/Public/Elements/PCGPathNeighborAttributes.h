@@ -8,6 +8,7 @@
 #include "PCGElement.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGPathNeighborAttributes.generated.h"
 
 /** What an open path's end points read when the neighbor they ask for does not exist. */
@@ -75,7 +76,7 @@ namespace PCGUtilsPathNeighbor
  * two differ, so every piece shares one value.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils", meta = (Keywords = "path next previous prev neighbor neighbour adjacent shift offset copy attribute split change compare closed loop PCGEx"))
-class PCGUTILS_API UPCGUtilsPathNeighborAttributesSettings : public UPCGSettings
+class PCGUTILS_API UPCGUtilsPathNeighborAttributesSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

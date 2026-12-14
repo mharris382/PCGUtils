@@ -6,6 +6,7 @@
 #include "Elements/PCGDynamicMeshBaseElement.h"
 #include "Metadata/PCGAttributePropertySelector.h"
 
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGApplyPointsToDynamicMesh.generated.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -117,7 +118,7 @@ struct FPCGUtilsApplyPointsUVChannelMapping
 
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|Dynamic Mesh",
 	meta=(Keywords="DEPRECATED legacy apply points to dynamic mesh DynMesh"))
-class PCGUTILS_API UPCGApplyPointsToDynamicMeshSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILS_API UPCGApplyPointsToDynamicMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

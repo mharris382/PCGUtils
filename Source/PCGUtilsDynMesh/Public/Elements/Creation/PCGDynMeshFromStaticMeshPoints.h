@@ -9,6 +9,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGDynMeshFromStaticMeshPoints.generated.h"
 
 /** Where the vertex colors of a DynMesh made by DynMesh | From Points come from. */
@@ -44,7 +45,7 @@ enum class EPCGDynMeshFromPointsVertexColorSource : uint8
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
 	meta=(Keywords="DynMesh mesh static mesh points from to convert component get static mesh data append vertex color"))
-class PCGUTILSDYNMESH_API UPCGDynMeshFromStaticMeshPointsSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshFromStaticMeshPointsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

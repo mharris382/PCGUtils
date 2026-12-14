@@ -5,6 +5,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshActorSpaceTransform.generated.h"
 
 UENUM()
@@ -16,7 +17,7 @@ enum class EPCGDynMeshActorSpaceTransformDirection : uint8
 
 /** Transforms Dynamic Mesh data between actor-local and world space. Exposed only through ToWorld and ToLocal aliases. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to world local space actor transform"))
-class PCGUTILSDYNMESH_API UPCGDynMeshActorSpaceTransformSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshActorSpaceTransformSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

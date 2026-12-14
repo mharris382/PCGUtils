@@ -6,6 +6,7 @@
 #include "PCGUtilsSettingsCategories.h"
 #include "Selections/GeometrySelection.h"
 
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynamicMeshSelectionBase.generated.h"
 
 class UPCGDynamicMeshData;
@@ -46,7 +47,7 @@ namespace PCGDynamicMeshSelectionConstants
 
 /** Common pin contract for nodes that author a selection from a PCG Dynamic Mesh or narrow an existing selection. */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections")
-class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionBaseSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionBaseSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

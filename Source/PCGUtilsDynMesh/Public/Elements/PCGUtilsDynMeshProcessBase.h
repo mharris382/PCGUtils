@@ -9,6 +9,7 @@
 #include "PCGUtilsSettingsCategories.h"
 #include "Selections/GeometrySelection.h"
 
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGUtilsDynMeshProcessBase.generated.h"
 
 class UPCGDynamicMeshData;
@@ -39,7 +40,7 @@ namespace PCGUtilsDynMeshProcessConstants
  * materializer evaluates the chain for a seed. Opt into that with SupportsDeferredBuilderProcessing().
  */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh")
-class PCGUTILSDYNMESH_API UPCGUtilsDynMeshProcessBaseSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGUtilsDynMeshProcessBaseSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

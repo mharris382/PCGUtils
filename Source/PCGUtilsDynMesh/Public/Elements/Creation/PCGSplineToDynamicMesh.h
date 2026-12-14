@@ -7,13 +7,14 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PCGSplineToDynamicMesh.generated.h"
 
 class UStaticMesh;
 
 /** Bakes a spline mesh for every segment of each input PCG spline. */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh spline from to convert"))
-class PCGUTILSDYNMESH_API UPCGSplineToDynamicMeshSettings : public UPCGSettings
+class PCGUTILSDYNMESH_API UPCGSplineToDynamicMeshSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

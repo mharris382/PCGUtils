@@ -9,6 +9,7 @@
 #include "PCGSettings.h"
 #include "PCGUtilsSettingsCategories.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGCopySockets.generated.h"
 
 class UStaticMesh;
@@ -44,7 +45,7 @@ namespace PCGUtilsCopySockets
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils",
 	meta=(Keywords="Copy Sockets Socket Static Mesh Points Attach Instance Spawn Transform To Mesh Socket"))
-class PCGUTILS_API UPCGCopySocketsSettings : public UPCGSettings
+class PCGUTILS_API UPCGCopySocketsSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

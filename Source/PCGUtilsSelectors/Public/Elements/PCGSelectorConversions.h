@@ -9,6 +9,7 @@
 #include "PCGSettings.h"
 #include "Selectors/PCGVoxelSelector.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGSelectorConversions.generated.h"
 
 class UPCGUtilsDynMeshPointSelectorData;
@@ -28,7 +29,7 @@ class UPCGVoxelPointSelectorData;
  * Drawn compact, with the conversion arrow, like the engine's own conversion nodes.
  */
 UCLASS(Abstract, BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors")
-class PCGUTILSSELECTORS_API UPCGUtilsSelectorConversionSettings : public UPCGSettings
+class PCGUTILSSELECTORS_API UPCGUtilsSelectorConversionSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

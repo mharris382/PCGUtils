@@ -10,6 +10,7 @@
 #include "PCGUtilsSettingsCategories.h"
 
 #include "PCGUtilsDynMeshNodeColor.h"
+#include "Elements/PCGUtilsDynMeshSettingsBase.h"
 #include "PCGDynMeshExtrudeAlongPath.generated.h"
 
 namespace PCGDynMeshExtrudeAlongPathConstants
@@ -86,7 +87,7 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathCornerMode : uint8
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh|Creation",
 	meta = (Keywords = "DynMesh mesh curve to mesh sweep extrude spline splines path paths profile tube pipe rail wall stretch bend builder static create",
 		PCGUtilsDoc = "PCGUtilsDynMesh/ExtrudeAlongPath.md"))
-class PCGUTILSDYNMESH_API UPCGDynMeshExtrudeAlongPathSettings : public UPCGDynamicMeshBaseSettings
+class PCGUTILSDYNMESH_API UPCGDynMeshExtrudeAlongPathSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
 

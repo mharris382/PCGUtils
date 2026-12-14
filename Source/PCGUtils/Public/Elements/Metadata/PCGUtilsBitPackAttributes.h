@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "PCGSettings.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGUtilsBitPackAttributes.generated.h"
 
 /** How an input value becomes the unsigned integer stored in its bit field. */
@@ -75,7 +76,7 @@ namespace PCGUtilsBitPack
  * output unpacks as: floor(Packed / 2^Offset) mod 2^Bits, where Offset is the sum of the bit counts before it.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils", meta = (Keywords = "bitpack bit pack bits pack attributes per instance custom data PICD material encode compress channel flags metadata attribute param point"))
-class PCGUTILS_API UPCGUtilsBitPackAttributesSettings : public UPCGSettings
+class PCGUTILS_API UPCGUtilsBitPackAttributesSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 

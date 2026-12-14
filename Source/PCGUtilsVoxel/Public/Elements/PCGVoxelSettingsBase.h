@@ -9,6 +9,7 @@
 #include "Selectors/PCGVoxelSelector.h"
 #include "Voxel/PCGVoxelGrid.h"
 
+#include "PCGUtilsSettingsBase.h"
 #include "PCGVoxelSettingsBase.generated.h"
 
 /**
@@ -16,7 +17,7 @@
  * Nodes deriving straight from UPCGSettings must override GetType() or they land under Generic; this does it once.
  */
 UCLASS(Abstract)
-class PCGUTILSVOXEL_API UPCGVoxelSettingsBase : public UPCGSettings
+class PCGUTILSVOXEL_API UPCGVoxelSettingsBase : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
 
