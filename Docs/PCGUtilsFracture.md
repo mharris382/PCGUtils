@@ -4,6 +4,9 @@
 > conversions, bone selections and bone edits. `PCGUtilsFracture` holds the nodes that cut (Voronoi, Planar, Mesh) and
 > the Dataflow processor, and depends on the first. This page covers both; where it says `PCGUtilsFracture` for
 > something other than cutting, the code is in `PCGUtilsGeometryCollection`. Saved graphs load through redirects.
+>
+> For how collections and meshes work together (conversions, Selector bridges, AND / OR / NOT across the two), see
+> `GeometryCollectionAndDynMesh.md`.
 
 Uses Unreal's Geometry Collection / Fracture stack as a **transient procedural modelling backend inside PCG**.
 

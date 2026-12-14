@@ -727,6 +727,7 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtilsDynMesh.md` | The process contract, selection domains, topology results, Boolean, PolyGroups, coordinate spaces |
 | `Docs/PCGUtilsPainter.md` | Painter architecture, the canonical target model, Static Mesh painting and LOD transfer |
 | `Docs/PCGUtilsFracture.md` | The full fracture pipeline, node reference, cluster interop and troubleshooting |
+| `Docs/GeometryCollectionAndDynMesh.md` | Using Geometry Collections and DynMeshes together: conversions and what survives them, how the Selector families bridge, AND / OR / NOT in each, and what is planned |
 | `Docs/PCGUtilsVoxel.md` | The voxel contract, chunks, and the Voxel nodes |
 | `Docs/PCGUtilsSelectors.md` | Point selectors (`Selector \| In Bounds`), each domain's conversion to points, the per-domain wrappers, and how to add a selector or a domain |
 | `Docs/PCGUtilsDynMesh/PrimitiveBuilder.md` | Builder fitting, padding and alignment; `Builder \| Star` and `Builder \| Static Mesh` |
