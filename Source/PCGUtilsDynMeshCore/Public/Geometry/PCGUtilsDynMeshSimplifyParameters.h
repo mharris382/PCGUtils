@@ -26,7 +26,7 @@ enum class EPCGDynMeshSimplifyMode : uint8
  * their mesh once and cache it; the DynMesh | Simplify node runs the same code through ApplySimplify().
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGDynMeshSimplifyParameters
+struct PCGUTILSDYNMESHCORE_API FPCGDynMeshSimplifyParameters
 {
 	GENERATED_BODY()
 
@@ -79,8 +79,8 @@ namespace PCGUtilsDynMeshSimplify
 	 * Runs the simplification on Mesh. bSuppressAutoCompact turns off each mode's own compaction, for callers that
 	 * still need the pre-simplify element IDs (region restoration) and compact afterwards themselves.
 	 */
-	PCGUTILSDYNMESH_API void ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
+	PCGUTILSDYNMESHCORE_API void ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
 		bool bSuppressAutoCompact = false);
 
-	PCGUTILSDYNMESH_API FText ModeText(EPCGDynMeshSimplifyMode Mode);
+	PCGUTILSDYNMESHCORE_API FText ModeText(EPCGDynMeshSimplifyMode Mode);
 }

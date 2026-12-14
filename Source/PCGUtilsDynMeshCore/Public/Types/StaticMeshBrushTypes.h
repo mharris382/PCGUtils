@@ -16,7 +16,7 @@
  * lists them under the owning property's category (the brush component's Brush header) instead of a header of their own.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FStaticMeshBrushProcessing
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushProcessing
 {
 	GENERATED_BODY()
 
@@ -52,7 +52,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushProcessing
 
 /** How a Static Mesh Brush Combiner merges its actor's brushes into one solid. Applied once and cached. */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FStaticMeshBrushCombineSettings
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushCombineSettings
 {
 	GENERATED_BODY()
 

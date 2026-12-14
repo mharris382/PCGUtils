@@ -28,6 +28,7 @@ public class PCGUtilsPainter : ModuleRules
                 "PCGGeometryScriptInterop",
                 "PCGUtils",
                 "PCGUtilsCore",
+                "PCGUtilsDynMeshCore",
                 "PCGUtilsDynMesh"
             }
         );

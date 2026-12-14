@@ -55,6 +55,7 @@ public class PCGUtilsFracture : ModuleRules
                 // here, and that template calls a PCGUTILSCORE_API symbol, which only links with a direct
                 // dependency.
                 "PCGUtilsCore",
+                "PCGUtilsDynMeshCore",
                 "PCGUtilsDynMesh"
             }
         );

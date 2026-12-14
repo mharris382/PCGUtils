@@ -98,7 +98,7 @@ namespace PCGUtilsDynMeshSurfaceCorrespondence
 	 * Projects an explicit array of destination points onto `SourceTree`'s mesh. `SourceTree` must already be
 	 * built and must outlive the call. Output is index-aligned with `DestinationPoints`.
 	 */
-	PCGUTILSDYNMESH_API FMeshSurfaceProjectionResult ProjectPoints(
+	PCGUTILSDYNMESHCORE_API FMeshSurfaceProjectionResult ProjectPoints(
 		const UE::Geometry::FDynamicMeshAABBTree3& SourceTree,
 		TConstArrayView<FVector3d> DestinationPoints,
 		const FProjectionOptions& Options = FProjectionOptions());
@@ -108,7 +108,7 @@ namespace PCGUtilsDynMeshSurfaceCorrespondence
 	 * vertex ID (size `DestinationMesh.MaxVertexID()`); ID gaps from a sparse Dynamic Mesh are left with
 	 * `bProjected == false` and never read the destination geometry out of bounds.
 	 */
-	PCGUTILSDYNMESH_API FMeshSurfaceProjectionResult ProjectMeshVertices(
+	PCGUTILSDYNMESHCORE_API FMeshSurfaceProjectionResult ProjectMeshVertices(
 		const UE::Geometry::FDynamicMeshAABBTree3& SourceTree,
 		const UE::Geometry::FDynamicMesh3& DestinationMesh,
 		const FProjectionOptions& Options = FProjectionOptions());
@@ -118,7 +118,7 @@ namespace PCGUtilsDynMeshSurfaceCorrespondence
 	 * `OutColor` untouched) when the projection failed or the source triangle has no overlay data.
 	 * Interpolation is done in linear float space; no FColor round-trip.
 	 */
-	PCGUTILSDYNMESH_API bool SampleColorOverlay(
+	PCGUTILSDYNMESHCORE_API bool SampleColorOverlay(
 		const FMeshSurfaceProjection& Projection,
 		const UE::Geometry::FDynamicMeshColorOverlay& SourceColors,
 		FVector4f& OutColor);
@@ -143,7 +143,7 @@ namespace PCGUtilsDynMeshSurfaceCorrespondence
 	 *
 	 * @return number of destination entries actually modified.
 	 */
-	PCGUTILSDYNMESH_API int32 TransferColorChannels(
+	PCGUTILSDYNMESHCORE_API int32 TransferColorChannels(
 		const FMeshSurfaceProjectionResult& Projection,
 		const UE::Geometry::FDynamicMeshColorOverlay& SourceColors,
 		EColorChannelBits Channels,

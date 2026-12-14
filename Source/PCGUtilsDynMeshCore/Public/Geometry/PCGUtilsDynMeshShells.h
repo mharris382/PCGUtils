@@ -19,7 +19,7 @@ namespace PCGUtilsDynMeshShells
 	 * Overlays (UVs, normals, colours), material ids and PolyGroup layers are kept on the faces that survive; faces
 	 * split along a new seam inherit from the face they were split from. Returns false when the result is empty.
 	 */
-	PCGUTILSDYNMESH_API bool SelfUnion(UE::Geometry::FDynamicMesh3& InOutMesh);
+	PCGUTILSDYNMESHCORE_API bool SelfUnion(UE::Geometry::FDynamicMesh3& InOutMesh);
 
 	/**
 	 * Joins open seams that are geometrically closed: splits edges at T-junctions (a vertex of one side lying on an
@@ -27,10 +27,10 @@ namespace PCGUtilsDynMeshShells
 	 * pairs, welding their attributes. Only boundary edges within Tolerance of each other are touched. Returns the
 	 * number of open edges left.
 	 */
-	PCGUTILSDYNMESH_API int32 WeldOpenSeams(UE::Geometry::FDynamicMesh3& InOutMesh, double Tolerance);
+	PCGUTILSDYNMESHCORE_API int32 WeldOpenSeams(UE::Geometry::FDynamicMesh3& InOutMesh, double Tolerance);
 
 	/** Number of boundary (open) edges in the mesh. */
-	PCGUTILSDYNMESH_API int32 CountBoundaryEdges(const UE::Geometry::FDynamicMesh3& InMesh);
+	PCGUTILSDYNMESHCORE_API int32 CountBoundaryEdges(const UE::Geometry::FDynamicMesh3& InMesh);
 
 	/** What RemoveEnclosedShells removed and kept. */
 	struct FEnclosedShellsResult
@@ -50,9 +50,9 @@ namespace PCGUtilsDynMeshShells
 	 * Never removed: open shells, and closed shells outside every other shell (separate exterior islands), including
 	 * one sitting in a hole of a torus-like shell, where the winding number is 0.
 	 */
-	PCGUTILSDYNMESH_API FEnclosedShellsResult RemoveEnclosedShells(UE::Geometry::FDynamicMesh3& InOutMesh, int32 MaxSamples = 8);
+	PCGUTILSDYNMESHCORE_API FEnclosedShellsResult RemoveEnclosedShells(UE::Geometry::FDynamicMesh3& InOutMesh, int32 MaxSamples = 8);
 
 	/** Generalized winding number of Point with respect to the triangles listed (solid-angle sum / 4pi). */
-	PCGUTILSDYNMESH_API double WindingNumber(
+	PCGUTILSDYNMESHCORE_API double WindingNumber(
 		const UE::Geometry::FDynamicMesh3& InMesh, TConstArrayView<int32> InTriangles, const FVector3d& Point);
 }

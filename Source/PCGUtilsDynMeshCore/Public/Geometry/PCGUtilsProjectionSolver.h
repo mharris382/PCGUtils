@@ -78,6 +78,6 @@ namespace PCGUtilsProjectionSolver
 	 * Rotation is not yet solved; Delta is always a pure translation. The result struct and this signature are
 	 * already shaped for it, so adding surface alignment does not disturb either.
 	 */
-	PCGUTILSDYNMESH_API FSolveResult Solve(
+	PCGUTILSDYNMESHCORE_API FSolveResult Solve(
 		TConstArrayView<FSupportSample> InSamples, const FSolveSettings& InSettings);
 }

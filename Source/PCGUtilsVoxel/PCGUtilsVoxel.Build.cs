@@ -21,8 +21,8 @@ public class PCGUtilsVoxel : ModuleRules
 				"PCGGeometryScriptInterop",
 				"PCGUtilsCore",
 				// Space helpers: DynMesh output follows the DynMesh family's target-actor-local convention.
-				// The dependency only runs Voxel -> DynMesh, never the other way.
-				"PCGUtilsDynMesh"
+				// The voxel module needs only the shared mesh tier, never the mesh node module.
+				"PCGUtilsDynMeshCore"
 			}
 		);
 	}

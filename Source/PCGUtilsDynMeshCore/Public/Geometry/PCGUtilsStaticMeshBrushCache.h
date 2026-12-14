@@ -16,7 +16,7 @@ struct FStaticMeshBrushCombineSettings;
  * and the processing settings. Two brush components with the same inputs share one entry, and a component that a
  * Blueprint construction script re-creates finds its entry again.
  */
-struct PCGUTILSDYNMESH_API FStaticMeshBrushMeshKey
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushMeshKey
 {
 	TObjectKey<UStaticMesh> Mesh;
 	FVector3d Scale = FVector3d::OneVector;
@@ -39,7 +39,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushMeshKey
 };
 
 /** One brush inside a combined result: its processed mesh and where it sits in the combiner's frame. */
-struct PCGUTILSDYNMESH_API FStaticMeshBrushCombinedPart
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushCombinedPart
 {
 	FStaticMeshBrushMeshKey MeshKey;
 	FQuat4d Rotation = FQuat4d::Identity;
@@ -52,7 +52,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushCombinedPart
 };
 
 /** Identifies one combined result: every brush in order, where each sits, and the combine settings. */
-struct PCGUTILSDYNMESH_API FStaticMeshBrushCombinedKey
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushCombinedKey
 {
 	TArray<FStaticMeshBrushCombinedPart> Parts;
 	FString SettingsText;
@@ -66,7 +66,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushCombinedKey
 };
 
 /** A cached mesh. Material IDs index Materials. Immutable once stored; callers copy Mesh before changing it. */
-struct PCGUTILSDYNMESH_API FStaticMeshBrushCachedMesh
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushCachedMesh
 {
 	UE::Geometry::FDynamicMesh3 Mesh;
 	TArray<TWeakObjectPtr<UMaterialInterface>> Materials;
@@ -77,7 +77,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushCachedMesh
 };
 
 /** Running counts of what the cache did, for logs and tests. Reset with ResetStats(). */
-struct PCGUTILSDYNMESH_API FStaticMeshBrushCacheStats
+struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushCacheStats
 {
 	/** Brush mesh requests answered from a stored entry. */
 	int64 BrushHits = 0;
@@ -109,7 +109,7 @@ struct PCGUTILSDYNMESH_API FStaticMeshBrushCacheStats
  * Threading: lookups (FindBrushMesh, FindCombined, the counters) are safe from any thread. Building reads the asset
  * (mesh descriptions load lazily and are not thread-safe), so FindOrBuildBrushMesh and StoreCombined are game thread only.
  */
-class PCGUTILSDYNMESH_API FStaticMeshBrushCache
+class PCGUTILSDYNMESHCORE_API FStaticMeshBrushCache
 {
 public:
 	static FStaticMeshBrushCache& Get();

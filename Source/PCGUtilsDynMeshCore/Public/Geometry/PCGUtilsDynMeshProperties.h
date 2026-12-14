@@ -29,7 +29,7 @@ namespace UE::Geometry { class FDynamicMesh3; }
  * write before a node and a default-named write after it can be subtracted directly.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshFreeProperties
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshFreeProperties
 {
 	GENERATED_BODY()
 
@@ -149,7 +149,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshFreeProperties
  * space (normally the PCG target actor's local space).
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshComputedProperties
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshComputedProperties
 {
 	GENERATED_BODY()
 
@@ -299,26 +299,26 @@ namespace PCGUtilsDynMeshProperties
 	 * is skipped later; a name PCG cannot use is a graph error. Each message names the property and the value.
 	 * Returns false only on an error.
 	 */
-	PCGUTILSDYNMESH_API bool Validate(const FPCGUtilsDynMeshFreeProperties& Properties, FPCGContext* Context);
-	PCGUTILSDYNMESH_API bool Validate(const FPCGUtilsDynMeshComputedProperties& Properties, FPCGContext* Context);
+	PCGUTILSDYNMESHCORE_API bool Validate(const FPCGUtilsDynMeshFreeProperties& Properties, FPCGContext* Context);
+	PCGUTILSDYNMESHCORE_API bool Validate(const FPCGUtilsDynMeshComputedProperties& Properties, FPCGContext* Context);
 
 	/** Writes every enabled free property of Data's mesh to its @Data domain. */
-	PCGUTILSDYNMESH_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshFreeProperties& Properties);
+	PCGUTILSDYNMESHCORE_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshFreeProperties& Properties);
 
 	/**
 	 * Computes, in as few passes as possible, and writes every enabled computed property. Properties in Tag mode
 	 * (Is Closed) are written to Tags, the tag set of the tagged data that carries Data; with Tags null they are skipped.
 	 */
-	PCGUTILSDYNMESH_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& Properties,
+	PCGUTILSDYNMESHCORE_API void Write(UPCGDynamicMeshData& Data, const FPCGUtilsDynMeshComputedProperties& Properties,
 		TSet<FString>* Tags = nullptr);
 
 	/** True when the mesh has triangles and no boundary edge. */
-	PCGUTILSDYNMESH_API bool IsClosed(const UE::Geometry::FDynamicMesh3& Mesh);
+	PCGUTILSDYNMESHCORE_API bool IsClosed(const UE::Geometry::FDynamicMesh3& Mesh);
 
 	/**
 	 * Puts ClosedTag on a closed mesh's tag set and OpenTag on an open one's, and removes the other, so a stale tag
 	 * from upstream never survives. Either flag off leaves that tag alone; an empty tag is skipped.
 	 */
-	PCGUTILSDYNMESH_API void ApplyClosedTags(TSet<FString>& Tags, bool bIsClosed, bool bTagClosed,
+	PCGUTILSDYNMESHCORE_API void ApplyClosedTags(TSet<FString>& Tags, bool bIsClosed, bool bTagClosed,
 		const FString& ClosedTag, bool bTagOpen, const FString& OpenTag);
 }

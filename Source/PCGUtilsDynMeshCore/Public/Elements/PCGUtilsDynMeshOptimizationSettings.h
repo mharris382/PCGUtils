@@ -11,7 +11,7 @@
  * process base then does the work, for a DynMesh input and for a Builder alike.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshOptimizationSettings
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshOptimizationSettings
 {
 	GENERATED_BODY()
 

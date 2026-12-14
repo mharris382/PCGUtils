@@ -28,19 +28,19 @@ namespace PCGUtilsDynMeshSpaceHelpers
 	 *   - world position -> mesh-local:         ActorTransform.InverseTransformPosition(WorldPos)
 	 *   - world direction -> mesh-local:        ActorTransform.InverseTransformVectorNoScale(WorldDir)
 	 */
-	PCGUTILSDYNMESH_API FTransform ResolveMeshActorTransform(
+	PCGUTILSDYNMESHCORE_API FTransform ResolveMeshActorTransform(
 		FPCGContext* Context, const UPCGDynamicMeshData* MeshData, bool bConvertToLocalSpace);
 	/** Exact source-local -> world -> destination-local conversion, including shear between rotated nonuniform frames.
 	 * Does not collapse the two frames into FTransform::GetRelativeTransform or FTransform::Inverse.
 	 * Transforms normals by inverse transpose, tangents as vectors, and corrects reflected triangle winding. */
-	PCGUTILSDYNMESH_API void TransformMeshBetweenSpaces(
+	PCGUTILSDYNMESHCORE_API void TransformMeshBetweenSpaces(
 		UE::Geometry::FDynamicMesh3& Mesh, const FTransform& SourceToWorld, const FTransform& DestinationToWorld);
 
 	/** Transform a surface normal correctly under nonuniform scale (unlike TransformVectorNoScale). */
-	PCGUTILSDYNMESH_API FVector TransformNormalToWorld(const FTransform& MeshToWorld, const FVector& Normal);
+	PCGUTILSDYNMESHCORE_API FVector TransformNormalToWorld(const FTransform& MeshToWorld, const FVector& Normal);
 
 	/** Apply position and normal/tangent conversion, retaining a unit-scale orthonormal point frame. */
-	PCGUTILSDYNMESH_API FTransform TransformSurfaceFrameToWorld(
+	PCGUTILSDYNMESHCORE_API FTransform TransformSurfaceFrameToWorld(
 		const FTransform& MeshToWorld, const FVector& Position, const FVector& Normal, const FVector& Tangent);
 
 }

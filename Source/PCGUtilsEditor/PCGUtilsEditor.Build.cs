@@ -17,6 +17,7 @@ public class PCGUtilsEditor : ModuleRules
                 "GameplayTags",
                 "PCGUtils",
                 "PCGUtilsCore",
+				"PCGUtilsDynMeshCore",
 				"PCGUtilsDynMesh",
 				"PCGUtilsPainter",
 				"PCGUtilsTextures",

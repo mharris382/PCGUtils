@@ -32,6 +32,7 @@ public class PCGUtilsComponents : ModuleRules
 				"PCGGeometryScriptInterop",
 				"PCGUtils",
 				"PCGUtilsCore",
+				"PCGUtilsDynMeshCore",
 				"PCGUtilsDynMesh",
 				"PCGUtilsModifiers"
 			}

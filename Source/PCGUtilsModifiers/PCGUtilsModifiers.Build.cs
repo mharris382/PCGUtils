@@ -24,7 +24,7 @@ public class PCGUtilsModifiers : ModuleRules
 				"PCGUtilsCore",
 				// The modifiers extend the DynMesh library: a modifier can target a DynMesh or a Builder, and the Modifier
 				// nodes are DynMesh process nodes that also take points and splines.
-				"PCGUtils", "PCGUtilsDynMesh", "DynamicMesh", "GeometryFramework", "GeometryScriptingCore", "PCGGeometryScriptInterop"
+				"PCGUtils", "PCGUtilsDynMeshCore", "PCGUtilsDynMesh", "DynamicMesh", "GeometryFramework", "GeometryScriptingCore", "PCGGeometryScriptInterop"
 			}
 		);
 

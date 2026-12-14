@@ -41,6 +41,14 @@
             ]
         },
         {
+            "Name": "PCGUtilsDynMeshCore",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
             "Name": "PCGUtilsDynMesh",
             "Type": "Runtime",
             "LoadingPhase": "PreDefault",

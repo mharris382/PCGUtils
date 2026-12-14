@@ -6,6 +6,15 @@ These conventions should be followed when adding new PCG elements, data types, s
 
 ---
 
+## Shared mesh tier
+
+`PCGUtilsDynMeshCore` sits under this module and holds mesh services that have no nodes: space types and helpers,
+mesh identity, content hashing, projection, shells, surface correspondence, mesh properties, the static mesh brush
+cache and selection data. Voxel, Fracture, Painter, Selectors, Modifiers and Components use it too. Put a helper
+there when another module needs it and it does not depend on a node or on the process base. It must never depend
+on this module. A module that uses its symbols lists `PCGUtilsDynMeshCore` in its own build file; the dependency
+does not carry through `PCGUtilsDynMesh` at link time.
+
 ## Core Product Principles
 
 `PCGUtilsDynMesh` exists to make DynMesh processing feel native to PCG rather than like a thin collection of

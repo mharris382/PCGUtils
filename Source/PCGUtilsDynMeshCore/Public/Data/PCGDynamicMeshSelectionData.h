@@ -15,12 +15,12 @@ struct FPCGDataTypeInfoDynamicMeshSelection : public FPCGDataTypeInfo
 {
 	GENERATED_BODY()
 
-	PCG_DECLARE_TYPE_INFO(PCGUTILSDYNMESH_API);
+	PCG_DECLARE_TYPE_INFO(PCGUTILSDYNMESHCORE_API);
 };
 
 /** A geometry selection tied to the exact PCG Dynamic Mesh on which it was evaluated. */
 UCLASS(BlueprintType)
-class PCGUTILSDYNMESH_API UPCGDynamicMeshSelectionData : public UPCGData
+class PCGUTILSDYNMESHCORE_API UPCGDynamicMeshSelectionData : public UPCGData
 {
 	GENERATED_BODY()
 

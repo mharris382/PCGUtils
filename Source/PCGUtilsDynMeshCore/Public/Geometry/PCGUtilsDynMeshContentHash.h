@@ -15,7 +15,7 @@ namespace UE::Geometry
 }
 
 /** A 128-bit hash of content. Equal content gives an equal hash; a collision between different content is not a practical concern. */
-struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshContentHash
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshContentHash
 {
 	uint64 Low = 0;
 	uint64 High = 0;
@@ -40,7 +40,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshContentHash
  * Cost: one pass over the mesh, every time it is asked. Nothing is remembered on the data, because DynMesh data can be
  * changed in place by a node that steals it, which would leave a remembered hash describing a mesh that is gone.
  */
-class PCGUTILSDYNMESH_API FPCGUtilsDynMeshHasher final : public FArchiveCrc32
+class PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshHasher final : public FArchiveCrc32
 {
 public:
 	FPCGUtilsDynMeshHasher();

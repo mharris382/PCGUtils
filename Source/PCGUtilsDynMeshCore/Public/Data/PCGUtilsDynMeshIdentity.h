@@ -14,7 +14,7 @@ class UPCGDynamicMeshData;
  * exposes the same two names.
  */
 USTRUCT(BlueprintType)
-struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIdentityNames
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshIdentityNames
 {
 	GENERATED_BODY()
 
@@ -50,19 +50,19 @@ struct PCGUTILSDYNMESH_API FPCGUtilsDynMeshIdentityNames
 namespace PCGUtilsDynMeshIdentity
 {
 	/** The ID attribute's value when Data has one (int64), otherwise Data's UID. */
-	PCGUTILSDYNMESH_API int64 GetMeshID(const UPCGData& Data, FName MeshIDAttributeName);
+	PCGUTILSDYNMESHCORE_API int64 GetMeshID(const UPCGData& Data, FName MeshIDAttributeName);
 
 	/** True and the value when Data has the ID attribute. Use for data that refers to a mesh (it has no fallback). */
-	PCGUTILSDYNMESH_API bool FindMeshID(const UPCGData& Data, FName MeshIDAttributeName, int64& OutMeshID);
+	PCGUTILSDYNMESHCORE_API bool FindMeshID(const UPCGData& Data, FName MeshIDAttributeName, int64& OutMeshID);
 
 	/** The operation count attribute's value (int32), or 0 without one. */
-	PCGUTILSDYNMESH_API int32 GetOperationCount(const UPCGData& Data, FName OperationCountAttributeName);
+	PCGUTILSDYNMESHCORE_API int32 GetOperationCount(const UPCGData& Data, FName OperationCountAttributeName);
 
 	/**
 	 * Writes Source's identity onto Target's @Data: its ID, and its operation count plus one when bTopologyChanged.
 	 * Target may be the processed mesh or anything made from the mesh. A None name skips that attribute.
 	 */
-	PCGUTILSDYNMESH_API void Stamp(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names,
+	PCGUTILSDYNMESHCORE_API void Stamp(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names,
 		bool bTopologyChanged);
 
 	/**
@@ -70,5 +70,5 @@ namespace PCGUtilsDynMeshIdentity
 	 * does not. For a Target whose @Data came from somewhere other than Source (a result reused from an earlier run),
 	 * so it never answers to an ID from that earlier run. A None name skips that attribute.
 	 */
-	PCGUTILSDYNMESH_API void CopyFrom(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names);
+	PCGUTILSDYNMESHCORE_API void CopyFrom(UPCGData& Target, const UPCGData& Source, const FPCGUtilsDynMeshIdentityNames& Names);
 }

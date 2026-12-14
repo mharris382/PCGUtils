@@ -20,7 +20,7 @@ class UWorld;
  *
  * Implementations are read-only and must tolerate being called repeatedly from one thread.
  */
-class PCGUTILSDYNMESH_API IPCGUtilsProjectionEnvironment
+class PCGUTILSDYNMESHCORE_API IPCGUtilsProjectionEnvironment
 {
 public:
 	virtual ~IPCGUtilsProjectionEnvironment() = default;
@@ -45,7 +45,7 @@ public:
  * Primarily a test double - it makes "rests exactly on the surface" checkable to machine precision - but it is
  * also the cheapest possible ground for a graph that just needs a flat datum.
  */
-class PCGUTILSDYNMESH_API FPCGUtilsPlaneProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
+class PCGUTILSDYNMESHCORE_API FPCGUtilsPlaneProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
 {
 public:
 	/** @param InPlaneNormal Need not be unit length; it is normalised on construction. */
@@ -68,7 +68,7 @@ private:
  *
  * The mesh must outlive this object; the tree holds a pointer to it.
  */
-class PCGUTILSDYNMESH_API FPCGUtilsDynMeshProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
+class PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
 {
 public:
 	/** @param InMeshToWorld Mesh-local -> the space rays are given in. */
@@ -90,7 +90,7 @@ private:
 };
 
 /** Query parameters for the world environment, named to match PCG's own world-query vocabulary. */
-struct PCGUTILSDYNMESH_API FPCGUtilsWorldProjectionQueryParams
+struct PCGUTILSDYNMESHCORE_API FPCGUtilsWorldProjectionQueryParams
 {
 	TEnumAsByte<ECollisionChannel> CollisionChannel = ECC_WorldStatic;
 
@@ -108,7 +108,7 @@ struct PCGUTILSDYNMESH_API FPCGUtilsWorldProjectionQueryParams
  * them from worker threads, so this does not force the calling element onto the game thread. It does need a
  * `UWorld`, which an automation context has no reason to provide - hence the mesh and plane environments above.
  */
-class PCGUTILSDYNMESH_API FPCGUtilsWorldProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
+class PCGUTILSDYNMESHCORE_API FPCGUtilsWorldProjectionEnvironment final : public IPCGUtilsProjectionEnvironment
 {
 public:
 	FPCGUtilsWorldProjectionEnvironment(const UWorld* InWorld, FPCGUtilsWorldProjectionQueryParams InParams);

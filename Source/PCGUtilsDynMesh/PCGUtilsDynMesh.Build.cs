@@ -24,7 +24,9 @@ public class PCGUtilsDynMesh : ModuleRules
                 "PCG",
                 "PCGGeometryScriptInterop",
                 "PCGUtils",
-                "PCGUtilsCore"
+                "PCGUtilsCore",
+                // Shared mesh services; public so modules above this one keep seeing its headers.
+                "PCGUtilsDynMeshCore"
             }
         );
 

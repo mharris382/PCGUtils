@@ -25,6 +25,7 @@ public class PCGUtilsSelectors : ModuleRules
 				"PCG",
 				"PCGGeometryScriptInterop",
 				"PCGUtilsCore",
+				"PCGUtilsDynMeshCore",
 				"PCGUtilsDynMesh",
 				"PCGUtilsFracture",
 				"PCGUtilsVoxel"
