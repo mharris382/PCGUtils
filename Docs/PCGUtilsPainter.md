@@ -111,6 +111,20 @@ input. `FPCGUtilsDynMeshPainterEvaluationContext` now always carries the canonic
 Mesh target); `bIsNativeDynMeshTarget` is the narrower "participates in DynMesh<->Points dataset pairing" flag
 that only `Painter by Vertex ID` requires.
 
+### Shared results
+
+Audited 2026-12-14. What is resolved once, and what is not:
+
+| Use | Resolved |
+|---|---|
+| One Painter feeding several `Selector \| By Painter` nodes, evaluated on one target (under any AND / OR, or on one pin) | Once per target. `PCGUtilsPainter::EvaluatePainterAtPoints` (`Target/PCGUtilsPainterPointValues.h`) keeps a Painter's raw values per Painter object and per set of sample points. See `PCGUtilsSelectors.md`, "Selector \| By Painter". |
+| One Painter feeding several paint nodes (Paint Vertex Color, `Point \| Paint`, a process node's Painter pin) | Once per node per target. Each node runs its own `EvaluatePainterGraph`. |
+| One Painter used twice inside one Painter chain (both inputs of `Painter \| Blend`, a Combine channel and a Blend input, a Selection Switch branch) | Once per use. Each composite calls `CreateOperation` on its children (`PCGDynMeshPainterMath.cpp`, `PCGDynMeshCombinePainters.cpp`, `PCGUtilsPainterDecorator.cpp`, `PCGDynMeshSelectionPainterSwitch.cpp`), so a shared child gets one operation per parent: its `Initialize` and `Prepare` run again (the Blur's mesh-wide pass, the Distance painter's lookup), and it is evaluated again for every vertex. |
+
+The last row is not fixed. The fix is to let one prepared tree hand out one operation per Painter object: a map on
+`FPCGUtilsDynMeshPainterEvaluationContext`, a helper the four composites call in place of `CreateOperation`, and a
+guard so `Initialize` and `Prepare` run once on a shared operation. Evaluate is already const and safe to share.
+
 The Painter providers:
 
 - **Bounds Brush Painter**: prepares world-space PCG points as independently sized brushes. Point Bounds mode fits an

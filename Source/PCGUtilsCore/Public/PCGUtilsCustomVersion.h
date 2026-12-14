@@ -177,6 +177,14 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		 */
 		PointIDNodesMatchMeshID,
 
+		/**
+		 * Selector | By Painter's Threshold became a constant-or-attribute point shorthand (2026-12-14). Older saves hold
+		 * a plain double under the same name; FPCGUtilsPointShorthandDouble::SerializeFromMismatchedTag loads it into the
+		 * constant as it is read, and the override pin keeps the label Threshold. The conversion lives in the struct
+		 * because only there are the old bytes readable; this entry marks saves made in the new form, and gates nothing.
+		 */
+		ByPainterThresholdShorthand,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

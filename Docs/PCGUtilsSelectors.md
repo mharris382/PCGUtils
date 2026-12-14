@@ -225,24 +225,86 @@ The Painter is evaluated at every point the selector is shown, the way `Point | 
 the point's position, its up axis as the normal, Local and World positions the same. A point is selected when
 `value <Comparison> Threshold` holds.
 
-| Setting | Meaning |
-|---|---|
-| Comparison | The shared PCGUtils comparison (default Greater or Equal). |
-| Threshold | The value compared with (default 0.5). |
-| Tolerance | Nearly Equal / Nearly Not Equal only; 0 or more. |
-| Color Channel | A color Painter is read through this channel; a channel it leaves undefined reads 0. A scalar ignores it. |
+| Setting | Default | Meaning |
+|---|---|---|
+| Comparison | Greater or Equal | The shared PCGUtils comparison: Equal, Not Equal, Greater or Equal, Less or Equal, Greater, Less, Nearly Equal, Nearly Not Equal. |
+| Threshold | Constant 0.5 | The value compared with. A constant, or an attribute (default name `PainterThreshold`) read from the data the selector is evaluated on. See below. |
+| Tolerance | 0.001 | Nearly Equal / Nearly Not Equal only; 0 or more. A constant. |
+| Color Channel | R | A color Painter is read through this channel; a channel it leaves undefined reads 0. A scalar ignores it. |
+| Domain, Invert | Any, off | As on every `Selector \|` node. |
 
-**Pins:** `Painter` (required, one Painter).
+The placed node shows its comparison under the title: `>= 0.5`, or `>= PainterThreshold`.
+
+**Pins:** `Painter` (required, one Painter). Override pins: `Comparison`, `Threshold` (the constant),
+`ThresholdAttribute` (the attribute name), `Tolerance`, `Channel`.
+
+**Threshold as an attribute.** The toggle on the Threshold row switches between Constant and Attribute. The attribute
+must be a number (Integer32, Integer64, Float or Double). It is read from the data the selector is evaluated on, never
+from the Painter:
+
+| Evaluated on | What is read | Write it as |
+|---|---|---|
+| DynMesh (vertices, edges, triangles) | One value per mesh, from the mesh's `@Data` domain | `PainterThreshold` or `@Data.PainterThreshold` |
+| Geometry Collection | One value per bone, from a Bones attribute | `PainterThreshold` |
+| | One value per collection, from `@Data` | `@Data.PainterThreshold` |
+| Voxel cells | Nothing: voxel cells reach a Selector with no data behind them | Constant only |
+
+- The constant is never a fallback. A missing attribute, a wrong type, a property (`$Density`) on a mesh, or a value
+  that is not a finite number is an error that names the setting, the attribute, the expected type and the data, for
+  example `Selector | By Painter: Threshold: attribute 'Limit' was not found in the input's @Data domain. Threshold
+  reads a number (Integer32, Integer64, Float or Double): one value from the @Data domain of the data selected on
+  ('PCGDynamicMeshData_3').` The selector then selects nothing and the consumer reports its own failure.
+- Attribute mode on voxel cells is an error that says so, and asks for Constant.
+- A per-vertex threshold on a mesh is not possible: DynMesh data has no per-element PCG attributes. Paint the
+  varying part into the Painter itself (`Painter | Blend`) and compare with a constant.
+- A GC piece shown as several points (Bounds Corners, Vertices) gives every one of them the bone's threshold.
+
+**How it maps to the PCGEx noise filter** (`Filter : Noise`, whose comparison is `FPCGExCompareSelectorDouble`):
+
+| PCGEx | Here |
+|---|---|
+| Comparison (==, !=, >=, <=, >, <, ~=, !~=) | Comparison, the same eight (`EPCGUtilsComparison`) |
+| Input (Constant / Attribute) | The toggle on the Threshold row |
+| Constant (0.5 on the noise filter) | Threshold, constant (0.5) |
+| Attribute (`OperandB`) | Threshold, attribute (`PainterThreshold`) |
+| Tolerance, a constant, shown for ~= and !~= | Tolerance, the same |
+| The comparison shown in the node title | The line under the title |
+| Priority (advanced) | Priority on `Selector \| To DynMesh`, or here when Domain is a mesh domain |
+| Initialization Failure Policy (Error / Pass / Fail) | Not offered. A Threshold attribute that cannot be read is always an error |
+| Missing Data Policy | Not offered (PCGEx hides it on this filter too) |
+
+PCGEx has no remap or invert on this filter. Invert here is the one every `Selector |` node has.
+
+**Saved nodes.** Threshold was a plain number until 2026-12-14. A node saved before then loads its number as the
+constant, and its `Threshold` override pin keeps its label, so nothing needs redoing.
 
 **What the Painter sees** depends on the conversion: a voxel cell's centre, a DynMesh triangle's centre or its three
 vertices, a GC piece's centre or corners. Bounds are not used: a point with bounds is sampled at its position. A
 Painter that needs triangles or DynMesh vertex IDs (By Vertex ID, Random Value By Mesh Island, Selection Switch, Blur
-with Keep Islands Separate) fails with its own error, then this node's, as on `Point | Paint`.
+with Keep Islands Separate) fails with its own error, then this node's, as on `Point | Paint`. The sample points carry
+no `@Data`, so a Painter with a setting in `@Data` mode fails the same way.
+
+**One Painter, several selectors.** A Painter's values at one set of sample points are kept and shared
+(`PCGUtilsPainter::EvaluatePainterAtPoints`, PCGUtilsPainter). Two By Painter nodes fed by the same Painter and
+combined with AND or OR resolve the Painter once per target, whichever AND or OR it is (`Selector | AND`, or the
+DynMesh, GC or Voxel one after the `Selector | To` nodes). The second node only compares.
+
+- Shared means the same Painter wire and the same sample points. Two Painter nodes with equal settings are two
+  Painters. Two `Selector | To` nodes with different Conversion settings show different points.
+- A result is kept for the very Painter object and the exact positions and normals it was made for, so it cannot be
+  handed out for anything else. It does not keep the Painter alive. The least recently used results are dropped past
+  512 results or 128 MB.
+- A failed evaluation is not kept, nor is one on a node that already shows a warning or an error.
+- Console: `pcgutils.PainterPointValues.Enabled 0` makes every selector resolve its Painter itself (use it to rule the
+  sharing out when a selection looks wrong), `.MaxEntries`, `.MaxMegabytes`, `.Clear`.
+- Not shared yet: a Painter used twice inside one Painter chain (both inputs of `Painter | Blend`, say) still builds
+  and prepares its operation once per use. See `PCGUtilsPainter.md`, "Shared results".
 
 **Auto-insert:** dropping a Painter wire on a Selector pin inserts this node; on a Voxel, DynMesh or GC selector pin,
 this node and the matching `Selector | To` node, chained. Or set Domain on this node.
 
-Tests: `PCGUtils.Selectors.ByPainter.*`.
+Tests: `PCGUtils.Selectors.ByPainter.*` (every comparison, constant and attribute thresholds per domain, the errors,
+older nodes, and `SharedPainter.*`, which counts how often the Painter is resolved).
 
 ## Random picks and the domain-only decorators
 
