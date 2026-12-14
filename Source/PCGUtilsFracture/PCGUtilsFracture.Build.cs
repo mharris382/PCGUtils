@@ -56,7 +56,9 @@ public class PCGUtilsFracture : ModuleRules
                 // dependency.
                 "PCGUtilsCore",
                 "PCGUtilsDynMeshCore",
-                "PCGUtilsDynMesh"
+                "PCGUtilsDynMesh",
+                // The geometry collection domain this module cuts.
+                "PCGUtilsGeometryCollection"
             }
         );
 

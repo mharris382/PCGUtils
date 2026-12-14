@@ -21,6 +21,7 @@ public class PCGUtilsEditor : ModuleRules
 				"PCGUtilsDynMesh",
 				"PCGUtilsPainter",
 				"PCGUtilsTextures",
+				"PCGUtilsGeometryCollection",
 				"PCGUtilsFracture",
 				"PCGUtilsVoxel",
 				// The Selector pin type (FPCGUtilsSelectorDataTypeInfo) gets the selector pin icons here. Nothing

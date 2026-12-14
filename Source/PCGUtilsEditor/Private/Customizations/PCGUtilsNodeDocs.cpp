@@ -75,6 +75,7 @@ namespace PCGUtilsNodeDocs
 				{TEXT("/Script/PCGUtilsDynMesh"), TEXT("PCGUtilsDynMesh.md")},
 				{TEXT("/Script/PCGUtilsModifiers"), TEXT("PCGUtilsComponentModifiers.md")},
 				{TEXT("/Script/PCGUtilsFracture"), TEXT("PCGUtilsFracture.md")},
+				{TEXT("/Script/PCGUtilsGeometryCollection"), TEXT("PCGUtilsFracture.md")},
 				{TEXT("/Script/PCGUtilsPainter"), TEXT("PCGUtilsPainter.md")},
 				{TEXT("/Script/PCGUtilsSelectors"), TEXT("PCGUtilsSelectors.md")},
 				{TEXT("/Script/PCGUtilsVoxel"), TEXT("PCGUtilsVoxel.md")},

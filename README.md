@@ -69,7 +69,8 @@ bookkeeping is automated where practical.
 | `PCGUtilsModifiers` | **Authoring.** Modifiers (Array, Mirror): as stacks on components, applied by the Get nodes, and as the `Modifier \|` nodes that run them on DynMeshes, Builders, points and splines |
 | `PCGUtilsCore` | Shared factory foundation used by the Selector, Builder and Painter families |
 | `PCGUtilsDynMeshCore` | Mesh services with no nodes, shared by the mesh, voxel, fracture, painter and selector modules: spaces, mesh identity, content hashing, projection, shells, selection data |
-| `PCGUtilsFracture` | **Experimental.** Geometry Collection fracture as a step in a procedural geometry pipeline |
+| `PCGUtilsGeometryCollection` | **Experimental.** Geometry Collections as PCG data: conversions to and from meshes, assets and level components, bone selections and bone edits |
+| `PCGUtilsFracture` | **Experimental.** Cutting a Geometry Collection: Voronoi, planar and mesh fracture, and the Dataflow processor. Builds on `PCGUtilsGeometryCollection` |
 | `PCGUtilsDataCache` | Saving and reloading PCG data as cache assets |
 | `PCGUtilsEditor` | Component visualizers, details customizations, editor styling |
 

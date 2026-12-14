@@ -27,6 +27,7 @@ public class PCGUtilsSelectors : ModuleRules
 				"PCGUtilsCore",
 				"PCGUtilsDynMeshCore",
 				"PCGUtilsDynMesh",
+				"PCGUtilsGeometryCollection",
 				"PCGUtilsFracture",
 				"PCGUtilsVoxel"
 			}

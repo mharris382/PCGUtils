@@ -97,6 +97,14 @@
             ]
         },
         {
+            "Name": "PCGUtilsGeometryCollection",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
             "Name": "PCGUtilsFracture",
             "Type": "Runtime",
             "LoadingPhase": "PreDefault",

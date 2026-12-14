@@ -1,5 +1,10 @@
 # PCGUtilsFracture
 
+> Since 2026-12-13 the code is in two modules. `PCGUtilsGeometryCollection` holds the Geometry Collection data type,
+> conversions, bone selections and bone edits. `PCGUtilsFracture` holds the nodes that cut (Voronoi, Planar, Mesh) and
+> the Dataflow processor, and depends on the first. This page covers both; where it says `PCGUtilsFracture` for
+> something other than cutting, the code is in `PCGUtilsGeometryCollection`. Saved graphs load through redirects.
+
 Uses Unreal's Geometry Collection / Fracture stack as a **transient procedural modelling backend inside PCG**.
 
 This is not a runtime Chaos destruction feature. Geometry Collections expose robust solid-mesh decomposition
@@ -317,7 +322,7 @@ The node always adds a cluster root above the geometry, so the geometry bones ar
 **Automatic conversion (2026-12-10).** Dropping a DynMesh wire on a GC pin inserts `GC | From DynMesh`; dropping a
 Builder wire inserts `Realize Builders` (No Seeds) and then `GC | From DynMesh`; dropping a GC wire on a pin that
 takes DynMesh alone inserts `GC | To DynMesh`. The GC type info provides all three: the first two through the
-PCGUtilsCore conversion registry (registered in `FPCGUtilsFractureModule::RegisterConversions`), the third through
+PCGUtilsCore conversion registry (registered in `FPCGUtilsGeometryCollectionModule::RegisterConversions`), the third through
 its own `SupportsConversionTo`. **Limit:** the engine never converts into a pin that accepts several types, and
 most PCGUtils DynMesh processes take DynMesh, Selection and Builder on their main input, so a GC wire dropped on
 one of those is still refused; insert `GC | To DynMesh` by hand there (`FPCGDataTypeRegistry::IsCompatible`, the
