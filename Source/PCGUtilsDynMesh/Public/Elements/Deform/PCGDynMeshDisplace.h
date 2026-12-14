@@ -344,6 +344,9 @@ public:
 	 * has no notion of.
 	 */
 	virtual bool SupportsDeferredBuilderProcessing() const override;
+
+	/** Only moves vertices, so it also runs on each piece of a GC (Docs/PCGUtilsDynMesh/PieceInputs.md). */
+	virtual bool AcceptsPieceInputs() const override { return true; }
 	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to per-vertex Magnitude: the base adds the optional Painter pin, refuses Builders and resolves it. */

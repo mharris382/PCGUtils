@@ -132,6 +132,9 @@ public:
 	/** Smoothing only moves vertices, so a Builder's active selection survives it. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
 
+	/** Only moves vertices, so it also runs on each piece of a GC (Docs/PCGUtilsDynMesh/PieceInputs.md). */
+	virtual bool AcceptsPieceInputs() const override { return true; }
+
 	/** Each island of the mesh is smoothed on its own, several at once; islands with nothing selected are skipped. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Optimizations", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshOptimizationSettings Optimizations = FPCGUtilsDynMeshOptimizationSettings::WithoutLimit();

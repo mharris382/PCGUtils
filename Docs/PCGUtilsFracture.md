@@ -581,6 +581,12 @@ would otherwise take significantly more complex DynMesh boolean/topology work.
 
 ---
 
+## Mesh nodes that run on a GC
+
+`DynMesh | Smooth` and `DynMesh | Displace` take a GC directly and output a GC: they run once per piece, keep the
+bones and attributes, and can read their settings per bone. GC Selectors on their Selector pin choose the pieces.
+See [Mesh nodes on Geometry Collections](PCGUtilsDynMesh/PieceInputs.md).
+
 ## Re-entering the DynMesh ecosystem
 
 The two PolyGroup layers from step 10 are the payoff, and both are readable by the existing

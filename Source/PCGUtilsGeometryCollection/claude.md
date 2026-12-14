@@ -478,6 +478,15 @@ Surface attributes are measured with `GetBoneSurfaceInfo` on the collection, **n
 `GC_ExposureRatio` describes the piece and matches what `GC Bones To Points` reports for the same bone. Two
 nodes disagreeing about a piece would be a trap; the test asserts they agree.
 
+### Mesh nodes on pieces go through the piece provider
+
+`FPCGUtilsGeometryCollectionPieceProvider` (`Pieces/`) is how a DynMesh process node runs on a collection without a
+conversion node: it hands out each piece's view welded and in collection space, takes moved vertices back, and
+publishes one geometry-only revision. `PCGUtilsDynMesh` sees only the interface in `PCGUtilsDynMeshCore`. Keep its
+give-back rule strict: the triangles must be the ones handed out, so a piece can never come back open. Writing back
+changed triangles (Bevel) is the next step and needs the piece's geometry replaced, not this path loosened.
+`Docs/PCGUtilsDynMesh/PieceInputs.md` is the user-facing description.
+
 ## PolyGroup layers are the bridge back to DynMesh
 
 `GC To DynMesh` writes two named PolyGroup layers, and both matter:

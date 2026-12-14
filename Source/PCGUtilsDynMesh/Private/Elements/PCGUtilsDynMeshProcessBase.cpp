@@ -6,6 +6,8 @@
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "Geometry/PCGUtilsDynMeshResultCache.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
+#include "Helpers/PCGUtilsWorkUnits.h"
+#include "Pieces/PCGUtilsDynMeshPieceProvider.h"
 #include "PCGUtilsDynMesh.h"
 
 #include "Algo/StableSort.h"
@@ -373,6 +375,10 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetProcessDataTypes(
 	{
 		Types |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 	}
+	if (AcceptsPieceInputs())
+	{
+		PCGUtilsDynMeshPieceProviders::AddDataTypes(Types);
+	}
 	return Types;
 }
 
@@ -382,9 +388,20 @@ TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::InputPinPropertie
 
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace_GetRef(GetMainInputPinLabel(), MoveTemp(InputTypes), true, true).SetRequiredPin();
-	Pins.Emplace(
-		PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin,
-		FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId(), false, false);
+	// A node that takes piece inputs also takes piece selectors here (which pieces), next to its one DynMesh Selector
+	// (which faces of each piece), so the pin then takes several wires.
+	FPCGDataTypeIdentifier SelectorTypes(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+	const bool bPieceSelectors = AcceptsPieceInputs() && PCGUtilsDynMeshPieceProviders::AddPieceSelectorTypes(SelectorTypes);
+	FPCGPinProperties& SelectorPin = Pins.Emplace_GetRef(
+		PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin, MoveTemp(SelectorTypes), bPieceSelectors, bPieceSelectors);
+#if WITH_EDITOR
+	if (bPieceSelectors)
+	{
+		SelectorPin.Tooltip = LOCTEXT("SelectorPinWithPieces",
+			"Optional. One DynMesh Selector: the elements the operation changes, on a mesh or on each piece. Any number of GC "
+			"Selectors: the pieces of a GC input the operation runs on (their union; every piece without one).");
+	}
+#endif
 	// Optional, so after the Selector. A derived node that inserts its own required pins inserts them before this one
 	// (Displace's Texture goes at index 1); one that declares its own pin of the same label keeps it.
 	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
@@ -501,7 +518,8 @@ bool UPCGUtilsDynMeshProcessBaseSettings::HasDynamicPins() const
 	if (!Declared.IsEmpty()) { return true; }
 	// The concrete-output-type option needs the pins refreshed whenever a setting changes (Output Selection
 	// Data, or a shorthand switching to @Data and so refusing Builders), which is what dynamic pins give us.
-	return AcceptsBuilderInputs() || GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
+	// A node that takes piece inputs emits the input's kind, so its output follows what is wired in.
+	return AcceptsBuilderInputs() || AcceptsPieceInputs() || GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
 }
 
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID(const UPCGPin* InPin) const
@@ -514,6 +532,17 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 		(InPin->Properties.Label == PCGUtilsDynMeshProcessConstants::SelectedOutputPin && OffersSelectedOutput())))
 	{
 		return InPin->Properties.AllowedTypes;
+	}
+
+	// Piece data in (a GC), the same kind out. Mixed with meshes, the pin keeps its whole contract.
+	if (InPin && InPin->IsOutputPin() && InPin->Properties.Label == GetMainOutputPinLabel() && AcceptsPieceInputs())
+	{
+		FPCGDataTypeIdentifier PieceTypes;
+		const FPCGDataTypeIdentifier Connected = GetTypeUnionIDOfIncidentEdges(GetMainInputPinLabel());
+		if (PCGUtilsDynMeshPieceProviders::AddDataTypes(PieceTypes) && Connected.IsValid() && Connected.Intersects(PieceTypes))
+		{
+			return Connected.Intersects(MakeConcreteMeshTypes()) ? InPin->Properties.AllowedTypes : PieceTypes;
+		}
 	}
 
 	// Only a migrated node narrows its pins by what is connected, so no unmigrated process can advertise a
@@ -578,8 +607,41 @@ bool FPCGUtilsDynMeshProcessFunctions::ResolveSelectorFromPin(
 		return true;
 	}
 
+	// Piece selectors (GC Selectors on a node that takes piece inputs) share the pin and are read by the piece path.
+	bool bHasPieceSelectors = false;
+	bool bHasOther = false;
+	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PinLabel))
+	{
+		const bool bPieceSelector = PCGUtilsDynMeshPieceProviders::FindForSelector(Input.Data) != nullptr;
+		bHasPieceSelectors |= bPieceSelector;
+		bHasOther |= Input.Data && !bPieceSelector;
+	}
+	if (bHasPieceSelectors && !bHasOther)
+	{
+		return true;
+	}
+
 	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> SelectionFactories;
-	if (!PCGUtilsDynMeshFactories::GetInputFactories(
+	if (bHasPieceSelectors)
+	{
+		for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(PinLabel))
+		{
+			if (!Input.Data || PCGUtilsDynMeshPieceProviders::FindForSelector(Input.Data))
+			{
+				continue;
+			}
+			const UPCGUtilsDynMeshSelectionFactoryData* Factory = Cast<UPCGUtilsDynMeshSelectionFactoryData>(Input.Data);
+			if (!Factory)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("SelectorPinWrongData",
+					"Selector pin: data of class {0} is neither a DynMesh Selector nor a piece selector."),
+					FText::FromString(Input.Data->GetClass()->GetName())), Context);
+				return false;
+			}
+			SelectionFactories.AddUnique(Factory);
+		}
+	}
+	else if (!PCGUtilsDynMeshFactories::GetInputFactories(
 		Context, PinLabel, SelectionFactories,
 		PCGUtilsDynMeshFactories::GetSelectionFactoryTypes(), /*bRequired=*/false))
 	{
@@ -1200,6 +1262,15 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		NodeHash = Hasher.Finalize();
 	}
 
+	// Inputs made of mesh pieces (a GC), run after the meshes. See RunPieceInput.
+	struct FPieceInput
+	{
+		const FPCGTaggedData* Input = nullptr;
+		const IPCGUtilsDynMeshPieceProvider* Provider = nullptr;
+		int32 InvocationInputIndex = 0;
+	};
+	TArray<FPieceInput> PieceInputs;
+
 	int32 ConcreteInputIndex = 0;
 	for (const FPCGTaggedData& Input : ProcessInputs)
 	{
@@ -1215,6 +1286,22 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 			continue;
 		}
 		const int32 InvocationInputIndex = ConcreteInputIndex++;
+
+		if (const IPCGUtilsDynMeshPieceProvider* PieceProvider = PCGUtilsDynMeshPieceProviders::FindForData(Input.Data))
+		{
+			if (!Settings->AcceptsPieceInputs() || !Operation)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PieceInputRejected",
+					"Input {0} ({1}) was skipped: this node does not run on data made of mesh pieces. Convert it to a DynMesh first."),
+					FText::AsNumber(InvocationInputIndex), FText::FromString(Input.Data->GetClass()->GetName())), Context);
+				continue;
+			}
+			FPieceInput& PieceInput = PieceInputs.AddDefaulted_GetRef();
+			PieceInput.Input = &Input;
+			PieceInput.Provider = PieceProvider;
+			PieceInput.InvocationInputIndex = InvocationInputIndex;
+			continue;
+		}
 
 		const UPCGDynamicMeshSelectionData* SelectionData = Cast<const UPCGDynamicMeshSelectionData>(Input.Data);
 		const UPCGDynamicMeshData* SourceData = SelectionData
@@ -1466,9 +1553,181 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 			AuxOutput.Tags.Append(Aux.Tags);
 		}
 	}
+	if (!PieceInputs.IsEmpty())
+	{
+		check(Operation);
+		TArray<const UPCGData*> PieceSelectors;
+		for (const FPCGTaggedData& SelectorInput : Context->InputData.GetInputsByPin(PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin))
+		{
+			if (PCGUtilsDynMeshPieceProviders::FindForSelector(SelectorInput.Data))
+			{
+				PieceSelectors.AddUnique(SelectorInput.Data);
+			}
+		}
+		const bool bParallelPieces = Settings->AllowsParallelInputs() && Operation->SupportsParallelExecute();
+		if (Settings->bOutputSelectionData || FreeProperties || ComputedProperties)
+		{
+			PCGLog::LogWarningOnGraph(LOCTEXT("PieceInputsNoMeshOutputs",
+				"Output Selection Data and output properties describe a DynMesh; they are not written for inputs made of pieces (GC inputs)."), Context);
+		}
+		for (const FPieceInput& PieceInput : PieceInputs)
+		{
+			if (const UPCGData* Result = RunPieceInput(Context, *Operation, *PieceInput.Provider, PieceInput.Input->Data,
+				PieceSelectors, SelectionFactory, InlineSelectors, Policy, PieceInput.InvocationInputIndex, ConcreteInputCount, bParallelPieces))
+			{
+				FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(*PieceInput.Input);
+				Output.Data = Result;
+				Output.Pin = Settings->GetMainOutputPinLabel();
+			}
+		}
+	}
+	else if (ConcreteInputCount > 0)
+	{
+		for (const FPCGTaggedData& SelectorInput : Context->InputData.GetInputsByPin(PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin))
+		{
+			if (PCGUtilsDynMeshPieceProviders::FindForSelector(SelectorInput.Data))
+			{
+				PCGLog::LogWarningOnGraph(LOCTEXT("PieceSelectorWithoutPieces",
+					"Selector pin: a piece selector (GC Selector) is connected, but no input is made of pieces, so it chose nothing. On a DynMesh input use a DynMesh Selector."), Context);
+				break;
+			}
+		}
+	}
+
 	Settings->EmitAdditionalOutputs(Context);
 	Settings->EmitSelectorOutputs(Context);
 	return true;
+}
+
+const UPCGData* FPCGUtilsDynMeshProcessBaseElement::RunPieceInput(
+	FPCGContext* Context,
+	const FPCGUtilsDynMeshProcessOperation& Operation,
+	const IPCGUtilsDynMeshPieceProvider& Provider,
+	const UPCGData* InputData,
+	TConstArrayView<const UPCGData*> PieceSelectors,
+	const UPCGUtilsDynMeshSelectionFactoryData* SelectionFactory,
+	TConstArrayView<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors,
+	const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
+	int32 InputIndex,
+	int32 InputCount,
+	bool bParallel)
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(FPCGUtilsDynMeshProcessBaseElement::RunPieceInput);
+	const TSharedPtr<IPCGUtilsDynMeshPieceSession> Session = Provider.Open(Context, InputData, PieceSelectors, InputIndex);
+	if (!Session)
+	{
+		return nullptr;
+	}
+
+	// The same three passes as mesh inputs. Prepare, in order: take each piece and resolve its element selection
+	// (selectors are evaluated on the executing thread). Execute: the operation on every piece, then the piece is given
+	// back; the first piece alone, the rest in parallel. Then one publish.
+	struct FPieceWork
+	{
+		FPCGUtilsDynMeshPiece Piece;
+		const UPCGDynamicMeshSelectionData* SelectionData = nullptr;
+		bool bRun = false;
+		bool bGivenBack = false;
+		FPCGUtilsDynMeshProcessOutcome Outcome;
+		FText Error;
+	};
+	TArray<FPieceWork> Works;
+	Works.SetNum(Session->Num());
+	const bool bHasElementSelector = SelectionFactory != nullptr || !InlineSelectors.IsEmpty();
+	int32 NumToRun = 0;
+	for (int32 Index = 0; Index < Works.Num(); ++Index)
+	{
+		FPieceWork& Work = Works[Index];
+		if (!Session->Take(Context, Index, Work.Piece) || !Work.Piece.MeshData)
+		{
+			return nullptr;
+		}
+		const FPCGUtilsDynMeshResolvedInput Resolved = FPCGUtilsDynMeshProcessFunctions::ResolveInput(
+			Work.Piece.MeshData, SelectionFactory, Policy, Context, InlineSelectors);
+		if (!Resolved.IsValid())
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PieceSelectionFailed",
+				"Input {0}, {1}: the selection for this piece could not be resolved (see the message above); the input was skipped."),
+				FText::AsNumber(InputIndex), Work.Piece.Label), Context);
+			return nullptr;
+		}
+		Work.SelectionData = Resolved.SelectionData;
+		// A Selector that chooses nothing on this piece leaves the piece alone, as it leaves an island alone.
+		Work.bRun = !(bHasElementSelector && Work.SelectionData && Work.SelectionData->GetSelection().IsEmpty());
+		NumToRun += Work.bRun ? 1 : 0;
+	}
+
+	TArray<int32> ToRun;
+	ToRun.Reserve(NumToRun);
+	for (int32 Index = 0; Index < Works.Num(); ++Index)
+	{
+		if (Works[Index].bRun) { ToRun.Add(Index); }
+	}
+
+	const PCGUtilsWorkUnits::FRunResult RunResult = PCGUtilsWorkUnits::Run(Context, ToRun.Num(), bParallel, [&](int32 Unit)
+	{
+		const int32 Index = ToRun[Unit];
+		FPieceWork& Work = Works[Index];
+		FPCGUtilsDynMeshProcessInvocation Invocation;
+		Invocation.Context = Context;
+		Invocation.MeshData = Work.Piece.MeshData;
+		Invocation.SelectionData = Work.SelectionData;
+		// The piece's own data carries the values its settings read (@Data of the piece).
+		Invocation.SourceMeshData = Work.Piece.MeshData;
+		Invocation.InputIndex = InputIndex;
+		Invocation.InputCount = InputCount;
+		// One of several runs for this input: summaries go to the report and are logged once, below.
+		Invocation.bIsIsland = true;
+		Invocation.IslandIndex = Unit;
+		if (!Operation.Execute(Invocation, Work.Outcome))
+		{
+			return false;
+		}
+		Work.bGivenBack = Session->GiveBack(Context, Index, Work.Piece, Work.Error);
+		return Work.bGivenBack;
+	});
+
+	TSharedPtr<FPCGUtilsDynMeshIslandReport> Report;
+	int32 NumRefused = 0;
+	FText FirstRefusal;
+	for (const int32 Index : ToRun)
+	{
+		FPieceWork& Work = Works[Index];
+		if (Work.Outcome.IslandReport)
+		{
+			if (Report) { Report->Merge(*Work.Outcome.IslandReport); }
+			else { Report = Work.Outcome.IslandReport; }
+		}
+		if (!Work.Error.IsEmpty())
+		{
+			if (NumRefused++ == 0) { FirstRefusal = Work.Error; }
+		}
+	}
+	if (Report)
+	{
+		FPCGUtilsDynMeshProcessInvocation WholeInput;
+		WholeInput.Context = Context;
+		WholeInput.InputIndex = InputIndex;
+		WholeInput.InputCount = InputCount;
+		Operation.LogIslandReport(WholeInput, *Report);
+	}
+	if (NumRefused > 0)
+	{
+		// One message for the input: the first refused piece in full, and how many more there were.
+		PCGLog::LogErrorOnGraph(NumRefused == 1
+			? FText::Format(LOCTEXT("PieceRefused", "Input {0}: {1} That piece keeps its input geometry."), FText::AsNumber(InputIndex), FirstRefusal)
+			: FText::Format(LOCTEXT("PiecesRefused", "Input {0}: {1} {2} more pieces were refused for the same kind of reason. Those pieces keep their input geometry."),
+				FText::AsNumber(InputIndex), FirstRefusal, FText::AsNumber(NumRefused - 1)), Context);
+	}
+	if (RunResult.FirstFailed == 0 && NumRefused == 0)
+	{
+		// The first piece's operation failed and logged why; every piece would fail the same way.
+		return nullptr;
+	}
+
+	UE_LOG(LogPCGUtilsDynMesh, Verbose, TEXT("Piece input %d: %d of %d pieces processed%s."), InputIndex, ToRun.Num(), Works.Num(),
+		RunResult.bRanInParallel ? TEXT(" (in parallel)") : TEXT(""));
+	return Session->Publish(Context);
 }
 
 #undef LOCTEXT_NAMESPACE

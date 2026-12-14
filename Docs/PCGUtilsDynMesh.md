@@ -2320,6 +2320,7 @@ When adding an operation:
    an explicit context; keep no state shared across invocations. Read pins, settings and assets in
    `CreateProcessOperation`. If the operation can't run in parallel, override `SupportsParallelExecute()` (it depends
    on the settings) or the settings' `SupportsParallelInputs()` (the whole node), with a comment saying why.
+    A node whose operation only moves vertices can also take Geometry Collections: override `AcceptsPieceInputs()` (see [Mesh nodes on Geometry Collections](PCGUtilsDynMesh/PieceInputs.md)).
 10. If the operation's cost can grow much faster than its input, give the node the Optimizations header (see [Island processing and the vertex limit](PCGUtilsDynMesh/IslandProcessing.md)). Process nodes output `UPCGUtilsDynMeshData`, which is DynMesh data plus the mesh's island record.
 11. Build the module and visually inspect the node's pins and overrides.
 12. If one amount could vary per vertex, opt in to Vertex Scale with `GetVertexScaleModifier()` and evaluate it in

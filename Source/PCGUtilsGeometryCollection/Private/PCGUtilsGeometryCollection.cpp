@@ -15,14 +15,22 @@
 #include "Elements/Conversion/PCGDynMeshToGeometryCollection.h"
 #include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "Pieces/PCGUtilsGeometryCollectionPieceProvider.h"
 
 #define LOCTEXT_NAMESPACE "FPCGUtilsGeometryCollectionModule"
 
 DEFINE_LOG_CATEGORY(LogPCGUtilsGeometryCollection);
 
+namespace
+{
+	/** Lets opted-in mesh nodes run on a GC's pieces. Stateless, so one for the life of the module. */
+	FPCGUtilsGeometryCollectionPieceProvider GPieceProvider;
+}
+
 void FPCGUtilsGeometryCollectionModule::StartupModule()
 {
 	RegisterConversions();
+	PCGUtilsDynMeshPieceProviders::Register(&GPieceProvider);
 #if WITH_EDITOR
 	if (FPCGModule::IsPCGModuleLoaded())
 	{
@@ -43,6 +51,7 @@ void FPCGUtilsGeometryCollectionModule::StartupModule()
 void FPCGUtilsGeometryCollectionModule::ShutdownModule()
 {
 	UnregisterConversions();
+	PCGUtilsDynMeshPieceProviders::Unregister(&GPieceProvider);
 #if WITH_EDITOR
 	FModuleManager::Get().OnModulesChanged().RemoveAll(this);
 	FCoreDelegates::OnPreExit.RemoveAll(this);

@@ -141,6 +141,19 @@ public:
 	virtual bool SupportsDeferredBuilderProcessing() const { return false; }
 
 	/**
+	 * Opt in to data made of mesh pieces on the main pin (a Geometry Collection: see
+	 * Pieces/PCGUtilsDynMeshPieceProvider.h and Docs/PCGUtilsDynMesh/PieceInputs.md). The base then accepts that data
+	 * next to DynMesh data, runs the operation once per chosen piece, in parallel, and emits one result of the input's
+	 * kind. The Selector pin then also takes piece selectors (which pieces) next to one DynMesh Selector (which faces
+	 * of each piece).
+	 *
+	 * Return true only for a migrated node (CreateProcessOperation) whose operation moves vertices and never adds or
+	 * removes any: a piece may not be left open, and a piece whose triangles changed is refused when it is given back.
+	 * Selection outputs, Selector outputs, output properties, the mesh ID and Cache Result do not apply to piece inputs.
+	 */
+	virtual bool AcceptsPieceInputs() const { return false; }
+
+	/**
 	 * Whether the main input takes Builders now: SupportsDeferredBuilderProcessing(), and no opted-in Vertex Scale reads a
 	 * Painter (the Painter is node input data, which a deferred Builder chain does not keep). Everything in the base that
 	 * decides Builder pins and Builder refusal asks this, so an adopting node never has to repeat the Painter rule.
@@ -576,6 +589,24 @@ protected:
 	 * A migrated node supplies CreateProcessOperation() instead and needs no executor code at all; the base
 	 * runs its operation directly and never calls this.
 	 */
+	/**
+	 * Runs the operation on one input made of mesh pieces (AcceptsPieceInputs): opens the provider's session, takes
+	 * each chosen piece, resolves the element selection on it, executes, gives it back, and publishes. Returns the
+	 * result to emit, or null when the input was skipped (logged).
+	 */
+	static const UPCGData* RunPieceInput(
+		FPCGContext* Context,
+		const FPCGUtilsDynMeshProcessOperation& Operation,
+		const class IPCGUtilsDynMeshPieceProvider& Provider,
+		const UPCGData* InputData,
+		TConstArrayView<const UPCGData*> PieceSelectors,
+		const UPCGUtilsDynMeshSelectionFactoryData* SelectionFactory,
+		TConstArrayView<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors,
+		const FPCGUtilsDynMeshProcessSelectionPolicy& Policy,
+		int32 InputIndex,
+		int32 InputCount,
+		bool bParallel);
+
 	virtual bool ProcessMesh(UPCGDynamicMeshData*, const UPCGDynamicMeshSelectionData*, FPCGContext*) const
 	{
 		return false;
