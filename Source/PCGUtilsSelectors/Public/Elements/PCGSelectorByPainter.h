@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Details/PCGUtilsComparison.h"
+#include "Details/PCGUtilsPointShorthands.h"
 #include "Elements/PCGUtilsPointSelectorProvider.h"
 #include "Elements/Points/PCGPaintPoints.h"
 
@@ -17,13 +18,16 @@ namespace PCGSelectorByPainterPins
 /**
  * Selector | By Painter: turns a Painter into a Selector. The Painter is evaluated at every point the selector is
  * shown (a voxel cell's centre, a DynMesh triangle's centre or its vertices, a GC piece's corners...), as Point | Paint
- * evaluates it, and a point is selected when its value passes Comparison against Threshold.
+ * evaluates it, and a point is selected when "value <Comparison> Threshold" holds.
+ *
+ * The comparison controls are those of a numeric compare filter (PCGEx Filter : Noise): the operator, the value compared
+ * with as a constant or an attribute, and a tolerance for the two Nearly comparisons.
  *
  * Dropping a Painter wire on a Selector pin inserts this node; on a Voxel, DynMesh or GC selector pin, this node and
  * the matching Selector | To node (or set Domain here and skip the To node).
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select Painter Paint To Selector Value Threshold Compare Weight Mask Field Gradient"))
+	meta=(Keywords="Selector Select Painter Paint To Selector Value Threshold Compare Comparison Weight Mask Field Gradient"))
 class PCGUTILSSELECTORS_API UPCGSelectorByPainterSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()
@@ -33,15 +37,24 @@ public:
 	virtual FName GetDefaultNodeName() const override { return TEXT("SelectorByPainter"); }
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
+	/** The comparison, as PCGEx shows it on its compare filters: ">= 0.5", or ">= PainterThreshold". */
+	virtual FString GetAdditionalTitleInformation() const override;
 #endif
 
 	/** How each point's Painter value is compared with Threshold: a point is selected when "value <Comparison> Threshold" holds. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrGreater;
 
-	/** The value each point's Painter value is compared with. Painters usually give 0 to 1. */
+	/**
+	 * The value each point's Painter value is compared with. Painters usually give 0 to 1.
+	 * Constant: the number set here. Attribute (a number: Integer32, Integer64, Float or Double; required in that mode,
+	 * default 'PainterThreshold'; the constant is never a fallback): read from the data the selector is evaluated
+	 * on. On a DynMesh, one value per mesh from its @Data domain ('@Data.Name', or a bare 'Name'). On a Geometry
+	 * Collection, one value per bone from a Bones attribute ('Name'), or one per collection from '@Data.Name'. Voxel
+	 * cells carry no attributes a Selector can read, so there Attribute mode is an error.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	double Threshold = 0.5;
+	FPCGUtilsPointShorthandDouble Threshold = FPCGUtilsPointShorthandDouble(0.5, TEXT("PainterThreshold"));
 
 	/** Nearly Equal / Nearly Not Equal: how far apart two values may be and still count as equal. 0 or more. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",

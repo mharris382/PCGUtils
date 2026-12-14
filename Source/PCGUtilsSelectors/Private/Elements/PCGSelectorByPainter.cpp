@@ -21,9 +21,17 @@ FText UPCGSelectorByPainterSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"Turns a Painter into a Selector. The Painter is evaluated at every point the selector is shown, as Point | Paint "
 		"evaluates it (the point's position, its up axis as the normal), and a point is selected when its value passes "
-		"Comparison against Threshold. A color Painter is read through Color Channel. Wire it onto a Voxel, DynMesh or GC "
-		"selector pin and the matching Selector | To node is inserted, or set Domain. Painters that need mesh triangles "
-		"or DynMesh vertex IDs (By Vertex ID, Random Value By Mesh Island, Selection Switch) cannot be evaluated on points.");
+		"Comparison against Threshold. Threshold is a constant or an attribute of the data selected on (per mesh on a "
+		"DynMesh, per bone or per collection on a GC). A color Painter is read through Color Channel. Wire it onto a Voxel, "
+		"DynMesh or GC selector pin and the matching Selector | To node is inserted, or set Domain. Painters that need mesh "
+		"triangles or DynMesh vertex IDs (By Vertex ID, Random Value By Mesh Island, Selection Switch) cannot be evaluated "
+		"on points. One Painter feeding several of these nodes is resolved once per target.");
+}
+
+FString UPCGSelectorByPainterSettings::GetAdditionalTitleInformation() const
+{
+	const FString Operand = Threshold.IsConstant() ? FString::SanitizeFloat(Threshold.Constant) : Threshold.Attribute.ToString();
+	return FString::Printf(TEXT("%s %s"), PCGUtilsComparison::GetOperator(Comparison), *Operand);
 }
 #endif
 
@@ -50,9 +58,16 @@ UPCGUtilsPointSelectorData* UPCGSelectorByPainterSettings::CreatePointSelector(F
 			FText::AsNumber(Tolerance)), InContext);
 		return nullptr;
 	}
-	if (!FMath::IsFinite(Threshold))
+	if (Threshold.IsConstant() && !FMath::IsFinite(Threshold.Constant))
 	{
 		PCGLog::LogErrorOnGraph(LOCTEXT("ThresholdNotFinite", "Selector | By Painter: Threshold is not a finite number."), InContext);
+		return nullptr;
+	}
+	if (Threshold.IsAttribute() && Threshold.Attribute.GetSelection() == EPCGAttributePropertySelection::Attribute
+		&& Threshold.Attribute.GetAttributeName().IsNone())
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("ThresholdNoAttribute",
+			"Selector | By Painter: Threshold is set to Attribute but names no attribute; name a number attribute (Integer32, Integer64, Float or Double) or switch Threshold to Constant."), InContext);
 		return nullptr;
 	}
 
