@@ -138,7 +138,7 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 		const FPCGUtilsScaleToFitDetails &Scale = Fitting.ScaleToFit;
 		const FPCGUtilsJustificationDetails &Justify = Fitting.Justification;
 		const bool bScale = Data->bOverrideScaleToFit && Scale.ScaleToFitMode != EPCGUtilsFitMode::None;
-		const bool bJustified[3] = {Justify.bDoJustifyX, Justify.bDoJustifyY, Justify.bDoJustifyZ};
+		const bool bJustified[3] = {Data->bOverrideJustification && Justify.bDoJustifyX,  Data->bOverrideJustification && Justify.bDoJustifyY, Data->bOverrideJustification && Justify.bDoJustifyZ};
 		const EPCGUtilsScaleToFit AxisFit[3] = {Scale.ScaleToFitX, Scale.ScaleToFitY, Scale.ScaleToFitZ};
 		bool bScaledAxis[3];
 		for (int32 Axis = 0; Axis < 3; ++Axis)
@@ -329,62 +329,89 @@ void UPCGDynMeshRefitBuilderSettings::PostLoad()
 TArray<FPCGPinProperties> UPCGDynMeshRefitBuilderSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins;
-	Pins.Emplace_GetRef(TEXT("Builder"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false)
+	// Several Builders give one refit each, in order.
+	Pins.Emplace_GetRef(TEXT("Builder"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true)
 	    .SetRequiredPin();
 	// Optional on both nodes: connected, it is the fitting target; not connected, the seed (or an outer Retarget) is.
-	Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), false, false);
+	// One Target serves every Builder; several are paired with the Builders in order.
+	Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true);
 	return Pins;
 }
 UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCGContext *Context,
                                                                             UPCGUtilsDynMeshFactoryData *Existing) const
 {
+	TArray<UPCGUtilsFactoryData *> Factories;
+	CreateFactoriesBase(Context, Factories);
+	return Factories.IsEmpty() ? nullptr : Cast<UPCGUtilsDynMeshFactoryData>(Factories[0]);
+}
+
+void UPCGDynMeshRefitBuilderSettings::CreateFactoriesBase(FPCGContext *Context,
+                                                         TArray<UPCGUtilsFactoryData *> &OutFactories) const
+{
+	// Read in pin order, so Builder N pairs with Target N and each output keeps its own input's tags.
+	auto ReadBuilders = [Context](FName Pin, TArray<TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData>> &Out)
+	{
+		const TArray<FPCGTaggedData> Inputs = Context->InputData.GetInputsByPin(Pin);
+		for (int32 Index = 0; Index < Inputs.Num(); ++Index)
+		{
+			const UPCGUtilsDynMeshBuilderFactoryData *Builder = Cast<const UPCGUtilsDynMeshBuilderFactoryData>(Inputs[Index].Data);
+			if (!Builder)
+			{
+				PCGUtilsBuilderRefit::Error(Context, FString::Printf(TEXT("%s input %d is not a Builder."), *Pin.ToString(), Index));
+				return false;
+			}
+			Out.Add(Builder);
+		}
+		return true;
+	};
+
 	TArray<TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData>> Sources, Targets;
-	if (!PCGUtilsDynMeshFactories::GetInputFactories(Context, TEXT("Builder"), Sources,
-	                                                 PCGUtilsDynMeshFactories::GetBuilderFactoryTypes()))
-		return nullptr;
-	if (Sources.Num() != 1)
+	if (!ReadBuilders(TEXT("Builder"), Sources) || !ReadBuilders(TEXT("Target"), Targets))
+		return;
+	if (Sources.IsEmpty())
+	{
+		PCGUtilsBuilderRefit::Error(Context, TEXT("Builder input is empty; at least 1 Builder is required."));
+		return;
+	}
+	if (Targets.Num() > 1 && Targets.Num() != Sources.Num())
 	{
 		PCGUtilsBuilderRefit::Error(
-		    Context, FString::Printf(TEXT("Builder input contains %d recipes; exactly 1 is required."), Sources.Num()));
-		return nullptr;
+		    Context, FString::Printf(TEXT("Target input holds %d Builders and Builder input holds %d; Target must hold "
+		                                  "1 (used for every Builder) or the same number (paired in order)."),
+		                             Targets.Num(), Sources.Num()));
+		return;
 	}
-	if (!Context->InputData.GetInputsByPin(TEXT("Target")).IsEmpty())
+
+	for (int32 Index = 0; Index < Sources.Num(); ++Index)
 	{
-		if (!PCGUtilsDynMeshFactories::GetInputFactories(Context, TEXT("Target"), Targets,
-		                                                 PCGUtilsDynMeshFactories::GetBuilderFactoryTypes()))
-			return nullptr;
-		if (Targets.Num() != 1)
+		UPCGDynMeshRefitBuilderData *Result = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshRefitBuilderData>(Context);
+		Result->Source = Sources[Index];
+		Result->Target = Targets.IsEmpty() ? nullptr : Targets[Targets.Num() == 1 ? 0 : Index];
+		// Every value comes from the settings above; the saved whole fitting is only the source of the load-time copy.
+		Result->Fitting = Fitting;
+		Result->Fitting.ScaleToFit = ScaleToFit;
+		Result->Fitting.Justification = Justification;
+		Result->Fitting.PaddingMin = PaddingMin;
+		Result->Fitting.PaddingMax = PaddingMax;
+		Result->Fitting.Orientation = Orientation;
+		Result->Fitting.LocalTransform = LocalTransform;
+		Result->bOverrideScaleToFit = bOverrideScaleToFit;
+		Result->bOverridePaddingMin = bOverridePaddingMin;
+		Result->bOverridePaddingMax = bOverridePaddingMax;
+		Result->bAlignToTargetFrame = bAlignToTargetFrame;
+		Result->bOverrideJustification = bOverrideJustification;
+		Result->bRetarget = bRetarget;
+		// The Target Builder's own frame, except on a node saved with the removed incoming-axes choice.
+		Result->bUseTargetFrame = bRetarget ? bUseTargetFrame : TargetMode != EPCGUtilsRefitTarget::TargetBuilderIncomingAxes;
+		if (bRetarget)
 		{
-			PCGUtilsBuilderRefit::Error(
-			    Context,
-			    FString::Printf(TEXT("Target input contains %d recipes; exactly 1 is required when connected."),
-			                    Targets.Num()));
-			return nullptr;
+			Result->Fitting.Orientation = TargetOrientation;
+			Result->Fitting.PaddingMin = TargetPaddingMin;
+			Result->Fitting.PaddingMax = TargetPaddingMax;
+		}
+		if (UPCGUtilsDynMeshFactoryData *Factory = Super::CreateFactory(Context, Result))
+		{
+			OutFactories.Add(Factory);
 		}
 	}
-	UPCGDynMeshRefitBuilderData *Result = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshRefitBuilderData>(Context);
-	Result->Source = Sources[0];
-	Result->Target = Targets.IsEmpty() ? nullptr : Targets[0];
-	// Every value comes from the settings above; the saved whole fitting is only the source of the load-time copy.
-	Result->Fitting = Fitting;
-	Result->Fitting.ScaleToFit = ScaleToFit;
-	Result->Fitting.Justification = Justification;
-	Result->Fitting.PaddingMin = PaddingMin;
-	Result->Fitting.PaddingMax = PaddingMax;
-	Result->Fitting.Orientation = Orientation;
-	Result->Fitting.LocalTransform = LocalTransform;
-	Result->bOverrideScaleToFit = bOverrideScaleToFit;
-	Result->bOverridePaddingMin = bOverridePaddingMin;
-	Result->bOverridePaddingMax = bOverridePaddingMax;
-	Result->bAlignToTargetFrame = bAlignToTargetFrame;
-	Result->bRetarget = bRetarget;
-	// The Target Builder's own frame, except on a node saved with the removed incoming-axes choice.
-	Result->bUseTargetFrame = bRetarget ? bUseTargetFrame : TargetMode != EPCGUtilsRefitTarget::TargetBuilderIncomingAxes;
-	if (bRetarget)
-	{
-		Result->Fitting.Orientation = TargetOrientation;
-		Result->Fitting.PaddingMin = TargetPaddingMin;
-		Result->Fitting.PaddingMax = TargetPaddingMax;
-	}
-	return Super::CreateFactory(Context, Result);
 }

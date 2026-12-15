@@ -71,6 +71,21 @@ public:
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
+
+	/**
+	 * The Voronoi cut itself, on the sites given rather than Sites, so a subclass that generates its sites when it
+	 * runs (Radial) shares every check and message. OperationName starts each message ("Voronoi Fracture").
+	 */
+	bool FractureWithSites(
+		FGeometryCollection& InOutCollection,
+		const FDataflowTransformSelection& InTargetBones,
+		const TArray<FVector>& InSites,
+		const FText& OperationName,
+		FPCGContext* InContext,
+		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const;
+
+	/** The authoring node's setting that says the input points are world space, named when the sites miss. */
+	virtual FText GetWorldSpaceSettingName() const;
 };
 
 /**

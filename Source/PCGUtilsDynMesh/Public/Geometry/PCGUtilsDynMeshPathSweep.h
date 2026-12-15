@@ -60,8 +60,17 @@ namespace PCGUtilsDynMeshPathSweep
 		/** Forward follows the path's tangent; the point's up axis only rolls the frame. */
 		FollowPath,
 		/** The point's rotation is used as it is: its X axis is forward. */
-		PointRotation
+		PointRotation,
+		/**
+		 * Forward follows the path's tangent; each frame is the previous one turned by the smallest rotation that
+		 * takes the previous forward to this one (parallel transport). Only the first point's up axis is read, to set
+		 * the starting roll. On a closed path the roll left over at the seam is spread evenly along the path.
+		 */
+		MinimumTwist
 	};
+
+	/** True for the orientations whose forward follows the path's tangent: Follow Path and Minimum Twist. */
+	PCGUTILSDYNMESH_API bool FollowsTangent(EOrientation Orientation);
 
 	/** The source mesh's axis that runs along the path. Y maps (Y, -X, Z) to (forward, right, up); Z maps (Z, Y, -X). */
 	enum class EForwardAxis : uint8 { X, Y, Z };
@@ -94,7 +103,7 @@ namespace PCGUtilsDynMeshPathSweep
 		bool bFlipNormals = false;
 		/** Edges sharper than this (degrees) keep split normals: profile edges, and welded seams in a mesh sweep. */
 		double HardEdgeAngle = 60.0;
-		/** Corner handling. Mitre applies to Follow Path orientation only; Point Rotation frames are used as given. */
+		/** Corner handling. Mitre applies to Follow Path and Minimum Twist; Point Rotation frames are used as given. */
 		ECornerMode CornerMode = ECornerMode::Legacy;
 		/** Largest stretch a mitred corner may get (1 / cos(turn / 2)); sharper corners are stretched by this and thin out. */
 		double MitreLimit = 4.0;
@@ -175,7 +184,7 @@ namespace PCGUtilsDynMeshPathSweep
 		double Ratio = 1.0;
 	};
 
-	/** True when Options mitre corners: Mitre mode with Follow Path orientation. */
+	/** True when Options mitre corners: Mitre mode with Follow Path or Minimum Twist orientation. */
 	PCGUTILSDYNMESH_API bool UsesMitre(const FSweepOptions& Options);
 
 	/**

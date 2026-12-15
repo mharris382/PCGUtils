@@ -75,7 +75,7 @@ public:
 			"Converts a Dynamic Mesh to PCG points. Vertices mode makes one point per vertex in vertex ID order, with the vertex's position and color. "
 			"Triangles mode makes one point per triangle in triangle ID order, at the centroid, facing the triangle's normal, with the average color of its corners; "
 			"its Triangle ID attribute is what Select | From Triangle IDs reads. Point Z follows the normal; point X follows the tangent when available, otherwise rotation is derived from the normal alone. "
-			"A Builder input is realised as authored in Builder Space first, so its points are exactly those of Realize Builders (No Seeds, same Space) followed by this node.");
+			"A Builder input is realised as authored in Builder Space first, so its points are exactly those of Copy Builders (No Seeds, same Space) followed by this node.");
 	}
 #endif
 
@@ -91,9 +91,9 @@ public:
 	bool bOutputToWorldSpace = true;
 
 	/**
-	 * Builder inputs only: where the Builder's origin sits when it is realised for these points, as Realize Builders' No
+	 * Builder inputs only: where the Builder's origin sits when it is realised for these points, as Copy Builders' No
 	 * Seeds Space. Actor Local puts it at the PCG actor; World at the world origin. Output To World Space then applies
-	 * exactly as on a realised mesh. The points equal Realize Builders (No Seeds, this Space) followed by this node, except
+	 * exactly as on a realised mesh. The points equal Copy Builders (No Seeds, this Space) followed by this node, except
 	 * the mesh ID attribute, which names the intermediate mesh each time it is realised.
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Builders", meta = (PCG_Overridable))
@@ -130,7 +130,7 @@ public:
 	bool bCopyDataAttributes = true;
 
 	/** Tag the points of a closed mesh (triangles, and no boundary edge) with Tag Is Closed. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (ScriptName="EnableTagIsClosed", PCG_Overridable))
 	bool bTagIsClosed = false;
 
 	/** The tag the points of a closed mesh get. Removed from the points of an open one. */
@@ -138,7 +138,7 @@ public:
 	FString TagIsClosed = TEXT("IsClosed");
 
 	/** Tag the points of an open mesh (at least one boundary edge, or no triangles) with Tag Is Open. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (PCG_Overridable))
+	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|Output", meta = (ScriptName="EnableTagIsOpen", PCG_Overridable))
 	bool bTagIsOpen = false;
 
 	/** The tag the points of an open mesh get. Removed from the points of a closed one. */

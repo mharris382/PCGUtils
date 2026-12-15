@@ -58,14 +58,17 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **GC \| Fracture** | `GC`, `Fracture`, `Selection` (optional) | `GC`, `Result` (opt-in) |
 | **Fracture \| Uniform Voronoi** | *(none)* | `Fracture` |
 | **Fracture \| Voronoi From Points** | `Sites` (points) | `Fracture` |
+| **Fracture \| Radial** | `Centers` (points, optional) | `Fracture` |
 | **Fracture \| Planar** | `Planes` (points, optional outside Bounds Relative mode) | `Fracture` |
 | **Fracture \| Slice** | *(none)* | `Fracture` |
 | **Fracture \| Brick** | *(none)* | `Fracture` |
 | **Fracture \| Mesh** | `DynMesh`, `Points` (Static Mesh attribute) - either or both | `Fracture` |
 | **Fracture \| Path** | `Paths` (points in path order, or splines) | `Fracture`, `Cutter` (DynMesh) |
 | **GC \| Bones To Points** | `GC` | `Points`, `Edges` (cluster mode) |
+| **GC \| Seams To Paths** | `GC`, `Selection` (optional) | `Paths` (one point data per seam path) |
+| **GC \| Seams To Cluster** | `GC`, `Selection` (optional) | `Points`, `Edges` (PCGEx cluster) |
 | **GC \| Transform Bones** | `GC`, `Points` (From Points mode only), `Selection` (optional) | `GC` |
-| **GC \| Apply Points By Bone** | `GC`, `Points`, `Selection` (optional) | `GC` (attributes only) |
+| **GC \| Apply Points By Bone** | `GC`, `Points`, `Selection` (optional) | `GC` (attributes, and bone transforms by default) |
 | **GC \| Explode** | `GC`, `Selection` (optional) | `GC` |
 | **GC \| Project Bones** | `GC`, `Target` (DynMesh, optional), `Selection` (optional) | `GC` |
 | **GC \| Select \| Bones From Points** | `Points` | `Selection` |
@@ -157,12 +160,18 @@ skipped with a warning). **GC | Apply Points By Bone** writes point attributes b
 | Setting | Meaning |
 |---|---|
 | Bone Index Attribute Name | required Integer32 point attribute (`GC_BoneIndex`) |
+| Apply Transforms | on by default: bones follow their points (position and rotation) |
+| Points Are World Space | on by default; must match GC \| Bones To Points |
 | Attribute Filter | `Existing Bone Attributes` (default: only names the bones already have), `All`, `Include`, `Exclude` |
 | Attribute Names | the list for Include / Exclude |
 | Validate Source Identity + Source Id / State Id / Revision names | the points must come from this exact state |
 
-It is attributes only: transforms go back through GC | Transform Bones, whose pivot reconstruction is not
-shared code. The output keeps the input's StateId. Errors name the failure: a missing or mistyped index
+Since 2026-12-14 it also moves bones. **Apply Transforms** (on by default) moves each bone to where its point was
+moved, position and rotation, through the same code as GC | Transform Bones in From Points mode with that node's
+default options; **Points Are World Space** must match Bones To Points. So Bones To Points, any point node that moves
+the points, Apply Points By Bone is a complete round trip. Points left where they were move nothing, and then (or with
+Apply Transforms off) the output keeps the input's StateId. For scale, duplicate handling or a different pivot, turn
+Apply Transforms off and use GC | Transform Bones. Errors name the failure: a missing or mistyped index
 attribute, an out-of-range index (value, point and input index), two points naming one bone, stale points, a
 type clash with an existing Bones attribute. Bones with no point keep their values.
 
@@ -324,7 +333,7 @@ Connect the DynMesh. Defaults are correct:
 The node always adds a cluster root above the geometry, so the geometry bones are always prunable.
 
 **Automatic conversion (2026-12-10).** Dropping a DynMesh wire on a GC pin inserts `GC | From DynMesh`; dropping a
-Builder wire inserts `Realize Builders` (No Seeds) and then `GC | From DynMesh`; dropping a GC wire on a pin that
+Builder wire inserts `Copy Builders` (No Seeds) and then `GC | From DynMesh`; dropping a GC wire on a pin that
 takes DynMesh alone inserts `GC | To DynMesh`. The GC type info provides all three: the first two through the
 PCGUtilsCore conversion registry (registered in `FPCGUtilsGeometryCollectionModule::RegisterConversions`), the third through
 its own `SupportsConversionTo`. **Limit:** the engine never converts into a pin that accepts several types, and
@@ -363,6 +372,23 @@ It takes everything above except Min/Max Sites and Group Fracture, plus:
 Scatter **30–100 points** through the volume of the mesh; `Create Points Grid` clipped to the mesh bounds, or
 any PCG/PCGEx scatter, works. Sites outside the geometry contribute no cell, and the node says so if too few
 land on the mesh.
+
+**`Fracture | Radial`** — rings of wedges round a centre, like an impact: Fracture Mode's Radial tool. It lays out
+Voronoi sites in Radial Steps rings of Angular Steps sites each (the engine's RadialScatterPoints v2, ported, so one
+pattern matches the tool for the same seed) and cuts them as Voronoi From Points does. With nothing on **Centers**,
+one pattern sits on the target's bounds centre plus **Center Offset**, in the plane normal to **Axis** (both in
+the collection's space). Connect points to Centers to place patterns instead: each point adds one, centred on the
+point and lying in its X/Y plane (the point's Z is the axis). All the patterns are cut together as one Voronoi
+diagram, so where two overlap their wedges meet along the cell boundaries rather than cutting through each other.
+
+| Setting | Notes |
+|---|---|
+| **Radius**, **Angular Steps**, **Radial Steps** | The outer ring's radius; wedges per ring; rings. |
+| **Radial Step Exponent**, **Radial Min Step** | Ring spacing follows (ring + 1) ^ exponent; rings never closer than Min Step. |
+| **Angle Offset**, **Angular Noise**, **Radial Noise** | Rotate the pattern; jitter each wedge (all rings alike) and each ring. |
+| **Radial / Angular / Axial Variability** | Per-site jitter outwards, round the axis and along it. |
+| **Centers Are World Space** | On by default, like Sites Are World Space. |
+| **Scale Radius By Point Scale** | Off by default; on multiplies each pattern's Radius by its point's largest scale component. |
 
 **`Fracture | Mesh`** — cut with an arbitrary closed mesh, Fracture Mode's Mesh tool. Connect the cutter as
 DynMesh data, as points carrying a Static Mesh attribute (one instance per point, at the point's transform — the
@@ -626,6 +652,48 @@ would otherwise take significantly more complex DynMesh boolean/topology work.
 `DynMesh | Smooth` and `DynMesh | Displace` take a GC directly and output a GC: they run once per piece, keep the
 bones and attributes, and can read their settings per bone. GC Selectors on their Selector pin choose the pieces.
 See [Mesh nodes on Geometry Collections](PCGUtilsDynMesh/PieceInputs.md).
+
+## Fracture seams as paths and clusters
+
+A seam is where a piece's original surface meets a surface a cut made: the line you would see as a crack on the
+outside of the object. `GC | Seams To Paths` and `GC | Seams To Cluster` find the same seams and differ only in what
+they put out. An unfractured collection has no cut surfaces, so it gives nothing; these nodes never return a mesh's
+own outline.
+
+- **Seams To Paths** puts out one point data per run of seam that does not branch. Loops are marked closed with the
+  `@Data` Boolean `IsClosed`. Points are in path order, face along the seam, and have the original surface's normal
+  as their up axis. That is the orientation `Fracture | Path` reads in Path Down mode, so seam paths can drive a
+  second cut into the surface along an existing crack, and any path sweep or spawner can follow them.
+- **Seams To Cluster** puts out the seam points and the edges between them as a PCGEx cluster (plain point data with
+  the PCGEx attributes and tags, as `GC | Bones To Points` does). Use it when junctions and connectivity matter.
+
+`Selection` limits the output to the selected bones; a selected cluster stands for every piece beneath it.
+
+| Setting | Notes |
+|---|---|
+| **Merge Coincident Seams** | Off (default): every piece keeps its own seams, so the seam between two touching pieces comes out twice, once per piece. On: seams of different pieces that coincide within **Merge Tolerance** are joined into one, owned by both. Pieces that have moved apart are not joined; this does not find the middle of a gap. |
+| **Weld Tolerance** | Corners of one piece closer than this are one seam point. A piece stores a corner on a hard edge as several vertices, so some welding is always needed. |
+| **Visible Faces Only** | Ignore faces the collection marks hidden. |
+| **Output To World Space** | On by default. Off keeps the collection's own space. |
+
+Attributes (every name is a setting):
+
+| Attribute | Where | Notes |
+|---|---|---|
+| `GC_BoneIndex`, `GC_SourceId`, `GC_SourceRevision`, `GC_SourceStateId`, `GC_DataId` | points | Always written, so seam points can select their bone with `GC | Select | Bones From Points`. `GC_BoneIndex` is also on a path's `@Data` and on cluster edges. |
+| `GC_OtherBoneIndex`, `GC_SeamBoneCount` | points and path `@Data`; cluster edges (count also on cluster points) | Only when merging. The second owner (-1 if one) and the number of owners. A count above 2 means the two bone attributes do not name them all. |
+| `SeamNormal` | points | The original surface's unit normal at the seam point. |
+| `SeamDegree` | points, off by default | Seam edges meeting at the point: 2 along a seam, 3 or more at a junction. |
+| `IsClosed`, `SeamIndex` | path `@Data` | Closed loop flag, and the path's number within its GC input. |
+| `SeamLength` | cluster edges, off by default | Edge length in the output space. |
+
+How paths are cut up: a path ends where the seam branches or stops, and, when merging, where its owners change, so a
+path always has one set of owners. Every seam edge is in exactly one path; a junction point is in each path that
+meets it. Order and direction are fixed for the same input but carry no meaning (the surface is not always on the
+same side).
+
+Limits: seams between two cut surfaces (inside the object) are not found, only original-to-cut ones. There is no
+adjacent-piece or gap-width attribute without merging.
 
 ## Re-entering the DynMesh ecosystem
 

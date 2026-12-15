@@ -244,6 +244,15 @@ struct PCGUTILS_API FGetComponentDataSettings
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta = (EditCondition = "bOutputComponentTransform", EditConditionHides))
 	FString RelativeTransformAttributeName = TEXT("RelativeTransform");
+
+	/**
+	 * Don't log the warnings the components' modifier stacks report while this node reads them (a Mirror path end
+	 * that is farther than Merge Distance from its plane, for example). The data is the same either way. Errors are
+	 * still logged. Used by the Get nodes that run modifier stacks (Get PCG Path Data, Get Shape Path Data, Get PCG
+	 * Spline Data, Get Marker Data, Get PCG Point Data); the other nodes that share these settings ignore it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, AdvancedDisplay, Category="Settings")
+	bool bSuppressWarnings = false;
 };
 
 

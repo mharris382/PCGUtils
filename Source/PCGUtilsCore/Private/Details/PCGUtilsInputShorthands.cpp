@@ -346,6 +346,25 @@ bool FPCGUtilsInputShorthandStaticMesh::TryReadDataValue(const UPCGData* InData,
 	return true;
 }
 
+bool FPCGUtilsInputShorthandMaterial::TryReadDataValue(const UPCGData* InData, FSoftObjectPath& OutValue, FText& OutError,
+	const FText& SettingLabel, int32 InputIndex) const
+{
+	if (IsConstant())
+	{
+		OutValue = Constant.ToSoftObjectPath();
+		return true;
+	}
+	FText Reason;
+	FSoftObjectPath Value;
+	if (!PCGUtilsInputShorthands::ReadDataDomainValue(InData, Attribute, Value, Reason))
+	{
+		OutError = PCGUtilsInputShorthands::FormatError(SettingLabel, InputIndex, Reason);
+		return false;
+	}
+	OutValue = MoveTemp(Value);
+	return true;
+}
+
 // _NAME, _TYPE, bHasMin, Min, bHasMax, Max
 #define PCGUTILS_FOREACH_INPUT_SHORTHAND(MACRO) \
 	MACRO(Boolean, bool, false, 0, false, 0) \

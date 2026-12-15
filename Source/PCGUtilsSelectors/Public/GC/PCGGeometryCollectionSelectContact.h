@@ -102,7 +102,7 @@ public:
 	 * Make each step random: of the bones a step reaches for the first time, only Random's Count or Percent of them,
 	 * picked at random, are added, and only those spread further on the next step. Off: every touching bone.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ScriptName="EnableRandom", PCG_Overridable, InlineEditConditionToggle))
 	bool bRandom = false;
 
 	/** How many of the newly reached bones each step adds, and the seed that picks them. */

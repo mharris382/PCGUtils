@@ -10,6 +10,7 @@ using UnrealBuildTool;
  * PCGUtils is a dependency because the components implement its provider interfaces (IPCGPathProvider,
  * IPCGPointProvider, IPCGBoundsProvider, IPCGComponentProvider) and carry its shared data (FPCGUtilsBakeSettings,
  * FPCGOverrideGraph, FPCGPathPoint, the component data structs), all of which PCG element code also uses.
+ * PCGUtilsTextures is a dependency for the Image Path component, which traces its paths with that module's vectorizer.
  */
 public class PCGUtilsComponents : ModuleRules
 {
@@ -34,7 +35,8 @@ public class PCGUtilsComponents : ModuleRules
 				"PCGUtilsCore",
 				"PCGUtilsDynMeshCore",
 				"PCGUtilsDynMesh",
-				"PCGUtilsModifiers"
+				"PCGUtilsModifiers",
+				"PCGUtilsTextures"
 			}
 		);
 

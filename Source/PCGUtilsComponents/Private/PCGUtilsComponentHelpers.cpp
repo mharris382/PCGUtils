@@ -10,6 +10,7 @@
 #include "GameFramework/Actor.h"
 #include "Interfaces/PCGBoundsProvider.h"
 #include "PCGContext.h"
+#include "PCGUtilsComponents.h"
 #include "PCGUtilsHelpers.h"
 #include "ShapePath/ShapePathComponent.h"
 
@@ -56,6 +57,19 @@ FBox UPCGUtilsComponentHelpers::ComputeActorPCGBoundingBox(
 	FBox Result(EForceInit::ForceInit);
 	Result = Result.ExpandBy(1.0);
 #if WITH_EDITOR
+	// A NaN or infinite box would poison the whole result (and the actor's bounds box, which Chaos then rejects), so a
+	// component that reports one is left out, with a warning that names it and the offending corner values.
+	auto AddFinite = [Actor, &Result](const FBox& Box, const UActorComponent* Source)
+	{
+		if (Box.Min.ContainsNaN() || Box.Max.ContainsNaN())
+		{
+			UE_LOG(LogPCGUtilsComponents, Warning,
+				TEXT("%s.%s: its PCG bounds are not finite (Min %s, Max %s), so they were left out of the actor's PCG bounds."),
+				*Actor->GetActorNameOrLabel(), *GetNameSafe(Source), *Box.Min.ToString(), *Box.Max.ToString());
+			return;
+		}
+		Result += Box;
+	};
 
 	TArray<USplineComponent*> SplineComponents;
 	Actor->GetComponents<USplineComponent>(SplineComponents);
@@ -65,7 +79,7 @@ FBox UPCGUtilsComponentHelpers::ComputeActorPCGBoundingBox(
 		const FBox SplineBox = UPCGUtilsHelpers::ComputeSplineBoundingBox(Spline, bLocalSpace, SampleSubdivisionCount);
 		if (SplineBox.IsValid)
 		{
-			Result += SplineBox;
+			AddFinite(SplineBox, Spline);
 		}
 	}
 	
@@ -84,7 +98,7 @@ FBox UPCGUtilsComponentHelpers::ComputeActorPCGBoundingBox(
 			FBox ComponentBounds(EForceInit::ForceInit);
 			if (ComputePCGComponentBounds(Cast<USceneComponent>(Component), Actor, ComponentBounds))
 			{
-				Result += bLocalSpace ? ComponentBounds : ComponentBounds.TransformBy(Actor->GetActorTransform());
+				AddFinite(bLocalSpace ? ComponentBounds : ComponentBounds.TransformBy(Actor->GetActorTransform()), Component);
 			}
 			continue;
 		}
@@ -98,9 +112,9 @@ FBox UPCGUtilsComponentHelpers::ComputeActorPCGBoundingBox(
 		if (IPCGBoundsProvider::Execute_GetPCGActorBoundingBox(Component, const_cast<AActor*>(Actor), ActorRelativeBounds)
 			&& ActorRelativeBounds.IsValid)
 		{
-			Result += bLocalSpace
+			AddFinite(bLocalSpace
 				? ActorRelativeBounds
-				: ActorRelativeBounds.TransformBy(Actor->GetActorTransform());
+				: ActorRelativeBounds.TransformBy(Actor->GetActorTransform()), Component);
 		}
 	}
 #endif

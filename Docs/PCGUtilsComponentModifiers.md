@@ -129,8 +129,12 @@ calls `FPCGUtilsModifierStack::Apply*` and emits each result, with the component
   `@Data.IsClosed` is rewritten from each result.
 - **Volumes**: the hook is defined, but nothing implements it yet.
 
-Components that get a stack in v1: `UPCGMarkerComponent`, `UPCGSplineComponent`, `UShapePathComponent`
-(`UCourseShapePathComponent` gets it by inheritance).
+Components that get a stack: `UPCGMarkerComponent`, `UPCGSplineComponent`, and every `UPCGPathProviderComponent`
+(`UShapePathComponent`, `UImagePathComponent`, and `UCourseShapePathComponent` by inheritance).
+
+Every Get node that runs a stack has an advanced **Suppress Warnings** setting (in the shared component settings):
+it stops the stack's warnings being logged, such as Mirror's "path end is farther than Merge Distance from the
+plane". The data is the same either way.
 
 Known gap: CourseGen code that calls `IPCGPathProvider::Execute_GetPCGPathPoints` directly bypasses the stack.
 This includes Course Design Export, route ramp snapshots and `CourseGenHelperFunctionLibrary`. Those callers

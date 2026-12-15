@@ -5,6 +5,7 @@
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Data/PCGSplineData.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
@@ -215,19 +216,51 @@ namespace
 		}
 	}
 
-	UPCGDynamicMeshSelectionData* ExtrudeAlongPathMakeSelection(FPCGContext* Context, const UPCGDynamicMeshData* MeshData,
-		TConstArrayView<int32> IDs, bool bFaces)
+	/**
+	 * Writes the region layer the Selection Outputs read: caps 1, side faces by segment (2 even, 3 odd, 4 the last segment
+	 * of a closed path with an odd count, so every join between two segments is an interface between two values).
+	 * A face's segment is read from its vertices' path keys.
+	 */
+	void ExtrudeAlongPathStampRegions(UE::Geometry::FDynamicMesh3& Mesh, FName LayerName, const PCGUtilsDynMeshPathSweep::FSweepResult& Result,
+		int32 NumSegments, bool bClosed)
 	{
-		using namespace UE::Geometry;
-		FGeometrySelection Selection;
-		Selection.InitializeTypes(bFaces ? EGeometryElementType::Face : EGeometryElementType::Vertex, EGeometryTopologyType::Triangle);
-		for (const int32 ID : IDs)
+		using namespace PCGDynMeshExtrudeAlongPathLayerValues;
+		const TSet<int32> Caps(Result.CapTriangles);
+		const bool bThirdValue = bClosed && NumSegments % 2 == 1;
+		PCGUtilsDynMeshLayerRules::StampLayer(Mesh, LayerName, [&](int32 TriangleID)
 		{
-			Selection.Selection.Add(bFaces ? FGeoSelectionID::MeshTriangle(ID).Encoded() : FGeoSelectionID::MeshVertex(ID).Encoded());
-		}
-		UPCGDynamicMeshSelectionData* SelectionData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshSelectionData>(Context);
-		SelectionData->Initialize(MeshData, MoveTemp(Selection));
-		return SelectionData;
+			if (Caps.Contains(TriangleID)) { return Cap; }
+			const UE::Geometry::FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
+			double Keys[3];
+			int32 NumKeys = 0;
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				const double Key = Result.VertexPathKeys.IsValidIndex(Triangle[Corner]) ? Result.VertexPathKeys[Triangle[Corner]] : -1.0;
+				if (Key >= 0.0) { Keys[NumKeys++] = Key; }
+			}
+			if (NumKeys == 0 || NumSegments <= 0) { return 0; }
+			if (bClosed)
+			{
+				// Point 0 is also the point count on a closed path, and the closing weld keeps either key. Fold every key
+				// into [0, count), then unwrap a face that straddles point 0 so it lands on the last segment.
+				double Min = TNumericLimits<double>::Max(), Max = TNumericLimits<double>::Lowest();
+				for (int32 Index = 0; Index < NumKeys; ++Index)
+				{
+					if (Keys[Index] >= NumSegments) { Keys[Index] -= NumSegments; }
+					Min = FMath::Min(Min, Keys[Index]);
+					Max = FMath::Max(Max, Keys[Index]);
+				}
+				if (Max - Min > 0.5 * NumSegments)
+				{
+					for (int32 Index = 0; Index < NumKeys; ++Index) { if (Keys[Index] < 0.5 * NumSegments) { Keys[Index] += NumSegments; } }
+				}
+			}
+			double Sum = 0.0;
+			for (int32 Index = 0; Index < NumKeys; ++Index) { Sum += Keys[Index]; }
+			const int32 Segment = FMath::Clamp(FMath::FloorToInt32(Sum / NumKeys), 0, NumSegments - 1);
+			if (bThirdValue && Segment == NumSegments - 1) { return ClosingSegment; }
+			return Segment % 2 == 0 ? EvenSegment : OddSegment;
+		});
 	}
 }
 
@@ -261,8 +294,10 @@ EPCGChangeType UPCGDynMeshExtrudeAlongPathSettings::GetChangeTypeForProperty(FPr
 {
 	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(PropertyChangedEvent);
 	const FName Name = PropertyChangedEvent.GetMemberPropertyName();
-	if (Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, bOutputCaps)
-		|| Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, bOutputSeams))
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, CapsOutput)
+		|| Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, SidesOutput)
+		|| Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, CapRimOutput)
+		|| Name == GET_MEMBER_NAME_CHECKED(UPCGDynMeshExtrudeAlongPathSettings, SeamsOutput))
 	{
 		ChangeType |= EPCGChangeType::Structural;
 	}
@@ -301,6 +336,68 @@ void UPCGDynMeshExtrudeAlongPathSettings::PostLoad()
 	{
 		ApplyLegacyLoadDefaults();
 	}
+	MigrateSelectionPins();
+}
+
+void UPCGDynMeshExtrudeAlongPathSettings::MigrateSelectionPins()
+{
+	// Before the named outputs the Caps and Seams pins carried DynMesh Selection data; the same labels now carry bound
+	// Selectors. Seams was a vertex selection, so it keeps the vertex domain.
+	if (bOutputCaps)
+	{
+		CapsOutput.bEnabled = true;
+		bOutputCaps = false;
+	}
+	if (bOutputSeams)
+	{
+		SeamsOutput.bEnabled = true;
+		SeamsOutput.Domain = EPCGUtilsDynMeshSelectorDomain::Vertices;
+		bOutputSeams = false;
+	}
+}
+
+void UPCGDynMeshExtrudeAlongPathSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
+{
+	using namespace PCGDynMeshExtrudeAlongPathLayerValues;
+	auto Add = [&OutOutputs](FName Id, FName Label, const FText& Tooltip, const FPCGUtilsDynMeshSelectorOutputSettings& Row, FPCGUtilsDynMeshLayerRule Rule)
+	{
+		FPCGUtilsDynMeshSelectorOutputDeclaration& Output = OutOutputs.AddDefaulted_GetRef();
+		Output.Id = Id;
+		Output.PinLabel = Label;
+		Output.Tooltip = Tooltip;
+		Output.Settings = &Row;
+		Output.Rule = MoveTemp(Rule);
+	};
+	Add(TEXT("Caps"), PCGDynMeshExtrudeAlongPathConstants::CapsPin,
+		LOCTEXT("CapsOut", "Bound Selector: the end caps of each mesh. Faces natively. Nothing on a closed path or with Cap Ends off."),
+		CapsOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ Cap }));
+	Add(TEXT("Sides"), PCGDynMeshExtrudeAlongPathConstants::SidesPin,
+		LOCTEXT("SidesOut", "Bound Selector: every swept face that is not a cap. Faces natively."),
+		SidesOutput, FPCGUtilsDynMeshLayerRule().AddFaces({ EvenSegment, OddSegment, ClosingSegment }));
+	Add(TEXT("CapRim"), PCGDynMeshExtrudeAlongPathConstants::CapRimPin,
+		LOCTEXT("CapRimOut", "Bound Selector: the edges where the caps meet the sides. Edges natively; vertices are their ends; faces those either side."),
+		CapRimOutput, FPCGUtilsDynMeshLayerRule().AddInterface({ Cap }, { EvenSegment, OddSegment, ClosingSegment }));
+	Add(TEXT("Seams"), PCGDynMeshExtrudeAlongPathConstants::SeamsPin,
+		LOCTEXT("SeamsOut", "Bound Selector: the rings where two segments meet (a profile sweep's extra rings inside a segment are not seams). Edges natively; vertices are the ring vertices; faces those either side."),
+		SeamsOutput, FPCGUtilsDynMeshLayerRule()
+			.AddInterface({ EvenSegment }, { OddSegment })
+			.AddInterface({ EvenSegment }, { ClosingSegment })
+			.AddInterface({ OddSegment }, { ClosingSegment }));
+}
+
+TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> UPCGDynMeshExtrudeAlongPathSettings::GetEnabledSelectorOutputs() const
+{
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	Declared.RemoveAll([](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output) { return !Output.IsEnabled(); });
+	return Declared;
+}
+
+FName UPCGDynMeshExtrudeAlongPathSettings::GetRegionLayerName() const
+{
+	if (!RegionLayerName.IsNone()) { return RegionLayerName; }
+	const UPCGSettings* Owner = OriginalSettings ? OriginalSettings : this;
+	return FName(*(TEXT("PCGUtils.Regions.") + Owner->GetPathName()));
 }
 
 void UPCGDynMeshExtrudeAlongPathSettings::ApplyLegacyLoadDefaults()
@@ -351,16 +448,9 @@ TArray<FPCGPinProperties> UPCGDynMeshExtrudeAlongPathSettings::OutputPinProperti
 {
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace(PCGPinConstants::DefaultOutputLabel, EPCGDataType::DynamicMesh, true, true);
-	if (bOutputCaps)
-	{
-		Pins.Emplace(PCGDynMeshExtrudeAlongPathConstants::CapsPin, FPCGDataTypeInfoDynamicMeshSelection::AsId(), true, true,
-			LOCTEXT("CapsTooltip", "Face selection of each mesh's end caps, in output order."));
-	}
-	if (bOutputSeams)
-	{
-		Pins.Emplace(PCGDynMeshExtrudeAlongPathConstants::SeamsPin, FPCGDataTypeInfoDynamicMeshSelection::AsId(), true, true,
-			LOCTEXT("SeamsTooltip", "Vertex selection of each mesh's seams between segments, in output order."));
-	}
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
+	GetSelectorOutputs(Declared);
+	PCGUtilsDynMeshRegionLayers::AppendNamedOutputPins(Pins, Declared);
 	return Pins;
 }
 
@@ -487,7 +577,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 				FText::AsNumber(Profile.Num()), FText::FromName(ExtrudeAlongPathStripData(Settings->ProfileClosedAttributeName))));
 			return true;
 		}
-		if (Settings->bCapEnds && !bProfileClosed)
+		if (Settings->bCapEnds && !bProfileClosed && !Settings->bSuppressWarnings)
 		{
 			PCGLog::LogWarningOnGraph(ExtrudeAlongPathMessage(LOCTEXT("OpenProfileCaps",
 				"Cap Ends is on but the profile is open, so the ends are left open.")), Context);
@@ -529,6 +619,10 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 
 	TMap<FSoftObjectPath, TSharedPtr<FExtrudeAlongPathMeshEntry>> MeshCache;
 	const TArray<FPCGTaggedData> PathInputs = Context->InputData.GetInputsByPin(PCGDynMeshExtrudeAlongPathConstants::PathsPin);
+	// Named Selection Outputs read one region layer, written on each mesh only while an output is enabled.
+	const TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> EnabledOutputs = Settings->GetEnabledSelectorOutputs();
+	const FName RegionLayer = Settings->GetRegionLayerName();
+
 	for (int32 PathIndex = 0; PathIndex < PathInputs.Num(); ++PathIndex)
 	{
 		const FPCGTaggedData& Input = PathInputs[PathIndex];
@@ -580,8 +674,18 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 
 		auto FillCommon = [&](PCGUtilsDynMeshPathSweep::FSweepOptions& Options)
 		{
-			Options.Orientation = Settings->Orientation == EPCGUtilsDynMeshExtrudeAlongPathOrientation::PointRotation
-				? PCGUtilsDynMeshPathSweep::EOrientation::PointRotation : PCGUtilsDynMeshPathSweep::EOrientation::FollowPath;
+			switch (Settings->Orientation)
+			{
+			case EPCGUtilsDynMeshExtrudeAlongPathOrientation::PointRotation:
+				Options.Orientation = PCGUtilsDynMeshPathSweep::EOrientation::PointRotation;
+				break;
+			case EPCGUtilsDynMeshExtrudeAlongPathOrientation::MinimumTwist:
+				Options.Orientation = PCGUtilsDynMeshPathSweep::EOrientation::MinimumTwist;
+				break;
+			default:
+				Options.Orientation = PCGUtilsDynMeshPathSweep::EOrientation::FollowPath;
+				break;
+			}
 			Options.bUseTangents = Settings->bUseTangents;
 			Options.bUsePointScale = Settings->bUsePointScale;
 			Options.bFitToSize = Settings->Sizing == EPCGUtilsDynMeshExtrudeAlongPathSizing::FitToSize;
@@ -686,7 +790,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 				continue;
 			}
 			bBuilt = PCGUtilsDynMeshPathSweep::BuildMeshSweep(Path, [&Sources](int32 Segment) { return Sources[Segment]; }, Options, Mesh, Result, Error);
-			if (bBuilt && Result.MismatchedSeams > 0)
+			if (bBuilt && Result.MismatchedSeams > 0 && !Settings->bSuppressWarnings)
 			{
 				PCGLog::LogWarningOnGraph(ExtrudeAlongPathMessage(FText::Format(LOCTEXT("SeamMismatch",
 					"path {0}: the back of segment {1} has {2} vertex positions and the front of segment {3} has {4}, so they "
@@ -702,7 +806,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 			ExtrudeAlongPathError(Context, FText::Format(LOCTEXT("SweepFailed", "Paths input {0}: {1}."), FText::AsNumber(PathIndex), Error));
 			continue;
 		}
-		if (Result.ClampedCorners > 0)
+		if (Result.ClampedCorners > 0 && !Settings->bSuppressWarnings)
 		{
 			// Warn, not refuse: the mesh is built, only thinner at those corners.
 			PCGLog::LogWarningOnGraph(ExtrudeAlongPathMessage(FText::Format(LOCTEXT("MitreClamped",
@@ -733,6 +837,11 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 			}
 		}
 
+		if (!EnabledOutputs.IsEmpty())
+		{
+			ExtrudeAlongPathStampRegions(Mesh, RegionLayer, Result, Path.NumSegments(), Path.bClosed);
+		}
+
 		// ── Output ────────────────────────────────────────────────────────────
 		UPCGDynamicMeshData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshData>(Context);
 		OutputData->Initialize(MoveTemp(Mesh), Materials);
@@ -752,20 +861,16 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = OutputData;
 		Output.Pin = PCGPinConstants::DefaultOutputLabel;
-
-		if (Settings->bOutputCaps)
-		{
-			FPCGTaggedData& Caps = Context->OutputData.TaggedData.Emplace_GetRef(Input);
-			Caps.Data = ExtrudeAlongPathMakeSelection(Context, OutputData, Result.CapTriangles, /*bFaces=*/true);
-			Caps.Pin = PCGDynMeshExtrudeAlongPathConstants::CapsPin;
-		}
-		if (Settings->bOutputSeams)
-		{
-			FPCGTaggedData& Seams = Context->OutputData.TaggedData.Emplace_GetRef(Input);
-			Seams.Data = ExtrudeAlongPathMakeSelection(Context, OutputData, Result.SeamVertices, /*bFaces=*/false);
-			Seams.Pin = PCGDynMeshExtrudeAlongPathConstants::SeamsPin;
-		}
 	}
+
+	// Named Selection Outputs: bound Selectors reading the region layer stamped on every mesh above.
+	FString SourceNode;
+#if WITH_EDITOR
+	SourceNode = Settings->GetDefaultNodeTitle().ToString();
+#else
+	SourceNode = Settings->GetClass()->GetName();
+#endif
+	PCGUtilsDynMeshRegionLayers::EmitNamedOutputs(Context, EnabledOutputs, RegionLayer, SourceNode);
 
 	return true;
 }

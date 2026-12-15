@@ -176,7 +176,7 @@ public:
 	/**
 	 * Builder inputs only: the space the points were read from the Builder in, which is DynMesh | To Points' Builder
 	 * Space. The points describe the Builder as authored there (after Convert To Local Space, exactly as on a mesh), and
-	 * are carried to wherever the realisation puts the Builder: unchanged for Realize Builders No Seeds in the same Space,
+	 * are carried to wherever the realisation puts the Builder: unchanged for Copy Builders No Seeds in the same Space,
 	 * moved with the Builder in the other Space, and moved to each seed in Seed Points mode (with the seed's
 	 * scale). A seed whose fitting reshapes the chain before this node (Scale To Fit, Padding, Orientation, Justification
 	 * against the seed bounds, a Refit) is refused with an error naming the vertex, because points read from the

@@ -13,7 +13,10 @@
 
 UImagePathComponent::UImagePathComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+#if WITH_EDITORONLY_DATA
+	// Traced contours have many points; the lines read better without dots. The image corners keep theirs.
+	bDrawPoints = false;
+#endif
 }
 
 uint32 UImagePathComponent::ComputeTraceKey() const
@@ -166,31 +169,18 @@ TArray<FPCGPathPoint> UImagePathComponent::GetPCGPathPoints_Implementation(bool&
 	return GetPCGPathPointsAt_Implementation(0, bIsLocalSpace, bIsLinearPath, bIsClosedLoop, bIsHole);
 }
 
-bool UImagePathComponent::GetPCGActorBoundingBox_Implementation(AActor* Actor, FBox& OutBounds) const
+void UImagePathComponent::GetPathVisualization(TArray<FPCGPathVisualization>& OutPolylines) const
 {
-	OutBounds.Init();
-	if (!IsValid(Actor) || CachedImageSize.X <= 0)
+	Super::GetPathVisualization(OutPolylines);
+	if (CachedImageSize.X <= 0 || CachedImageSize.Y <= 0)
 	{
-		return false;
+		return;
 	}
-	const FTransform ComponentTransform = GetComponentTransform();
-	const FTransform ActorTransform = Actor->GetActorTransform();
-	for (const FVector& Corner : GetLocalImageCorners())
-	{
-		OutBounds += ActorTransform.InverseTransformPosition(ComponentTransform.TransformPosition(Corner));
-	}
-	OutBounds = OutBounds.ExpandBy(1.0f);
-	return OutBounds.IsValid != 0;
-}
-
-void UImagePathComponent::RefreshPCG()
-{
-#if WITH_EDITORONLY_DATA
-	if (bAllowRegeneratePCGOnEdits)
-	{
-		UPCGUtilsHelpers::TryRefreshPCGGeneration(this, true);
-	}
-#endif
+	FPCGPathVisualization& Frame = OutPolylines.AddDefaulted_GetRef();
+	Frame.Points.Append(GetLocalImageCorners());
+	Frame.bClosed = true;
+	Frame.Role = EPCGPathVisualizationRole::Frame;
+	Frame.bAlwaysDrawPoints = true;
 }
 
 void UImagePathComponent::OnRegister()
@@ -238,7 +228,6 @@ void UImagePathComponent::OnObjectPropertyChanged(UObject* Object, FPropertyChan
 
 void UImagePathComponent::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
 {
-	Super::PostEditChangeProperty(PropertyChangedEvent);
 	const FName Member = PropertyChangedEvent.GetMemberPropertyName();
 	if (Member == GET_MEMBER_NAME_CHECKED(UImagePathComponent, Texture)
 		|| Member == GET_MEMBER_NAME_CHECKED(UImagePathComponent, Sampling)
@@ -247,17 +236,10 @@ void UImagePathComponent::PostEditChangeProperty(FPropertyChangedEvent& Property
 		// Still key-checked: re-entering the same value, or editing an algorithm that is not selected, reuses the trace.
 		RebuildPaths(false);
 	}
-	RefreshPCG();
+	// Retrace first, so the regeneration the base runs reads the new paths.
+	Super::PostEditChangeProperty(PropertyChangedEvent);
 }
 
-void UImagePathComponent::PostEditComponentMove(bool bFinished)
-{
-	Super::PostEditComponentMove(bFinished);
-	if (bFinished)
-	{
-		RefreshPCG();
-	}
-}
 #endif
 
 #undef LOCTEXT_NAMESPACE

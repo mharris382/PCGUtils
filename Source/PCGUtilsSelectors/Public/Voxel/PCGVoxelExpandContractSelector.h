@@ -112,7 +112,7 @@ public:
 	 * Percent of them, picked at random, change. Each iteration picks again from what it can reach. Off: every step
 	 * changes every cell it reaches.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ScriptName="EnableRandom", PCG_Overridable, InlineEditConditionToggle))
 	bool bRandom = false;
 
 	/** How many of the cells each step would change actually change, and the seed that picks them. */

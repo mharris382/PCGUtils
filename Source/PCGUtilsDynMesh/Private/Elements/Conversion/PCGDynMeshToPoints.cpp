@@ -116,7 +116,7 @@ bool FPCGDynMeshToPointsElement::ExecuteInternal(FPCGContext* InContext) const
 	for (const FPCGTaggedData& Input : MeshInputs)
 	{
 		const UPCGDynamicMeshData* InMeshData = Cast<const UPCGDynamicMeshData>(Input.Data);
-		// A Builder is realised here exactly as Realize Builders (No Seeds) realises it alone: the same build context, and
+		// A Builder is realised here exactly as Copy Builders (No Seeds) realises it alone: the same build context, and
 		// the realised mesh used as built, so the vertex IDs, order and attributes below are the ones that node emits.
 		FPCGUtilsDynMeshBuildResult BuilderResult;
 		if (const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<const UPCGUtilsDynMeshBuilderFactoryData>(Input.Data))

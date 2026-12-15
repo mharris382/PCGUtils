@@ -79,7 +79,7 @@ void FPCGUtilsGeometryCollectionModule::RegisterConversions()
 		Register(MoveTemp(Conversion));
 	}
 	// A Builder realised to a DynMesh. Never a direct hook (DynMesh pins are the engine's type); it is the first half of
-	// the Builder -> GC chain: Realize Builders (No Seeds), then GC | From DynMesh.
+	// the Builder -> GC chain: Copy Builders (No Seeds), then GC | From DynMesh.
 	{
 		FPCGUtilsConversion Conversion;
 		Conversion.FromType = FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId();
@@ -92,7 +92,7 @@ void FPCGUtilsGeometryCollectionModule::RegisterConversions()
 			Realize->Mode = EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds;
 			return true;
 		};
-		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with Realize Builders");
+		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with Copy Builders");
 		Register(MoveTemp(Conversion));
 	}
 }

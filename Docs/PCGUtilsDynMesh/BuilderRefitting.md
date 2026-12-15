@@ -6,7 +6,7 @@ A node saved with one of the removed settings keeps applying the saved value, so
 
 ## Builder | Refit
 
-Connect one recipe to **Builder**. Refit changes how the completed result, fitted as one object, sits in its target, but only for the fitting settings ticked on the Refit. Every other setting keeps what the source built. Internal primitive settings are always retained. This lets one Refit subgraph do one thing (for example "align to the floor") to any Builder.
+Connect one or more recipes to **Builder**. Several give one Refit each, in order, each keeping its own tags; **Target** then holds one Builder (used for all of them) or the same number (paired in order), and any other count is an error. To fit several Builders as one object, merge them with DynMesh | Merge first. Refit changes how the completed result, fitted as one object, sits in its target, but only for the fitting settings ticked on the Refit. Every other setting keeps what the source built. Internal primitive settings are always retained. This lets one Refit subgraph do one thing (for example "align to the floor") to any Builder.
 
 ### Target
 

@@ -110,7 +110,7 @@ void FPCGGetShapePathElement::ProcessActor(
 			}
 			UPCGSplineData* SourceSpline = FPCGUtilsComponentPathHelpers::MakeSpline(
 				Context, PathPoints, /*bIsLocalSpace=*/true, CompTransform, /*bIsLinearPath=*/true, Comp->IsClosedLoop());
-			for (const UPCGSplineData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Comp, SourceSpline))
+			for (const UPCGSplineData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Comp, SourceSpline, !GetSettings->ComponentSettings.bSuppressWarnings))
 			{
 				FShapeOutput& Output = Outputs.AddDefaulted_GetRef();
 				for (const FPCGPathPoint& Point : FPCGUtilsComponentPathHelpers::SplineToPathPoints(Result))

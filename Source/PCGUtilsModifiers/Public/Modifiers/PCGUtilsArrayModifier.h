@@ -61,7 +61,7 @@ public:
 	bool bUseRelativeOffset = true;
 
 	/** Step as a factor of the input's bounds size, per axis. (1, 0, 0) places copies end to end along X. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(EditCondition="bUseRelativeOffset && Mode != EPCGUtilsArrayMode::Circle"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(EditCondition="bUseRelativeOffset"))
 	FVector RelativeOffset = FVector(1.0, 0.0, 0.0);
 
 	/** Add a fixed step, whatever the input's size. */
@@ -69,7 +69,7 @@ public:
 	bool bUseConstantOffset = false;
 
 	/** Fixed step in component space. In Line mode, the scene gizmo's move edits this. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(EditCondition="bUseConstantOffset && Mode != EPCGUtilsArrayMode::Circle", Units="cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(EditCondition="bUseConstantOffset", Units="cm"))
 	FVector ConstantOffset = FVector::ZeroVector;
 
 	/** Translation of the step transform (Blender's offset object location). Transform mode only. */
@@ -123,6 +123,15 @@ public:
 	FName CopyIndexAttributeName = TEXT("ArrayIndex");
 
 	//~ UPCGUtilsComponentModifier
+#if WITH_EDITOR
+	/**
+	 * Relative Offset and Constant Offset are off in Circle mode, which has no step. This is here, not in their
+	 * EditCondition: the tick box beside each (InlineEditConditionToggle) is only drawn for a condition that is one
+	 * bool, and without it Constant Offset could never be turned on.
+	 */
+	virtual bool CanEditChange(const FProperty* InProperty) const override;
+#endif
+
 	virtual EPCGUtilsModifierTarget GetSupportedTargets() const override { return EPCGUtilsModifierTarget::Marker | EPCGUtilsModifierTarget::Path | EPCGUtilsModifierTarget::Mesh; }
 	virtual void ModifyPoints(const FPCGUtilsModifierContext& Context, const UPCGBasePointData* In, TArray<UPCGBasePointData*>& Out) const override;
 	virtual void ModifyPath(const FPCGUtilsModifierContext& Context, const UPCGSplineData* In, TArray<UPCGSplineData*>& Out) const override;

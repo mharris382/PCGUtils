@@ -22,14 +22,25 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 	FPCGContext* InContext,
 	FPCGUtilsGeometryCollectionMutationResult& OutMutation) const
 {
+	return FractureWithSites(InOutCollection, InTargetBones, Sites, LOCTEXT("VoronoiName", "Voronoi Fracture"), InContext, OutMutation);
+}
+
+bool UPCGVoronoiFractureFactoryData::FractureWithSites(
+	FGeometryCollection& InOutCollection,
+	const FDataflowTransformSelection& InTargetBones,
+	const TArray<FVector>& InSites,
+	const FText& OperationName,
+	FPCGContext* InContext,
+	FPCGUtilsGeometryCollectionMutationResult& OutMutation) const
+{
 	// Everything below is checked before calling the backend, because FFractureEngineFracturing::VoronoiFracture
 	// reports every one of these failures the same way - a bare INDEX_NONE - and the caller cannot tell them
 	// apart afterwards.
 
 	if (!InTargetBones.AnySelected())
 	{
-		PCGLog::LogErrorOnGraph(
-			LOCTEXT("NoTargets", "Voronoi Fracture was given no target bones."), InContext);
+		PCGLog::LogErrorOnGraph(FText::Format(
+			LOCTEXT("NoTargets", "{0} was given no target bones."), OperationName), InContext);
 		return false;
 	}
 
@@ -38,25 +49,25 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("MalformedCollection",
-				"Voronoi Fracture received a Geometry Collection missing the attribute(s) it requires: {0}. "
+				"{0} received a Geometry Collection missing the attribute(s) it requires: {1}. "
 				"This is a bug in whichever node produced the collection, not a setting you can change."),
-			FText::FromString(FString::Join(MissingAttributes, TEXT(", ")))), InContext);
+			OperationName, FText::FromString(FString::Join(MissingAttributes, TEXT(", ")))), InContext);
 		return false;
 	}
 
 	// A Voronoi diagram of one site has no dividing planes at all, so there is literally nothing to cut with.
-	if (Sites.Num() < 2)
+	if (InSites.Num() < 2)
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("TooFewSites",
-				"Voronoi Fracture needs at least 2 sites to define a cut, but received {0}. Each site becomes "
+				"{0} needs at least 2 sites to define a cut, but received {1}. Each site becomes "
 				"one fracture piece, so scatter a point per piece you want."),
-			FText::AsNumber(Sites.Num())), InContext);
+			OperationName, FText::AsNumber(InSites.Num())), InContext);
 		return false;
 	}
 
 	const FBox CollectionBounds = PCGUtilsGeometryCollectionHelpers::ComputeCollectionBounds(InOutCollection);
-	const FBox SiteBounds(Sites);
+	const FBox SiteBounds(InSites);
 
 	// Sites are cell centres: a cell only splits geometry if some geometry is nearer to it than to any other
 	// site. Sites entirely off to one side leave every triangle in a single cell and cut nothing - which the
@@ -64,7 +75,7 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 	int32 NumSitesInsideBounds = 0;
 	if (CollectionBounds.IsValid)
 	{
-		for (const FVector& Site : Sites)
+		for (const FVector& Site : InSites)
 		{
 			NumSitesInsideBounds += CollectionBounds.IsInsideOrOn(Site) ? 1 : 0;
 		}
@@ -77,7 +88,7 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 		int32 NumSitesInsideUnderOtherSpace = 0;
 		if (!SiteSpaceTransform.Equals(FTransform::Identity))
 		{
-			for (const FVector& Site : Sites)
+			for (const FVector& Site : InSites)
 			{
 				// Undo what we applied and apply the opposite.
 				const FVector Original = bSitesWereTreatedAsWorldSpace
@@ -92,26 +103,26 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
 				LOCTEXT("SitesInWrongSpace",
-					"Voronoi Fracture: the sites are in the wrong coordinate space. Only {0} of {1} land on the "
-					"geometry as interpreted, but {2} would if Sites Are World Space were {3}. Turn it {3} on "
+					"{4}: the sites are in the wrong coordinate space. Only {0} of {1} land on the "
+					"geometry as interpreted, but {2} would if {5} were {3}. Turn it {3} on "
 					"this node."),
-				FText::AsNumber(NumSitesInsideBounds), FText::AsNumber(Sites.Num()),
+				FText::AsNumber(NumSitesInsideBounds), FText::AsNumber(InSites.Num()),
 				FText::AsNumber(NumSitesInsideUnderOtherSpace),
 				bSitesWereTreatedAsWorldSpace
-					? LOCTEXT("SpaceOff", "off") : LOCTEXT("SpaceOn", "on")), InContext);
+					? LOCTEXT("SpaceOff", "off") : LOCTEXT("SpaceOn", "on"), OperationName, GetWorldSpaceSettingName()), InContext);
 			return false;
 		}
 
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("SitesOutsideGeometry",
-				"Voronoi Fracture found only {0} of {1} site(s) inside the geometry, so there is nothing to "
+				"{6} found only {0} of {1} site(s) inside the geometry, so there is nothing to "
 				"cut. Geometry occupies {2} to {3}; the sites span {4} to {5}. Scatter the sites through the "
 				"volume of the mesh you are fracturing."),
-			FText::AsNumber(NumSitesInsideBounds), FText::AsNumber(Sites.Num()),
+			FText::AsNumber(NumSitesInsideBounds), FText::AsNumber(InSites.Num()),
 			FText::FromString(CollectionBounds.Min.ToCompactString()),
 			FText::FromString(CollectionBounds.Max.ToCompactString()),
 			FText::FromString(SiteBounds.Min.ToCompactString()),
-			FText::FromString(SiteBounds.Max.ToCompactString())), InContext);
+			FText::FromString(SiteBounds.Max.ToCompactString()), OperationName), InContext);
 		return false;
 	}
 
@@ -127,7 +138,7 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 	const int32 ResultGeometryIndex = FFractureEngineFracturing::VoronoiFracture(
 		InOutCollection,
 		InTargetBones,
-		Sites,
+		InSites,
 		FTransform::Identity,
 		RandomSeed,
 		ChanceToFracture,
@@ -151,14 +162,14 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 		// listing possibilities.
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("CutProducedNothing",
-				"Voronoi Fracture cut nothing: {0} site(s) ({1} inside the geometry) across {2} target bone(s) "
+				"{6} cut nothing: {0} site(s) ({1} inside the geometry) across {2} target bone(s) "
 				"produced no new pieces. Geometry occupies {3} to {4}. Sites clustered very close together, or "
 				"a Grout of {5} large enough to consume every piece, will both do this."),
-			FText::AsNumber(Sites.Num()), FText::AsNumber(NumSitesInsideBounds),
+			FText::AsNumber(InSites.Num()), FText::AsNumber(NumSitesInsideBounds),
 			FText::AsNumber(InTargetBones.NumSelected()),
 			FText::FromString(CollectionBounds.Min.ToCompactString()),
 			FText::FromString(CollectionBounds.Max.ToCompactString()),
-			FText::AsNumber(Grout)), InContext);
+			FText::AsNumber(Grout), OperationName), InContext);
 		return false;
 	}
 
@@ -172,15 +183,20 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 
 	if (BonesAfter == BonesBefore)
 	{
-		PCGLog::LogWarningOnGraph(LOCTEXT("NoGeometryChange",
-			"Voronoi Fracture produced no new pieces. Check that the sites actually fall inside the geometry "
-			"and that Chance To Fracture is not filtering every target."), InContext);
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("NoGeometryChange",
+			"{0} produced no new pieces. Check that the sites actually fall inside the geometry "
+			"and that Chance To Fracture is not filtering every target."), OperationName), InContext);
 	}
 
 	UE_LOG(LogPCGUtilsFracture, Verbose,
-		TEXT("Voronoi Fracture: %d site(s) (%d inside geometry), bones %d -> %d"),
-		Sites.Num(), NumSitesInsideBounds, BonesBefore, BonesAfter);
+		TEXT("%s: %d site(s) (%d inside geometry), bones %d -> %d"),
+		*OperationName.ToString(), InSites.Num(), NumSitesInsideBounds, BonesBefore, BonesAfter);
 	return true;
+}
+
+FText UPCGVoronoiFractureFactoryData::GetWorldSpaceSettingName() const
+{
+	return LOCTEXT("SitesAreWorldSpace", "Sites Are World Space");
 }
 
 FString UPCGVoronoiFractureFactoryData::GetOperationDescription() const

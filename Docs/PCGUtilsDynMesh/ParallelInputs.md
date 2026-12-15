@@ -88,7 +88,7 @@ Notes:
 | Executor | What runs per input | Notes |
 |---|---|---|
 | Boolean (operand base) | One A×B pair, or one sequential fold | The fold over operands stays serial inside one output. Outputs are independent. |
-| Realize Builders | Every Builder for every seed | Probably the biggest win: one seed runs a whole deferred chain. `Build` per (seed, Builder) is independent. Appending, material-offset assignment and emitting are order-dependent and stay serial. Parallel only if no node in the chain opts out or has Disable Parallel set. |
+| Copy Builders | Every Builder for every seed | Probably the biggest win: one seed runs a whole deferred chain. `Build` per (seed, Builder) is independent. Appending, material-offset assignment and emitting are order-dependent and stay serial. Parallel only if no node in the chain opts out or has Disable Parallel set. |
 | Separate Islands | Island search plus one submesh per island | Heavier since the Intersecting mode (self-intersection tree). |
 | Separate Selection | Splitting per input | |
 | Selection source base (6 nodes: Mesh Occlusion, Self Occlusion, Edge Direction, Sharp Edge Filter, Select Triangles, Selection From Spline) | Evaluating the factory per input | Occlusion is raycast-heavy. The Distance, Bounds and Inside Mesh factories read the actor transform, so they need the prefetch too. |
@@ -189,10 +189,10 @@ variable, the input-count gate and the ordering. The caller passes `bAllowParall
 the process base and the own-loop executors share one implementation. Executors with their own settings class
 get the same **Disable Parallel** advanced setting and `SupportsParallelInputs()` opt-out, in a small shared
 settings mixin or by copying the two members. The rule is the same everywhere: a user can always force serial
-on one node. Then convert the 12 executors in the table, most valuable first: Realize Builders, Boolean, Separate
+on one node. Then convert the 12 executors in the table, most valuable first: Copy Builders, Boolean, Separate
 Islands, the Selection source base, From Static Mesh, then the rest.
 
-**Realize Builders.**
+**Copy Builders.**
 - Add `SupportsParallelBuild()` to Builder factories. It is true only when every node in the chain allows parallel (no opt-out, Disable Parallel off,
   operation opt-out allows it), so one serial node in a chain keeps that chain serial.
 - The body produces one build result per (seed, Builder).
@@ -258,7 +258,7 @@ All tests run in the scratch host (`C:\PCGUtilsShadow`, DebugGame, non-unity).
 - **A timing test that logs numbers only and never fails:**
   - Decimate Collapse 0.5 on 16 spheres of 20k triangles;
   - Separate Islands Intersecting on 8 banana-tree meshes;
-  - Realize Builders with 64 seeds.
+  - Copy Builders with 64 seeds.
 
   Record the serial and parallel times here.
 

@@ -494,6 +494,17 @@ give-back rule strict: the triangles must be the ones handed out, so a piece can
 changed triangles (Bevel) is the next step and needs the piece's geometry replaced, not this path loosened.
 `Docs/PCGUtilsDynMesh/PieceInputs.md` is the user-facing description.
 
+### Seams are one graph with two writers
+
+`PCGUtilsGeometryCollectionSeams` (FunctionLibraries) finds the exterior/interior seam edges of the chosen pieces and
+returns one graph; `GC | Seams To Paths` and `GC | Seams To Cluster` only write it out. Keep any new seam filter or
+attribute in the library so the two nodes cannot disagree. It reads the collection's own face arrays, not the piece
+view, and welds each piece's corners by position itself, because the seam is exactly where the unwelded view has no
+shared vertex. An edge is a seam when it has an exterior and an interior face, or has one exterior face and both
+ends touch interior faces (a rim whose two sides are triangulated differently). Merging across pieces is opt-in and
+records every owner; never collapse owners to one bone. Path splitting uses `PCGUtilsAdjacencyOps::SplitIntoChains`
+and the cluster goes through the shared writer in `PCGUtilsClusterInterop`.
+
 ## PolyGroup layers are the bridge back to DynMesh
 
 `GC To DynMesh` writes two named PolyGroup layers, and both matter:
@@ -566,7 +577,7 @@ has the full rule and the search-text mechanics; `PCGUtils.Palette.SearchContrac
 
 **Fracture factories are the one exception to the `GC | ` prefix.** The operations that plug into `GC | Fracture`'s
 `Fracture` pin - `Fracture | Uniform Voronoi`, `Fracture | Voronoi From Points`, `Fracture | Planar`,
-`Fracture | Slice`, `Fracture | Brick`, `Fracture | Mesh`, `Fracture | Path` - use `Fracture | [TYPE]` instead, grouping the whole cutter family
+`Fracture | Slice`, `Fracture | Brick`, `Fracture | Mesh`, `Fracture | Path`, `Fracture | Radial` - use `Fracture | [TYPE]` instead, grouping the whole cutter family
 together since fracture behavior is implicitly GC-related. `GC | Fracture` itself is the executor, not a
 factory, and keeps the `GC | ` prefix. A factory's title carries no `GC`/`Geometry Collection` text, but its
 `UCLASS(meta=(Keywords=...))` still does, which is what keeps a "GC" search returning the whole module -

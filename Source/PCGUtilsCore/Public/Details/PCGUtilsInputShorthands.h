@@ -14,6 +14,7 @@
 
 class UPCGData;
 class UStaticMesh;
+class UMaterialInterface;
 struct FPropertyTag;
 struct FPCGSettingsOverridableParam;
 
@@ -294,4 +295,25 @@ struct PCGUTILSCORE_API FPCGUtilsInputShorthandStaticMesh : public FPCGUtilsInpu
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	TSoftObjectPtr<UStaticMesh> Constant;
+};
+
+/**
+ * A material asset: the constant is an asset picker, @Data mode reads a Soft Object Path or String attribute.
+ * TryReadDataValue returns the material's path and never loads it; the owning node decides whether it needs the
+ * loaded material (see Select | By Material).
+ */
+USTRUCT(BlueprintType)
+struct PCGUTILSCORE_API FPCGUtilsInputShorthandMaterial : public FPCGUtilsInputShorthandBase
+{
+	GENERATED_BODY()
+
+	FPCGUtilsInputShorthandMaterial() { InitAttribute(NAME_None); }
+	explicit FPCGUtilsInputShorthandMaterial(FName InDefaultAttribute) { InitAttribute(InDefaultAttribute); }
+
+	/** Constant mode gives the Constant's path (null when unset); @Data mode reads the attribute strictly. */
+	bool TryReadDataValue(const UPCGData* InData, FSoftObjectPath& OutValue, FText& OutError,
+		const FText& SettingLabel = FText::GetEmpty(), int32 InputIndex = INDEX_NONE) const;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	TSoftObjectPtr<UMaterialInterface> Constant;
 };

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
 
@@ -24,7 +25,7 @@ namespace PCGUtilsDynMeshBuilderFactoryConstants
 }
 
 /**
- * Where a Builder realised with no seed point lands (DynMesh | Realize Builders in No Seeds mode, DynMesh | To Points and
+ * Where a Builder realised with no seed point lands (DynMesh | Copy Builders in No Seeds mode, DynMesh | To Points and
  * DynMesh | Apply Points By Vertex ID on a Builder). The words are the plugin's usual World / Actor Local pair.
  *
  * The result is DynMesh data, so its vertices are always in the PCG target actor's local frame (the module default);
@@ -52,6 +53,8 @@ struct FPCGUtilsDynMeshBuilderFactoryDataTypeInfo : public FPCGUtilsDynMeshFacto
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGUTILSDYNMESH_API);
+	/** DynMesh data dropped on a Builder pin gets Builder | From DynMesh inserted (PCGUtilsConversions). */
+	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGUTILSDYNMESH_API);
 };
 
 /**

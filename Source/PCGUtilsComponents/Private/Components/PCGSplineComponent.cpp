@@ -22,6 +22,9 @@ void UPCGSplineComponent::PostLoad()
 		PathData.PathColor = PathColor;
 		bPathDataMigrated = true;
 	}
+#if WITH_EDITOR
+	SyncEditorVisualsWithPathData();
+#endif
 }
 
 void UPCGSplineComponent::OnComponentCreated()
@@ -116,6 +119,7 @@ void UPCGSplineComponent::PostEditChangeProperty(FPropertyChangedEvent& Property
 		EditorSelectedSplineSegmentColor = SelectedColor;
 		EditorTangentColor = TangentColor;
 	}
+	SyncEditorVisualsWithPathData();
 #endif
 
 	if (bRegeneratePCGOnSplineEdits)
@@ -127,6 +131,39 @@ void UPCGSplineComponent::PostEditChangeProperty(FPropertyChangedEvent& Property
 void UPCGSplineComponent::PostEditComponentMove(bool bFinished)
 {
 	Super::PostEditComponentMove(bFinished);
+}
+
+bool UPCGSplineComponent::CanEditChange(const FProperty* InProperty) const
+{
+	if (!Super::CanEditChange(InProperty))
+	{
+		return false;
+	}
+	// Each switch does nothing while its Path Data toggle is off, so it is greyed out then.
+	const FName Name = InProperty ? InProperty->GetFName() : NAME_None;
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGSplineComponent, bEditorSplineColorsMatchPathColor))
+	{
+		return PathData.bSetPathColor;
+	}
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGSplineComponent, bScaleVisualizationFromPathWidth))
+	{
+		return PathData.bHasPathWidth;
+	}
+	return true;
+}
+
+void UPCGSplineComponent::SyncEditorVisualsWithPathData()
+{
+	if (bEditorSplineColorsMatchPathColor && PathData.bSetPathColor)
+	{
+		EditorUnselectedSplineSegmentColor = PathData.PathColor;
+	}
+	if (bScaleVisualizationFromPathWidth && PathData.bHasPathWidth)
+	{
+		bShouldVisualizeScale = true;
+		// The spline visualizer draws Scale Visualization Width on each side, so half the path's width.
+		ScaleVisualizationWidth = PathData.PathWidth * 0.5f;
+	}
 }
 
 #endif

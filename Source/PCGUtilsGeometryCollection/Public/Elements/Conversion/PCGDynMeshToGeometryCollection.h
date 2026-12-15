@@ -69,7 +69,7 @@ public:
 	 * shells; prefer feeding separate DynMeshes when you already have them apart. Shown as the checkbox on the
 	 * Split Islands row; the row's options say what counts as connected.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ScriptName="EnableSplitIslands", PCG_Overridable, InlineEditConditionToggle))
 	bool bSplitIslands = false;
 
 	/** How islands are found when Split Islands is on (the row's checkbox). */

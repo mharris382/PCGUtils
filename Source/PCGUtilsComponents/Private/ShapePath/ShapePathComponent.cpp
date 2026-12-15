@@ -59,31 +59,6 @@ TArray<FPCGPathPoint> UShapePathComponent::GetPCGPathPoints_Implementation(
 	return Result;
 }
 
-bool UShapePathComponent::GetPCGActorBoundingBox_Implementation(AActor* Actor, FBox& OutBounds) const
-{
-	OutBounds.Init();
-	if (!IsValid(Actor))
-	{
-		return false;
-	}
-
-	UShapePathComponent* MutableThis = const_cast<UShapePathComponent*>(this);
-	const TArray<FVector>& LocalPoints = MutableThis->GetGeneratedPathPoints();
-	const FTransform ComponentTransform = GetComponentTransform();
-	const FTransform ActorTransform = Actor->GetActorTransform();
-	for (const FVector& LocalPoint : LocalPoints)
-	{
-		const FVector WorldPoint = ComponentTransform.TransformPosition(LocalPoint);
-		OutBounds += ActorTransform.InverseTransformPosition(WorldPoint);
-	}
-
-	if (OutBounds.IsValid)
-	{
-		OutBounds = OutBounds.ExpandBy(1.0f);
-	}
-	return OutBounds.IsValid != 0;
-}
-
 FVector UShapePathComponent::GetPathPoint(int32 PointIndex) const
 {
 	if (!CachedPoints.IsValidIndex(PointIndex))
@@ -94,35 +69,10 @@ FVector UShapePathComponent::GetPathPoint(int32 PointIndex) const
 }
 
 #if WITH_EDITOR
-void UShapePathComponent::PostEditChangeChainProperty(FPropertyChangedChainEvent& PropertyChangedEvent)
-{
-	Super::PostEditChangeChainProperty(PropertyChangedEvent);
-	RebuildPoints();
-	MarkRenderStateDirty();
-	if (bAllowRegeneratePCGOnEdits)
-	{
-		UPCGUtilsHelpers::TryRefreshPCGGeneration(this, true);
-	}
-}
-
-void UShapePathComponent::PostEditComponentMove(bool bFinished)
-{
-	Super::PostEditComponentMove(bFinished);
-	if (bFinished)
-	{
-		if (bAllowRegeneratePCGOnEdits)
-		{
-			UPCGUtilsHelpers::TryRefreshPCGGeneration(this, true);
-		}
-	}
-}
-
 void UShapePathComponent::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
 {
+	// Generator edits arrive here too (the chain event forwards to this one); the base regenerates PCG.
+	RebuildPoints();
 	Super::PostEditChangeProperty(PropertyChangedEvent);
-	if (bAllowRegeneratePCGOnEdits)
-	{
-		UPCGUtilsHelpers::TryRefreshPCGGeneration(this, true);
-	}
 }
 #endif

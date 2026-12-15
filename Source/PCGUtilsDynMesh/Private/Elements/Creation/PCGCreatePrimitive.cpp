@@ -103,7 +103,7 @@ UPCGCreatePrimitiveSettings::UPCGCreatePrimitiveSettings(const FObjectInitialize
 	: Super(ObjectInitializer)
 {
 	Primitive = CreateDefaultSubobject<UPCGCreatePrimitiveBoxSettings>(TEXT("DefaultPrimitive"));
-	// Superseded by DynMesh|Realize Builders (Builder mode) and kept only so existing graphs keep working.
+	// Superseded by DynMesh|Copy Builders (Builder mode) and kept only so existing graphs keep working.
 #if WITH_EDITORONLY_DATA
 	bExposeToLibrary = false;
 #endif
@@ -118,10 +118,10 @@ FText UPCGCreatePrimitiveSettings::GetDefaultNodeTitle() const
 FText UPCGCreatePrimitiveSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("NodeTooltip",
-		"DEPRECATED - use DynMesh|Realize Builders with Builder nodes instead. Generates a Geometry Script "
+		"DEPRECATED - use DynMesh|Copy Builders with Builder nodes instead. Generates a Geometry Script "
 		"primitive as Dynamic Mesh data. In legacy mode, one copy of the inline primitive is appended per "
 		"point on the Seeds pin. In Builder mode (bUseLegacyMode disabled), the primitives come from Builder "
-		"nodes on the Builders pin instead - which is exactly what DynMesh|Realize Builders now does, "
+		"nodes on the Builders pin instead - which is exactly what DynMesh|Copy Builders now does, "
 		"discoverably.");
 }
 
@@ -284,7 +284,7 @@ bool FPCGCreatePrimitiveElement::ExecuteLegacy(FPCGContext* Context, const UPCGC
 
 bool FPCGCreatePrimitiveElement::ExecuteBuilder(FPCGContext* Context, const UPCGCreatePrimitiveSettings* Settings) const
 {
-	// One implementation, shared with DynMesh|Realize Builders, so the deprecated path cannot drift from it.
+	// One implementation, shared with DynMesh|Copy Builders, so the deprecated path cannot drift from it.
 	return PCGUtilsDynMeshBuilderRealization::Realize(
 		Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
 		LOCTEXT("LegacyNodeName", "Create Primitive"));

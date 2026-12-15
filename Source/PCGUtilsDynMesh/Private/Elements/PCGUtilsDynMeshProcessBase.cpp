@@ -299,16 +299,7 @@ void UPCGUtilsDynMeshProcessBaseSettings::AppendSelectorOutputPins(TArray<FPCGPi
 	// end, so they always follow the node's own pins whichever override ran last.
 	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared;
 	GetSelectorOutputs(Declared);
-	Pins.RemoveAll([&Declared](const FPCGPinProperties& Pin)
-	{
-		return Declared.ContainsByPredicate([&Pin](const FPCGUtilsDynMeshSelectorOutputDeclaration& Output) { return Output.PinLabel == Pin.Label; });
-	});
-	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Declared)
-	{
-		if (!Output.IsEnabled()) { continue; }
-		Pins.Emplace(Output.PinLabel, FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true,
-			/*bAllowMultipleData=*/true, Output.Tooltip);
-	}
+	PCGUtilsDynMeshRegionLayers::AppendNamedOutputPins(Pins, Declared);
 	AppendSelectedOutputPin(Pins);
 }
 
@@ -324,48 +315,13 @@ void UPCGUtilsDynMeshProcessBaseSettings::EmitSelectorOutputs(FPCGContext* Conte
 	if (!Context) { return; }
 	const TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> Enabled = GetEnabledSelectorOutputs();
 	if (Enabled.IsEmpty()) { return; }
-
-	// Bound to every main result this node emitted: realised meshes, selections and Builders. A result the operation
-	// did not run on (a passthrough) has no layer, so the Selector selects nothing there.
-	TArray<const UPCGData*> Targets;
-	for (const FPCGTaggedData& Output : Context->OutputData.TaggedData)
-	{
-		if (!Output.Data) { continue; }
-		if (Output.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>() || Output.Data->IsA<UPCGDynamicMeshData>() ||
-			Output.Data->IsA<UPCGDynamicMeshSelectionData>())
-		{
-			Targets.Add(Output.Data);
-		}
-	}
-
 	FString SourceNode;
 #if WITH_EDITOR
 	SourceNode = GetDefaultNodeTitle().ToString();
 #else
 	SourceNode = GetClass()->GetName();
 #endif
-	const FName LayerName = GetSelectorOutputLayerName();
-	for (const FPCGUtilsDynMeshSelectorOutputDeclaration& Output : Enabled)
-	{
-		UPCGDynMeshRegionLayerSelectionFactoryData* Selector = PCGUtilsAsyncObjects::NewObject<UPCGDynMeshRegionLayerSelectionFactoryData>(Context);
-		Selector->GroupLayerName = LayerName;
-		Selector->GroupIDs.Reset();
-		Selector->bAllowMissingNamedLayer = true;
-		Selector->bUseRule = true;
-		Selector->Rule = Output.Rule;
-		Selector->SourceNode = SourceNode;
-		Selector->OutputLabel = Output.PinLabel;
-		// A domain chosen on the output's row fixes the Selector to that element type; Auto leaves it to the consumer, so
-		// the rule is read in the consumer's type as before.
-		if (Output.Settings) { Selector->SelectionDomain = Output.Settings->Domain; }
-		for (const UPCGData* Target : Targets) { Selector->BoundTargets.Add(Target); }
-		FPCGTaggedData& Emitted = Context->OutputData.TaggedData.Emplace_GetRef();
-		Emitted.Data = Selector;
-		Emitted.Pin = Output.PinLabel;
-		// Only the output's own tag: the pin already says which output it is, and mesh tags would make one wire's
-		// Selectors look like several datasets to Filter Data By Tag.
-		if (!Output.GetTag().IsNone()) { Emitted.Tags.Add(Output.GetTag().ToString()); }
-	}
+	PCGUtilsDynMeshRegionLayers::EmitNamedOutputs(Context, Enabled, GetSelectorOutputLayerName(), SourceNode);
 }
 
 FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetProcessDataTypes() const
@@ -1189,7 +1145,7 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 		{
 			PCGLog::LogWarningOnGraph(LOCTEXT("PropertiesOnBuilder",
 				"Output properties are not written to Builder results: realizing a Builder keeps the mesh, not "
-				"intermediate @Data. Add DynMesh | Properties after Realize Builders to read them."), Context);
+				"intermediate @Data. Add DynMesh | Properties after Copy Builders to read them."), Context);
 		}
 	}
 

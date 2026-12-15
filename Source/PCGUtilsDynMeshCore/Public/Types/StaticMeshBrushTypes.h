@@ -28,7 +28,7 @@ struct PCGUTILSDYNMESHCORE_API FStaticMeshBrushProcessing
 	FGeometryScriptMeshReadLOD SourceLOD;
 
 	/** Simplify the mesh after reading it. Runs on the scaled mesh, so lengths and tolerances are in world units. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="StaticMeshBrushProcessing", meta=(InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="StaticMeshBrushProcessing", meta=(ScriptName="EnableSimplify", InlineEditConditionToggle))
 	bool bSimplify = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="StaticMeshBrushProcessing", meta=(EditCondition="bSimplify"))

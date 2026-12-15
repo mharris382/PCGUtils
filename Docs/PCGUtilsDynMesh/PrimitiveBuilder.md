@@ -11,13 +11,13 @@
 > document is rewritten as part of that task's Phase 8.
 >
 > **Status note 2 (node renamed and split).** The Builder half of `Create Primitive` is now its own node,
-> **`DynMesh | Realize Builders`** (`UPCGDynMeshRealizeBuildersSettings`), with the Seeds and Builders pins and
+> **`DynMesh | Copy Builders`** (`UPCGDynMeshRealizeBuildersSettings`), with the Seeds and Builders pins and
 > the Output Mode setting, and nothing else. `Create Primitive` is deprecated and no longer exposed to the
 > context menu; it keeps working for existing graphs and delegates its Builder path to the same shared
 > `PCGUtilsDynMeshBuilderRealization::Realize()` implementation. The old node was effectively undiscoverable:
 > it derived straight from `UPCGSettings` without overriding `GetType()`, so it sat in the `Generic` palette
 > bucket, and its Builder mode hid behind an Advanced "Use Legacy Mode" checkbox that defaulted to on. Where
-> this document says "Create Primitive in Builder mode", read "DynMesh | Realize Builders". The individual
+> this document says "Create Primitive in Builder mode", read "DynMesh | Copy Builders". The individual
 > primitive nodes are now titled `Builder | Box`, `Builder | Cylinder` and so on.
 
 `Create Primitive` can now be driven two ways: its original single-inline-primitive behavior (**legacy
@@ -96,7 +96,7 @@ Steps, a non-finite Rotation. Source: `Elements/Creation/PrimitiveBuilder/PCGSta
 **PolyGroups (2026-12-07).** Per Face gives each wall column (one outline segment, full height) its own group, like
 the engine cylinder, and each cap one: `Select | PolyGroup Edges` then gives the tip and notch verticals and both cap
 rims (30 edges for 5 points), never a wall diagonal or cap spoke. Groups are numbered from 1 in the order the faces
-are made (columns, top cap, bottom cap), the order Realize Builders renumbers in. Per Quad (one group per wall quad,
+are made (columns, top cap, bottom cap), the order Copy Builders renumbers in. Per Quad (one group per wall quad,
 so the height rings are borders too) is unchanged. Stars saved before 2026-12-07 load with **Shared Wall PolyGroup
 (Legacy)** set, the old layout with every wall in group 0 (`FPCGUtilsCustomVersion::StarWallColumnGroups`); it shows
 under Deprecated only while set. Coverage: `PCGUtils.DynMesh.PolyGroupEdges.StarWallColumns` and
@@ -131,6 +131,34 @@ A leaf Builder whose shape is a Static Mesh asset. Settings: `Static Mesh` (soft
 
 Source: `Elements/Creation/PrimitiveBuilder/PCGStaticMeshPrimitive.*`. Coverage:
 `PCGUtils.DynMesh.Builder.StaticMesh.*` (5 tests).
+
+### `Builder | From DynMesh` (2026-12-14)
+
+DynMesh data as a Builder, one per input, each keeping its input's tags. It is a leaf like `Builder | Static Mesh`: the
+shape is the mesh as it came in (a copy made when the node runs), its frame is the mesh's own origin and axes, its
+bounds are the mesh's bounding box, and the Fitting block places it in each seed. Realised with no seeds it gives the
+mesh back where it was, with its materials. A mesh with no triangles is an error naming the input.
+
+Wiring DynMesh data onto a Builder-only pin (Builder | Refit, DynMesh | Copy Builders) inserts this node. The other
+way needs no new node: `DynMesh | Copy Builders` in No Seeds mode turns a Builder into a DynMesh, and most DynMesh
+nodes take a Builder directly.
+
+### `DynMesh | Copy Builders` and its Builder output (2026-12-14)
+
+`DynMesh | Realize Builders` was renamed `DynMesh | Copy Builders` on 2026-12-14. Saved graphs are unaffected (the
+class is the same) and searching "realize" still finds it.
+
+It has a new **Output** setting. DynMesh, the default, is what it always did. **Builder** gives one Builder per output
+instead of one DynMesh, each holding its copies as one shape. Output Mode still decides how many outputs there are
+(per seed, one for everything, per Builder, per Builder per seed), and each output keeps the tags it would have had.
+So a simple Builder can be copied onto the points of a shape generator, and the result copied again onto other seeds
+or fed into Refit, Merge, Boolean and the rest.
+
+The output Builder behaves like `Builder | From DynMesh`: its frame is the space the copies were made in, its bounds
+are their bounding box, and the node's **Fitting** block (shown for Builder output) places it in a seed. Copied with No
+Seeds it comes out where it was made. The copies are made when this node runs and the Builder carries the finished
+mesh, so the cost is paid here once, not each time the Builder is used. An output with no triangles gives no Builder
+and a warning naming the output.
 
 ### Current limits (by design, for now)
 
@@ -364,7 +392,7 @@ deliver the win described above.
 
 ## Realised without seeds (2026-12-08)
 
-`DynMesh | Realize Builders` in `No Seeds` mode, `DynMesh | To Points` and `DynMesh | Apply Points By Vertex ID` on a
+`DynMesh | Copy Builders` in `No Seeds` mode, `DynMesh | To Points` and `DynMesh | Apply Points By Vertex ID` on a
 Builder, and the editor Builder preview in its As Authored mode all build a Builder as authored, with no seed point.
 (Since 2026-12-11 the editor preview builds on a preview seed by default, so fitting applies there; see Debugging
 selections and Builders in `PCGUtilsDynMesh.md`.) In that case a leaf

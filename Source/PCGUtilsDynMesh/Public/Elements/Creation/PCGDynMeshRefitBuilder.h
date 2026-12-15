@@ -38,6 +38,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderData : public UPCGUtilsDynMeshB
 	 * node settings write their own values in, so these defaults only matter to data built directly in C++ (tests).
 	 */
 	UPROPERTY() bool bOverrideScaleToFit = true;
+	UPROPERTY() bool bOverrideJustification = true;
 	UPROPERTY() bool bOverridePaddingMin = true;
 	UPROPERTY() bool bOverridePaddingMax = true;
 	/** Moves the result from its own Builder frame onto the fitting frame before fitting (the pre-2026-12-11 Refit). */
@@ -94,7 +95,7 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	 * what they always did.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
-	          meta = (PCG_Overridable, EditCondition = "!bRetarget", EditConditionHides))
+	          meta = (PCG_Overridable))
 	bool bAlignToTargetFrame = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
@@ -111,11 +112,16 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	          meta = (PCG_Overridable, EditCondition = "bOverrideScaleToFit"))
 	FPCGUtilsScaleToFitDetails ScaleToFit;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
+			  meta = (PCG_Overridable, InlineEditConditionToggle))
+	bool bOverrideJustification = false;
+	
 	/**
 	 * On Refit each axis tick means override. A ticked axis moves the finished result so its From point lands on the
 	 * target's To point. An unticked axis leaves the result where its source put it on that axis.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", 
+		meta = (PCG_Overridable, EditCondition = "bOverrideJustification"))
 	FPCGUtilsJustificationDetails Justification;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
@@ -204,8 +210,11 @@ class PCGUTILSDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDynM
 	{
 		return TEXT("Builder");
 	}
+	/** The first refit of CreateFactoriesBase: the whole result when one Builder is connected. */
 	virtual UPCGUtilsDynMeshFactoryData *CreateFactory(FPCGContext *Context,
 	                                                   UPCGUtilsDynMeshFactoryData *Existing = nullptr) const override;
+	/** One refit per Builder on the Builder pin. Target holds one Builder for all of them, or one per Builder, in order. */
+	virtual void CreateFactoriesBase(FPCGContext *Context, TArray<UPCGUtilsFactoryData *> &OutFactories) const override;
 
   protected:
 #if WITH_EDITOR

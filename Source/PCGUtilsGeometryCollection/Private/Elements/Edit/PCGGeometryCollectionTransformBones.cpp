@@ -886,6 +886,178 @@ FPCGElementPtr UPCGGeometryCollectionTransformBonesSettings::CreateElement() con
 	return MakeShared<FPCGGeometryCollectionTransformBonesElement>();
 }
 
+void PCGUtilsGeometryCollectionTransformBones::ApplyFromPoints(
+	FPCGContext* Context, const UPCGGeometryCollectionTransformBonesSettings* Settings, const FPCGTaggedData& Input,
+	const UPCGGeometryCollectionData* InputData, const FTransform& LocalToWorld, FName OutputPin, bool bQuietWhenUnmoved)
+{
+	// Passing the input straight through preserves its object identity and StateId, so any selection
+	// authored against it downstream still resolves. Publishing an identical revision would break that for
+	// no benefit.
+	auto PassThrough = [Context, &Input, InputData, OutputPin]()
+	{
+		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+		Output.Data = InputData;
+		Output.Pin = OutputPin;
+	};
+
+	if (Settings->AppliesNothing())
+	{
+		PCGLog::LogWarningOnGraph(
+			LOCTEXT("NothingApplied",
+				"GC Transform Bones has translation, rotation and scale all disabled, so it changed nothing."),
+			Context);
+		PassThrough();
+		return;
+	}
+
+	TSharedRef<FGeometryCollection> Collection = InputData->CreateMutableCopy();
+
+	FDataflowTransformSelection Selection;
+	bool bHasSelection = false;
+	{
+		const FPCGUtilsGeometryCollectionSelectionEvaluationContext EvaluationContext(*InputData, *Collection);
+		if (!PCGUtilsGeometryCollectionSelectionFactories::ResolveSelectionFromPin(
+			Context, PCGUtilsGeometryCollectionSelectionFactoryConstants::SelectionInputPin,
+			EvaluationContext, /*bRequired=*/false, Selection, bHasSelection))
+		{
+			return;
+		}
+	}
+
+	// Resolved once, before anything is written: every delta is measured against the collection as it
+	// arrived, so the result cannot depend on the order bones happen to be processed in.
+	TArray<FTransform> GlobalTransforms;
+	PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(*Collection, GlobalTransforms);
+
+	TMap<int32, FBoneTargetAccumulator> Targets;
+	FGatherStats Stats;
+	if (!GatherBoneTargets(
+		Context, Settings, *InputData, *Collection, GlobalTransforms, LocalToWorld,
+		bHasSelection ? &Selection : nullptr, Targets, Stats))
+	{
+		return;
+	}
+
+	if (Stats.NumNegative > 0 || Stats.NumOutOfRange > 0 || Stats.NumNonFinite > 0)
+	{
+		PCGLog::LogWarningOnGraph(FText::Format(
+			LOCTEXT("InvalidIndices",
+				"GC Transform Bones ignored {0} negative, {1} out-of-range bone index/indices and {2} point(s) "
+				"with a non-finite transform (collection has {3} bones)."),
+			FText::AsNumber(Stats.NumNegative), FText::AsNumber(Stats.NumOutOfRange),
+			FText::AsNumber(Stats.NumNonFinite), FText::AsNumber(InputData->NumTransforms())), Context);
+	}
+
+	if (Targets.IsEmpty())
+	{
+		if (!Stats.AllRoutedElsewhere() && !bQuietWhenUnmoved)
+		{
+			PCGLog::LogWarningOnGraph(
+				LOCTEXT("NoTargets", "GC Transform Bones resolved no bones to transform."), Context);
+		}
+		PassThrough();
+		return;
+	}
+
+	TArray<int32> Bones;
+	TArray<FTransform> Deltas;
+	if (!ResolveDuplicates(Context, Settings, Targets, Bones, Deltas))
+	{
+		return;
+	}
+
+	if (bQuietWhenUnmoved)
+	{
+		// Points that sit where GC | Bones To Points put them ask for no move: the collection goes through as it is,
+		// with the same StateId, so selections authored against it still resolve.
+		bool bAnyMoved = false;
+		for (const FTransform& Delta : Deltas)
+		{
+			if (!Delta.Equals(FTransform::Identity, 1.e-4))
+			{
+				bAnyMoved = true;
+				break;
+			}
+		}
+		if (!bAnyMoved)
+		{
+			PassThrough();
+			return;
+		}
+	}
+
+	TArray<FTransform> DesiredGlobals;
+	DesiredGlobals.Reserve(Bones.Num());
+	for (int32 Index = 0; Index < Bones.Num(); ++Index)
+	{
+		DesiredGlobals.Add(
+			ResolveDesiredGlobal(Bones[Index], GlobalTransforms, LocalToWorld, Deltas[Index]));
+	}
+
+	FPCGUtilsGeometryCollectionBoneTransformResult ApplyResult;
+	if (!PCGUtilsGeometryCollectionTransforms::SetBoneGlobalTransforms(
+		*Collection, Bones, DesiredGlobals, Settings->NestedBoneHandling, ApplyResult))
+	{
+		// The only refusal the library reports for a well-formed request.
+		PCGLog::LogErrorOnGraph(
+			LOCTEXT("NestedTargets",
+				"GC Transform Bones was asked to transform a bone and one of its ancestors at the same time, "
+				"with Nested Bone Handling set to Error. Moving a cluster already moves everything beneath "
+				"it; choose Topmost or Independent to say which you meant."), Context);
+		return;
+	}
+
+	if (!ApplyResult.NestedBonesDropped.IsEmpty())
+	{
+		PCGLog::LogWarningOnGraph(FText::Format(
+			LOCTEXT("NestedDropped",
+				"GC Transform Bones skipped {0} bone(s) whose ancestor was also transformed; the ancestor's "
+				"move carries them."),
+			FText::AsNumber(ApplyResult.NestedBonesDropped.Num())), Context);
+	}
+
+	if (!ApplyResult.UnrepresentableBones.IsEmpty())
+	{
+		PCGLog::LogWarningOnGraph(FText::Format(
+			LOCTEXT("Unrepresentable",
+				"GC Transform Bones could not represent the requested transform for {0} bone(s), usually a "
+				"zero or sheared scale, and left them unchanged."),
+			FText::AsNumber(ApplyResult.UnrepresentableBones.Num())), Context);
+	}
+
+	if (ApplyResult.NumApplied == 0)
+	{
+		PCGLog::LogWarningOnGraph(
+			LOCTEXT("NothingMoved", "GC Transform Bones transformed no bones."), Context);
+		PassThrough();
+		return;
+	}
+
+	// Transforms only: no bone was added, removed or reparented, and geometry is stored bone-local so not a
+	// vertex changed. The publisher carries the piece mesh cache across unchanged and drops Proximity, which
+	// is the one derived thing moving a bone invalidates.
+	FPCGUtilsGeometryCollectionMutationResult Mutation;
+	Mutation.bTransformsChanged = true;
+
+	UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishRevision(
+		Context, InputData, Collection, Mutation);
+	if (!OutputData)
+	{
+		return;
+	}
+
+	FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
+	Output.Data = OutputData;
+	Output.Pin = OutputPin;
+
+	UE_LOG(LogPCGUtilsGeometryCollection, Log,
+		TEXT("GC Transform Bones: %d point(s) -> %d bone(s) transformed (%d skipped as nested, %d not "
+			"selected). Result %s (revision %d)"),
+		Stats.NumConsidered, ApplyResult.NumApplied, ApplyResult.NestedBonesDropped.Num(),
+		Stats.NumUnselected,
+		*PCGUtilsGeometryCollectionHelpers::DescribeCollection(*Collection), OutputData->GetRevision());
+}
+
 bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
@@ -929,151 +1101,9 @@ bool FPCGGeometryCollectionTransformBonesElement::ExecuteInternal(FPCGContext* C
 			continue;
 		}
 
-		// Passing the input straight through preserves its object identity and StateId, so any selection
-		// authored against it downstream still resolves. Publishing an identical revision would break that for
-		// no benefit.
-		auto PassThrough = [Context, &Input]()
-		{
-			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
-			Output.Pin = PCGGeometryCollectionTransformBonesConstants::CollectionOutputPin;
-		};
-
-		if (Settings->AppliesNothing())
-		{
-			PCGLog::LogWarningOnGraph(
-				LOCTEXT("NothingApplied",
-					"GC Transform Bones has translation, rotation and scale all disabled, so it changed nothing."),
-				Context);
-			PassThrough();
-			continue;
-		}
-
-		TSharedRef<FGeometryCollection> Collection = InputData->CreateMutableCopy();
-
-		FDataflowTransformSelection Selection;
-		bool bHasSelection = false;
-		{
-			const FPCGUtilsGeometryCollectionSelectionEvaluationContext EvaluationContext(*InputData, *Collection);
-			if (!PCGUtilsGeometryCollectionSelectionFactories::ResolveSelectionFromPin(
-				Context, PCGUtilsGeometryCollectionSelectionFactoryConstants::SelectionInputPin,
-				EvaluationContext, /*bRequired=*/false, Selection, bHasSelection))
-			{
-				continue;
-			}
-		}
-
-		// Resolved once, before anything is written: every delta is measured against the collection as it
-		// arrived, so the result cannot depend on the order bones happen to be processed in.
-		TArray<FTransform> GlobalTransforms;
-		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(*Collection, GlobalTransforms);
-
-		TMap<int32, FBoneTargetAccumulator> Targets;
-		FGatherStats Stats;
-		if (!GatherBoneTargets(
-			Context, Settings, *InputData, *Collection, GlobalTransforms, LocalToWorld,
-			bHasSelection ? &Selection : nullptr, Targets, Stats))
-		{
-			continue;
-		}
-
-		if (Stats.NumNegative > 0 || Stats.NumOutOfRange > 0 || Stats.NumNonFinite > 0)
-		{
-			PCGLog::LogWarningOnGraph(FText::Format(
-				LOCTEXT("InvalidIndices",
-					"GC Transform Bones ignored {0} negative, {1} out-of-range bone index/indices and {2} point(s) "
-					"with a non-finite transform (collection has {3} bones)."),
-				FText::AsNumber(Stats.NumNegative), FText::AsNumber(Stats.NumOutOfRange),
-				FText::AsNumber(Stats.NumNonFinite), FText::AsNumber(InputData->NumTransforms())), Context);
-		}
-
-		if (Targets.IsEmpty())
-		{
-			if (!Stats.AllRoutedElsewhere())
-			{
-				PCGLog::LogWarningOnGraph(
-					LOCTEXT("NoTargets", "GC Transform Bones resolved no bones to transform."), Context);
-			}
-			PassThrough();
-			continue;
-		}
-
-		TArray<int32> Bones;
-		TArray<FTransform> Deltas;
-		if (!ResolveDuplicates(Context, Settings, Targets, Bones, Deltas))
-		{
-			continue;
-		}
-
-		TArray<FTransform> DesiredGlobals;
-		DesiredGlobals.Reserve(Bones.Num());
-		for (int32 Index = 0; Index < Bones.Num(); ++Index)
-		{
-			DesiredGlobals.Add(
-				ResolveDesiredGlobal(Bones[Index], GlobalTransforms, LocalToWorld, Deltas[Index]));
-		}
-
-		FPCGUtilsGeometryCollectionBoneTransformResult ApplyResult;
-		if (!PCGUtilsGeometryCollectionTransforms::SetBoneGlobalTransforms(
-			*Collection, Bones, DesiredGlobals, Settings->NestedBoneHandling, ApplyResult))
-		{
-			// The only refusal the library reports for a well-formed request.
-			PCGLog::LogErrorOnGraph(
-				LOCTEXT("NestedTargets",
-					"GC Transform Bones was asked to transform a bone and one of its ancestors at the same time, "
-					"with Nested Bone Handling set to Error. Moving a cluster already moves everything beneath "
-					"it; choose Topmost or Independent to say which you meant."), Context);
-			continue;
-		}
-
-		if (!ApplyResult.NestedBonesDropped.IsEmpty())
-		{
-			PCGLog::LogWarningOnGraph(FText::Format(
-				LOCTEXT("NestedDropped",
-					"GC Transform Bones skipped {0} bone(s) whose ancestor was also transformed; the ancestor's "
-					"move carries them."),
-				FText::AsNumber(ApplyResult.NestedBonesDropped.Num())), Context);
-		}
-
-		if (!ApplyResult.UnrepresentableBones.IsEmpty())
-		{
-			PCGLog::LogWarningOnGraph(FText::Format(
-				LOCTEXT("Unrepresentable",
-					"GC Transform Bones could not represent the requested transform for {0} bone(s), usually a "
-					"zero or sheared scale, and left them unchanged."),
-				FText::AsNumber(ApplyResult.UnrepresentableBones.Num())), Context);
-		}
-
-		if (ApplyResult.NumApplied == 0)
-		{
-			PCGLog::LogWarningOnGraph(
-				LOCTEXT("NothingMoved", "GC Transform Bones transformed no bones."), Context);
-			PassThrough();
-			continue;
-		}
-
-		// Transforms only: no bone was added, removed or reparented, and geometry is stored bone-local so not a
-		// vertex changed. The publisher carries the piece mesh cache across unchanged and drops Proximity, which
-		// is the one derived thing moving a bone invalidates.
-		FPCGUtilsGeometryCollectionMutationResult Mutation;
-		Mutation.bTransformsChanged = true;
-
-		UPCGGeometryCollectionData* OutputData = PCGUtilsGeometryCollectionRevisionPublisher::PublishRevision(
-			Context, InputData, Collection, Mutation);
-		if (!OutputData)
-		{
-			continue;
-		}
-
-		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
-		Output.Data = OutputData;
-		Output.Pin = PCGGeometryCollectionTransformBonesConstants::CollectionOutputPin;
-
-		UE_LOG(LogPCGUtilsGeometryCollection, Log,
-			TEXT("GC Transform Bones: %d point(s) -> %d bone(s) transformed (%d skipped as nested, %d not "
-				"selected). Result %s (revision %d)"),
-			Stats.NumConsidered, ApplyResult.NumApplied, ApplyResult.NestedBonesDropped.Num(),
-			Stats.NumUnselected,
-			*PCGUtilsGeometryCollectionHelpers::DescribeCollection(*Collection), OutputData->GetRevision());
+		PCGUtilsGeometryCollectionTransformBones::ApplyFromPoints(
+			Context, Settings, Input, InputData, LocalToWorld,
+			PCGGeometryCollectionTransformBonesConstants::CollectionOutputPin, /*bQuietWhenUnmoved=*/false);
 	}
 
 	return true;

@@ -75,38 +75,45 @@ bool FPCGUtilsFactoryProviderElement::ExecuteInternal(FPCGContext* Context) cons
 	const UPCGUtilsFactoryProviderSettings* Settings = Context->GetInputSettings<UPCGUtilsFactoryProviderSettings>();
 	check(Settings);
 
-	UPCGUtilsFactoryData* Factory = Settings->CreateFactoryBase(Context);
-	if (!Factory)
+	TArray<UPCGUtilsFactoryData*> Factories;
+	Settings->CreateFactoriesBase(Context, Factories);
+	if (Factories.IsEmpty())
 	{
 		return true;
 	}
 
-	if (!Factory->Prepare(Context))
+	for (UPCGUtilsFactoryData* Factory : Factories)
 	{
-		PCGLog::LogErrorOnGraph(LOCTEXT("FactoryPreparationFailed", "Preparation failed."), Context);
-		return true;
-	}
-
-	for (const FPCGPinProperties& InputPin : Settings->InputPinProperties())
-	{
-		for (const FPCGTaggedData& TaggedData : Context->InputData.GetInputsByPin(InputPin.Label))
+		if (!Factory->Prepare(Context))
 		{
-			Factory->AddDataDependency(TaggedData.Data);
+			PCGLog::LogErrorOnGraph(LOCTEXT("FactoryPreparationFailed", "Preparation failed."), Context);
+			return true;
 		}
 	}
 
-	FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
 	const FName SourcePin = Settings->GetOutputSourcePin();
-	if (!SourcePin.IsNone())
+	const TArray<FPCGTaggedData> Sources = SourcePin.IsNone() ? TArray<FPCGTaggedData>() : Context->InputData.GetInputsByPin(SourcePin);
+	const TArray<FPCGPinProperties> InputPins = Settings->InputPinProperties();
+	for (int32 Index = 0; Index < Factories.Num(); ++Index)
 	{
-		const TArray<FPCGTaggedData> Sources = Context->InputData.GetInputsByPin(SourcePin);
-		if (Sources.Num() == 1)
+		UPCGUtilsFactoryData* Factory = Factories[Index];
+		for (const FPCGPinProperties& InputPin : InputPins)
 		{
-			Output = Sources[0];
+			for (const FPCGTaggedData& TaggedData : Context->InputData.GetInputsByPin(InputPin.Label))
+			{
+				Factory->AddDataDependency(TaggedData.Data);
+			}
 		}
+
+		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
+		// One output per source data: each keeps its own source's tags.
+		if (Sources.Num() == Factories.Num())
+		{
+			Output = Sources[Index];
+		}
+		Output.Data = Factory;
+		Output.Pin = Settings->GetMainOutputPin();
 	}
-	Output.Data = Factory;
-	Output.Pin = Settings->GetMainOutputPin();
 	return true;
 }
 

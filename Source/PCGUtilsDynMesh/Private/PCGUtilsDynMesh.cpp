@@ -16,12 +16,31 @@
 #include "Modules/ModuleManager.h"
 #endif
 
+#include "Conversions/PCGUtilsConversionRegistry.h"
+#include "Elements/Creation/PrimitiveBuilder/PCGDynMeshSourcePrimitive.h"
+#include "PCGCommon.h"
+
 #define LOCTEXT_NAMESPACE "FPCGUtilsDynMeshModule"
+
+namespace
+{
+	/** DynMesh data dropped on a Builder pin inserts Builder | From DynMesh. */
+	FPCGUtilsConversionHandle GDynMeshToBuilderConversion = 0;
+}
 
 DEFINE_LOG_CATEGORY(LogPCGUtilsDynMesh);
 
 void FPCGUtilsDynMeshModule::StartupModule()
 {
+	{
+		FPCGUtilsConversion Conversion;
+		Conversion.FromType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
+		Conversion.ToType = FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId();
+		Conversion.SettingsClass = UPCGDynMeshBuilderFromDynMeshSettings::StaticClass();
+		Conversion.Message = LOCTEXT("DynMeshToBuilder", "Convert DynMesh to Builder");
+		GDynMeshToBuilderConversion = PCGUtilsConversions::Register(MoveTemp(Conversion));
+	}
+
 #if WITH_EDITOR
 	if (FPCGModule::IsPCGModuleLoaded())
 	{
@@ -44,6 +63,11 @@ void FPCGUtilsDynMeshModule::StartupModule()
 
 void FPCGUtilsDynMeshModule::ShutdownModule()
 {
+	if (GDynMeshToBuilderConversion != 0)
+	{
+		PCGUtilsConversions::Unregister(GDynMeshToBuilderConversion);
+		GDynMeshToBuilderConversion = 0;
+	}
 
 #if WITH_EDITOR
 	FModuleManager::Get().OnModulesChanged().RemoveAll(this);

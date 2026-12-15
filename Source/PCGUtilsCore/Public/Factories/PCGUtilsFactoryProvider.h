@@ -89,6 +89,19 @@ protected:
 	virtual UPCGUtilsFactoryData* CreateFactoryBase(FPCGContext* InContext) const
 		PURE_VIRTUAL(UPCGUtilsFactoryProviderSettings::CreateFactoryBase, return nullptr;);
 
+	/**
+	 * Everything this node emits, in order. The default is the one factory of CreateFactoryBase; a node that makes one
+	 * output per input data overrides this. An empty result (already logged, or nothing to emit) emits nothing. When the
+	 * count equals the data count on GetOutputSourcePin, each output takes the tags of the input with the same index.
+	 */
+	virtual void CreateFactoriesBase(FPCGContext* InContext, TArray<UPCGUtilsFactoryData*>& OutFactories) const
+	{
+		if (UPCGUtilsFactoryData* Factory = CreateFactoryBase(InContext))
+		{
+			OutFactories.Add(Factory);
+		}
+	}
+
 	/** The type of the output pin. */
 	virtual const FPCGDataTypeBaseId& GetFactoryTypeId() const
 		PURE_VIRTUAL(UPCGUtilsFactoryProviderSettings::GetFactoryTypeId, return FPCGDataTypeInfo::AsId(););

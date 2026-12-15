@@ -148,6 +148,38 @@ point with bounds is measured from its position, never its box.
 
 Tests: `PCGUtils.Selectors.ByDistance.*`.
 
+## Selector | By Plane
+
+Selects what meets a plane, or the slab between two parallel planes. Built 2026-12-14.
+
+- **The plane** is `Origin` and `Normal` (world space), or every point on the optional `Planes` pin: the plane passes
+  through the point and faces along its Z axis. With several planes, an element that meets any of them is selected.
+- **Thickness** above 0 adds a second, parallel plane that far away, and the selector tests the slab between the two.
+  **Slide** places the slab: -1 puts the second plane below the first, 0 centres the two on it, 1 puts it above.
+- **Containment**: Any Part (the element reaches the plane or slab), Fully Inside (all of it lies between the two
+  planes), Center (the middle of its points does). **Exclude Touching** (Any Part only) drops an element that only
+  touches from outside, such as an edge that ends on the plane; use it when the plane sits exactly on a row of vertices.
+- **Compare Angle** keeps only elements that meet the plane between Min Angle and Max Angle, 0 to 90 degrees. An edge's
+  angle is between the edge and the plane (0 lies along it, 90 goes straight through). A triangle's is between the
+  triangle and the plane (0 parallel, 90 square to it).
+
+Its Domain starts on **Mesh (edges)**, not Any, with Edge Points and Triangle Points on Vertices, so an edge is tested
+as the segment between its two vertices and the angle can be read. What each Domain supports:
+
+| Domain | Plane or slab test | Compare Angle |
+|---|---|---|
+| Mesh (edges) | yes | yes |
+| Mesh (tris) | yes | yes |
+| Mesh (verts) | yes, by position | no: use Mesh (edges) and let the consumer convert |
+| GC Bones | yes, by what stands for the bone (its bounds by default) | no |
+| Voxels | yes, by the cell's box | no |
+
+Compare Angle on a Domain that has no angle, or with Edge Points / Triangle Points not on Vertices, is an error that
+names the setting. The selector answers per element from all of its points, so Match is not used.
+
+On a triangulated quad strip, a plane across the strip selects the rungs and the diagonals between them. Compare Angle
+(for example 80 to 90) keeps the rungs only, and so does Select | Checker.
+
 ## Selector | From Points
 
 Turns points back into a selection of the elements they stand for, in any domain (built 2026-12-13). One point
@@ -326,6 +358,20 @@ Users, each still a node of one domain only, kept in a folder named for it:
 They moved here only for the shared settings; they are not general Selectors. Direction, distance and min / max
 filters on these steps are deferred (TODO, see PCGUtilsDynMesh.md): they can now be written once on the shared
 neighbour graph below.
+
+### Select | Checker
+
+A DynMesh selection decorator (Blender's Checker Deselect), built 2026-12-14. It keeps a repeating pattern of the
+incoming selection and drops the rest: **Selected** elements kept, then **Deselected** dropped, repeated. **Offset**
+shifts where the pattern starts; with 1 and 1, Offset 1 keeps the other half.
+
+Selected elements that touch form a group: vertices that share an edge, edges that share a vertex, triangles that share
+an edge. Each group is walked outward from its lowest element ID, and an element's place in the pattern is how many
+steps it is from that start. So the result depends only on the mesh and the selection, but which half is kept is not
+something to predict: flip Offset. Elements that touch nothing else selected are each their own group and are kept.
+
+Like Expand / Contract it works as a Selection or a Selector, and Selection Domain sets the element type it works in.
+The palette name leaves out "Deselect" because a selection node's name may not contain "select".
 
 ## The shared neighbour graph
 

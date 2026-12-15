@@ -10,6 +10,7 @@
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGUtilsSettingsBase.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "PCGDynMeshRealizeBuilders.generated.h"
 
 namespace PCGDynMeshRealizeBuildersConstants
@@ -40,7 +41,7 @@ enum class EPCGUtilsDynMeshBuilderOutputMode : uint8
 	PerBuilderPerSeed
 };
 
-/** Whether Realize Builders places its Builders on seed points or realises each Builder as authored. */
+/** Whether Copy Builders places its Builders on seed points or realises each Builder as authored. */
 UENUM()
 enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 {
@@ -54,7 +55,20 @@ enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 	NoSeeds UMETA(DisplayName="No Seeds")
 };
 
-/** What DynMesh | Realize Builders does with a seed point's scale. */
+/** What DynMesh | Copy Builders puts on its output pin. */
+UENUM()
+enum class EPCGUtilsDynMeshCopyBuildersOutput : uint8
+{
+	/** DynMesh data: the copies as triangles. */
+	DynMesh,
+	/**
+	 * Builders: each output that would have been a DynMesh comes out as a Builder holding those copies as one shape,
+	 * to fit onto other seeds or feed into other Builder nodes.
+	 */
+	Builder
+};
+
+/** What DynMesh | Copy Builders does with a seed point's scale. */
 UENUM()
 enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
 {
@@ -84,7 +98,7 @@ enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
  * lived behind a disabled legacy-mode checkbox on a node that did not even declare a DynMesh settings type.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh Builder Builders Build realize materialize evaluate create primitive shape seeds compound"))
+	meta=(Keywords="DynMesh Builder Builders Build copy realize materialize evaluate create primitive instance shape seeds compound"))
 class PCGUTILSDYNMESH_API UPCGDynMeshRealizeBuildersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
@@ -114,6 +128,24 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshRealizeBuildersMode Mode = EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints;
+
+	/**
+	 * What comes out. DynMesh (the default) gives the copies as DynMesh data. Builder gives one Builder per output
+	 * instead, each holding its copies as one shape, so copies can be copied again onto other seeds or used in a
+	 * larger Builder chain. The copies are made when this node runs; the Builder carries the finished mesh. Changes the
+	 * output pin's type, so it cannot be overridden.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings")
+	EPCGUtilsDynMeshCopyBuildersOutput Output = EPCGUtilsDynMeshCopyBuildersOutput::DynMesh;
+
+	/**
+	 * Builder output only: how each output Builder is fitted into a seed when it is used later, exactly as the Fitting
+	 * of Builder | From DynMesh. The shape's own bounds are the bounding box of its copies. Copied with No Seeds it
+	 * comes out where this node made it, whatever this says.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Fitting",
+		meta=(ShowOnlyInnerProperties, PCG_Overridable, EditCondition="Output == EPCGUtilsDynMeshCopyBuildersOutput::Builder", EditConditionHides))
+	FPCGUtilsFittingDetails Fitting;
 
 	/**
 	 * No Seeds mode: where the Builder's own origin lands. Actor Local puts it at the PCG actor's origin, so the mesh
@@ -190,7 +222,7 @@ namespace PCGUtilsDynMeshBuilderRealization
 	 *
 	 * The default - no filter - is every Builder on every seed, which is what makes several Builders on
 	 * the pin compose one compound shape. A filter is what lets a caller pair specific Builders with
-	 * specific seeds instead. (`DynMeshEx | Realize Builders`, removed from PCGUtilsPCGExInterop on 2026-12-10,
+	 * specific seeds instead. (`DynMeshEx | Copy Builders`, removed from PCGUtilsPCGExInterop on 2026-12-10,
 	 * implemented it with PCGEx match rules; it is in that plugin's git history.)
 	 *
 	 * Called synchronously from inside the seed loop, once per Builder per seed, in Builder pin order.

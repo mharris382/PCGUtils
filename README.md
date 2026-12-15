@@ -380,7 +380,18 @@ configurable endpoint tangent modes, preserved editable points before and after 
 automatic source-change detection, and manual refresh. Its visualizer marks the copy range on the source.
 
 **Shape Path Component** produces an ordered path from an instanced shape generator rather than hand-edited
-control points — Circle, Arc, Rectangle, Polygon and Star are built in. **PCG Shape Spline Component**
+control points — Circle, Arc, Rectangle, Polygon and Star are built in. It and the **Image Path** component (paths
+traced from a texture, see [Docs/PCGUtilsTextures.md](Docs/PCGUtilsTextures.md)) derive from
+`UPCGPathProviderComponent`, which gives both the same Path Data, modifier stack, regeneration on edits and moves,
+PCG bounds and editor behaviour. The editor draws a path component only while it is visible (Rendering > Visible),
+and clicking any of its lines or dots selects it. Its **Editor** category sets the colours (paths take Path Color
+when Editor Color Matches Path Color is on and Path Color is checked) and **Draw Points** (on for Shape Path, off
+for Image Path, whose image corners always keep a clickable dot).
+
+**PCG Spline Component** has two advanced Editor switches, both on by default: **Editor Spline Colors Match Path
+Color** sets Editor Spline Unselected Color from Path Color, and **Enable Scale Visualization from Path Width**
+turns on Scale Visualization and sets its width to half of PathWidth (the engine draws it on each side). Each only
+acts while its Path Data toggle (Path Color, PathWidth) is checked, and is greyed out otherwise. **PCG Shape Spline Component**
 generates a real spline component from the same generators, optionally preserving manual point offsets as
 generator settings change.
 
@@ -673,7 +684,7 @@ them) in two runtime modules of their own, so a project that only wants the PCG 
 | Module | Contents |
 |---|---|
 | `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers, and the nodes Modifier \| Array, Modifier \| Mirror and Modifier \| Stack. Depends on `PCGUtilsDynMesh` (and so on `PCGUtils` and `PCGUtilsCore`): a modifier can target a DynMesh, and the Modifier nodes are DynMesh process nodes that also take points and splines. Removing this module removes those three nodes. |
-| `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UShapePathComponent` and its shape generators; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache) and `PCGUtilsModifiers`. |
+| `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UPCGPathProviderComponent` and its subclasses `UShapePathComponent` (with its shape generators) and `UImagePathComponent`; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache), `PCGUtilsModifiers` and `PCGUtilsTextures` (Image Path tracing). |
 
 The dependency only runs one way: `PCGUtilsModifiers` builds on `PCGUtilsDynMesh`, never the reverse. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,
 `PCGUtilsSelectors`, `PCGUtilsVoxel`, `PCGUtilsFracture`, `PCGUtilsTextures`, `PCGUtilsTexturesShaders`,
@@ -738,6 +749,7 @@ Deeper written documentation lives in `Docs/`:
 | `Docs/PCGUtils/PathOffset.md` | `Path \| Offset`: Clipper2 offsets of closed paths, parallel paths and outlines of open ones, attribute inheritance |
 | `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md` | `DynMesh \| Extrude Along Path`: profile and mesh sweeps, mitred corners, the side convention |
 | `Docs/PCGUtils/BitPackAttributes.md` | Packing small attributes into one value for Per Instance Custom Data; the Step node's Multi Step |
+| `Docs/PCGUtils/MiscMathNodes.md` | Small attribute maths nodes: Smooth Step, Step, Multi Step, Dominant Axis |
 | `Docs/PCGUtils/AssignStaticMeshes.md` | `Param \| Assign Static Meshes`: assigning baked meshes to existing Static Mesh Components by label, clearing, regeneration safety |
 | `Docs/Actor Bake Save Parameters.md` | `Param \| Write Save Parameters`: actor or node Bake Settings, Local / Global folder, derived names, labels, replacing the BakeMesh reference subgraphs |
 

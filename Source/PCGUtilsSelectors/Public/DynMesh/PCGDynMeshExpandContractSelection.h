@@ -101,7 +101,7 @@ public:
 	 * Percent of them, picked at random, change. Each iteration picks again from what it can reach, so a random Expand
 	 * creeps outward unevenly. Off: every step changes every element it reaches.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ScriptName="EnableRandom", PCG_Overridable, InlineEditConditionToggle))
 	bool bRandom = false;
 
 	/** How many of the elements each step would change actually change, and the seed that picks them. */

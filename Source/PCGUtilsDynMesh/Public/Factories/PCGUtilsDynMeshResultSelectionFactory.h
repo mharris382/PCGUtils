@@ -11,6 +11,7 @@
 #include "PCGUtilsDynMeshResultSelectionFactory.generated.h"
 
 struct FPCGContext;
+struct FPCGPinProperties;
 class UPCGSettings;
 
 /**
@@ -219,6 +220,20 @@ namespace PCGUtilsDynMeshRegionLayers
 	 */
 	PCGUTILSDYNMESH_API void EmitSelectors(FPCGContext* Context, FName SelectorPin, FName LayerName, bool bOnlyBuilderTargets,
 		TConstArrayView<FOutput> Outputs);
+
+	/**
+	 * Named Selection Outputs, for any node (process or creation): one gold output pin per enabled declaration, in order.
+	 * Removes any pin of those labels first, so it can run at the end of each OutputPinProperties override.
+	 */
+	PCGUTILSDYNMESH_API void AppendNamedOutputPins(TArray<FPCGPinProperties>& Pins, TConstArrayView<FPCGUtilsDynMeshSelectorOutputDeclaration> Declared);
+
+	/**
+	 * After a node has emitted its meshes: one bound region-layer Selector per enabled declaration on its own pin, reading
+	 * LayerName with the declaration's rule, bound to every DynMesh, DynMesh Selection or Builder output already in the
+	 * context (display only), tagged with the declaration's tag alone. SourceNode names the node in the Summary.
+	 */
+	PCGUTILSDYNMESH_API void EmitNamedOutputs(FPCGContext* Context, TConstArrayView<FPCGUtilsDynMeshSelectorOutputDeclaration> Enabled,
+		FName LayerName, const FString& SourceNode);
 
 	PCGUTILSDYNMESH_API TSet<int32> EvaluateCategory(const UE::Geometry::FDynamicMesh3& Mesh, FName LayerName,
 		EPCGUtilsDynMeshRegionLayerCategory Category, UE::Geometry::EGeometryElementType ElementType, bool bIncludeAdjacentVertices = false);

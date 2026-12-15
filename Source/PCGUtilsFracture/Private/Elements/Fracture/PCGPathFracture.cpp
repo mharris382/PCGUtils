@@ -319,12 +319,16 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 				"Fixed Direction is {0}; it must be a finite direction that is not zero."), FText::FromString(FixedDirection.ToString())));
 			return nullptr;
 		}
-		FixedUp = -FixedDirection.GetSafeNormal();
 	}
 
 	const double Overlap = FMath::Max(0.0, SurfaceOffset);
 	const FTransform LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
 		InContext, /*MeshData=*/nullptr, bConvertPathsToLocalSpace);
+	if (CutDirection == EPCGPathFractureCutDirection::Fixed)
+	{
+		// Fixed Direction is given in the paths' space, so it goes into the collection's space with them.
+		FixedUp = -LocalToWorld.InverseTransformVectorNoScale(FixedDirection).GetSafeNormal();
+	}
 	// The paths are scaled into the collection's space, so the cutter's dimensions are too.
 	const FVector SpaceScale = LocalToWorld.GetScale3D();
 	const double DimensionScale = SpaceScale.IsNearlyZero() ? 1.0 : 1.0 / FMath::Max(UE_DOUBLE_SMALL_NUMBER, FMath::Abs(SpaceScale.X));

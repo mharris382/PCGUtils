@@ -463,7 +463,7 @@ namespace PCGUtilsDynMeshAmountClamp
 			// keeps its result, so the trial passes Gather exactly when the faces, generated faces and
 			// intersection pairs touching the moved triangles pass. Re-running Gather per trial made this loop
 			// cost (reduced endpoints x mesh size): quadratic on one mesh holding many shapes, which is what
-			// Realize Builders' Single output hands a Bevel Edges node (2026-12-07 regression report).
+			// Copy Builders' Single output hands a Bevel Edges node (2026-12-07 regression report).
 			TArray<int32> Restorable;
 			for (int32 I = 0; I < Nodes.Num(); ++I)
 			{

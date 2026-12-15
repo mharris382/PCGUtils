@@ -9,6 +9,7 @@
 #include "UDynamicMesh.h"
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo, UPCGUtilsDynMeshBuilderFactoryData)
+PCGUTILS_DEFINE_REGISTERED_CONVERSIONS(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo)
 
 bool FPCGUtilsDynMeshBuildResult::IsValid() const
 {

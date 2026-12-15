@@ -425,4 +425,21 @@ void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context,
 	}
 }
 
+#if WITH_EDITOR
+bool UPCGUtilsArrayModifier::CanEditChange(const FProperty* InProperty) const
+{
+	if (!Super::CanEditChange(InProperty))
+	{
+		return false;
+	}
+	const FName Name = InProperty ? InProperty->GetFName() : NAME_None;
+	if (Name == GET_MEMBER_NAME_CHECKED(UPCGUtilsArrayModifier, RelativeOffset) || Name == GET_MEMBER_NAME_CHECKED(UPCGUtilsArrayModifier, bUseRelativeOffset) ||
+		Name == GET_MEMBER_NAME_CHECKED(UPCGUtilsArrayModifier, ConstantOffset) || Name == GET_MEMBER_NAME_CHECKED(UPCGUtilsArrayModifier, bUseConstantOffset))
+	{
+		return Mode != EPCGUtilsArrayMode::Circle;
+	}
+	return true;
+}
+#endif
+
 #undef LOCTEXT_NAMESPACE

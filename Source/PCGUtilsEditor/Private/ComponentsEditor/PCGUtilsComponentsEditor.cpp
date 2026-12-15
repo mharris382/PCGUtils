@@ -5,13 +5,13 @@
 #include "ComponentsEditor/PCGChildSplineComponentVisualizer.h"
 #include "ComponentsEditor/PCGMarkerComponentVisualizer.h"
 #include "ComponentsEditor/PCGVolumeComponentVisualizer.h"
-#include "ComponentsEditor/ShapePathComponentVisualizer.h"
+#include "ComponentsEditor/PCGPathVisualizerLibrary.h"
 #include "Components/PCGChildSplineComponent.h"
 #include "Components/PCGMarkerComponent.h"
+#include "Components/PCGPathProviderComponent.h"
 #include "Components/PCGSplineComponent.h"
 #include "Components/PCGVolumeComponent.h"
 #include "Editor/UnrealEdEngine.h"
-#include "ShapePath/ShapePathComponent.h"
 #include "UnrealEdGlobals.h"
 
 namespace PCGUtilsComponentsEditor
@@ -37,7 +37,8 @@ void FPCGUtilsComponentsEditor::Register()
 	// The plain PCG spline uses the engine's spline visualizer; FPCGSplineComponentVisualizer is not registered.
 	RegisterVisualizer<FPCGMarkerComponentVisualizer>(UPCGMarkerComponent::StaticClass());
 	RegisterVisualizer<FPCGVolumeComponentVisualizer>(UPCGVolumeComponent::StaticClass());
-	RegisterVisualizer<FShapePathComponentVisualizer>(UShapePathComponent::StaticClass());
+	// Shape Path and Image Path: the editor finds a visualizer by walking up from the component's class.
+	RegisterVisualizer<FPCGPathProviderComponentVisualizer>(UPCGPathProviderComponent::StaticClass());
 }
 
 void FPCGUtilsComponentsEditor::Unregister()
@@ -51,5 +52,5 @@ void FPCGUtilsComponentsEditor::Unregister()
 	GUnrealEd->UnregisterComponentVisualizer(UPCGVolumeComponent::StaticClass()->GetFName());
 	GUnrealEd->UnregisterComponentVisualizer(UPCGSplineComponent::StaticClass()->GetFName());
 	GUnrealEd->UnregisterComponentVisualizer(UPCGChildSplineComponent::StaticClass()->GetFName());
-	GUnrealEd->UnregisterComponentVisualizer(UShapePathComponent::StaticClass()->GetFName());
+	GUnrealEd->UnregisterComponentVisualizer(UPCGPathProviderComponent::StaticClass()->GetFName());
 }

@@ -405,7 +405,12 @@ namespace PCGUtilsDynMeshPathSweep
 
 	bool UsesMitre(const FSweepOptions& Options)
 	{
-		return Options.CornerMode == ECornerMode::Mitre && Options.Orientation == EOrientation::FollowPath;
+		return Options.CornerMode == ECornerMode::Mitre && FollowsTangent(Options.Orientation);
+	}
+
+	bool FollowsTangent(EOrientation Orientation)
+	{
+		return Orientation == EOrientation::FollowPath || Orientation == EOrientation::MinimumTwist;
 	}
 
 	void SharpenCorners(FPath& Path, const FSweepOptions& Options)
@@ -524,6 +529,12 @@ namespace PCGUtilsDynMeshPathSweep
 			return Frames;
 		}
 
+		const bool bMinimumTwist = Options.Orientation == EOrientation::MinimumTwist;
+		TArray<FVector> Forwards;
+		if (bMinimumTwist)
+		{
+			Forwards.Reserve(Num);
+		}
 		FVector PrevForward = FVector::ForwardVector;
 		FVector PrevUp = FVector::UpVector;
 		for (int32 Index = 0; Index < Num; ++Index)
@@ -549,10 +560,35 @@ namespace PCGUtilsDynMeshPathSweep
 				}
 			}
 			Forward = Forward.IsNearlyZero() ? PrevForward : Forward.GetSafeNormal();
-			const FQuat Frame = PathSweepMakeFrame(Forward, Point.Rotation.GetUpVector(), Index > 0 ? &PrevUp : nullptr);
+			// Follow Path reads every point's up axis. Minimum Twist reads only the first one and carries the up
+			// after that by the smallest rotation from the previous forward to this one, so the roll never jumps
+			// where a point's up axis runs close to the path.
+			const FVector UpHint = (bMinimumTwist && Index > 0)
+				? FQuat::FindBetweenNormals(PrevForward, Forward).RotateVector(PrevUp)
+				: Point.Rotation.GetUpVector();
+			const FQuat Frame = PathSweepMakeFrame(Forward, UpHint, Index > 0 ? &PrevUp : nullptr);
 			Frames.Add(Frame);
+			if (bMinimumTwist)
+			{
+				Forwards.Add(Forward);
+			}
 			PrevForward = Forward;
 			PrevUp = Frame.GetUpVector();
+		}
+
+		if (bMinimumTwist && Path.bClosed && Num > 2)
+		{
+			// Carried once round a closed path, the up comes back rolled by the path's total twist. Spread that roll
+			// evenly so the seam between the last point and the first is as smooth as every other segment.
+			const FVector FirstUp = Frames[0].GetUpVector();
+			const FVector ReturnedUp = FQuat::FindBetweenNormals(Forwards.Last(), Forwards[0]).RotateVector(PrevUp);
+			const double Twist = FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(FirstUp, ReturnedUp), Forwards[0]),
+				FVector::DotProduct(FirstUp, ReturnedUp));
+			for (int32 Index = 1; Index < Num; ++Index)
+			{
+				const FQuat Roll(Forwards[Index], -Twist * static_cast<double>(Index) / Num);
+				Frames[Index] = (Roll * Frames[Index]).GetNormalized();
+			}
 		}
 		return Frames;
 	}
@@ -599,7 +635,7 @@ namespace PCGUtilsDynMeshPathSweep
 		if (Options.bUseTangents)
 		{
 			Sample.Position = PathSweepHermite(A.Position, A.LeaveTangent, B.Position, B.ArriveTangent, T);
-			if (Options.Orientation == EOrientation::FollowPath)
+			if (FollowsTangent(Options.Orientation))
 			{
 				const FVector Direction = PathSweepHermiteDerivative(A.Position, A.LeaveTangent, B.Position, B.ArriveTangent, T);
 				if (!Direction.IsNearlyZero())

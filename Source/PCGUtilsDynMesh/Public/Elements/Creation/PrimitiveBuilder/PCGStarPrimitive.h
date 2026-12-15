@@ -21,7 +21,7 @@ namespace PCGUtilsStarPrimitive
 	 * Triangles: 4 * Points * (HeightSteps + 1) on the walls plus 2 * Points per cap (flat: 2 * Points).
 	 * Polygroups as the engine cylinder: one per cap and one per wall column (the whole height of one outline segment), so
 	 * the group borders are the tip and notch verticals and the cap rims. Groups are numbered from 1 in the order the
-	 * faces are made: wall columns, then top cap, then bottom cap (Realize Builders renumbers in that order, so Builder
+	 * faces are made: wall columns, then top cap, then bottom cap (Copy Builders renumbers in that order, so Builder
 	 * chains and realised meshes agree). bPolygroupPerQuad gives one group per wall quad instead, numbered the same way;
 	 * bSharedWallGroup is the layout before 2026-12-07: every wall in group 0, caps 1 and 2.
 	 */

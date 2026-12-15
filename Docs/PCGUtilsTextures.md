@@ -1,15 +1,17 @@
 # PCGUtilsTextures
 
 Textures as inputs to PCG. The first slice turns images into paths: a greyscale sampling step, an image
-vectorization library with three algorithms, and the **Image Path** component, a PCG path provider traced from a
-texture.
+vectorization library with three algorithms. The **Image Path** component, a PCG path provider traced from a
+texture with them, lives in the authoring module `PCGUtilsComponents` since 2026-12-14 (it derives from the shared
+`UPCGPathProviderComponent`, and element modules may not depend on authoring modules); it is described here
+because it is this module's main client.
 
 ## Module position
 
 ```text
 PCGUtilsTexturesShaders   global compute shaders; loads at PostConfigInit; Core, RenderCore, RHI only
       ^
-PCGUtilsTextures          sampling, vectorization, Image Path component; loads at Default
+PCGUtilsTextures          sampling, vectorization; loads at Default
       depends on PCGUtils (path provider interface, path data) and PCG
 ```
 
@@ -79,8 +81,10 @@ Curve paths store Hermite tangents per point (`ArriveTangents`, `LeaveTangents`)
 
 ## Image Path component
 
-`UImagePathComponent` (display name *Image Path*) implements `IPCGPathProvider` and `IPCGBoundsProvider`, alongside
-`UPCGSplineComponent` and `UShapePathComponent`.
+`UImagePathComponent` (display name *Image Path*, module `PCGUtilsComponents`; a Core Redirect maps the old
+`/Script/PCGUtilsTextures.ImagePathComponent` path) derives from `UPCGPathProviderComponent`, like
+`UShapePathComponent`. The base supplies Path Data, the modifier stack, regeneration on edits and moves, PCG bounds
+and the editor drawing (see the README's Shape Path section).
 
 - **Texture**, **Sampling** and **Vectorization** decide the trace. **Image Width**, **Pivot** and **Path Data**
   only place and describe it.
@@ -96,7 +100,9 @@ Curve paths store Hermite tangents per point (`ArriveTangents`, `LeaveTangents`)
   image up is +X). It is Image Width centimetres wide, with Pivot (0..1 UV) at the component origin. This is a
   rotation plus scale, so winding is kept.
 - **Status** shows the last result: path and hole counts and the traced resolution, or why the image could not be read.
-- The editor visualizer draws the image rectangle, outer boundaries in green and holes in orange.
+- The editor draws the image rectangle with a clickable dot at each corner, outer boundaries in Editor Path Color
+  (or Path Color) and holes in Editor Hole Color. Draw Points is off by default for an Image Path, so the traced
+  contours carry no dots; the corners always do, so the component can be selected by clicking them.
 
 ## Multiple paths through the path provider interface
 

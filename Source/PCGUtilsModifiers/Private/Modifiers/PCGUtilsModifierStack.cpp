@@ -391,7 +391,7 @@ bool FPCGUtilsModifierHelpers::HasStack(const UObject* Owner)
 	return Stack && !Stack->Modifiers.IsEmpty();
 }
 
-TArray<UPCGBasePointData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(FPCGContext* PCGContext, const UObject* Owner, UPCGBasePointData* In)
+TArray<UPCGBasePointData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(FPCGContext* PCGContext, const UObject* Owner, UPCGBasePointData* In, bool bLogWarnings)
 {
 	if (!HasStack(Owner))
 	{
@@ -400,11 +400,14 @@ TArray<UPCGBasePointData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(FPC
 	TArray<FPCGUtilsModifierWarning> Warnings;
 	TArray<UPCGBasePointData*> Result = IPCGUtilsModifierStackOwner::FindStack(Owner)->ApplyToPoints(
 		IPCGUtilsModifierStackOwner::MakeContext(Owner, PCGContext, &Warnings), In);
-	LogWarningsOnGraph(PCGContext, Owner, Warnings);
+	if (bLogWarnings)
+	{
+		LogWarningsOnGraph(PCGContext, Owner, Warnings);
+	}
 	return Result;
 }
 
-TArray<UPCGSplineData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(FPCGContext* PCGContext, const UObject* Owner, UPCGSplineData* In)
+TArray<UPCGSplineData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(FPCGContext* PCGContext, const UObject* Owner, UPCGSplineData* In, bool bLogWarnings)
 {
 	if (!HasStack(Owner))
 	{
@@ -413,7 +416,10 @@ TArray<UPCGSplineData*> FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(FPCGCont
 	TArray<FPCGUtilsModifierWarning> Warnings;
 	TArray<UPCGSplineData*> Result = IPCGUtilsModifierStackOwner::FindStack(Owner)->ApplyToPath(
 		IPCGUtilsModifierStackOwner::MakeContext(Owner, PCGContext, &Warnings), In);
-	LogWarningsOnGraph(PCGContext, Owner, Warnings);
+	if (bLogWarnings)
+	{
+		LogWarningsOnGraph(PCGContext, Owner, Warnings);
+	}
 	return Result;
 }
 

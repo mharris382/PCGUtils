@@ -79,6 +79,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PCG|Editor")
 	bool bRegeneratePCGOnSplineEdits = true;
 
+	/**
+	 * Draw the spline in its Path Color: Editor Spline Unselected Color follows PCG > Path Color. Only works while
+	 * Path Color is checked; otherwise the editor colours are left as they are.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Editor", AdvancedDisplay)
+	bool bEditorSplineColorsMatchPathColor = true;
+
+	/**
+	 * Show the path's width in the viewport: turns on Scale Visualization Width and sets it from PCG > PathWidth
+	 * (half the width on each side of the spline). Only works while PathWidth is checked; otherwise Scale
+	 * Visualization is left as it is.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Editor", AdvancedDisplay, meta = (DisplayName = "Enable Scale Visualization from Path Width"))
+	bool bScaleVisualizationFromPathWidth = true;
+
 #endif
 
 	UFUNCTION(BlueprintNativeEvent, Category = "Spline|Editor")
@@ -89,6 +104,10 @@ public:
 	
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 	virtual void PostEditComponentMove(bool bFinished) override;
+	virtual bool CanEditChange(const FProperty* InProperty) const override;
+
+	/** Applies Editor Spline Colors Match Path Color and Enable Scale Visualization from Path Width. */
+	void SyncEditorVisualsWithPathData();
 	
 #endif
 	

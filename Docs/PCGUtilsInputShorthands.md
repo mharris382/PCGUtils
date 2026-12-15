@@ -29,7 +29,9 @@ types live in `PCGUtilsCore` (`Details/PCGUtilsInputShorthands.h`).
   (`FPCGUtilsInputShorthandCustomization`, auto-registered for every shorthand struct).
 
 Available types: `Boolean`, `Integer32`, `Integer32Abs`, `Integer64`, `Float`, `Double`, `DoubleAbs`, `Double01`,
-`Vector2`, `Vector`, `Vector4`, `Rotator`, `Name`, `String` (all `FPCGUtilsInputShorthand<Type>`).
+`Vector2`, `Vector`, `Vector4`, `Rotator`, `Name`, `String` (all `FPCGUtilsInputShorthand<Type>`). Asset types
+(`StaticMesh`, `Material`) take an asset picker as the constant, read a Soft Object Path or String attribute, and
+return the path unloaded.
 
 Not done yet: reading DynMesh vertex data such as position, normal, color or UV as if they were attributes.
 
@@ -133,6 +135,7 @@ one pin named after its member: `IterationCurve/CurveAsset` becomes `IterationCu
 | GC \| Transform Bones (Random Ranges mode, 2026-12-09) | Offset Min / Max, Scale Min / Max (point `Vector`), Rotation Min / Max (point `Rotator`, new type) | read per bone through `TryReadElements`; default attributes `OffsetMin`, `OffsetMax`, `RotationMin`, `RotationMax`, `ScaleMin`, `ScaleMax` in the Bones domain (`@Data.<Name>` = one per collection) | none (new settings) | none for the shorthands; the node's new Mode uses save version `TransformBonesRandomRanges` so older nodes load in From Points mode. Snap steps stay plain properties | n/a |
 | DynMesh \| Transform (2026-12-14) | Offset (`Vector`), Rotation (`Rotator`), Scale (`Vector`) | defaults `TransformOffset`, `TransformRotation`, `TransformScale`, read from each mesh's `@Data` | one `FTransform Transform` plus a `Space` enum | `Transform` -> `Transform_DEPRECATED`, `Space` -> `Space_DEPRECATED`; `PostLoad` (version `TransformDynMeshShorthands`) splits the transform into the three constants and maps Space to Pivot + Orientation (World and Builder Local also switch on Single Transform (Legacy)). Wires into the old `Transform` and `Space` override pins cannot map and are dropped with a log warning. Builders accepted only while all three are Constant | Not checked (grep `TransformDynMeshSettings` over graphs; the editor was not opened) |
 | Selector \| By Painter (2026-12-14) | Threshold | point `Double` (default attribute `PainterThreshold`). Read from the data selected on, not from an input pin: a DynMesh's `@Data` (one per mesh), a GC's Bones domain through `TryReadElements` (one per bone) or its `@Data` (one per collection). Voxel cells have no data to read: Attribute mode is an error there | `double Threshold` | bare number loads into `Constant` (same name, no `PostLoad` copy); pin label `Threshold` kept, `ThresholdAttribute` added (test `PCGUtils.Selectors.ByPainter.OlderNodesKeepTheirThreshold`). Save version `ByPainterThresholdShorthand` marks the new form and gates nothing. Tolerance stays a plain constant, as in PCGEx | none: no graph in the project uses the node (grep `SelectorByPainterSettings` over `Content` and `Plugins/*/Content`, 2026-12-14) |
+| Select \| By Material (new node, 2026-12-14) | Material (new `FPCGUtilsInputShorthandMaterial`: asset picker, or a Soft Object Path / String `@Data` attribute; the path is returned unloaded) | default `@Data.Material`, read from the `@Data` of the mesh the Selector is evaluated on | none (new) | none | n/a |
 
 ## Candidates
 

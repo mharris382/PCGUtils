@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+
+#include "Elements/Creation/PrimitiveBuilder/PCGDynMeshSourcePrimitive.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
@@ -485,13 +487,14 @@ bool PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
 #if WITH_EDITOR
 FText UPCGDynMeshRealizeBuildersSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("NodeTitle", "DynMesh | Realize Builders");
+	return LOCTEXT("NodeTitle", "DynMesh | Copy Builders");
 }
 
 EPCGChangeType UPCGDynMeshRealizeBuildersSettings::GetChangeTypeForProperty(const FName& InPropertyName) const
 {
 	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
-	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRealizeBuildersSettings, Mode))
+	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRealizeBuildersSettings, Mode) ||
+		InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGDynMeshRealizeBuildersSettings, Output))
 	{
 		ChangeType |= EPCGChangeType::Structural;
 	}
@@ -505,7 +508,8 @@ FText UPCGDynMeshRealizeBuildersSettings::GetNodeTooltipText() const
 		"data. This is where a Builder chain stops being a description of a shape and becomes triangles. "
 		"Several Builders on the pin compose one shape per seed; Output Mode decides how the results are "
 		"split across output data. Mode No Seeds needs no points: each Builder becomes a DynMesh as authored, "
-		"its origin at the actor (Actor Local) or the world origin (World).");
+		"its origin at the actor (Actor Local) or the world origin (World). Output Builder gives each result as "
+		"a Builder instead of a DynMesh, so the copies can be copied again or used in a larger Builder chain.");
 }
 #endif
 
@@ -526,11 +530,16 @@ void UPCGDynMeshRealizeBuildersSettings::Serialize(FArchive& Ar)
 
 FString UPCGDynMeshRealizeBuildersSettings::GetAdditionalTitleInformation() const
 {
-	if (Mode != EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
+	FString Info;
+	if (Mode == EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
 	{
-		return FString();
+		Info = Space == EPCGUtilsDynMeshBuilderSpace::World ? TEXT("No Seeds, World") : TEXT("No Seeds");
 	}
-	return Space == EPCGUtilsDynMeshBuilderSpace::World ? TEXT("No Seeds, World") : TEXT("No Seeds");
+	if (Output == EPCGUtilsDynMeshCopyBuildersOutput::Builder)
+	{
+		Info += Info.IsEmpty() ? TEXT("To Builder") : TEXT(", To Builder");
+	}
+	return Info;
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshRealizeBuildersSettings::InputPinProperties() const
@@ -551,6 +560,10 @@ TArray<FPCGPinProperties> UPCGDynMeshRealizeBuildersSettings::InputPinProperties
 
 TArray<FPCGPinProperties> UPCGDynMeshRealizeBuildersSettings::OutputPinProperties() const
 {
+	if (Output == EPCGUtilsDynMeshCopyBuildersOutput::Builder)
+	{
+		return {FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true)};
+	}
 	return {FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, EPCGDataType::DynamicMesh, true, true)};
 }
 
@@ -570,12 +583,47 @@ bool FPCGDynMeshRealizeBuildersElement::ExecuteInternal(FPCGContext* Context) co
 
 	if (Settings->Mode == EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds)
 	{
-		return PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
-			Context, Settings->Space, Settings->OutputMode, LOCTEXT("NodeNameNoSeeds", "Realize Builders"));
+		PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
+			Context, Settings->Space, Settings->OutputMode, LOCTEXT("NodeNameNoSeeds", "Copy Builders"));
 	}
-	return PCGUtilsDynMeshBuilderRealization::Realize(
-		Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
-		LOCTEXT("NodeName", "Realize Builders"), nullptr, Settings->SeedScale);
+	else
+	{
+		PCGUtilsDynMeshBuilderRealization::Realize(
+			Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
+			LOCTEXT("NodeName", "Copy Builders"), nullptr, Settings->SeedScale);
+	}
+
+	if (Settings->Output == EPCGUtilsDynMeshCopyBuildersOutput::Builder)
+	{
+		// The copies are made above, exactly as for a DynMesh output; each becomes a Builder holding that mesh as one
+		// shape. Tags stay on the output; the Builder depends on every input, as a Builder node's output does.
+		TArray<FPCGTaggedData> Meshes = MoveTemp(Context->OutputData.TaggedData);
+		Context->OutputData.TaggedData.Reset();
+		for (int32 Index = 0; Index < Meshes.Num(); ++Index)
+		{
+			UPCGPrimitiveBuilderFactoryData* Builder = PCGUtilsDynMeshSourceBuilder::Make(
+				Context, Cast<const UPCGDynamicMeshData>(Meshes[Index].Data), Settings->Fitting);
+			if (!Builder)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("EmptyCopy",
+					"Copy Builders: output {0} has 0 triangles, so no Builder was made for it."), FText::AsNumber(Index)), Context);
+				continue;
+			}
+			if (!Builder->Prepare(Context))
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("CopyPrepareFailed",
+					"Copy Builders: the Builder for output {0} could not be prepared."), FText::AsNumber(Index)), Context);
+				continue;
+			}
+			for (const FPCGTaggedData& Input : Context->InputData.TaggedData)
+			{
+				Builder->AddDataDependency(Input.Data);
+			}
+			FPCGTaggedData& Out = Context->OutputData.TaggedData.Add_GetRef(Meshes[Index]);
+			Out.Data = Builder;
+		}
+	}
+	return true;
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -115,7 +115,8 @@ void FPCGGetMarkerDataElement::ProcessActor(
 		}
 		
 		// The marker's modifier stack decides what PCG actually receives (one marker can become many).
-		for (UPCGBasePointData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(Context, ShapeComp, PCGUtilsPointArray::ToPointArray(Context, PointData)))
+		for (UPCGBasePointData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(Context, ShapeComp, PCGUtilsPointArray::ToPointArray(Context, PointData),
+			!ShapeSettings->ComponentSettings.bSuppressWarnings))
 		{
 			FPCGTaggedData& TaggedData = Context->OutputData.TaggedData.Emplace_GetRef();
 			TaggedData.Data = Result;

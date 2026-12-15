@@ -14,14 +14,14 @@ UENUM()
 enum class EPCGUtilsDynMeshBuilderPreviewMode : uint8
 {
 	/**
-	 * One seed at the origin, unrotated, with Builder Preview Seed Size as its bounds: what DynMesh | Realize Builders
+	 * One seed at the origin, unrotated, with Builder Preview Seed Size as its bounds: what DynMesh | Copy Builders
 	 * builds for that seed. Scale To Fit, Justification and Padding all apply, so shapes combined from several Builders
 	 * sit as they will on a real seed of that size.
 	 */
 	PreviewSeed UMETA(DisplayName="Fitted To Preview Seed"),
 
 	/**
-	 * No seed: what DynMesh | Realize Builders builds in No Seeds mode. Every Builder keeps its authored size at the
+	 * No seed: what DynMesh | Copy Builders builds in No Seeds mode. Every Builder keeps its authored size at the
 	 * origin and its Scale To Fit, Justification and Padding are ignored, so a shape combined from Builders that fit
 	 * differently does not look like its seeded result.
 	 */

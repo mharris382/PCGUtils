@@ -10,6 +10,7 @@
 #include "PCGUtilsAutoRegen.h"
 #include "PCGUtilsHelpers.h"
 #include "PCGUtilsComponentHelpers.h"
+#include "PCGUtilsComponents.h"
 
 #if WITH_EDITOR
 #include "ScopedTransaction.h"
@@ -163,6 +164,15 @@ void APCGActorBase::ApplyBoundsToBox()
 		return;
 
     FBox CombinedBox = ComputeCombinedLocalBounds();
+    if (CombinedBox.Min.ContainsNaN() || CombinedBox.Max.ContainsNaN())
+    {
+        // Components with non-finite bounds are already left out, so this comes from ComputeLocalBounds. Keep the
+        // last good box rather than hand Chaos a NaN one.
+        UE_LOG(LogPCGUtilsComponents, Warning,
+            TEXT("%s: the bounds box was not updated: Compute Local Bounds returned a non-finite box (Min %s, Max %s)."),
+            *GetActorNameOrLabel(), *CombinedBox.Min.ToString(), *CombinedBox.Max.ToString());
+        return;
+    }
 
     const FVector Padding(BoundsPadding);
     CombinedBox.Min -= Padding;

@@ -117,12 +117,13 @@ struct PCGUTILSMODIFIERS_API FPCGUtilsModifierHelpers
 	static void LogWarningsOnGraph(FPCGContext* PCGContext, const UObject* Owner, const TArray<FPCGUtilsModifierWarning>& Warnings);
 
 	/**
-	 * Runs Owner's stack on point data and logs its warnings. Returns {In} when Owner has no stack or an empty one.
+	 * Runs Owner's stack on point data and logs its warnings unless bLogWarnings is false. Returns {In} when Owner has no stack or
+	 * an empty one.
 	 */
-	static TArray<UPCGBasePointData*> ApplyOwnerStackToPoints(FPCGContext* PCGContext, const UObject* Owner, UPCGBasePointData* In);
+	static TArray<UPCGBasePointData*> ApplyOwnerStackToPoints(FPCGContext* PCGContext, const UObject* Owner, UPCGBasePointData* In, bool bLogWarnings = true);
 
-	/** Runs Owner's stack on a path and logs its warnings. Returns {In} when Owner has no stack or an empty one. */
-	static TArray<UPCGSplineData*> ApplyOwnerStackToPath(FPCGContext* PCGContext, const UObject* Owner, UPCGSplineData* In);
+	/** Runs Owner's stack on a path and logs its warnings unless bLogWarnings is false. Returns {In} when Owner has no stack or an empty one. */
+	static TArray<UPCGSplineData*> ApplyOwnerStackToPath(FPCGContext* PCGContext, const UObject* Owner, UPCGSplineData* In, bool bLogWarnings = true);
 
 	/** True when Owner has a stack with at least one modifier in it. */
 	static bool HasStack(const UObject* Owner);

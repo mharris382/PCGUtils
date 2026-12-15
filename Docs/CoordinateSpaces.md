@@ -48,7 +48,7 @@ an unrelated source point actor. To Points now defaults to world output. Explici
 Graphs relying on the former default-local To Points behavior should explicitly turn world output off.
 Sample Mesh retains its existing sample/bounds scale while correcting surface orientation.
 
-The broader suite also exposed a Realize Builders @Data value-copy failure. It now uses the existing shared
+The broader suite also exposed a Copy Builders @Data value-copy failure. It now uses the existing shared
 value-copy helper rather than metadata-domain parenting, preserving the existing test value and inherited data.
 
 ## Remaining release audit (D52)
@@ -57,7 +57,7 @@ These are actual source findings requiring focused validation; this work does no
 
 | Area | Finding / required work |
 | --- | --- |
-| Realize Builders and deprecated Create Primitive | Seed placement still uses GetRelativeTransform. Rotated nonuniform actor scales can require shear. Preserve Actor Local / Builder Local decorator semantics when introducing an exact affine seed placement; do not simply build every decorator in world space. |
+| Copy Builders and deprecated Create Primitive | Seed placement still uses GetRelativeTransform. Rotated nonuniform actor scales can require shear. Preserve Actor Local / Builder Local decorator semantics when introducing an exact affine seed placement; do not simply build every decorator in world space. |
 | Refit Builder | SourceFrame.Inverse is applied as a single SRT. Validate nonuniform frame extraction and retargeting. |
 | Path To Mesh | Geometry can be local to a separate frame recorded under the configurable @Data.MeshTransform name. It is not necessarily actor-local. Decide and test the automatic frame contract before treating generic output nodes as sufficient. |
 | Other selectors, painters, voxel and fracture crossings | Inspect the captured source inventory, identify intentional orientation-only transforms versus real coordinate conversions, and test representative mixed-input operations with independently transformed source and destination actors. Search hits alone are not proof of a defect. |
@@ -75,7 +75,7 @@ separate evidence; the final verification record identifies which completed.
 
 ## Builders realised without seeds (2026-12-08)
 
-`DynMesh | Realize Builders` has a `No Seeds` mode with a `Space` setting. `DynMesh | To Points` and `DynMesh | Apply
+`DynMesh | Copy Builders` has a `No Seeds` mode with a `Space` setting. `DynMesh | To Points` and `DynMesh | Apply
 Points By Vertex ID` have a matching `Builder Space` setting for Builder inputs. All three use one seedless build
 context (`PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext`). The output is DynMesh data, so it is always
 target-actor-local.

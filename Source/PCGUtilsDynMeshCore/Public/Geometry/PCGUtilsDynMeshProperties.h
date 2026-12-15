@@ -198,7 +198,7 @@ struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshComputedProperties
 	FName IsClosedAttributeName = TEXT("IsClosed");
 
 	/** Tag mode: tag a closed mesh with Tag Is Closed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Measurements", meta=(EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Measurements", meta=(ScriptName="EnableTagIsClosed", EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
 	bool bTagIsClosed = true;
 
 	/** Tag mode: the tag a closed mesh gets. It is removed from a mesh that is open. */
@@ -206,7 +206,7 @@ struct PCGUTILSDYNMESHCORE_API FPCGUtilsDynMeshComputedProperties
 	FString TagIsClosed = TEXT("IsClosed");
 
 	/** Tag mode: tag an open mesh (one with at least one boundary edge, or no triangles) with Tag Is Open. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Measurements", meta=(EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Measurements", meta=(ScriptName="EnableTagIsOpen", EditCondition="bOutputIsClosed && IsClosedOutputMode == EPCGUtilsDynMeshBoolOutputMode::Tag", EditConditionHides))
 	bool bTagIsOpen = true;
 
 	/** Tag mode: the tag an open mesh gets. It is removed from a mesh that is closed. */

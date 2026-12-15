@@ -3,11 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/SceneComponent.h"
-#include "Data/PCGUtilsComponentData.h"
+#include "Components/PCGPathProviderComponent.h"
 #include "Image/PCGUtilsGreyscaleImage.h"
-#include "Interfaces/PCGBoundsProvider.h"
-#include "Interfaces/PCGPathProvider.h"
 #include "Vectorization/PCGUtilsVectorizationLibrary.h"
 #include "Vectorization/PCGUtilsVectorizationTypes.h"
 
@@ -28,9 +25,12 @@ class UTexture;
  * edge toward +Y, its top edge toward +X), Image Width centimetres wide, with Pivot (in 0..1 image UV) at the origin.
  *
  * Get PCG Path Data emits one data per path; turn on its Path Index and Is Hole outputs to tell them apart.
+ *
+ * Path Data, the modifier stack, regeneration and editor drawing come from UPCGPathProviderComponent. The editor
+ * draws the image rectangle with a clickable dot at each corner; Draw Points is off by default.
  */
 UCLASS(ClassGroup=(PCG), meta=(BlueprintSpawnableComponent, DisplayName="Image Path"))
-class PCGUTILSTEXTURES_API UImagePathComponent : public USceneComponent, public IPCGPathProvider, public IPCGBoundsProvider
+class PCGUTILSCOMPONENTS_API UImagePathComponent : public UPCGPathProviderComponent
 {
 	GENERATED_BODY()
 
@@ -56,10 +56,6 @@ public:
 	/** The image point placed at the component origin, in 0..1 UV: (0.5, 0.5) is the center, (0, 0) the top-left. Never retraces. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Image|Placement")
 	FVector2D Pivot = FVector2D(0.5, 0.5);
-
-	/** Standardized path data used by PCG path getter elements, shared by every traced path. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="PCG", meta=(ShowOnlyInnerProperties))
-	FPathComponentData PathData;
 
 	/** What the last trace produced, or why it failed. */
 	UPROPERTY(VisibleAnywhere, Transient, Category="Image", meta=(DisplayPriority=1))
@@ -99,32 +95,23 @@ public:
 
 	// IPCGPathProvider
 	virtual TArray<FPCGPathPoint> GetPCGPathPoints_Implementation(bool& bIsLocalSpace, bool& bIsLinearPath, bool& bIsClosedLoop) const override;
-	virtual FPathComponentData GetPathData_Implementation() const override { return PathData; }
 	virtual int32 GetPCGPathCount_Implementation() const override { return CachedPaths.Num(); }
 	virtual TArray<FPCGPathPoint> GetPCGPathPointsAt_Implementation(
 		int32 PathIndex, bool& bIsLocalSpace, bool& bIsLinearPath, bool& bIsClosedLoop, bool& bIsHole) const override;
 
-	// IPCGBoundsProvider
-	virtual bool GetPCGActorBoundingBox_Implementation(AActor* Actor, FBox& OutBounds) const override;
+	/** The traced paths, then the image rectangle as a frame with a clickable dot at each corner. */
+	virtual void GetPathVisualization(TArray<FPCGPathVisualization>& OutPolylines) const override;
 
 protected:
 	virtual void OnRegister() override;
 	virtual void OnUnregister() override;
 #if WITH_EDITOR
 	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
-	virtual void PostEditComponentMove(bool bFinished) override;
-#endif
-
-#if WITH_EDITORONLY_DATA
-	UPROPERTY(EditAnywhere, Category="Image", AdvancedDisplay)
-	bool bAllowRegeneratePCGOnEdits = true;
 #endif
 
 private:
 	/** A hash of everything that affects the traced paths and nothing else. */
 	uint32 ComputeTraceKey() const;
-
-	void RefreshPCG();
 
 #if WITH_EDITOR
 	void OnObjectPropertyChanged(UObject* Object, FPropertyChangedEvent& Event);

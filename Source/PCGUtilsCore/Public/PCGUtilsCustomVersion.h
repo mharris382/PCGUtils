@@ -145,7 +145,7 @@ struct PCGUTILSCORE_API FPCGUtilsCustomVersion
 		BevelFaceAngleFilterOnByDefault,
 
 		/**
-		 * DynMesh | Realize Builders applies each seed's scale to its bounds by default (2026-12-11). Nodes saved before
+		 * DynMesh | Copy Builders applies each seed's scale to its bounds by default (2026-12-11). Nodes saved before
 		 * this keep scaling the built mesh by the seed's scale.
 		 */
 		RealizeBuildersScaleToBounds,

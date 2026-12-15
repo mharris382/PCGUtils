@@ -2,6 +2,10 @@
 
 #include "Elements/Edit/PCGGeometryCollectionApplyPointsByBone.h"
 
+#include "Elements/Edit/PCGGeometryCollectionTransformBones.h"
+#include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
+#include "Helpers/PCGUtilsParallelInputs.h"
+
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
@@ -44,7 +48,8 @@ FText UPCGGeometryCollectionApplyPointsByBoneSettings::GetNodeTooltipText() cons
 {
 	return LOCTEXT("Tooltip",
 		"Writes point attributes onto the GC's Bones attributes, one point per bone, matched by GC_BoneIndex: the "
-		"way back from GC | Bones To Points. Attributes only; use GC | Transform Bones for transforms. The "
+		"way back from GC | Bones To Points. With Apply Transforms (on by default) each bone also moves to where "
+		"its point was moved; GC | Transform Bones has the other transform options. When no point moved the "
 		"collection itself is unchanged, so selections authored against it still resolve.");
 }
 #endif
@@ -105,6 +110,23 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 	FPCGUtilsGeometryCollectionPointRouter Router;
 	Router.Initialize(NodeCollections, Settings->DataIdAttributeName);
 	bool bNodeWarningsLogged = false;
+
+	// Apply Transforms: GC | Transform Bones' From Points step with its default options and this node's attribute names.
+	UPCGGeometryCollectionTransformBonesSettings* TransformSettings = nullptr;
+	FTransform PointsLocalToWorld = FTransform::Identity;
+	if (Settings->bApplyTransforms)
+	{
+		TransformSettings = PCGUtilsAsyncObjects::NewObject<UPCGGeometryCollectionTransformBonesSettings>(Context);
+		TransformSettings->Mode = EPCGGeometryCollectionTransformBonesMode::FromPoints;
+		TransformSettings->bPointsAreWorldSpace = Settings->bPointsAreWorldSpace;
+		TransformSettings->BoneIndexAttributeName = Settings->BoneIndexAttributeName;
+		TransformSettings->bValidateSourceIdentity = Settings->bValidateSourceIdentity;
+		TransformSettings->SourceIdAttributeName = Settings->SourceIdAttributeName;
+		TransformSettings->SourceStateIdAttributeName = Settings->SourceStateIdAttributeName;
+		TransformSettings->SourceRevisionAttributeName = Settings->SourceRevisionAttributeName;
+		TransformSettings->DataIdAttributeName = Settings->DataIdAttributeName;
+		PointsLocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, /*MeshData=*/nullptr, Settings->bPointsAreWorldSpace);
+	}
 
 	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
@@ -401,6 +423,14 @@ bool FPCGGeometryCollectionApplyPointsByBoneElement::ExecuteInternal(FPCGContext
 			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("NothingWritten",
 				"GC | Apply Points By Bone (GC input {0}): no point attribute passed the Attribute Filter, so no Bones attribute changed."),
 				FText::AsNumber(DataIndex)), Context);
+		}
+
+		if (TransformSettings)
+		{
+			// Adds the output itself: the moved collection, or OutputData as it is when no point moved.
+			PCGUtilsGeometryCollectionTransformBones::ApplyFromPoints(Context, TransformSettings, Input, OutputData, PointsLocalToWorld,
+				PCGGeometryCollectionApplyPointsByBoneConstants::CollectionOutputPin, /*bQuietWhenUnmoved=*/true);
+			continue;
 		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);

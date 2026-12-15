@@ -115,7 +115,8 @@ void FPCGGetPointDataElement::ProcessActor(
 			}
 		}
 
-		for (UPCGBasePointData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(Context, Component, PCGUtilsPointArray::ToPointArray(Context, PointData)))
+		for (UPCGBasePointData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPoints(Context, Component, PCGUtilsPointArray::ToPointArray(Context, PointData),
+			!GetSettings->ComponentSettings.bSuppressWarnings))
 		{
 			FPCGTaggedData& TaggedData = Context->OutputData.TaggedData.Emplace_GetRef();
 			TaggedData.Data = Result;

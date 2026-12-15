@@ -183,7 +183,7 @@ FText UPCGDynMeshPaintVertexColorSettings::GetBuilderInputRejectionReason() cons
 	return bPaintLODsFromHighest
 		? LOCTEXT("LODBuilders", "Paint Vertex Color: Paint LODs From Highest Detail is on, and it groups this node's inputs by their @Data "
 			"before painting, which a Builder does not have until it is realised. Realise the Builders "
-			"first (DynMesh | Realize Builders), or turn Paint LODs From Highest Detail off.")
+			"first (DynMesh | Copy Builders), or turn Paint LODs From Highest Detail off.")
 		: FText::GetEmpty();
 }
 
@@ -199,7 +199,7 @@ bool UPCGDynMeshPaintVertexColorSettings::GatherDeferredBuilderDependencies(
 	if (!Painter->CanEvaluateDeferred(Reason))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PainterNotDeferred",
-			"Paint Vertex Color: the Builder input was skipped. {0} Realise the Builders first (DynMesh | Realize Builders), then paint."),
+			"Paint Vertex Color: the Builder input was skipped. {0} Realise the Builders first (DynMesh | Copy Builders), then paint."),
 			Reason), InContext);
 		return false;
 	}

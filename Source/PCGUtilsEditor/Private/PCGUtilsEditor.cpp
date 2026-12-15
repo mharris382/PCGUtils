@@ -15,8 +15,6 @@
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 #include "Selectors/PCGVoxelSelector.h"
 #include "Selectors/PCGUtilsPointSelector.h"
-#include "Visualizers/ImagePathComponentVisualizer.h"
-#include "Components/ImagePathComponent.h"
 #include "ComponentsEditor/PCGUtilsComponentsEditor.h"
 #include "Editor/UnrealEdEngine.h"
 #include "UnrealEdGlobals.h"
@@ -34,13 +32,6 @@ void FPCGUtilsEditor::StartupModule()
 	FPCGUtilsGeometryCollectionDataVisualization::Register();
 
 	FPCGUtilsComponentsEditor::Register();
-
-	if (GUnrealEd)
-	{
-		TSharedPtr<FImagePathComponentVisualizer> ImagePathVis = MakeShared<FImagePathComponentVisualizer>();
-		GUnrealEd->RegisterComponentVisualizer(UImagePathComponent::StaticClass()->GetFName(), ImagePathVis);
-		ImagePathVis->OnRegister();
-	}
 }
 
 void FPCGUtilsEditor::ShutdownModule()
@@ -49,11 +40,6 @@ void FPCGUtilsEditor::ShutdownModule()
 	FPCGUtilsDynMeshDataVisualization::Unregister();
 	FPCGUtilsGeometryCollectionDataVisualization::Unregister();
 	FPCGUtilsComponentsEditor::Unregister();
-
-	if (GUnrealEd)
-	{
-		GUnrealEd->UnregisterComponentVisualizer(UImagePathComponent::StaticClass()->GetFName());
-	}
 
 	UnregisterPinIcons();
 	FPCGUtilsEditorStyle::Shutdown();

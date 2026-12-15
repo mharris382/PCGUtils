@@ -399,3 +399,17 @@ class PCGUTILSGEOMETRYCOLLECTION_API FPCGGeometryCollectionTransformBonesElement
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 };
+
+namespace PCGUtilsGeometryCollectionTransformBones
+{
+	/**
+	 * The From Points step of GC | Transform Bones for one GC: reads the node's Points pin (and optional Selection pin)
+	 * off Context, moves the bones the points name and adds the result to Context's output on OutputPin, with Input's
+	 * tags. InputData is the collection to move (Input.Data, or a copy of it with other changes). When nothing can be
+	 * applied it adds InputData unchanged or, after an error it logged, nothing. bQuietWhenUnmoved: points that ask for
+	 * no move pass InputData through without a warning and without a new revision. Shared with GC | Apply Points By Bone.
+	 */
+	PCGUTILSGEOMETRYCOLLECTION_API void ApplyFromPoints(
+		FPCGContext* Context, const UPCGGeometryCollectionTransformBonesSettings* Settings, const FPCGTaggedData& Input,
+		const UPCGGeometryCollectionData* InputData, const FTransform& LocalToWorld, FName OutputPin, bool bQuietWhenUnmoved);
+}

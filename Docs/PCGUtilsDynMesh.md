@@ -29,7 +29,7 @@ and intersected with that selection.
 `FPCGUtilsDynMeshProcessFunctions::ResolveInput()` is the common resolver for specialized/query executors.
 `FPCGUtilsDynMeshProcessBaseElement` provides the default deep-copy-and-`ProcessMesh()` mutation executor.
 
-**DynMesh | Realize Builders** preserves the Seeds input's dataset-wide `@Data` metadata on every per-seed
+**DynMesh | Copy Builders** preserves the Seeds input's dataset-wide `@Data` metadata on every per-seed
 output. `Single` and `Per Builder` outputs preserve it when all realized seeds come from one Seeds dataset; when
 several datasets are combined there is no unambiguous `@Data` value to inherit. Seed element-domain attributes
 are not copied onto DynMesh data because they describe source points rather than the realized mesh.
@@ -38,7 +38,7 @@ Which Builders apply to which seeds is a caller decision, not a setting. `Realiz
 `FSeedBuilderFilter`; with no filter every Builder is evaluated for every seed, which is what makes several
 Builders on the pin compose one compound shape. A filter narrows that pairing, and outputs it empties - a seed
 that selected no Builder, a Builder no seed selected - are dropped rather than emitted as empty meshes. The
-sibling `PCGUtilsPCGExInterop` plugin uses this for `DynMeshEx | Realize Builders`, which drives the filter from
+sibling `PCGUtilsPCGExInterop` plugin uses this for `DynMeshEx | Copy Builders`, which drives the filter from
 PCGEx match rules. PCGUtilsDynMesh does not depend on PCGEx.
 
 ### Required selections and domains
@@ -295,7 +295,7 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   with the filter off, as it was saved (`FPCGUtilsCustomVersion::BevelFaceAngleFilterOnByDefault`); a node that had
   it ticked keeps it ticked. Constant thresholds also work in deferred Builder chains.
   Attribute mode reads a required numeric `@Data` threshold per realized mesh (default `@Data.FaceAngleThreshold`);
-  missing or invalid values are errors, with no constant fallback. Realize Builders first for attribute thresholds.
+  missing or invalid values are errors, with no constant fallback. Copy Builders first for attribute thresholds.
   **Select | By Face Angle** exposes the same predicate independently in Selector and materialized Selection modes,
   with normal automatic conversion from native edges to vertex or face domains.
   **The filter is that Selector (2026-12-11).** Bevel builds a By Face Angle Selector from Face Normal Comparison
@@ -349,7 +349,7 @@ that reports result faces (`Tests/PCGUtilsDynMeshBuilderParity.h` is the reusabl
 exceptions: `Builder Local` space (Mirror, Array) is the Builder's own frame on a Builder but falls back to DynMesh
 Local on concrete data, which has no Builder frame, so use DynMesh Local or Actor Local where both must agree; and
 Decimate breaks cost ties by element order, so on a highly symmetric shape it can collapse different edges in the two
-modes (same counts). Realize Builders in Per Seed mode emits an empty mesh for a seed whose chain failed, where the
+modes (same counts). Copy Builders in Per Seed mode emits an empty mesh for a seed whose chain failed, where the
 realised node emits nothing.
 
 Before the fix the chain handed on the result faces (and a node's Selector-restricted selection) whatever Output
@@ -543,7 +543,7 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   - **Builder** (Builder or DynMesh inputs): the frame is the Builder's own placed frame, so its local axes define the
     plane and `Space` is not used (a Builder that reports no frame is measured along `Space`, like a DynMesh). For a
     **Builder input** the node stays deferred: nothing is realised when it runs, and the reference Builder is realised
-    beside the mirrored Builder for each seed in Realize Builders (one extra build per seed). The reference is part of
+    beside the mirrored Builder for each seed in Copy Builders (one extra build per seed). The reference is part of
     the Builder's CRC (role included, so swapping the two Builders changes it). For a **DynMesh input** (2026-12-12)
     the reference Builder is realised once when the node runs, as authored in Actor Local space, the way Realize
     Builders' No Seeds mode places it.
@@ -674,6 +674,24 @@ The base owns pairing, tag inheritance, validation, mesh duplication, and deferr
 nodes implement `CreateProcessOperation()` and read `Invocation.OperandMeshData`; operations never capture
 the authoring context. Both Builder children evaluate against the same seed, with the primary Builder frame
 retained. Active selections in child Builders do not scope the operation and are cleared after processing.
+
+### DynMesh Merge
+
+**DynMesh | Merge** turns everything on its `In` pin into one, as separate geometry in one mesh. Nothing is unioned,
+cut or welded: overlapping parts stay overlapping. Use Boolean when the parts must become one solid.
+
+- **DynMesh data in, one DynMesh out.** The result is a copy of the first input (its attributes and tags) with every
+  other mesh appended. Materials are combined into one list, a shared material is listed once, and every triangle keeps
+  its material.
+- **Builders in, one Builder out.** The merged Builder holds the connected Builders in order. For each seed, every one
+  of them is built against that seed with its own fitting, exactly as it would be alone, and the results are appended.
+  Copy Builders and every other Builder consumer need no knowledge of it. The merged Builder's frame is the first
+  Builder's frame, and no selection is passed on.
+- **One kind at a time.** DynMesh data and Builders together are an error that states both counts. Realize the Builders
+  first to merge them as meshes.
+- One input is passed through unchanged.
+
+A Refit after a Merge fits the merged result as a whole. To fit the parts separately, Refit them before the Merge.
 
 ### DynMesh Boolean
 
@@ -1211,7 +1229,11 @@ every segment, stretches its forward bounds to the segment, bends its middle ver
 faces between copies and welds them; rings that do not match collapse by nearest position with a warning. Width and
 Height are shorthands, multiplied by point scale. The geometry is in `Geometry/PCGUtilsDynMeshPathSweep.h` with no PCG
 dependency. Corners are mitred by default (`Corner Mode` Mitre, `Mitre Limit` 4, `Sharp Angle Threshold` 60), so a
-thick profile keeps its width round a turn; nodes saved before 2026-12-03 load as Legacy and do not change. Profile
+thick profile keeps its width round a turn; nodes saved before 2026-12-03 load as Legacy and do not change. The
+advanced `Suppress Warnings` setting silences the clamped-mitre, mismatched-seam and open-profile-caps warnings
+(errors still log). `Orientation` Minimum Twist (2026-12-15) carries the frame from point to point by the smallest
+turn, for paths that run close to the points' up axis, where Follow Path twists. The Caps, Sides, Cap Rim and Seams
+outputs are named Selection Outputs (bound Selectors), not DynMesh Selection data (2026-12-15). Profile
 +Y is the right of travel. Full page: `Docs/PCGUtilsDynMesh/ExtrudeAlongPath.md`. Coverage:
 `PCGUtils.DynMesh.ExtrudeAlongPath.*`. For flat offsets of the path itself use `Path | Offset`
 (`Docs/PCGUtils/PathOffset.md`).
@@ -1669,7 +1691,7 @@ What each kind shows:
 | Data | Shown |
 |---|---|
 | DynMesh Selection | Its mesh, the selection highlighted. |
-| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Realize Builders builds it with Convert Seeds To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Realize Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
+| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Copy Builders builds it with Convert Seeds To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Copy Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
 | Selector (Bound) | A topology node's **Result** pin, or any process node's **Selected** pin (`Docs/PCGUtilsSelectors.md`, "The Selected output"). Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
 | Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
 | Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
@@ -1948,7 +1970,7 @@ Every reusable DynMesh selector exposes **Invert Selection**. Inversion is appli
 operation, so it works consistently inside Selection Logic and other nested selector graphs. Selectors with a
 native domain are automatically adapted to the consumer's vertex, edge, or face domain. **Select | By Normal**
 still evaluates vertex normals directly for vertex consumers and face normals for face consumers; an edge-only
-consumer such as Realize Builders receives the converted face result without a domain error.
+consumer such as Copy Builders receives the converted face result without a domain error.
 
 ### How a selector is evaluated
 
@@ -1965,7 +1987,7 @@ element type (Bevel Edges: edges; Extrude and Inset: triangles), otherwise its S
 | Where Invert applies | Last, per element, in the consumer domain, after any conversion. Inverting a face test read as edges gives every edge *not* touching a passing face, not the edges of the failing faces. |
 | AND / OR / NOT | Each operand is converted and inverted on its own first, then the operands are combined per element in the consumer domain (or in the group's own Selection Domain, then converted). AND of "up faces" and "down faces" read as edges is the edges touching both kinds, which is usually none. NOT takes exactly one operand. |
 | Priority | Only changes the order operands are tested in (higher first) so AND and OR can stop early. Operands have no side effects, so it never changes the result, and since 2026-12-09 it is not part of an AND / OR / NOT node's cache identity. |
-| Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Realize Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. Until 2026-12-05 a topology process inside a chain passed its result faces on and the next process's Selector was intersected with them; that is fixed (only nodes saved before then keep it, see "A Builder chain is wired exactly like the realised one" under Extrude, Inset and Bevel). |
+| Builder chain vs realized mesh | A selector sees the same mesh in both: a Builder leaf applies its fitting before any process runs, and Copy Builders appends that mesh unchanged, in target-actor space. Point and mesh inputs are placed by the same target actor. Measured identical for every `Select \|` node with a moved and turned actor, a moved and turned seed, a reoriented Builder and non-uniform scale to fit. Until 2026-12-05 a topology process inside a chain passed its result faces on and the next process's Selector was intersected with them; that is fixed (only nodes saved before then keep it, see "A Builder chain is wired exactly like the realised one" under Extrude, Inset and Bevel). |
 | Caching | Fixed 2026-12-05: every Selector (and every Builder, Painter and other factory) now has its own cache identity. Before, two selectors of one class with different settings looked identical to the graph cache, so changing Invert, a threshold, AND to NOT, or a Builder's dimensions could leave the old result on screen until something upstream changed. |
 
 ### Selection Domain
@@ -1989,7 +2011,7 @@ Inclusion where it has one), and Invert is applied after that, in the consumer's
 | Select \| In Bounds, By Distance, Inside Mesh, By Vertex Color | Shown: Vertices, Edges, Triangles |
 | AND / OR / NOT | Shown: combines in that type, then converts |
 | By Face Angle, Edge Direction, Sharp Edge, Selection Boundary, PolyGroup Edges | Hidden: edges only |
-| By Polygroup, Mesh Issues, Interior Faces, Triangles | Hidden: triangles only |
+| By Polygroup, By Material, Mesh Issues, Interior Faces, Triangles | Hidden: triangles only |
 | From Spline | Hidden: vertices only |
 | Self / Mesh Occlusion, From Points | Hidden: they have their own element setting |
 | Constant | Hidden: the same everywhere |
@@ -2113,6 +2135,27 @@ node's optional `Selector` input, including processes in deferred Builder chains
 - Face membership converts automatically to vertex or edge selections. **Allow Partial Inclusion** defaults to
   true (any incident selected face); disable it to require all incident faces. Existing incoming selections are
   intersected by the standard process resolver.
+
+### Material Selector (2026-12-14)
+
+**Select | By Material** selects the triangles whose material matches, as a Selector or (Representation) a
+Selection, like By PolyGroup. A triangle's material is the DynMesh data's material list at the triangle's material
+ID; a mesh with no material ID attribute has every triangle in slot 0. Triangle native (Selection Domain hidden);
+vertex and edge consumers get the converted result, and Invert applies last.
+
+| Setting | Meaning |
+|---|---|
+| Material | Input shorthand (`FPCGUtilsInputShorthandMaterial`). Constant: an asset picker. `@Data`: read from each mesh's `@Data` as a Soft Object Path or String attribute, default `@Data.Material`; required in that mode, the constant is never a fallback. Unused by Slot Index |
+| Match | Exact Material (default): the same asset, compared by path, nothing loaded. Same Base Material: the triangle's material and Material share a base material, so instances of one parent (constant or dynamic) match each other and the parent. Slot Index: the material ID equals Material Slot, whatever the slot holds |
+| Material Slot | Int, from 0. Slot Index only. Use it on meshes with no material list |
+
+Same Base Material needs Material loaded. A constant is loaded when the node runs (on the game thread). An
+`@Data` material is not loaded: it must be one of the mesh's own materials or already in memory.
+
+A material no triangle uses selects nothing; that is not an error. Each of these is an error naming the value:
+Material Slot negative; Material Slot past the end of a non-empty material list (an empty list is not checked); the
+constant unset; the attribute missing, of another type, or holding an empty path; Same Base Material with a material
+that is not loaded, cannot be loaded, or is not a material. Tests: `PCGUtils.DynMesh.SelectByMaterial.*`.
 
 ### Mesh Inclusion Selector
 
@@ -2359,7 +2402,7 @@ See [Mesh Repair](Mesh%20Repair.md) for Select | Mesh Issues and DynMesh | Repai
 Builders now work as instanced geometry, the way Blender's Realize Instances works, as well as a recipe fitted to
 seed points.
 
-### Realize Builders: Mode and Space
+### Copy Builders: Mode and Space
 
 **Mode** (new, overridable) is `Seed Points` (the default) or `No Seeds`.
 
@@ -2408,10 +2451,10 @@ Retarget fit to it, because that is what the Retarget asks for.
 - `BuildAuthored` builds one Builder.
 
 A seedless build sets `FPCGUtilsDynMeshBuildContext::bAuthored`, `AuthoredSpace` and `IsAuthored()`. `IsAuthored()`
-is false inside a Refit/Retarget fitting scope. `Realize()` (and so `DynMeshEx | Realize Builders`) is unchanged.
+is false inside a Refit/Retarget fitting scope. `Realize()` (and so `DynMeshEx | Copy Builders`) is unchanged.
 
 **Editor preview.** The Builder preview (A / D, see [Debugging selections and Builders](#debugging-selections-and-builders))
-now builds exactly what Realize Builders in No Seeds mode, Actor Local, builds. Its status line says "as authored, at
+now builds exactly what Copy Builders in No Seeds mode, Actor Local, builds. Its status line says "as authored, at
 the origin". This replaces the fixed-seed row in that table: leaves are no longer fitted into a 1 m cube.
 
 **Changed 2026-12-11.** Building as authored ignores every leaf's Scale To Fit, Justification and Padding. A shape made
@@ -2421,24 +2464,24 @@ Authored is a project setting (**Builder Preview**, with **Builder Preview Seed 
 Plugins > PCG Utils DynMesh). Set the seed size to the size of the seeds the graph is realised on to see the same
 proportions. The preview still cannot know the real seeds: it shows one seed of that size.
 
-### Realize Builders: Seed Scale (2026-12-11)
+### Copy Builders: Seed Scale (2026-12-11)
 
 **Seed Scale** (Seed Points mode) says what a seed point's scale does.
 
 | Seed Scale | What happens |
 | --- | --- |
-| Apply To Bounds (default) | The seed's scale is multiplied into its Bounds Min and Bounds Max, and the seed is then treated as unscaled. This is what an Apply Scale To Bounds node in front of Realize Builders did, so that node is no longer needed. Builders fit the box the seed shows in the level, and anything sized in cm (padding, a bevel, an inset) keeps its size. A negative scale no longer mirrors the result. |
+| Apply To Bounds (default) | The seed's scale is multiplied into its Bounds Min and Bounds Max, and the seed is then treated as unscaled. This is what an Apply Scale To Bounds node in front of Copy Builders did, so that node is no longer needed. Builders fit the box the seed shows in the level, and anything sized in cm (padding, a bevel, an inset) keeps its size. A negative scale no longer mirrors the result. |
 | Scale Mesh | Builders fit the seed's unscaled bounds, and the built mesh is then scaled by the seed's scale, so padding and bevels stretch with it. This was the only behaviour before. |
 
-Realize Builders nodes saved before this setting existed load as Scale Mesh and give the same result as before. For an
+Copy Builders nodes saved before this setting existed load as Scale Mesh and give the same result as before. For an
 unscaled seed the two are the same. Code that calls `PCGUtilsDynMeshBuilderRealization::Realize` without the new
 argument keeps Scale Mesh.
 
 ### DynMesh | To Points takes a Builder
 
 The input pin (label unchanged) now accepts DynMesh or Builder. A Builder is realised as authored in **Builder Space**
-(new setting, Settings > Builders, default Actor Local, the same two values as Realize Builders). The realised mesh is
-then converted by the same code as any mesh, so the points are identical to Realize Builders (No Seeds, same Space)
+(new setting, Settings > Builders, default Actor Local, the same two values as Copy Builders). The realised mesh is
+then converted by the same code as any mesh, so the points are identical to Copy Builders (No Seeds, same Space)
 followed by To Points:
 
 - the same positions, normals, tangents and colours;

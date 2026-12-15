@@ -36,9 +36,9 @@ enum class EPCGGeometryCollectionApplyAttributeFilter : uint8
  * Writes point attributes onto the Bones domain of the Geometry Collection the points came from: the way back
  * from GC | Bones To Points, mirroring DynMesh | Apply Points By Vertex ID.
  *
- * Attributes only. Transforms go back through GC | Transform Bones, whose pivot reconstruction and duplicate
- * handling are not shared code; this node never moves a bone. The collection itself is unchanged (same StateId),
- * so every selection authored against the input still resolves; only its metadata differs.
+ * With Apply Transforms (the default) it also moves each bone to where its point was moved, through the same code
+ * as GC | Transform Bones in From Points mode. When no point moved, or with Apply Transforms off, the collection
+ * itself is unchanged (same StateId), so every selection authored against the input still resolves.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture",
 	meta=(Keywords="Geometry Collection GC Apply Points By Bone Attributes Write Back Bones Metadata GeometryCollection"))
@@ -56,6 +56,22 @@ public:
 	/** Required Integer32 point attribute: the bone each point writes to (GC | Bones To Points writes it). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
+
+	/**
+	 * Move each bone to where its point was moved (position and rotation, not scale), as GC | Transform Bones does in
+	 * From Points mode with its default settings. On by default. Points left where GC | Bones To Points put them move
+	 * nothing, and the collection then keeps its state, so selections authored against it still resolve. Turn this
+	 * off to write attributes only, or to use GC | Transform Bones for its other options (scale, duplicates, pivot).
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool bApplyTransforms = true;
+
+	/**
+	 * The points are in world space, not the collection's own space. Must match the setting GC | Bones To Points made
+	 * them with, which also defaults to world space.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, EditCondition="bApplyTransforms"))
+	bool bPointsAreWorldSpace = true;
 
 	/** Which point attributes are written. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))

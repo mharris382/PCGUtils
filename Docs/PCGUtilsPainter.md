@@ -323,7 +323,7 @@ formulas, migration of saved values and redirects, override pin labels).
 ### Painting in Builder chains
 
 **Paint DynMesh Vertex Color** accepts Builders and outputs a Builder (2026-12-07). The paint is deferred: it runs when
-the chain is realised (DynMesh | Realize Builders), on each seed's mesh, with the same result as painting the
+the chain is realised (DynMesh | Copy Builders), on each seed's mesh, with the same result as painting the
 realised mesh. The chain's Selectors decide which vertices are written, exactly as on a realised mesh: the node's own
 `Selector` pin, a gold Result Selector from an earlier Extrude or Bevel, or a selection made by Realize Selection.
 The Painter on the `Painter` pin is captured when the node runs and becomes part of the Builder's cache identity, so

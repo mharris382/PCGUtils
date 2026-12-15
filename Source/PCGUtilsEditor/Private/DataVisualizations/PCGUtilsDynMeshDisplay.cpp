@@ -57,11 +57,11 @@ namespace PCGUtilsDynMeshDisplay
 	{
 		if (IsBuilderPreviewAuthored())
 		{
-			// Exactly what Realize Builders (No Seeds, Actor Local) builds: leaves at their authored size, unfitted.
+			// Exactly what Copy Builders (No Seeds, Actor Local) builds: leaves at their authored size, unfitted.
 			return PCGUtilsDynMeshBuilderRealization::MakeAuthoredBuildContext(
 				Context, EPCGUtilsDynMeshBuilderSpace::ActorLocal, FText::FromString(TEXT("Builder preview")));
 		}
-		// Exactly what Realize Builders builds for one unrotated seed at the origin with these bounds (Convert Seeds To
+		// Exactly what Copy Builders builds for one unrotated seed at the origin with these bounds (Convert Seeds To
 		// Local Space off): every leaf's Scale To Fit, Justification and Padding apply, as they will on a real seed.
 		FPCGUtilsDynMeshBuildContext BuildContext;
 		BuildContext.Context = Context;

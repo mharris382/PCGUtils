@@ -74,7 +74,7 @@ void FPCGGetPCGSplineDataElement::ProcessActor(
 		SourceSpline->Initialize(SplineComponent);
 
 		// The component's modifier stack decides what PCG receives (one spline can become several).
-		for (UPCGSplineData* SplineData : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Comp, SourceSpline))
+		for (UPCGSplineData* SplineData : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Comp, SourceSpline, !GetSettings->ComponentSettings.bSuppressWarnings))
 		{
 			const bool bIsClosed = SplineData->IsClosed();
 			if (SplineData->Metadata)

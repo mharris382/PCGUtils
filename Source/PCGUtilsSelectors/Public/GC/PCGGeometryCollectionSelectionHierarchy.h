@@ -180,7 +180,7 @@ public:
 	 * input, Random's Count or Percent of them. Bones that were already selected and stay selected are kept. Off:
 	 * the whole result.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(ScriptName="EnableRandom", PCG_Overridable, InlineEditConditionToggle))
 	bool bRandom = false;
 
 	/** How many of the bones the operation brings in are kept, and the seed that picks them. */

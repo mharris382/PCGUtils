@@ -27,8 +27,10 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Profile` | Point, one | Profile source | The cross-section: each point's local Y and Z position, in order. Each point's `$Color` tints its line along the sweep. Required in Profile mode: until it is connected the node does nothing, without an error. Shown as unused in Mesh mode. |
 | `Builder` | DynMesh Builder, one | Mesh source | The mesh to stretch. Takes priority over `Static Mesh`. Realized once per segment with a seed box as long as the segment and Width x Height across, so Builder fitting sees the segment's size. Required in Mesh mode while no `Static Mesh` is set (with one, or with `Static Mesh` read from `@Data`, it is optional). Shown as unused in Profile mode. |
 | `Out` | DynMesh | | One mesh per path, with the path's tags and `@Data`. |
-| `Caps` | DynMesh Selection | Caps output on | Face selection of the end caps, one per mesh. |
-| `Seams` | DynMesh Selection | Seams output on | Vertex selection of the welded rings between segments, one per mesh. In Profile mode: the rings at the path points where two segments meet. |
+| `Caps` | DynMesh Selector (Bound) | Caps output on | The end caps of an open path. Faces natively. |
+| `Sides` | DynMesh Selector (Bound) | Sides output on | Every swept face that is not a cap. Faces natively. |
+| `Cap Rim` | DynMesh Selector (Bound) | Cap Rim output on | The edges where the caps meet the sides. Edges natively. |
+| `Seams` | DynMesh Selector (Bound) | Seams output on | The rings where two segments meet: the welded seams of a mesh sweep, the rings at the path points of a profile sweep (not the extra Rings Per Segment). Edges natively; set the row's domain to vertices for the ring vertices. |
 
 ## Settings
 
@@ -43,12 +45,12 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Point Color To Vertex Color` | on | Point-data paths and profiles: each point's `$Color` becomes vertex colour. A path point's colour tints the cross-section there and blends along the segment to the next point. Path colour, profile colour and any vertex colour the Builder or Static Mesh already has are multiplied. Points that are all white change nothing and add no colour layer. Splines have no point colour. |
 | `Use Point Scale` | on | Point scale Y and Z multiply width and height at each point. |
 | `Use Tangents` | on | The path between two points follows the cubic curve of their tangents, and the frame turns with the curve, like a spline mesh. Off: straight segments. |
-| `Orientation` | Follow Path | Follow Path: the cross-section faces along the path and each point's up axis rolls it. Point Rotation: each point's rotation is used as it is (X along the path). |
+| `Orientation` | Follow Path | Follow Path: the cross-section faces along the path and each point's up axis rolls it. Where the path runs nearly parallel to that up axis (a vertical path whose points face up) the roll is ill defined and the shape twists, up to half a turn between two points. Minimum Twist: faces along the path and turns as little as possible from one point to the next (parallel transport, Blender's Minimum twist), so it never flips whichever way the path runs; only the first point's up axis is read, for the starting roll, and on a closed path the roll left over at the seam is spread evenly along it. Point Rotation: each point's rotation is used as it is (X along the path). |
 | `Cap Ends` | on | Closes the two ends of an open path. Profile: needs a closed profile (an open one warns). Mesh: keeps the mesh's front faces on the first segment and its back faces on the last. |
 | `Flip Normals` | off | Reverses every face. |
 | `Hard Edge Angle` | 60 | Edges sharper than this keep split normals: profile corners, and seams of a mesh sweep. |
 | **Corners** group | | |
-| `Corner Mode` | Mitre (Legacy on nodes saved before 2026-12-03) | Mitre: at a corner the cross-section lies on the bisector plane and is stretched by 1 / cos(turn / 2), so the shape keeps its full width measured square to each leg (a picture-frame mitre). A closed path's seam point is mitred too. Legacy: square to the bisector and not stretched, so a thick shape is narrower across the corner by cos(turn / 2) (0.71 at 90 degrees). Mitre applies with Orientation Follow Path only. |
+| `Corner Mode` | Mitre (Legacy on nodes saved before 2026-12-03) | Mitre: at a corner the cross-section lies on the bisector plane and is stretched by 1 / cos(turn / 2), so the shape keeps its full width measured square to each leg (a picture-frame mitre). A closed path's seam point is mitred too. Legacy: square to the bisector and not stretched, so a thick shape is narrower across the corner by cos(turn / 2) (0.71 at 90 degrees). Mitre applies with Orientation Follow Path and Minimum Twist. |
 | `Mitre Limit` | 4 | Largest stretch, as the ratio 1 / cos(turn / 2), the same measure as an SVG stroke's miter limit (1.414 at 90 degrees, 2 at 120, 4 at about 151). A sharper corner is stretched by the limit only, so it is thinner there, and the node warns ("needs a mitre ratio of ..."). Must be 1 or more. |
 | `Sharp Angle Threshold` | 60 | With Use Tangents on and derived tangents, a point where the path turns by at least this many degrees is a corner: the path runs straight into and out of it and it is mitred. Smaller turns stay curved, so a sampled arc stays smooth. Spline and read tangents are used as given. With Use Tangents off every point is a corner. 180 turns sharpening off. Must be from 0 to 180. |
 | **Path** group | | |
@@ -65,8 +67,9 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Plane Tolerance` | 0.1 | How close to the bounds min / max plane a vertex must be to count as front / back, and how close two seam vertices must be to weld as a pair. |
 | **Output** group | | |
 | `Copy Data Attributes` | on | Copies the path's `@Data` onto the mesh. Tags are always carried. |
-| **Selection Outputs** | off | `Output Caps` and `Output Seams` add the Caps and Seams pins. Not overridable, because they add pins. |
-| **Advanced** | | `Write Mesh ID` stamps a new mesh ID and an operation count of 0. The identity attributes are never copied from the path. |
+| **Selection Outputs** | off | Caps, Sides, Cap Rim and Seams: named Selection Outputs (see `Docs/PCGUtilsDynMesh.md`, "Selection Outputs"). Each enabled row adds its own gold pin carrying one bound Selector for every mesh the node made. They read a region layer the node writes while any of them is on: 1 cap, 2 / 3 side faces of even / odd segments, 4 the last segment of a closed path with an odd segment count (so every join is a border between two values). Not overridable, because they add pins. Nodes saved with the old Output Caps / Output Seams toggles (DynMesh Selection pins) load with Caps / Seams on, under the same pin labels; Seams keeps the vertex domain. A wire from the old pins into a node's main mesh input must move to that node's Selector pin. |
+| `Region Layer Name` | None | Advanced, under Selections. The extended PolyGroup layer the outputs read. None uses `PCGUtils.Regions.<node path>`. |
+| **Advanced** | | `Write Mesh ID` stamps a new mesh ID and an operation count of 0. The identity attributes are never copied from the path. `Suppress Warnings` (off) stops the warnings for clamped mitre corners, seams merged by nearest position and Cap Ends on an open profile; the mesh is the same and errors still log. |
 
 ## Side convention
 

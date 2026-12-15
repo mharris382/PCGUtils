@@ -280,7 +280,7 @@ void FPCGGetPathElement::ProcessActor(
 				SourceSpline = FPCGUtilsComponentPathHelpers::MakeSpline(Context, ProviderPoints, bIsLocalSpace, LocalToWorld, bIsLinearPath, bIsClosed);
 			}
 
-			for (UPCGSplineData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Provider, SourceSpline))
+			for (UPCGSplineData* Result : FPCGUtilsModifierHelpers::ApplyOwnerStackToPath(Context, Provider, SourceSpline, !GetSettings->ComponentSettings.bSuppressWarnings))
 			{
 				EmitPath(FPCGUtilsComponentPathHelpers::SplineToPathPoints(Result), /*bIsLocalSpace=*/false,
 					FPCGUtilsModifierHelpers::IsLinearSpline(Result), Result->IsClosed(), PathIndex, bIsHole, Result);

@@ -11,6 +11,7 @@
 
 #include "PCGUtilsDynMeshNodeColor.h"
 #include "Elements/PCGUtilsDynMeshSettingsBase.h"
+#include "Factories/PCGUtilsDynMeshSelectorOutputs.h"
 #include "PCGDynMeshExtrudeAlongPath.generated.h"
 
 namespace PCGDynMeshExtrudeAlongPathConstants
@@ -18,8 +19,24 @@ namespace PCGDynMeshExtrudeAlongPathConstants
 	inline const FName PathsPin = TEXT("Paths");
 	inline const FName ProfilePin = TEXT("Profile");
 	inline const FName BuilderPin = TEXT("Builder");
+	/** Named Selection Output pins (bound Selectors). Caps and Seams keep the labels of the old selection pins. */
 	inline const FName CapsPin = TEXT("Caps");
+	inline const FName SidesPin = TEXT("Sides");
+	inline const FName CapRimPin = TEXT("Cap Rim");
 	inline const FName SeamsPin = TEXT("Seams");
+}
+
+/**
+ * Values Extrude Along Path writes to its region layer (one extended PolyGroup layer, written while a Selection Output is
+ * enabled). Side faces alternate between two values by segment so the seam between two segments is an interface; on a
+ * closed path with an odd segment count the last segment gets a third value, so its seam with the first one is too.
+ */
+namespace PCGDynMeshExtrudeAlongPathLayerValues
+{
+	inline constexpr int32 Cap = 1;
+	inline constexpr int32 EvenSegment = 2;
+	inline constexpr int32 OddSegment = 3;
+	inline constexpr int32 ClosingSegment = 4;
 }
 
 /** What is swept along each path. */
@@ -46,10 +63,20 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathSizing : uint8
 UENUM()
 enum class EPCGUtilsDynMeshExtrudeAlongPathOrientation : uint8
 {
-	/** The cross-section faces along the path; each point's up axis rolls it. */
+	/**
+	 * The cross-section faces along the path; each point's up axis rolls it. Where the path runs nearly parallel to
+	 * that up axis (a vertical path with points facing up) the roll is ill defined and the shape twists: use
+	 * Minimum Twist there.
+	 */
 	FollowPath UMETA(DisplayName = "Follow Path"),
 	/** Each point's rotation is used as it is: its X axis faces along the path. */
-	PointRotation UMETA(DisplayName = "Point Rotation")
+	PointRotation UMETA(DisplayName = "Point Rotation"),
+	/**
+	 * The cross-section faces along the path and turns as little as possible from one point to the next (parallel
+	 * transport, Blender's Minimum twist), so it never flips, whichever way the path runs. Only the first point's up
+	 * axis is used, to set the starting roll. On a closed path the roll left over at the seam is spread along the path.
+	 */
+	MinimumTwist UMETA(DisplayName = "Minimum Twist")
 };
 
 /** How the cross-section is placed where the path turns. */
@@ -113,6 +140,9 @@ public:
 
 	/** What a node saved before Corner Mode existed loads as: Legacy, so its output does not change. Called by PostLoad. */
 	void ApplyLegacyLoadDefaults();
+
+	/** Turns the old Caps / Seams selection toggles into the matching named Selection Outputs. Called by PostLoad. */
+	void MigrateSelectionPins();
 
 	// ── Source ────────────────────────────────────────────────────────────────
 
@@ -304,20 +334,60 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
 	bool bCopyDataAttributes = true;
 
-	/** Adds a Caps pin: a face selection of the end caps of each mesh. Not overridable, because it adds a pin. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
-	bool bOutputCaps = false;
+	// ── Selections ────────────────────────────────────────────────────────────
+
+	/** The end caps of an open path (region value 1). Faces natively. Nothing on a closed path or without Cap Ends. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", meta = (DisplayName = "Caps"))
+	FPCGUtilsDynMeshSelectorOutputSettings CapsOutput;
+
+	/** Every swept face that is not a cap (region values 2, 3 and 4). Faces natively. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", meta = (DisplayName = "Sides"))
+	FPCGUtilsDynMeshSelectorOutputSettings SidesOutput;
+
+	/** The edges where the caps meet the sides. Edges natively. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", meta = (DisplayName = "Cap Rim"))
+	FPCGUtilsDynMeshSelectorOutputSettings CapRimOutput;
 
 	/**
-	 * Adds a Seams pin: a vertex selection of the welded rings between segments (Profile: the rings at the path points
-	 * where segments meet). Not overridable, because it adds a pin.
+	 * The rings where two segments meet: the welded seams of a mesh sweep, the rings at the path points of a profile
+	 * sweep (not the extra Rings Per Segment). Edges natively; set the row's domain to vertices for the ring vertices.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", meta = (DisplayName = "Seams"))
+	FPCGUtilsDynMeshSelectorOutputSettings SeamsOutput;
+
+	/**
+	 * Name of the extended PolyGroup layer (int32 per face) the Selection Outputs read, written on each mesh while an
+	 * output is enabled: 1 = cap, 2 / 3 = side faces of even / odd segments, 4 = the last segment of a closed path with
+	 * an odd segment count. Optional: None uses PCGUtils.Regions.<node path>.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections", AdvancedDisplay, meta = (PCG_Overridable, DisplayName = "Region Layer Name"))
+	FName RegionLayerName = NAME_None;
+
+	/** Every Selection Output this node offers, enabled or not. */
+	void GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const;
+	/** The declared outputs that are enabled: the ones with a pin. */
+	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> GetEnabledSelectorOutputs() const;
+	/** The layer the Selection Outputs read: Region Layer Name, or the automatic per-node name. */
+	FName GetRegionLayerName() const;
+
+	/** Before the named outputs (2026-12-15): a Caps face selection pin. Loaded into CapsOutput by PostLoad. */
+	UPROPERTY()
+	bool bOutputCaps = false;
+
+	/** Before the named outputs (2026-12-15): a Seams vertex selection pin. Loaded into SeamsOutput by PostLoad. */
+	UPROPERTY()
 	bool bOutputSeams = false;
 
 	/** Stamp each mesh with a new mesh ID and an operation count of 0 (see Mesh identity in the DynMesh docs). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced", AdvancedDisplay, meta = (PCG_Overridable))
 	bool bWriteMeshID = true;
+
+	/**
+	 * Don't log this node's warnings: clamped mitre corners, seams merged by nearest position, and Cap Ends on an
+	 * open profile. The mesh is built the same either way. Errors (a path or profile that can't be used) are still logged.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced", AdvancedDisplay, meta = (PCG_Overridable))
+	bool bSuppressWarnings = false;
 
 	/** The two @Data attributes the mesh identity is kept in. They are not copied from the path. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced", AdvancedDisplay,
