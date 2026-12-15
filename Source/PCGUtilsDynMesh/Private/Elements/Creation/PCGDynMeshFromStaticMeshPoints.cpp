@@ -280,6 +280,12 @@ namespace PCGDynMeshFromStaticMeshPointsPrivate
 	}
 }
 
+void UPCGDynMeshFromStaticMeshPointsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertToLocalSpace, /*bOldDefault=*/true);
+}
+
 UPCGDynMeshFromStaticMeshPointsSettings::UPCGDynMeshFromStaticMeshPointsSettings()
 {
 	PointColorAttribute.SetPointProperty(EPCGPointProperties::Color);
@@ -340,7 +346,7 @@ bool FPCGDynMeshFromStaticMeshPointsElement::ExecuteInternal(FPCGContext* Contex
 	}
 
 	const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		Context, nullptr, Settings->bConvertToLocalSpace);
+		Context, nullptr, Settings->bConvertWorldToLocal);
 	TMap<UStaticMesh*, FSourceMesh> SourceMeshes;
 
 	for (int32 Index = 0; Index < Inputs.Num(); ++Index)

@@ -287,6 +287,12 @@ namespace
 	}
 }
 
+void UPCGDynMeshProjectPointsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bWorldSpace, /*bOldDefault=*/true);
+}
+
 UPCGDynMeshProjectPointsSettings::UPCGDynMeshProjectPointsSettings()
 {
 	DirectionAttribute.Update(TEXT("$Rotation.Up"));
@@ -364,7 +370,7 @@ bool FPCGDynMeshProjectPointsElement::ExecuteInternal(FPCGContext* Context) cons
 			continue;
 		}
 		Surface.MeshIndex = MeshIndex;
-		Surface.MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, Surface.Surface.MeshData, Settings->bWorldSpace);
+		Surface.MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, Surface.Surface.MeshData, Settings->bConvertWorldToLocal);
 		Surface.OutputToMesh = Surface.MeshToOutput.Inverse();
 
 		if (Settings->bOutputPolygroup)

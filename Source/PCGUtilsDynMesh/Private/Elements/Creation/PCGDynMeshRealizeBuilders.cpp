@@ -484,6 +484,12 @@ bool PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
 	return true;
 }
 
+void UPCGDynMeshRealizeBuildersSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertSeedsToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshRealizeBuildersSettings::GetDefaultNodeTitle() const
 {
@@ -589,7 +595,7 @@ bool FPCGDynMeshRealizeBuildersElement::ExecuteInternal(FPCGContext* Context) co
 	else
 	{
 		PCGUtilsDynMeshBuilderRealization::Realize(
-			Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
+			Context, Settings->bConvertWorldToLocal, Settings->OutputMode,
 			LOCTEXT("NodeName", "Copy Builders"), nullptr, Settings->SeedScale);
 	}
 

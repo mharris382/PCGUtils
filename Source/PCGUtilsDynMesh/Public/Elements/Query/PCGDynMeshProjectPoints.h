@@ -42,7 +42,7 @@ enum class EPCGUtilsDynMeshProjectNormalSource : uint8
 	Face
 };
 
-/** Point axes Project Position may overwrite. Axes are in output space: world space when World Space is on. */
+/** Point axes Project Position may overwrite. Axes are in output space: world space when Convert To Local Space is on. */
 UENUM(meta=(Bitflags, UseEnumValuesAsMaskValuesInEditor="true"))
 enum class EPCGUtilsDynMeshProjectAxes : uint8
 {
@@ -101,16 +101,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Points are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
 
-	// --- Space ---
-
-	/**
-	 * Treat the points, the direction and Max Distance as world space and convert through each DynMesh's target
-	 * actor transform. Disable when the points are already in the mesh's own coordinate space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bWorldSpace = true;
+	virtual void PostLoad() override;
 
 	// --- Projection ---
 
@@ -286,6 +281,10 @@ public:
 	/** Optional output, Int32: which input on the Mesh pin was hit, counting from 0. -1 on a miss. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputMeshIndex", EditConditionHides))
 	FName MeshIndexAttributeName = TEXT("MeshIndex");
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bWorldSpace = true;
 
 protected:
 	virtual FName GetMainInputPinLabel() const override { return PCGDynMeshProjectPointsConstants::MeshInputPin; }

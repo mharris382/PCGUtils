@@ -133,7 +133,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Plane points are world space; the collection is in its source mesh's actor space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** Preserve point/random plane placement, or resolve one plane against the target collection bounds. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
@@ -150,17 +154,6 @@ public:
 			EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::Explicit", EditConditionHides))
 	int32 NumPlanes = 1;
 
-	/**
-	 * Convert the Planes points from world space into the collection's space before cutting.
-	 *
-	 * Leave this on. PCG authors points in world space by convention while the collection lives in its source
-	 * DynMesh's local space, so without the conversion every plane lands somewhere else entirely. Disable only
-	 * when the points were already authored in the collection's space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable,
-		EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::Explicit", EditConditionHides))
-	bool bConvertPlanesToLocalSpace = true;
-
 	/** Builder-style placement of one plane against the target collection's local bounds. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="TransformMode == EPCGUtilsPlaneTransformMode::BoundsRelative", EditConditionHides, ShowOnlyInnerProperties))
@@ -174,6 +167,10 @@ public:
 	 * transform from Bounds Placement's own fitting settings - so the Planes pin is only exposed in Explicit mode.
 	 */
 	virtual bool HasDynamicPins() const override { return true; }
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertPlanesToLocalSpace = true;
 
 protected:
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(

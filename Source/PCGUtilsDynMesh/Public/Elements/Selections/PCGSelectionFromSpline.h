@@ -69,7 +69,11 @@ public:
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Splines are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** Vertices within this distance of the spline centerline are selected. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0.0"))
@@ -78,15 +82,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsSplineSelectionCapMode CapMode = EPCGUtilsSplineSelectionCapMode::Round;
 
-	/** Converts the spline's world-space evaluation into the PCG target actor's local space before testing distances, matching the coordinate space Dynamic Mesh vertices are expected to be in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bConvertSplineToLocalSpace = true;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertSplineToLocalSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> SourceInputPinProperties() const override;

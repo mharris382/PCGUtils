@@ -205,6 +205,12 @@ namespace
 	}
 }
 
+void UPCGSplineDeformSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertSplineToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGSplineDeformSettings::GetDefaultNodeTitle() const
 {
@@ -297,7 +303,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGSplineDeformSettings::Cre
 	Operation->EffectiveRangeEnd = EffectiveRangeEnd;
 	Operation->EffectiveOutOfRangeMode = EffectiveOutOfRangeMode;
 	Operation->ActorTransform = PCGUtilsSplineHelpers::ResolveActorTransformForSpline(
-		InContext, SplineData, bConvertSplineToLocalSpace);
+		InContext, SplineData, bConvertWorldToLocal);
 	Operation->bIsValid = true;
 	return Operation;
 }

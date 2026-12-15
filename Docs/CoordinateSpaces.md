@@ -16,8 +16,8 @@ that resource helper. The photographed level has not been visually revalidated b
 
 Use **DynMesh | Spawn** for managed scene output. It defaults
 to actor-local input and applies the input data's complete target-actor transform. An optional Target Actor changes
-component ownership without changing the input's coordinate frame. Explicitly world-space meshes can disable
-Input Is Actor Local. Spawn passes input data through.
+component ownership without changing the input's coordinate frame. Explicitly world-space meshes can turn off
+Convert To Local Space (top of the panel, Space header). Spawn passes input data through.
 Resources are scoped to the output settings and input index; separate output nodes do not
 accidentally share one component. The native **DynMesh | Debug** node was removed (2026-11-30); previews use
 the project's DebugDynMesh subgraph. Reuse restores the full current frame.

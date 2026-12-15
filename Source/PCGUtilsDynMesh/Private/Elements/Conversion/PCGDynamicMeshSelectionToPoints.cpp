@@ -65,6 +65,12 @@ namespace
 	}
 }
 
+void UPCGDynamicMeshSelectionToPointsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bOutputToWorldSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynamicMeshSelectionToPointsSettings::GetDefaultNodeTitle() const
 {
@@ -144,7 +150,7 @@ bool FPCGDynamicMeshSelectionToPointsElement::ExecuteInternal(FPCGContext* Conte
 		TArray<int32> SelectedVertices = SelectedVertexSet.Array();
 		SelectedVertices.Sort();
 		const FTransform MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			Context, MeshData, Settings->bOutputToWorldSpace);
+			Context, MeshData, Settings->bConvertWorldToLocal);
 
 		const UE::Geometry::FDynamicMeshNormalOverlay* Normals = Mesh->HasAttributes()
 			? Mesh->Attributes()->PrimaryNormals() : nullptr;

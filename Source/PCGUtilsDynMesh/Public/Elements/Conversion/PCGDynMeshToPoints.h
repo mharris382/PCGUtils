@@ -77,7 +77,11 @@ public:
 			"its Triangle ID attribute is what Select | From Triangle IDs reads. Point Z follows the normal; point X follows the tangent when available, otherwise rotation is derived from the normal alone. "
 			"A Builder input is realised as authored in Builder Space first, so its points are exactly those of Copy Builders (No Seeds, same Space) followed by this node.");
 	}
+	/** The mesh is in the target actor's space; the points it emits are world space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
@@ -86,13 +90,9 @@ public:
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	EPCGDynMeshToPointsMode Mode = EPCGDynMeshToPointsMode::Vertices;
 
-	/** Transform local mesh positions, normals, and tangents into the PCG target actor's world space. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
-	bool bOutputToWorldSpace = true;
-
 	/**
 	 * Builder inputs only: where the Builder's origin sits when it is realised for these points, as Copy Builders' No
-	 * Seeds Space. Actor Local puts it at the PCG actor; World at the world origin. Output To World Space then applies
+	 * Seeds Space. Actor Local puts it at the PCG actor; World at the world origin. Convert To Local Space then applies
 	 * exactly as on a realised mesh. The points equal Copy Builders (No Seeds, this Space) followed by this node, except
 	 * the mesh ID attribute, which names the intermediate mesh each time it is realised.
 	 */
@@ -195,6 +195,10 @@ public:
 	/** The two @Data attributes the mesh identity is kept in. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Advanced", AdvancedDisplay, meta = (PCG_Overridable, ShowOnlyInnerProperties, EditCondition = "bWriteMeshID"))
 	FPCGUtilsDynMeshIdentityNames Identity;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bOutputToWorldSpace = true;
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

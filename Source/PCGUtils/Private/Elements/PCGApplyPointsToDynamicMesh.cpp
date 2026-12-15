@@ -26,6 +26,14 @@ UPCGApplyPointsToDynamicMeshSettings::UPCGApplyPointsToDynamicMeshSettings(const
 #if WITH_EDITORONLY_DATA
 	bExposeToLibrary = false;
 #endif
+	// Its old space switch was off by default: new nodes keep that.
+	bConvertWorldToLocal = false;
+}
+
+void UPCGApplyPointsToDynamicMeshSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertToLocalSpace, /*bOldDefault=*/false);
 }
 
 TArray<FPCGPinProperties> UPCGApplyPointsToDynamicMeshSettings::InputPinProperties() const
@@ -229,7 +237,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
         ? RawMesh->Attributes()->PrimaryNormals() : nullptr;
 
 	FTransform PointsToMesh = FTransform::Identity;
-	if (Settings->bConvertToLocalSpace)
+	if (Settings->bConvertWorldToLocal)
 	{
 		if (const AActor* TargetActor = InContext->GetTargetActor(InMeshData))
 		{
@@ -248,7 +256,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
     {
         const FTransform& PT = TransformRange[PointIdx];
 
-		const FVector MeshPosition = Settings->bConvertToLocalSpace
+		const FVector MeshPosition = Settings->bConvertWorldToLocal
 			? PointsToMesh.TransformPosition(PT.GetLocation())
 			: PT.GetLocation();
 		RawMesh->SetVertex(VID, FVector3d(MeshPosition));
@@ -256,7 +264,7 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
         if (NormalOverlay)
         {
 			const FVector PointNormal = PT.GetRotation().GetUpVector();
-			const FVector Normal = Settings->bConvertToLocalSpace
+			const FVector Normal = Settings->bConvertWorldToLocal
 				? PointsToMesh.TransformVectorNoScale(PointNormal).GetSafeNormal()
 				: PointNormal;
             const FVector3f Normalf(Normal.X, Normal.Y, Normal.Z);

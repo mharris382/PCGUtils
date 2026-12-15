@@ -37,9 +37,14 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 
+	/** The mesh is in the target actor's space; the sampled points are world space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
+
 	// Native "Add Node" categorization only offers the fixed EPCGSettingsType buckets (no free-form category
 	// string is available to a native C++ element) - DynamicMesh is the closest match to "Utils DynMesh|Sampling".
 #endif
+
+	virtual void PostLoad() override;
 
 	virtual bool UseSeed() const override { return true; }
 
@@ -85,12 +90,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (ClampMin = "0", ClampMax = "1", PCG_Overridable))
 	float PointSteepness = 1.0f;
 
-	/** Transforms sampled point positions/orientations/bounds from the DynMesh's local/reference space into
-	 *  world space, using the target actor transform resolved for the source DynMesh data. When disabled,
-	 *  points remain in the DynMesh's local coordinate space. Applied as a final pass after sampling. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
-	bool bTransformToWorldSpace = true;
-
 	/**
 	 * Copies the input's @Data attributes onto the sampled points' @Data. For a Selection input, the source
 	 * DynMesh's @Data is copied first and the Selection's own @Data on top, so a Selection value wins on a clash.
@@ -123,6 +122,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, EditCondition = "SamplingMethod != EPCGMeshSamplingMethod::OnePointPerVertex && bOutputMaterialInfo", EditConditionHides))
 	FName MaterialAttributeName = TEXT("Material");
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bTransformToWorldSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

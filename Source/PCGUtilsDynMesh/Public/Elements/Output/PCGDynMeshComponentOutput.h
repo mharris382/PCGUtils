@@ -17,10 +17,6 @@ class PCGUTILSDYNMESH_API UPCGDynMeshComponentOutputSettings : public UPCGUtilsS
 {
 	GENERATED_BODY()
 public:
-	/** Input vertices are in their PCG target actor's local space. Includes translation, rotation and scale.
-	 * Disable only for meshes explicitly converted to world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bInputIsActorLocal = true;
 
 	/** Optional actor to own the generated components. Does not change the input mesh's coordinate frame. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
@@ -29,7 +25,16 @@ public:
 #if WITH_EDITOR
 	virtual EPCGSettingsType GetType() const override { return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::DynMesh); }
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** The mesh is in the target actor's space; the components are placed in the world. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bInputIsActorLocal = true;
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;

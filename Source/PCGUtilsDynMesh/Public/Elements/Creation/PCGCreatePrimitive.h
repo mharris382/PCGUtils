@@ -51,7 +51,11 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
+	/** Seed points are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/**
 	 * Reverts to the original single-primitive, inline-configured behavior above (Primitive/bUseSeedPoints/
@@ -71,16 +75,6 @@ public:
 		meta = (PCG_Overridable, EditCondition = "bUseLegacyMode", EditConditionHides))
 	bool bUseSeedPoints = false;
 
-	/**
-	 * Converts each seed's transform into the PCG target actor's local space before placing the primitive copy,
-	 * matching the coordinate space the generated Dynamic Mesh is expected to be in. Disable if the incoming
-	 * seed points are already expressed in that local space. In non-legacy (Builder) mode this always applies,
-	 * since the Builder's Fitting settings assume seed-local space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
-		meta = (PCG_Overridable, EditCondition = "bUseSeedPoints || !bUseLegacyMode", EditConditionHides))
-	bool bConvertSeedsToLocalSpace = true;
-
 	/** Transform: places the primitive at its native size using each seed's transform. Bounds: fits the primitive's native bounds snugly inside each seed's bounds (may non-uniformly scale it). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "bUseSeedPoints && bUseLegacyMode", EditConditionHides))
@@ -97,6 +91,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
 		meta = (PCG_Overridable, EditCondition = "!bUseLegacyMode", EditConditionHides))
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode = EPCGUtilsDynMeshBuilderOutputMode::PerSeed;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertSeedsToLocalSpace = true;
 
 protected:
 #if WITH_EDITOR

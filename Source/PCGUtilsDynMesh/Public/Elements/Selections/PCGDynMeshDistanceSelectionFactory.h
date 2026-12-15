@@ -89,7 +89,11 @@ public:
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Target points are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsComparison Comparison = EPCGUtilsComparison::EqualOrSmaller;
@@ -113,15 +117,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDistanceMetric DistanceMetric = EPCGUtilsDistanceMetric::Euclidean;
 
-	/** Convert world-space target points into the target actor's local mesh space before evaluation. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bConvertTargetsToLocalSpace = true;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertTargetsToLocalSpace = true;
 
 protected:
 	virtual const FPCGDataTypeBaseId& GetFactoryTypeId() const override;

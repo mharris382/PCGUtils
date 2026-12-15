@@ -40,11 +40,11 @@ public:
 		OutCompactNodeIcon = PCGNodeConstants::Icons::CompactNodeConvert;
 		return true;
 	}
+	/** The mesh is in the target actor's space; the points it emits are world space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
 
-	/** Transform mesh-local vertex positions and normals into the PCG target actor's world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bOutputToWorldSpace = true;
+	virtual void PostLoad() override;
 
 	/** Add the source dynamic-mesh vertex ID to every generated point. */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
@@ -68,6 +68,10 @@ public:
 	/** The two @Data attributes the mesh identity is kept in. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Advanced", AdvancedDisplay, meta=(PCG_Overridable, ShowOnlyInnerProperties, EditCondition="bWriteMeshID"))
 	FPCGUtilsDynMeshIdentityNames Identity;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bOutputToWorldSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

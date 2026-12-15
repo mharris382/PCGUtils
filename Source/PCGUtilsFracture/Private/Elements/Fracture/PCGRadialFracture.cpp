@@ -135,7 +135,7 @@ bool UPCGRadialFractureFactoryData::Fracture(
 
 FText UPCGRadialFractureFactoryData::GetWorldSpaceSettingName() const
 {
-	return LOCTEXT("CentersAreWorldSpace", "Centers Are World Space");
+	return LOCTEXT("CentersAreWorldSpace", "Convert To Local Space");
 }
 
 FString UPCGRadialFractureFactoryData::GetOperationDescription() const
@@ -163,6 +163,12 @@ void UPCGRadialFractureFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCr
 		double Scale = Center.RadiusScale;
 		Ar << Location << CenterAxis << Scale;
 	}
+}
+
+void UPCGRadialFractureSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bCentersAreWorldSpace, /*bOldDefault=*/true);
 }
 
 #if WITH_EDITOR
@@ -219,7 +225,7 @@ UPCGUtilsFractureFactoryData* UPCGRadialFractureSettings::CreateFractureFactory(
 		}
 		for (const FTransform& PointTransform : Points->GetConstTransformValueRange())
 		{
-			const FTransform Local = bCentersAreWorldSpace ? PointTransform.GetRelativeTransform(LocalToWorld) : PointTransform;
+			const FTransform Local = bConvertWorldToLocal ? PointTransform.GetRelativeTransform(LocalToWorld) : PointTransform;
 			FPCGRadialFractureCenter& Center = Centers.AddDefaulted_GetRef();
 			Center.Location = Local.GetLocation();
 			Center.Axis = Local.GetUnitAxis(EAxis::Z);
@@ -238,7 +244,7 @@ UPCGUtilsFractureFactoryData* UPCGRadialFractureSettings::CreateFractureFactory(
 	Factory->bAddSurfaceNoise = bAddSurfaceNoise;
 	Factory->Noise = Noise;
 	Factory->SiteSpaceTransform = LocalToWorld;
-	Factory->bSitesWereTreatedAsWorldSpace = bCentersAreWorldSpace;
+	Factory->bSitesWereTreatedAsWorldSpace = bConvertWorldToLocal;
 	return Factory;
 }
 

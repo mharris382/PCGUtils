@@ -39,7 +39,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Point bounds are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** Type of mesh element to select. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
@@ -50,13 +54,8 @@ public:
 		EditCondition="ElementType!=EPCGUtilsDynMeshSelectionElementType::Vertex", EditConditionHides))
 	EPCGDynMeshBoundsTestMode BoundsTestMode = EPCGDynMeshBoundsTestMode::ElementCenterInside;
 
-	/**
-	 * Converts each point's oriented bounds into the PCG target actor's local space before testing, matching the
-	 * coordinate space Dynamic Mesh vertices are expected to be in by default (see Selection From Spline,
-	 * PCGDynMeshActorSpaceTransform's ToWorld/ToLocal). PCG points are always authored in world space, so this
-	 * should stay enabled unless the Dynamic Mesh input has already been converted to world space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
 	bool bConvertPointsToLocalSpace = true;
 
 protected:

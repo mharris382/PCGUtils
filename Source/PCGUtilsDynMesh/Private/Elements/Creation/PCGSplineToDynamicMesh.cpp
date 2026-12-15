@@ -80,6 +80,12 @@ namespace
 	}
 }
 
+void UPCGSplineToDynamicMeshSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertWorldToActorLocal, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGSplineToDynamicMeshSettings::GetDefaultNodeTitle() const
 {
@@ -159,7 +165,7 @@ bool FPCGSplineToDynamicMeshElement::ExecuteInternal(FPCGContext* Context) const
 
 		const int32 NumSegments = SplineData->GetNumSegments();
 		const FTransform OutputActorTransform = PCGUtilsSplineHelpers::ResolveActorTransformForSpline(
-			Context, SplineData, Settings->bConvertWorldToActorLocal);
+			Context, SplineData, Settings->bConvertWorldToLocal);
 		UDynamicMesh* CombinedMesh = nullptr;
 		for (int32 SegmentIndex = 0; SegmentIndex < NumSegments; ++SegmentIndex)
 		{

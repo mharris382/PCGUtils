@@ -50,7 +50,7 @@ namespace
 		// controller per connected Point Data input from its first point only - later points are ignored by
 		// design (see class comment).
 		FTransform ActorTransform = FTransform::Identity;
-		if (Settings->bConvertControlPointsToLocalSpace)
+		if (Settings->bConvertWorldToLocal)
 		{
 			if (const AActor* TargetActor = Context->GetTargetActor(nullptr))
 			{
@@ -71,7 +71,7 @@ namespace
 				continue;
 			}
 
-			const FTransform PointTransform = Settings->bConvertControlPointsToLocalSpace
+			const FTransform PointTransform = Settings->bConvertWorldToLocal
 				? PointData->GetConstTransformValueRange()[0].GetRelativeTransform(ActorTransform)
 				: PointData->GetConstTransformValueRange()[0];
 
@@ -114,6 +114,12 @@ namespace
 		return Controllers;
 	}
 
+}
+
+void UPCGWarpSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertControlPointsToLocalSpace, /*bOldDefault=*/true);
 }
 
 #if WITH_EDITOR

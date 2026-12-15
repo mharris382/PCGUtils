@@ -53,7 +53,11 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
+	/** Control points are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	EPCGUtilsWarpType WarpType = EPCGUtilsWarpType::Bend;
@@ -133,11 +137,6 @@ public:
 		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
 	bool bInferExtentsFromPointBounds = true;
 
-	/** If enabled, converts each control point's transform into the PCG target actor's local space before warping, matching the coordinate space Dynamic Mesh data is expected to be in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
-		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
-	bool bConvertControlPointsToLocalSpace = true;
-
 	/** If enabled, scales the warp's angle/percent strength (not its extent) by each control point's Density: 1.0 = full configured strength, 0.0 = no effect. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Control",
 		meta = (PCG_Overridable, EditCondition = "ControlMode==EPCGUtilsWarpControlMode::PointData", EditConditionHides))
@@ -152,6 +151,10 @@ public:
 
 	/** Warping only moves vertices, so a Builder's active selection survives it. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertControlPointsToLocalSpace = true;
 
 protected:
 	virtual FName GetMainInputPinLabel() const override;

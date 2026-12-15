@@ -207,9 +207,32 @@ namespace PCGUtilsDynMeshDisplay
 			void AddVertexMarker(const FVector3d& Position, double Radius, const FLinearColor& Color)
 			{
 				const FVector3d Axes[3] = { FVector3d::UnitX(), FVector3d::UnitY(), FVector3d::UnitZ() };
-				AddBox(Position, Axes, FVector3d(Radius * 2.5), Color);
+				AddBox(Position, Axes, FVector3d(Radius * 2.0), Color);
 			}
 		};
+
+		/** Half thickness of an edge marker (a vertex marker is twice this each way). See AddMesh. */
+		double SelectionMarkerRadius(const FDynamicMesh3& Mesh, double DiagonalLength)
+		{
+			// Median of up to 4096 evenly spaced edges: cheap on big meshes, and one long sliver edge cannot inflate it.
+			TArray<double> Lengths;
+			const int32 Stride = FMath::Max(1, Mesh.EdgeCount() / 4096);
+			int32 Index = 0;
+			for (const int32 EdgeID : Mesh.EdgeIndicesItr())
+			{
+				if (Index++ % Stride != 0) { continue; }
+				FVector3d A, B;
+				Mesh.GetEdgeV(EdgeID, A, B);
+				const double Length = FVector3d::Distance(A, B);
+				if (Length > UE_DOUBLE_SMALL_NUMBER) { Lengths.Add(Length); }
+			}
+			const double Scale = FMath::Max(0.01, static_cast<double>(GetDefault<UPCGUtilsDynMeshSettings>()->SelectionMarkerScale));
+			const double Upper = FMath::Max(DiagonalLength * 0.004, 0.05);
+			if (Lengths.IsEmpty()) { return Upper * Scale; }
+			const int32 Middle = Lengths.Num() / 2;
+			Lengths.Sort();
+			return FMath::Max(FMath::Min(Lengths[Middle] * 0.04, Upper), 0.01) * Scale;
+		}
 
 		FVector3d VertexNormal(const FDynamicMesh3& Mesh, int32 VertexID)
 		{
@@ -269,8 +292,10 @@ namespace PCGUtilsDynMeshDisplay
 				}
 			}
 
+			// Marker size follows the mesh's own detail: a fraction of the median edge length, so a marker stays inside the
+			// triangles it marks on a dense mesh. The bounds-based size it replaced (0.4% of the diagonal) is the upper limit.
 			const FAxisAlignedBox3d Bounds = Source.GetBounds(true);
-			const double Radius = FMath::Max(Bounds.DiagonalLength() * 0.004, 0.05);
+			const double Radius = SelectionMarkerRadius(Source, Bounds.DiagonalLength());
 
 			for (const int32 TriangleID : Source.TriangleIndicesItr())
 			{

@@ -189,7 +189,7 @@ bool UPCGMeshFractureFactoryData::Fracture(
 				LOCTEXT("CutterMissesGeometry",
 					"Mesh Fracture: the cutter does not overlap the geometry, so there is nothing to cut. The cutter "
 					"occupies {0} to {1}; the geometry {2} to {3}. A cutter built from points in the wrong space does "
-					"this - check Convert Points To Local Space."),
+					"this - check Convert To Local Space."),
 				FText::FromString(CutterBounds.Min.ToCompactString()),
 				FText::FromString(CutterBounds.Max.ToCompactString()),
 				FText::FromString(CollectionBounds.Min.ToCompactString()),
@@ -349,6 +349,12 @@ bool PCGMeshFractureCutter::Finish(UE::Geometry::FDynamicMesh3& Cutter, bool bSe
 
 // --- Settings --------------------------------------------------------------------------------------------
 
+void UPCGMeshFractureSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertPointsToLocalSpace, /*bOldDefault=*/true);
+}
+
 UPCGMeshFractureSettings::UPCGMeshFractureSettings()
 {
 	MeshAttribute.SetAttributeName(TEXT("Mesh"));
@@ -434,7 +440,7 @@ UPCGUtilsFractureFactoryData* UPCGMeshFractureSettings::CreateFractureFactory(
 	if (!PointInputs.IsEmpty())
 	{
 		const FTransform LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			InContext, /*MeshData=*/nullptr, bConvertPointsToLocalSpace);
+			InContext, /*MeshData=*/nullptr, bConvertWorldToLocal);
 
 		// One conversion per distinct asset, however many points place it. A null entry records a failure, so each
 		// unusable asset is reported once rather than once per point.
@@ -511,7 +517,7 @@ UPCGUtilsFractureFactoryData* UPCGMeshFractureSettings::CreateFractureFactory(
 					continue;
 				}
 
-				const FTransform PointTransform = bConvertPointsToLocalSpace
+				const FTransform PointTransform = bConvertWorldToLocal
 					? Transforms[Index].GetRelativeTransform(LocalToWorld) : Transforms[Index];
 				UE::Geometry::FDynamicMesh3 Part(**Source);
 				MeshTransforms::ApplyTransform(

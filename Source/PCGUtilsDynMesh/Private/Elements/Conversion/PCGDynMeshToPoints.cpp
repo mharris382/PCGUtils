@@ -22,6 +22,12 @@
 
 using namespace UE::Geometry;
 
+void UPCGDynMeshToPointsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bOutputToWorldSpace, /*bOldDefault=*/true);
+}
+
 TArray<FPCGPinProperties> UPCGDynMeshToPointsSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Props;
@@ -145,7 +151,7 @@ bool FPCGDynMeshToPointsElement::ExecuteInternal(FPCGContext* InContext) const
 		}
 
 		const FTransform MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			InContext, InMeshData, Settings->bOutputToWorldSpace);
+			InContext, InMeshData, Settings->bConvertWorldToLocal);
 
 		const FDynamicMeshNormalOverlay* NormalOverlay = nullptr;
 		const FDynamicMeshNormalOverlay* TangentOverlay = nullptr;

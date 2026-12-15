@@ -28,7 +28,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title;	}
+	/** Splines are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	TObjectPtr<UStaticMesh> StaticMesh;
@@ -58,19 +62,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
 	float TangentScale = 1.0f;
 
-	/**
-	 * Converts the generated world-space mesh into the PCG target actor's local space after spline deformation.
-	 * Enable this when the resulting Dynamic Mesh or baked Static Mesh will be attached to that actor.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
-	bool bConvertWorldToActorLocal = true;
-
 	/** Boolean-union all segment meshes belonging to an input spline into one output mesh. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
 	bool bUnionSegments = true;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable, EditCondition = "bUnionSegments", EditConditionHides, ShowOnlyInnerProperties))
 	FGeometryScriptMeshBooleanOptions UnionOptions;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertWorldToActorLocal = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

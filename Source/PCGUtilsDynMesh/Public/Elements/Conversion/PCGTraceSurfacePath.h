@@ -66,7 +66,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Seeds and traced paths are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/**
 	 * How far the trace may travel across the surface, in mesh-local units. The resulting path can be shorter
@@ -89,7 +93,7 @@ public:
 
 	/**
 	 * Vector-valued source for the trace direction, read per seed. It is interpreted in the same space as the
-	 * seed positions (see World Space) and is projected onto the mesh surface at the seed.
+	 * seed positions (see Convert To Local Space) and is projected onto the mesh surface at the seed.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="bUseDirectionAttribute"))
@@ -99,14 +103,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="!bUseDirectionAttribute", EditConditionHides))
 	EPCGUtilsDynMeshTraceDirectionAxis DirectionAxis = EPCGUtilsDynMeshTraceDirectionAxis::Forward;
-
-	/**
-	 * Treat the incoming seed positions and directions as world space and emit the traced paths in world space,
-	 * converting through the DynMesh's target actor transform. Disable when the seeds are already in the mesh's
-	 * own coordinate space. Follows the PCGUtilsDynMesh world/local convention.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bWorldSpace = true;
 
 	/**
 	 * Name of the @Data Bool closed-loop attribute written to every traced path. This is a hard contract with the
@@ -156,6 +152,10 @@ public:
 	/** Steepness assigned to every generated path point. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
 	float PointSteepness = 1.0f;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bWorldSpace = true;
 
 protected:
 	virtual FName GetMainInputPinLabel() const override { return PCGTraceSurfacePathConstants::MeshInputPin; }

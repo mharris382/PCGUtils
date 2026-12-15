@@ -64,4 +64,12 @@ public:
 		meta=(DisplayName="Builder Preview Seed Size", ClampMin="0.01",
 			EditCondition="BuilderPreviewMode == EPCGUtilsDynMeshBuilderPreviewMode::PreviewSeed"))
 	FVector BuilderPreviewSeedSize = FVector(100.0);
+
+	/**
+	 * Size of the markers drawn for selected vertices and edges when DynMesh data or a Selector is inspected or debugged.
+	 * Markers are sized from the mesh's median edge length, so they stay smaller than the triangles they mark on any
+	 * mesh; this multiplies that size. 1 is the default; lower it for dense meshes, raise it to find a few elements.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category="Graph Editor", meta=(DisplayName="Selection Marker Scale", ClampMin="0.01", UIMax="4.0"))
+	float SelectionMarkerScale = 1.0f;
 };

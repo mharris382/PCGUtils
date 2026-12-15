@@ -88,6 +88,12 @@ namespace
 	}
 }
 
+void UPCGDynamicMeshSelectionToPathsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bOutputToWorldSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynamicMeshSelectionToPathsSettings::GetDefaultNodeTitle() const
 {
@@ -188,7 +194,7 @@ bool FPCGDynamicMeshSelectionToPathsElement::ExecuteInternal(FPCGContext* Contex
 		}
 
 		FTransform MeshToOutput = FTransform::Identity;
-		if (Settings->bOutputToWorldSpace)
+		if (Settings->bConvertWorldToLocal)
 		{
 			if (const AActor* TargetActor = Context->GetTargetActor(MeshData))
 			{

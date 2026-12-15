@@ -86,6 +86,12 @@ namespace
 	}
 }
 
+void UPCGRoutePathOnDynMeshSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bWorldSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGRoutePathOnDynMeshSettings::GetDefaultNodeTitle() const
 {
@@ -148,7 +154,7 @@ bool FPCGRoutePathOnDynMeshElement::ExecuteInternal(FPCGContext* Context) const
 		}
 
 		const FTransform MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			Context, Surface.MeshData, Settings->bWorldSpace);
+			Context, Surface.MeshData, Settings->bConvertWorldToLocal);
 
 		for (const FPCGTaggedData& PathInput : PathInputs)
 		{

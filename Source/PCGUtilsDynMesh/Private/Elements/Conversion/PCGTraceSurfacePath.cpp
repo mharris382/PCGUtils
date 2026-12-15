@@ -69,6 +69,12 @@ namespace
 	}
 }
 
+void UPCGTraceSurfacePathSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bWorldSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGTraceSurfacePathSettings::GetDefaultNodeTitle() const
 {
@@ -152,7 +158,7 @@ bool FPCGTraceSurfacePathElement::ExecuteInternal(FPCGContext* Context) const
 		}
 
 		const FTransform MeshToOutput = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			Context, Surface.MeshData, Settings->bWorldSpace);
+			Context, Surface.MeshData, Settings->bConvertWorldToLocal);
 
 		for (const FPCGTaggedData& SeedInput : SeedInputs)
 		{

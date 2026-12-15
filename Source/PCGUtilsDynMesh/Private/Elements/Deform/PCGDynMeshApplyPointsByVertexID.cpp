@@ -30,6 +30,12 @@ using namespace UE::Geometry;
 // Settings
 // ─────────────────────────────────────────────────────────────────────────────
 
+UPCGDynMeshApplyPointsByVertexIDSettings::UPCGDynMeshApplyPointsByVertexIDSettings()
+{
+	// Its old space switch was off by default: new nodes keep that.
+	bConvertWorldToLocal = false;
+}
+
 void UPCGDynMeshApplyPointsByVertexIDSettings::PostLoad()
 {
 	Super::PostLoad();
@@ -40,6 +46,7 @@ void UPCGDynMeshApplyPointsByVertexIDSettings::PostLoad()
 	{
 		bLegacyBuilderSelectionHandoff = false;
 	}
+	MigrateLegacySpaceSwitch(bConvertToLocalSpace, /*bOldDefault=*/false);
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshApplyPointsByVertexIDSettings::InputPinProperties() const
@@ -81,7 +88,7 @@ namespace PCGDynMeshApplyPointsByVertexIDPrivate
 			FApplyPointsConfig Config;
 			Config.VertexIDAttribute = Settings.SourceVertexIndexAttribute;
 			Config.bCopyRotationAsNormals = Settings.bCopyRotationAsNormals;
-			Config.bConvertToLocalSpace = Settings.bConvertToLocalSpace;
+			Config.bConvertToLocalSpace = Settings.bConvertWorldToLocal;
 			Config.bWriteVertexColors = Settings.bWriteVertexColors;
 			Config.VertexColorMode = Settings.VertexColorMode;
 			Config.ComponentColorMapping = Settings.ComponentColorMapping;

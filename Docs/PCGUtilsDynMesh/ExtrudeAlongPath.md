@@ -57,7 +57,7 @@ DynMesh input, so there is no selection to honour and no Selector pin.
 | `Path Closed Attribute Name` | IsClosed | Optional `@Data` Boolean on a point path. Without it the path is open. |
 | `Read Point Tangents` | off | Read tangents from two point attributes instead of deriving them from neighbours (Catmull-Rom). |
 | `Arrive / Leave Tangent Attribute Name` | ArriveTangent / LeaveTangent | Required Vector point attributes, world space, when Read Point Tangents is on. The names match the engine's Create Spline. |
-| `Convert World To Actor Local` | on | Brings the paths into the target actor's space. |
+| `Convert To Local Space` (top of the panel, Space header) | on | Brings the paths into the target actor's space. |
 | **Profile** group | | |
 | `Profile Closed Attribute Name` | IsClosed | Optional `@Data` Boolean on the profile. Without it the profile is closed. |
 | `Rings Per Segment` | 0 | Extra rings inside each segment, so a curved segment is followed more closely. |

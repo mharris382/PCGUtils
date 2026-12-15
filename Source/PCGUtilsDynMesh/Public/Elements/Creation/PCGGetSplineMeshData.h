@@ -59,7 +59,7 @@ public:
 	 * Converts each spline mesh component's world-space geometry into the PCG target actor's local space before
 	 * output. Enable this when the resulting Dynamic Mesh will be attached to that actor.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Output", meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Space", meta = (PCG_Overridable))
 	bool bConvertWorldToActorLocal = true;
 
 	/**

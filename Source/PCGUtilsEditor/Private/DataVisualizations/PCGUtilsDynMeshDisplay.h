@@ -39,7 +39,7 @@ namespace PCGUtilsDynMeshDisplay
 	/**
 	 * Builds Builder once for display, as the Builder Preview project setting says (UPCGUtilsDynMeshSettings):
 	 * Fitted To Preview Seed (default) builds it for one unrotated seed at the origin with Builder Preview Seed Size as
-	 * its bounds, exactly as Copy Builders does with Convert Seeds To Local Space off; As Authored builds it with no
+	 * its bounds, exactly as Copy Builders does with Convert To Local Space off; As Authored builds it with no
 	 * seed, exactly as Copy Builders in No Seeds mode, Actor Local, does. Keeps the active selection Copy Builders
 	 * drops. Never crashes on a broken Builder: a failure comes back as bBuilt false with the reason in Messages.
 	 */

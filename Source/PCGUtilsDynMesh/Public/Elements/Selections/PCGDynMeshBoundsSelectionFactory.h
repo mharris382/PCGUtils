@@ -76,15 +76,15 @@ public:
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshBoundsSelectionFactory"); }
 	virtual FText GetUndecoratedNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
+	/** Point bounds are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** How edge and triangle vertices are tested against each oriented point bound. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGDynMeshBoundsTestMode BoundsTestMode = EPCGDynMeshBoundsTestMode::ElementCenterInside;
-
-	/** Convert world-space point bounds into the target actor's local mesh space before evaluating them. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bConvertPointsToLocalSpace = true;
 
 	/**
 	 * Also require an element's normal to agree with a direction given by the point whose bounds it lies in.
@@ -124,6 +124,10 @@ public:
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertPointsToLocalSpace = true;
 
 protected:
 	virtual const FPCGDataTypeBaseId& GetFactoryTypeId() const override;

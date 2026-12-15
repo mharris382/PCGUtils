@@ -86,7 +86,11 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Each mesh is in its own target actor's space and is placed by it before tracing. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** Native mesh element sampled at its position (vertex) or centroid (triangle). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
@@ -105,7 +109,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshSpace DirectionSpace = EPCGUtilsDynMeshSpace::World;
 
-	/** Maximum ray length in world units (the shared space when Meshes Are Actor Local is off). Zero means unlimited. */
+	/** Maximum ray length in world units (the shared space when Convert To Local Space is off). Zero means unlimited. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double MaximumDistance = 0.0;
 
@@ -126,18 +130,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Trace", AdvancedDisplay, meta=(PCG_Overridable, ClampMin="0.0", Units="cm"))
 	double DirectionOffset = 0.1;
 
-	/**
-	 * The tested mesh and every occluder use the module's actor-local convention, so each is placed by its own
-	 * target actor before tracing. Disable when they already share one coordinate space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
-	bool bMeshesAreActorLocal = true;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bMeshesAreActorLocal = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> SourceInputPinProperties() const override;

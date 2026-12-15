@@ -26,6 +26,12 @@ void UPCGDynMeshOutputManagedComponent::MarkAsReused()
 	}
 }
 
+void UPCGDynMeshComponentOutputSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bInputIsActorLocal, /*bOldDefault=*/true);
+}
+
 TArray<FPCGPinProperties> UPCGDynMeshComponentOutputSettings::InputPinProperties() const
 {
 	return {FPCGPinProperties(PCGPinConstants::DefaultInputLabel, EPCGDataType::DynamicMesh, true, true)};
@@ -98,8 +104,8 @@ bool FPCGDynMeshComponentOutputElement::ExecuteInternal(FPCGContext* Context) co
 #if WITH_EDITOR
 		Resource->ChangeTransientState(SourceComponent->GetEditingMode());
 #endif
-		Resource->MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bInputIsActorLocal);
-		Resource->FrameActor = Settings->bInputIsActorLocal ? Context->GetTargetActor(MeshData) : nullptr;
+		Resource->MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bConvertWorldToLocal);
+		Resource->FrameActor = Settings->bConvertWorldToLocal ? Context->GetTargetActor(MeshData) : nullptr;
 		UDynamicMeshComponent* Component = Resource->GetComponent();
 		SourceComponent->IgnoreChangeOriginDuringGenerationWithScope(Component, [&]()
 		{

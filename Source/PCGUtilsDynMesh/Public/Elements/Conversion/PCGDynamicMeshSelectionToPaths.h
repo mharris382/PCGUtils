@@ -34,11 +34,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** The mesh is in the target actor's space; the paths it emits are world space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
 
-	/** Transform mesh-local boundary positions into the PCG target actor's world space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bOutputToWorldSpace = true;
+	virtual void PostLoad() override;
 
 	/**
 	 * Add the source dynamic-mesh vertex ID to every path point, as DynMesh | Selection To Points does. With it,
@@ -69,10 +69,14 @@ public:
 
 	/**
 	 * Normal of the plane used to determine path winding. The axis is interpreted in output space:
-	 * world space when Output To World Space is enabled, otherwise mesh-local space.
+	 * world space when Convert To Local Space is on, otherwise mesh-local space.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Tagging", meta=(PCG_Overridable, EditCondition="bTagHoles"))
 	FVector ProjectionAxis = FVector::UpVector;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bOutputToWorldSpace = true;
 
 protected:
 #if WITH_EDITOR

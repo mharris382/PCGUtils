@@ -482,6 +482,18 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 {
 	const bool bShowConcrete = GetDefault<UPCGUtilsDynMeshSettings>()->bShowConcreteOutputPinTypes;
 
+	// The Selector input of a node that takes GCs: the plain DynMesh Selector type (and icon) until a piece input (a GC) is
+	// wired into the main input, then the whole union, which wears the mixed selector icon. Display only: what an input pin
+	// accepts is always its AllowedTypes.
+	if (InPin && !InPin->IsOutputPin() && InPin->Properties.Label == PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin
+		&& AcceptsPieceInputs())
+	{
+		FPCGDataTypeIdentifier PieceTypes;
+		const FPCGDataTypeIdentifier Connected = GetTypeUnionIDOfIncidentEdges(GetMainInputPinLabel());
+		const bool bPiecesWired = PCGUtilsDynMeshPieceProviders::AddDataTypes(PieceTypes) && Connected.IsValid() && Connected.Intersects(PieceTypes);
+		return bPiecesWired ? InPin->Properties.AllowedTypes : FPCGDataTypeIdentifier(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+	}
+
 	// Named Selector output pins and Selected always keep their bound (gold) type. Checked first: UPCGSettings' dynamic
 	// fallback would infer the type from the first input.
 	if (InPin && InPin->IsOutputPin() && (IsSelectorOutputPin(InPin->Properties.Label) ||

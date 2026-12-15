@@ -97,6 +97,8 @@ public:
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshExtrudeToPaths"); }
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
+	/** Paths are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual void PostLoad() override;
@@ -153,14 +155,6 @@ public:
 	FName VertexIndexAttribute = TEXT("VertexIndex");
 
 	/**
-	 * The path points are in world space and are brought into the mesh's own space (the PCG target actor's) before
-	 * they are used. Leave on when the paths came from Selection To Paths with Output To World Space on, which is
-	 * its default. Turn off when they were output mesh-local.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bPathsInWorldSpace = true;
-
-	/**
 	 * What the vertices inside the selected faces do. Faces with no vertex of their own inside are not affected.
 	 * Does not apply to Refill From Path, which has no interior vertices.
 	 */
@@ -203,6 +197,10 @@ public:
 		OutElementType = UE::Geometry::EGeometryElementType::Face;
 		return true;
 	}
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bPathsInWorldSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

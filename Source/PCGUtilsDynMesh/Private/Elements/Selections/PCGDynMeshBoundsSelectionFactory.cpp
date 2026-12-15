@@ -347,6 +347,12 @@ void UPCGDynMeshBoundsSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFu
 	}
 }
 
+void UPCGDynMeshBoundsSelectionFactoryProviderSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertPointsToLocalSpace, /*bOldDefault=*/true);
+}
+
 UPCGDynMeshBoundsSelectionFactoryProviderSettings::UPCGDynMeshBoundsSelectionFactoryProviderSettings()
 {
 	NormalDirectionAttribute.Update(TEXT("$Rotation.Forward"));
@@ -411,7 +417,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshBoundsSelectionFactoryProviderSettings::
 	Factory->Priority = Priority;
 	Factory->PointData = MoveTemp(Inputs);
 	Factory->BoundsTestMode = BoundsTestMode;
-	Factory->bConvertPointsToLocalSpace = bConvertPointsToLocalSpace;
+	Factory->bConvertPointsToLocalSpace = bConvertWorldToLocal;
 	Factory->bCompareNormal = bCompareNormal;
 	Factory->NormalDirectionAttribute = NormalDirectionAttribute;
 	Factory->NormalComparison = NormalComparison;

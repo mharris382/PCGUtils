@@ -99,6 +99,12 @@ namespace
 	}
 }
 
+void UPCGCreatePrimitiveSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertSeedsToLocalSpace, /*bOldDefault=*/true);
+}
+
 UPCGCreatePrimitiveSettings::UPCGCreatePrimitiveSettings(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
@@ -219,7 +225,7 @@ bool FPCGCreatePrimitiveElement::ExecuteLegacy(FPCGContext* Context, const UPCGC
 	{
 		OutputMesh = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Context);
 
-		const FTransform ActorTransform = ResolveSeedActorTransform(Context, Settings->bConvertSeedsToLocalSpace);
+		const FTransform ActorTransform = ResolveSeedActorTransform(Context, Settings->bConvertWorldToLocal);
 
 		bool bHavePrimitiveBounds = false;
 		UE::Geometry::FAxisAlignedBox3d PrimitiveBounds;
@@ -256,7 +262,7 @@ bool FPCGCreatePrimitiveElement::ExecuteLegacy(FPCGContext* Context, const UPCGC
 			PlacementTransforms.Reserve(PlacementTransforms.Num() + NumPoints);
 			for (int32 PointIndex = 0; PointIndex < NumPoints; ++PointIndex)
 			{
-				const FTransform SeedTransform = Settings->bConvertSeedsToLocalSpace
+				const FTransform SeedTransform = Settings->bConvertWorldToLocal
 					? TransformRange[PointIndex].GetRelativeTransform(ActorTransform)
 					: TransformRange[PointIndex];
 
@@ -286,7 +292,7 @@ bool FPCGCreatePrimitiveElement::ExecuteBuilder(FPCGContext* Context, const UPCG
 {
 	// One implementation, shared with DynMesh|Copy Builders, so the deprecated path cannot drift from it.
 	return PCGUtilsDynMeshBuilderRealization::Realize(
-		Context, Settings->bConvertSeedsToLocalSpace, Settings->OutputMode,
+		Context, Settings->bConvertWorldToLocal, Settings->OutputMode,
 		LOCTEXT("LegacyNodeName", "Create Primitive"));
 }
 

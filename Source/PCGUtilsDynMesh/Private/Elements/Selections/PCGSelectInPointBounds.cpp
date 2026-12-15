@@ -10,6 +10,12 @@
 
 #define LOCTEXT_NAMESPACE "PCGSelectInPointBounds"
 
+void UPCGSelectInPointBoundsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertPointsToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGSelectInPointBoundsSettings::GetDefaultNodeTitle() const
 {
@@ -58,7 +64,7 @@ bool FPCGSelectInPointBoundsElement::ComputeMatchSelection(const UPCGDynamicMesh
 		break;
 	}
 
-	const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bConvertPointsToLocalSpace);
+	const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, MeshData, Settings->bConvertWorldToLocal);
 	TSet<int32> RestrictedCandidateIDs;
 	if (Candidates.IsRestricted())
 	{

@@ -28,7 +28,7 @@ public:
 	EPCGVolumeDataOutputMode OutputMode = EPCGVolumeDataOutputMode::VolumeData;
 
 	/** Express DynMesh vertices in the PCG target actor's local space; disable for world-space vertices. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space",
 		meta=(PCG_Overridable, EditCondition="OutputMode == EPCGVolumeDataOutputMode::DynMesh", EditConditionHides))
 	bool bConvertWorldToActorLocal = true;
 

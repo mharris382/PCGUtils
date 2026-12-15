@@ -1115,6 +1115,7 @@ void UPCGDynMeshExtrudeToPathsSettings::PostLoad()
 	{
 		Matching = EPCGUtilsDynMeshExtrudeToPathsMatching::ByShape;
 	}
+	MigrateLegacySpaceSwitch(bPathsInWorldSpace, /*bOldDefault=*/true);
 }
 
 void UPCGDynMeshExtrudeToPathsSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
@@ -1161,7 +1162,7 @@ TSharedPtr<FPCGUtilsDynMeshTopologyOperation> UPCGDynMeshExtrudeToPathsSettings:
 		return Operation;
 	}
 
-	const FTransform MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, nullptr, bPathsInWorldSpace);
+	const FTransform MeshToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, nullptr, bConvertWorldToLocal);
 	const TArray<FPCGTaggedData> PathInputs = Context->InputData.GetInputsByPin(PCGDynMeshExtrudeToPathsConstants::PathsPin);
 	for (int32 InputIndex = 0; InputIndex < PathInputs.Num(); ++InputIndex)
 	{

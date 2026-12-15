@@ -6,12 +6,12 @@ Module-specific conventions for the Geometry Collection domain. Repository-wide 
 
 | Module | Holds |
 |---|---|
-| `PCGUtilsGeometryCollection` | the GC data type, conversions (From DynMesh, From Asset, Get GC Data, To DynMesh, Bones To Points, Save Asset), bone selections, bone edits (Prune, Separate Selection, Transform, Project, Explode, Apply Points By Bone), helpers |
+| `PCGUtilsGeometryCollection` | the GC data type, conversions (From DynMesh, From Asset, Get GC Data, To DynMesh, Bones To Points, Save Asset), bone selections, bone edits (Prune, Separate Selection, Transform, Project, Explode, Cluster, Apply Points By Bone), helpers |
 | `PCGUtilsFracture` | cutting: Voronoi, Uniform Voronoi, Planar and Mesh fracture, the fracture pattern factories, noise, and the Dataflow processor |
 
 `PCGUtilsFracture` depends on `PCGUtilsGeometryCollection`, never the reverse. A node that cuts geometry goes in
-`PCGUtilsFracture`; everything else about collections goes here. This module's only use of the engine's fracture
-backend is `FFractureEngineEdit` in Prune and Separate Selection (a private dependency). Below, text written before
+`PCGUtilsFracture`; everything else about collections goes here. This module's only uses of the engine's fracture
+backend are `FFractureEngineEdit` in Prune and Separate Selection and `FFractureEngineClustering` in Cluster (a private dependency). Below, text written before
 the split says `PCGUtilsFracture` for both modules; read it as the domain, and use the table above for where a file lives.
 Type names that contain `Fracture` (`UPCGUtilsFractureElementBaseSettings`, the `PCGUtilsFracture` namespace for the
 domain colour) kept their names.

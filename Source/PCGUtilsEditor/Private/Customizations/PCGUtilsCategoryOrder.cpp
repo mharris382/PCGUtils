@@ -6,6 +6,7 @@
 #include "DetailLayoutBuilder.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Factories/PCGUtilsDynMeshSelectorOutputs.h"
+#include "PCGUtilsSettingsBase.h"
 #include "PropertyHandle.h"
 #include "UObject/UnrealType.h"
 
@@ -54,12 +55,21 @@ namespace PCGUtilsCategoryOrder
 		// DynMesh | Properties is the one node whose main settings are mesh stats: it is the only one that also offers the
 		// computed properties.
 		bool bMeshStatsArePrimary = false;
+		bool bUsesLocalSpace = false;
 		TArray<TWeakObjectPtr<UObject>> Objects;
 		DetailBuilder.GetObjectsBeingCustomized(Objects);
 		for (const TWeakObjectPtr<UObject>& Object : Objects)
 		{
 			const UPCGUtilsDynMeshProcessBaseSettings* Settings = Cast<UPCGUtilsDynMeshProcessBaseSettings>(Object.Get());
 			bMeshStatsArePrimary |= Settings && Settings->GetInlineComputedProperties() != nullptr;
+			// A node outside UPCGUtilsSettingsBase (the Get ... Data family) has its own space switch in a Space header.
+			const UPCGUtilsSettingsBase* Base = Cast<UPCGUtilsSettingsBase>(Object.Get());
+			bUsesLocalSpace |= !Base || Base->UsesLocalSpaceConversion();
+		}
+		if (!bUsesLocalSpace)
+		{
+			DetailBuilder.HideProperty(GET_MEMBER_NAME_CHECKED(UPCGUtilsSettingsBase, bConvertWorldToLocal), UPCGUtilsSettingsBase::StaticClass());
+			DetailBuilder.HideCategory(SpaceCategory);
 		}
 
 		DetailBuilder.SortCategories([bMeshStatsArePrimary](const TMap<FName, IDetailCategoryBuilder*>& Categories)
@@ -76,6 +86,15 @@ namespace PCGUtilsCategoryOrder
 			// The panel's own order (priority, then first appearance) is kept for everything not moved here.
 			Ordered.StableSort([](const FCategoryEntry& A, const FCategoryEntry& B) { return A.Value->GetSortOrder() < B.Value->GetSortOrder(); });
 
+			// Space goes first, above Settings (only Tools, the documentation button, stays above it): converting to
+			// local space changes a node's result so much that it must be the first thing read.
+			if (const int32 SpaceIndex = IndexOfCategory(Ordered, SpaceCategory); SpaceIndex != INDEX_NONE)
+			{
+				const FCategoryEntry Space = Ordered[SpaceIndex];
+				Ordered.RemoveAt(SpaceIndex);
+				const int32 SettingsIndex = IndexOfCategory(Ordered, SettingsCategory);
+				Ordered.Insert(Space, SettingsIndex != INDEX_NONE ? SettingsIndex : 0);
+			}
 			MoveCategoryAfter(Ordered, SelectionsCategory, { SettingsCategory }, /*bEndWhenNoAnchor=*/false);
 			MoveCategoryAfter(Ordered, OptimizationsCategory, { SelectionsCategory, SettingsCategory }, /*bEndWhenNoAnchor=*/false);
 			if (bMeshStatsArePrimary)

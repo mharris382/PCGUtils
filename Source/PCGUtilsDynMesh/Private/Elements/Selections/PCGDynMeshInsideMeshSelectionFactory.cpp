@@ -321,6 +321,12 @@ void UPCGDynMeshInsideMeshSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 	}
 }
 
+void UPCGDynMeshInsideMeshSelectionFactoryProviderSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bMeshesAreActorLocal, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshInsideMeshSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
@@ -403,7 +409,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshInsideMeshSelectionFactoryProviderSettin
 	Factory->Expansion = Expansion;
 	Factory->WindingThreshold = WindingThreshold;
 	Factory->Offset = Offset;
-	Factory->bMeshesAreActorLocal = bMeshesAreActorLocal;
+	Factory->bMeshesAreActorLocal = bConvertWorldToLocal;
 	return Super::CreateFactory(InContext, Factory);
 }
 

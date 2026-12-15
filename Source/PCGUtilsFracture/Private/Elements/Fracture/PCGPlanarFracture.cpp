@@ -225,6 +225,12 @@ void UPCGPlanarFractureFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCr
 	Common.AddToCrc(Ar);
 }
 
+void UPCGPlanarFractureSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertPlanesToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGPlanarFractureSettings::GetDefaultNodeTitle() const
 {
@@ -289,7 +295,7 @@ UPCGUtilsFractureFactoryData* UPCGPlanarFractureSettings::CreateFractureFactory(
 			Planes.Reserve(Planes.Num() + Transforms.Num());
 			for (const FTransform& PointTransform : Transforms)
 			{
-				Planes.Add(bConvertPlanesToLocalSpace
+				Planes.Add(bConvertWorldToLocal
 					? PointTransform.GetRelativeTransform(LocalToWorld) : PointTransform);
 			}
 		}

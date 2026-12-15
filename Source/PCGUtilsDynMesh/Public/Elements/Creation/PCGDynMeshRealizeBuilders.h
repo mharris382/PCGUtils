@@ -116,7 +116,12 @@ public:
 	/** Mode adds or removes the Seeds pin. */
 	using Super::GetChangeTypeForProperty;
 	virtual EPCGChangeType GetChangeTypeForProperty(const FName& InPropertyName) const override;
+	/** Seed points are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
+
 	/** Empty in the default Seed Points mode; "No Seeds" (and the Space when it is World) otherwise. */
 	virtual FString GetAdditionalTitleInformation() const override;
 
@@ -158,15 +163,6 @@ public:
 	EPCGUtilsDynMeshBuilderSpace Space = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	/**
-	 * Converts each seed's transform into the PCG target actor's local space before realizing the Builders,
-	 * matching the coordinate space the generated DynMesh is expected to be in. Disable if the incoming seed
-	 * points are already expressed in that local space. The Builder's Fitting settings assume seed-local space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints", EditConditionHides))
-	bool bConvertSeedsToLocalSpace = true;
-
-	/**
 	 * What a seed point's scale does. Apply To Bounds (the default) fits the Builders to the scaled box and leaves the
 	 * mesh unscaled, so no Apply Scale To Bounds node is needed in front of this one. Scale Mesh fits the unscaled
 	 * bounds and scales the built mesh, which is what nodes saved before 2026-12-11 keep doing.
@@ -191,6 +187,10 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode = EPCGUtilsDynMeshBuilderOutputMode::PerSeed;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertSeedsToLocalSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

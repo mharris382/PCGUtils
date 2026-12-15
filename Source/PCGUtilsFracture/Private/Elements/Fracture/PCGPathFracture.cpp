@@ -253,6 +253,12 @@ FString UPCGPathFractureFactoryData::GetOperationDescription() const
 
 // --- Settings --------------------------------------------------------------------------------------------
 
+void UPCGPathFractureSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertPathsToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGPathFractureSettings::GetDefaultNodeTitle() const
 {
@@ -323,7 +329,7 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 
 	const double Overlap = FMath::Max(0.0, SurfaceOffset);
 	const FTransform LocalToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		InContext, /*MeshData=*/nullptr, bConvertPathsToLocalSpace);
+		InContext, /*MeshData=*/nullptr, bConvertWorldToLocal);
 	if (CutDirection == EPCGPathFractureCutDirection::Fixed)
 	{
 		// Fixed Direction is given in the paths' space, so it goes into the collection's space with them.

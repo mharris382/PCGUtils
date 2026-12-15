@@ -45,6 +45,10 @@ public:
 	UPROPERTY()
 	bool bOnlyExpandToFaceNeighbours = false;
 
+	/** Contract only: a part of the selection is never contracted thinner than this many elements. 0 is off. */
+	UPROPERTY()
+	int32 MinThickness = 0;
+
 	/** Each step changes only a random share of the elements it would add (Expand) or remove (Contract). */
 	UPROPERTY()
 	bool bRandom = false;
@@ -95,6 +99,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="!bContract", EditConditionHides))
 	bool bOnlyExpandToFaceNeighbours = false;
+
+	/**
+	 * Contract only. Stops contracting a part of the selection before it gets thinner than this many elements, instead
+	 * of letting it thin out and vanish. Each part keeps at least Min Thickness elements across (up to two more, as the
+	 * middle of a band can be one or two elements wide); a band already that thin is left as it is; a wide area keeps
+	 * contracting by every Iteration. Width is measured across each part separately, so thin parts stop early while
+	 * thick parts carry on. 0 (default) is off. Width is read from how many steps it takes to contract each element away,
+	 * so it is in elements (vertex rings, edge rings or triangle rows), not distance, and approximate on uneven
+	 * triangulation. Where a thin part joins a thick one, the thin part's end can still be cut where the thick part
+	 * contracts.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, ClampMin="0", UIMin="0", UIMax="10", EditCondition="bContract", EditConditionHides))
+	int32 MinThickness = 0;
 
 	/**
 	 * Make each step random: of the elements a step would add (Expand) or remove (Contract), only Random's Count or

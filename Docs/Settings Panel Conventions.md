@@ -23,7 +23,16 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
    - `Settings|Output`: what the main output carries (attributes written, tags, naming).
    - `Settings|Attributes`: names of attributes the node reads.
    - `Settings|Filtering`, `Settings|Space`, `Settings|Seed`, `Settings|Fitting`, `Settings|UVs`, `Settings|Materials` where the content matches.
-6. **Base-class and rarely used features get their own header below Settings.** The fixed names are:
+6. **Space comes first.** `Convert To Local Space` (`bConvertWorldToLocal` on `UPCGUtilsSettingsBase`, 2026-12-15) is
+   the one switch for every node that relates world-space points, paths, splines or bounds to local-space DynMesh or
+   Geometry Collection data. It sits in its own `Space` header above Settings, because it changes a node's result more
+   than anything else on it. A node opts in by overriding the editor-only `UsesLocalSpaceConversion()` to return true;
+   on every other node the header is hidden and the switch has no override pin. A node never adds its own
+   world/local switch: it reads `bConvertWorldToLocal`. When it replaces an old switch, the old property stays as a
+   hidden `UPROPERTY()` and PostLoad calls `MigrateLegacySpaceSwitch(OldSwitch, OldDefault)`; a node whose old switch
+   defaulted to off sets `bConvertWorldToLocal = false` in its constructor. Nodes outside the base (the Get ... Data
+   family, on the engine's `UPCGDataFromActorSettings`) put their own switch in `Category="Space"` instead.
+7. **Base-class and rarely used features get their own header below Settings.** The fixed names are:
    - `Selections`: everything about selections, as the second header, straight after Settings. The node's Selection Outputs come first (one row each, see below), then the Selector Domain; Require Selection, the Result options (Output Result Selector, Assign Result PolyGroup, Result PolyGroup Name) and the region layer name are under its Advanced fold. Replaces `Selection Input`, `Settings|Selection Outputs` and `Selector`.
    - `Optimizations`: Process Islands In Parallel and the Island Max Vertex Limit, on nodes whose cost can grow far faster than their input (Bevel Edges). Sits straight after Selections. A node opts in with `GetOptimizationSettings()`; see `PCGUtilsDynMesh/IslandProcessing.md`. Cache Result also sits here, on every process node that runs through the base executor; see `PCGUtilsDynMesh/ResultCache.md`. It is not `PCG_Overridable`: it describes how the node runs.
    - `Mesh Stats`: the inline `@Data` mesh properties. Rarely used, so it sits below Debug. On DynMesh | Properties, whose whole job is mesh stats, it sits straight after Settings.
@@ -32,10 +41,10 @@ The model is PCGEx: one **Settings** header holds everything specific to the nod
    - `Debug`: debug drawing and logging.
    - `Deprecated`: anything kept only so old graphs load. A deprecated switch hides itself while it is off (`EditCondition` on itself with `EditConditionHides`), so it only shows on nodes that already use it. `Output Selection Data` is the example.
    A base-class feature that most users of the node set every time belongs in `Settings` instead.
-7. **`AdvancedDisplay`** is for a rarely changed property that still belongs to a group; it folds to the bottom of that group.
-8. **No header named after an internal idea** (`Free`, `Computed`, `Result`, `Process`). Name what the user gets.
-9. **Reorganising never changes behaviour.** Only `Category`, `AdvancedDisplay` and declaration order change. Property names, types, defaults, `DisplayName`, tooltips, `EditCondition` and `PCG_Overridable` stay as they are. Do not add `PCG_Overridable` while reorganising: each one adds an override pin to the node.
-10. **One level of nesting.** A struct shown as an expandable row (Inline Transform) sits directly in its header, never inside a group made only to hold it.
+8. **`AdvancedDisplay`** is for a rarely changed property that still belongs to a group; it folds to the bottom of that group.
+9. **No header named after an internal idea** (`Free`, `Computed`, `Result`, `Process`). Name what the user gets.
+10. **Reorganising never changes behaviour.** Only `Category`, `AdvancedDisplay` and declaration order change. Property names, types, defaults, `DisplayName`, tooltips, `EditCondition` and `PCG_Overridable` stay as they are. Do not add `PCG_Overridable` while reorganising: each one adds an override pin to the node.
+11. **One level of nesting.** A struct shown as an expandable row (Inline Transform) sits directly in its header, never inside a group made only to hold it.
 
 ## Override pins (`PCG_Overridable`)
 

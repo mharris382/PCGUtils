@@ -56,7 +56,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Guide points and the routed path are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/**
 	 * Farthest a guide point may sit from the mesh and still be accepted as an anchor, in mesh-local units.
@@ -85,14 +89,6 @@ public:
 	FName IsClosedAttributeName = TEXT("IsClosed");
 
 	/**
-	 * Treat the incoming guide points as world space and emit the routed path in world space, converting through
-	 * the DynMesh's target actor transform. Disable when the guide path is already in the mesh's own coordinate
-	 * space. Follows the PCGUtilsDynMesh world/local convention (see PCGUtilsDynMeshSpaceHelpers).
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bWorldSpace = true;
-
-	/**
 	 * Where each routed point's attributes and per-point values come from in the guide path.
 	 *
 	 * A routed path is the guide path moved onto the mesh, not a new dataset, so it keeps the guide path's
@@ -116,6 +112,10 @@ public:
 	/** Steepness assigned to every generated path point. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ClampMin="0", ClampMax="1"))
 	float PointSteepness = 1.0f;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bWorldSpace = true;
 
 protected:
 	virtual FName GetMainInputPinLabel() const override { return PCGRoutePathOnDynMeshConstants::MeshInputPin; }

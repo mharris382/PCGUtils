@@ -103,6 +103,12 @@ namespace
 	}
 }
 
+void UPCGDynMeshLoftPathsSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertWorldToActorLocal, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshLoftPathsSettings::GetDefaultNodeTitle() const
 {
@@ -208,7 +214,7 @@ bool FPCGDynMeshLoftPathsElement::ExecuteInternal(FPCGContext* Context) const
 	}
 
 	const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		Context, nullptr, Settings->bConvertWorldToActorLocal);
+		Context, nullptr, Settings->bConvertWorldToLocal);
 
 	const TFunction<double(double)> HeightProfile = MakeLoftHeightProfile(*Settings);
 

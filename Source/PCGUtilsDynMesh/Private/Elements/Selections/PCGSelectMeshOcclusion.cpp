@@ -144,6 +144,12 @@ namespace PCGSelectMeshOcclusionImpl
 	};
 }
 
+void UPCGSelectMeshOcclusionSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bMeshesAreActorLocal, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGSelectMeshOcclusionSettings::GetUndecoratedNodeTitle() const
 {
@@ -246,7 +252,7 @@ UPCGUtilsDynMeshFactoryData* UPCGSelectMeshOcclusionSettings::CreateFactory(
 	Factory->DirectionOffset = FMath::Max(0.0, DirectionOffset);
 	Factory->bIncludeSelf = bIncludeSelf;
 	Factory->bIgnoreSourceTriangles = bIgnoreSourceTriangles;
-	Factory->bMeshesAreActorLocal = bMeshesAreActorLocal;
+	Factory->bMeshesAreActorLocal = bConvertWorldToLocal;
 	return Super::CreateFactory(InContext, Factory);
 }
 

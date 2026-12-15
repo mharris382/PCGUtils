@@ -1291,7 +1291,7 @@ both, matching the engine node.
 
 - **Ignore Open Paths** (off). On: an open path or spline is skipped with no message and makes no mesh. Off:
   `Open Curves` decides, as above.
-- **Local space.** `Convert World To Actor Local` (on since 2026-12-11; nodes saved before keep it off; in Mesh Transform) stores the mesh in the PCG target actor's
+- **Local space.** `Convert To Local Space` (top of the panel, Space header) (on since 2026-12-11; nodes saved before keep it off) stores the mesh in the PCG target actor's
   local space, the space the other DynMesh nodes expect. The frame is then the actor's transform and the three
   frame options above are not used. With it on the node runs on the game thread.
 
@@ -1691,7 +1691,7 @@ What each kind shows:
 | Data | Shown |
 |---|---|
 | DynMesh Selection | Its mesh, the selection highlighted. |
-| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Copy Builders builds it with Convert Seeds To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Copy Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
+| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Copy Builders builds it with Convert To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Copy Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
 | Selector (Bound) | A topology node's **Result** pin, or any process node's **Selected** pin (`Docs/PCGUtilsSelectors.md`, "The Selected output"). Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
 | Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
 | Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
@@ -1945,7 +1945,7 @@ are counted.
 It fires a ray from each vertex (or triangle centroid) along **Trace Direction** and selects the elements whose ray
 hits one of the occluder meshes (**Result** = Occluded) or reaches **Maximum Distance** clear (Unoccluded; 0 means
 unlimited). Several occluders act together. Each mesh, tested and occluder, is placed by its own target actor
-(**Meshes Are Actor Local**, on by default), so rays and distances are in world space. **Include Self** also lets
+(**Convert To Local Space** (top of the panel, Space header), on by default), so rays and distances are in world space. **Include Self** also lets
 the tested mesh block its own rays. **Normal Offset** and **Direction Offset** move each ray's start off the surface.
 The ray tests live in `PCGUtilsDynMeshOcclusion::FOccluderSet` (`Geometry/PCGUtilsDynMeshOcclusion.h`), which the
 PCGEx point filter **Filter : Mesh Occlusion** in PCGUtilsPCGExInterop shares. Coverage:
@@ -2185,7 +2185,7 @@ its `Volume` pin. **Check Type** mirrors PCGEx's *Filter : Inclusion (Dynamic Me
   volume mesh's units. A small positive Offset counts elements lying on the surface as inside. A negative Offset
   keeps only elements deeper than that. Run on a boolean result against the original operand, this picks out
   the faces the boolean carved into the operand and leaves the operand's own surface out.
-- **Meshes Are Actor Local** (advanced, default on) places the tested mesh and each Volume mesh by its own PCG
+- **Convert To Local Space** (top of the panel, Space header) (default on) places the tested mesh and each Volume mesh by its own PCG
   target actor before testing. Disable it when they already share one space.
 - A Volume input with no triangles is ignored with a warning; no usable volume is an error.
 
@@ -2420,7 +2420,7 @@ seed points.
 | `Actor Local` (default) | At the PCG actor's origin. The DynMesh's vertices are the Builder's own coordinates. | The spawned mesh moves, turns and scales with the actor. |
 | `World` | At the world origin, axis-aligned and unscaled. It is placed exactly as a seed point at the world origin would be (`Identity.GetRelativeTransform(Actor)`). | Moving, turning or scaling the actor does not move the mesh in the world. A turned actor with non-uniform scale inherits the seed placement's single-transform approximation ([Coordinate spaces](CoordinateSpaces.md), D52). If there is no target actor, the node warns and places the origin as Actor Local does. |
 
-`Convert Seeds To Local Space` is hidden in No Seeds mode.
+`Convert To Local Space` (top of the panel, Space header) converts the seeds in Seed Points mode; No Seeds mode does not use it.
 
 **How each leaf is sized with no seed.** A leaf (every Geometry Script primitive, Star and Static Mesh) builds at its
 authored size with its own pivot at the Builder origin, followed by its `Local Transform`. `Scale To Fit`,
@@ -2537,7 +2537,7 @@ another context.
 - `PCGUtils.DynMesh.BuilderParity.NoSeeds`: the harness's new `FOptions::bNoSeeds` mode. A chain realised without
   seeds must equal the chain run on the seedless-realised leaf, in both Spaces.
 - `PCGUtils.DynMesh.ToPoints.Builder`: To Points on a Builder equals To Points on the realised mesh, for every
-  attribute. Both Spaces, both Modes, Output To World Space on and off.
+  attribute. Both Spaces, both Modes, Convert To Local Space on and off.
 - `PCGUtils.DynMesh.ApplyPointsOnBuilder`:
   - the round trip in both Spaces, including normals;
   - points read in one Space and realised in the other;

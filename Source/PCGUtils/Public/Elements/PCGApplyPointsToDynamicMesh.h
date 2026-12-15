@@ -140,7 +140,11 @@ public:
 			"Optionally writes vertex colors and UV channels from point attributes.\n"
 			"Point count must match vertex count exactly.");
 	}
+	/** Points are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif // WITH_EDITOR
+
+	virtual void PostLoad() override;
 
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
@@ -158,10 +162,6 @@ public:
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bCopyRotationAsNormals = false;
-
-	/** Convert incoming world-space point positions and normals into the PCG target actor's local mesh space. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
-	bool bConvertToLocalSpace = false;
 
 	/**
 	 * If point count doesn't match vertex count, log a warning and pass the mesh through unchanged.
@@ -205,6 +205,10 @@ public:
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|UVs", meta = (PCG_Overridable))
 	TArray<FPCGUtilsApplyPointsUVChannelMapping> UVChannelMappings;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertToLocalSpace = false;
 };
 
 

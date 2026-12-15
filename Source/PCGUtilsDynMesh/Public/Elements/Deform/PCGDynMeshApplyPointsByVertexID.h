@@ -108,6 +108,8 @@ class PCGUTILSDYNMESH_API UPCGDynMeshApplyPointsByVertexIDSettings : public UPCG
 	GENERATED_BODY()
 
 public:
+	UPCGDynMeshApplyPointsByVertexIDSettings();
+
 	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
 	virtual bool SupportsResultCache() const override { return false; }
 
@@ -124,6 +126,7 @@ public:
 	//~Begin UObject interface
 	/** This node could not sit in a Builder chain before 2026-12-08, so the legacy Builder hand-off never applies to it. */
 	virtual void PostLoad() override;
+
 	//~End UObject interface
 
 #if WITH_EDITOR
@@ -143,6 +146,8 @@ public:
 			"pin gives a Builder: the points are applied when it is realised, read as the Builder as authored in "
 			"Builder Space and carried to wherever the realisation places it.");
 	}
+	/** Points are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif // WITH_EDITOR
 
 	//~Begin UPCGUtilsDynMeshProcessBaseSettings interface
@@ -168,10 +173,6 @@ public:
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
 	bool bCopyRotationAsNormals = false;
-
-	/** Convert incoming world-space point positions and normals into the PCG target actor's local mesh space. */
-	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings", meta = (PCG_Overridable))
-	bool bConvertToLocalSpace = false;
 
 	/**
 	 * Builder inputs only: the space the points were read from the Builder in, which is DynMesh | To Points' Builder
@@ -216,6 +217,10 @@ public:
 	 */
 	UPROPERTY(BlueprintReadWrite, EditAnywhere, Category = "Settings|UVs", meta = (PCG_Overridable))
 	TArray<FPCGDynMeshApplyPointsUVChannelMapping> UVChannelMappings;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertToLocalSpace = false;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

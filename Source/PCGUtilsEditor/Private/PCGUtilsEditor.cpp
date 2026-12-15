@@ -45,6 +45,17 @@ void FPCGUtilsEditor::ShutdownModule()
 	FPCGUtilsEditorStyle::Shutdown();
 }
 
+namespace
+{
+	/** The Selector pin's types on a DynMesh process with a GC wired in: DynMesh Selector | GC Selector. */
+	FPCGDataTypeIdentifier MixedSelectorTypes()
+	{
+		FPCGDataTypeIdentifier Types(FPCGUtilsDynMeshSelectionFactoryDataTypeInfo::AsId());
+		Types |= FPCGDataTypeIdentifier(FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId());
+		return Types;
+	}
+}
+
 void FPCGUtilsEditor::RegisterPinIcons()
 {
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
@@ -122,6 +133,17 @@ void FPCGUtilsEditor::RegisterPinIcons()
 			return MakeTuple(Brush, Brush);
 		});
 
+	// A DynMesh process fed a GC takes DynMesh Selectors (which faces of each piece) and GC Selectors (which pieces) on
+	// one Selector pin. The process base only shows that union while a GC is wired in (GetCurrentPinTypesID); PCG has no
+	// icon for a union of types, so it gets its own.
+	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
+		MixedSelectorTypes(),
+		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties&, const bool)
+		{
+			const FSlateBrush* Brush = FPCGUtilsEditorStyle::Get().GetBrush(FPCGUtilsEditorStyle::MixedSelectorPinIcon);
+			return MakeTuple(Brush, Brush);
+		});
+
 	// A Voxel Selector pin looks like the other selector pins.
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
 		FPCGVoxelSelectorDataTypeInfo::AsId(),
@@ -192,6 +214,7 @@ void FPCGUtilsEditor::UnregisterPinIcons()
 		FPCGVoxelPatternDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGUtilsSelectorDataTypeInfo::AsId());
+	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(MixedSelectorTypes());
 	bPinIconsRegistered = false;
 }
 

@@ -78,7 +78,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Splines are world space; the mesh is in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	// --- Deformation ---
 
@@ -126,10 +130,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
 	bool bUseSplineScale = false;
 
-	/** Converts the spline's world-space evaluation into the PCG target actor's local space before deforming, matching the coordinate space Dynamic Mesh data is expected to be in (see the existing Spline To Dynamic Mesh node). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Spline", meta = (PCG_Overridable))
-	bool bConvertSplineToLocalSpace = true;
-
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Selections",
 		meta = (DisplayName = "Selection Restoration", PCG_Overridable))
 	FPCGUtilsSelectionBlendOptions SelectionBlend;
@@ -139,6 +139,10 @@ public:
 
 	/** Spline deformation only moves vertices, so a Builder's active selection survives it. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return true; }
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertSplineToLocalSpace = true;
 
 protected:
 	virtual FName GetMainInputPinLabel() const override;

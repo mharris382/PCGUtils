@@ -373,6 +373,43 @@ something to predict: flip Offset. Elements that touch nothing else selected are
 Like Expand / Contract it works as a Selection or a Selector, and Selection Domain sets the element type it works in.
 The palette name leaves out "Deselect" because a selection node's name may not contain "select".
 
+### Select | Contract: Min Thickness
+
+Added 2026-12-15. **Min Thickness** (Contract only, 0 = off) stops a contract before any part of the selection gets
+thinner than that many elements. Thin parts stop early while wide parts keep contracting by every Iteration, so a
+contract can clear the wide areas without wiping out the thin bands that connect or border them.
+
+How it works: the node first measures each element's **depth**, how many plain contract steps remove it (1 for the
+outline, 2 for the ring inside it, and so on). Climbing from an element to its deepest neighbour, again and again,
+ends on the ridge in the middle of the part it belongs to. A part whose ridge is R deep is about 2R elements wide,
+so it may lose at most `R - ceil((Min Thickness + 1) / 2)` elements from each side, capped by Iterations. Every element
+deeper than that is kept.
+
+- The width is counted in elements (vertex rings, edge rings, triangle rows), not in distance, so on uneven
+  triangulation it is approximate. A kept band is Min Thickness wide or up to two elements wider, because the middle of
+  a band can be one element or two.
+- Where a thin part joins a wide one, the thin part's end can still be cut back as far as the wide part contracts.
+- Random contracts apply the limit after the random steps: it only ever puts elements back.
+
+Tests: `PCGUtils.DynMesh.Contract.MinThicknessKeepsThinPartsThick`.
+
+### Select | Change Element (➔ ●, ➔ △, ➔ ▲, ➔🦴)
+
+Added 2026-12-15. A compact node whose only job is to convert a Selector to another element type. Its title is the
+target: `➔ ●` vertices, `➔ △` edges, `➔ ▲` triangles. It evaluates its input Selector in the consumer's element type
+and does nothing else; the conversion is the one every DynMesh selector with a fixed Selection Domain uses (see
+Conversion above), so **Allow Partial Inclusion** (advanced) decides whether an element is selected when any of its
+parts is or only when all of them are. Triangles ➔ ● gives the triangles' corners; ● read back as triangles gives
+every triangle touching a selected corner.
+
+It works as a Selector (the default) or, like the other selection operations, on a DynMesh Selection. Palette entries:
+`Select | Change Element ➔ ●`, `➔ △`, `➔ ▲`.
+
+`GC | Select | Change Element ➔🦴` (`UPCGDynMeshChangeElementToBonesSettings`) turns a DynMesh Selector into a GC bone selection. It is
+`GC | Select | From DynMesh` with a compact title, and has its variants: `➔🦴 All`, `(ex)`, `(in)`.
+
+Tests: `PCGUtils.DynMesh.ChangeElement.ConvertsToTargetType`, `.NodeTitlesAndPresets`.
+
 ## The shared neighbour graph
 
 `FPCGUtilsAdjacency` (PCGUtilsCore, `Adjacency/PCGUtilsAdjacency.h`, 2026-12-14) is one domain's connectivity as flat

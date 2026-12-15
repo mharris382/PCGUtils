@@ -183,6 +183,41 @@ accessors, so `$` selectors fail on it. Registering them would mean an `FPCGAttr
 the class through `RegisterMethods` in the module startup, with read-only accessors over the managed arrays.
 Bones attributes are PCG metadata only: GC | Save Asset does not write them into the asset.
 
+## Clustering
+
+**GC | Cluster** (2026-12-15) is Fracture Mode's Cluster tool group as one node. **Operation** picks the tool, and
+each one has its own palette entry: `GC | Auto Cluster`, `GC | Cluster`, `GC | Merge Clusters`,
+`GC | Cluster Magnet`, `GC | Flatten`, `GC | Uncluster`, `GC | Move Up A Level`. Each calls the engine function
+the Fracture Mode button calls (`FFractureEngineClustering`, `FGeometryCollectionClusteringUtility`) and applies
+the same selection rules first. So the hierarchy is the one the editor would make.
+
+Only the hierarchy changes. Every piece keeps its place in the world; child transforms are re-expressed under
+their new parent. The result is a new state, so selections made before it must be re-evaluated (it adds and
+removes bones).
+
+| Operation | Selection | What it does |
+|---|---|---|
+| Auto Cluster | optional; empty = every piece | Groups the children of each target cluster by position (K-means). A selected piece stands for its parent cluster. |
+| Cluster | required | Puts the selected bones under one new cluster. |
+| Merge Clusters | required | Merges the selected clusters into one; a piece stands for its parent. |
+| Cluster Magnet | required | Clusters each selected bone with its touching neighbours, out to **Magnet Iterations** rings. |
+| Flatten | optional; empty = every root | Moves every piece under each selected cluster straight beneath it and removes the clusters in between. |
+| Uncluster | required | Removes the selected clusters (a piece stands for its parent; the root is never removed). |
+| Move Up A Level | required | Moves the selected bones to their grandparent; a bone whose ancestor is also selected is left to the ancestor. |
+
+Auto Cluster's settings match Fracture Mode's:
+- **Cluster Size Method**: By Number (Cluster Sites), By Fraction Of Input, By Size (Cluster Size, in cm) or By Grid
+  (Grid, Drift Iterations).
+- **Minimum Size**, **Enforce Cluster Connectivity**, **Enforce Site Parameters** and **Avoid Isolated**.
+- **Prefer Convexity** and **Concavity Tolerance**, under Advanced.
+
+Cluster Size defaults to 100 cm rather than Fracture Mode's 1, because the count is the collection's bounds volume
+divided by a cube of that side. The result is deterministic: K-means here has no random start.
+
+If an operation changes nothing, the node warns and passes the input through. Examples: a root picked for Cluster,
+a cluster with a single child, or Flatten on a piece. If an operation that needs a Selection gets none, that is a
+graph error and nothing is emitted.
+
 ## Exploding
 
 **GC | Explode** pushes bones away from a centre like Fracture Mode's Explode slider, but changes the real
@@ -387,7 +422,7 @@ diagram, so where two overlap their wedges meet along the cell boundaries rather
 | **Radial Step Exponent**, **Radial Min Step** | Ring spacing follows (ring + 1) ^ exponent; rings never closer than Min Step. |
 | **Angle Offset**, **Angular Noise**, **Radial Noise** | Rotate the pattern; jitter each wedge (all rings alike) and each ring. |
 | **Radial / Angular / Axial Variability** | Per-site jitter outwards, round the axis and along it. |
-| **Centers Are World Space** | On by default, like Sites Are World Space. |
+| **Convert To Local Space** (top of the panel, Space header) | On by default, like Sites Are World Space: center points are world space, the collection is mesh-local. |
 | **Scale Radius By Point Scale** | Off by default; on multiplies each pattern's Radius by its point's largest scale component. |
 
 **`Fracture | Mesh`** — cut with an arbitrary closed mesh, Fracture Mode's Mesh tool. Connect the cutter as
@@ -400,7 +435,7 @@ leaving slivers along their internal faces.
 |---|---|
 | **Self Union Input** | On by default. Turn off only for inputs you know are disjoint, or open surfaces self-union would discard. |
 | **Mesh Attribute** | The soft object path attribute on `Points` naming each point's Static Mesh. Defaults to `Mesh`. |
-| **Convert Points To Local Space** | On by default. DynMesh cutters are never converted — they already share the collection's space. |
+| **Convert To Local Space** (top of the panel, Space header) | On by default: Points are converted from world space into the collection's space. DynMesh cutters are never converted — they already share the collection's space. |
 | **Cut Distribution** | Single Cut uses the cutter where it is. Uniform Random and Grid scatter copies of it through the target's bounds, positioning the cutter's own origin, as Fracture Mode positions a static mesh's pivot. |
 
 There is no Grout or noise: the engine's mesh cutter supports neither, and Fracture Mode hides both for this
@@ -422,7 +457,7 @@ path order, or splines. Every path adds to one cutter, so paths that cross make 
 | **Smooth Point Paths** | Off, a point path runs straight from point to point with mitred corners. On, it curves through the points. Splines always follow their curve. |
 | **Curve Subdivisions** | Extra cross-sections inside each curved segment. |
 | **Path Closed Attribute Name** | The optional `@Data` Boolean that marks a point path closed. Default `IsClosed`. |
-| **Convert Paths To Local Space** | On by default: paths are world space, the collection is in its source mesh's space. |
+| **Convert To Local Space** (top of the panel, Space header) | On by default: paths are world space, the collection is in its source mesh's space. |
 | **Self Union Input** | On by default. Resolves crossing paths, and a path that overlaps itself on a tight bend, into one volume. |
 
 The cut partitions; it does not remove. The material inside the cutter becomes its own pieces, so a shallow channel

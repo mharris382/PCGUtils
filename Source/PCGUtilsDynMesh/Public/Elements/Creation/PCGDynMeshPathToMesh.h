@@ -69,7 +69,12 @@ public:
 
 	/** Gives the shorthand members their plain override labels (Thickness, ThicknessAttribute, ...). */
 	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+	/** Paths and splines are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
+
 	/** True when any Selection Output is on: the Selections pin exists. */
 	bool HasSelectionOutputs() const { return bOutputInsetSelector || bOutputHoleSelector || bOutputPathVertSelector; }
 
@@ -255,14 +260,6 @@ public:
 	// ── Mesh Transform ────────────────────────────────────────────────────────
 
 	/**
-	 * Store the mesh in the PCG target actor's local space, the space the other DynMesh nodes expect. The frame is
-	 * then the actor's transform and the three options below are not used. Off: the frame options below decide.
-	 * On by default; nodes saved before 2026-12-11 keep it off.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Mesh Transform", meta = (PCG_Overridable))
-	bool bConvertWorldToActorLocal = true;
-
-	/**
 	 * Frame the mesh with a transform read from the input's @Data, when the input carries it. Takes priority over
 	 * Use Centroid. An input without the attribute falls back to the next option; one with it as a non-Transform
 	 * type falls back too, with a warning.
@@ -353,6 +350,10 @@ public:
 		meta = (EditCondition = "bOutputPathVertSelector", EditConditionHides))
 	FString PathVertSelectorTag = TEXT("PathVerts");
 
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertWorldToActorLocal = true;
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
@@ -362,7 +363,7 @@ protected:
 class PCGUTILSDYNMESH_API FPCGDynMeshPathToMeshElement : public IPCGDynamicMeshBaseElement
 {
 public:
-	/** Resolving the target actor (Convert World To Actor Local) needs the game thread. */
+	/** Resolving the target actor (Convert To Local Space) needs the game thread. */
 	virtual bool CanExecuteOnlyOnMainThread(FPCGContext* Context) const override;
 
 protected:

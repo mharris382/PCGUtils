@@ -247,6 +247,12 @@ void UPCGDynMeshDistanceSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 	}
 }
 
+void UPCGDynMeshDistanceSelectionFactoryProviderSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertTargetsToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshDistanceSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {
@@ -313,7 +319,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshDistanceSelectionFactoryProviderSettings
 	Factory->TargetDistanceMode = TargetDistanceMode;
 	Factory->DistanceMetric = DistanceMetric;
 	Factory->bOverlapIsZero = bOverlapIsZero;
-	Factory->bConvertTargetsToLocalSpace = bConvertTargetsToLocalSpace;
+	Factory->bConvertTargetsToLocalSpace = bConvertWorldToLocal;
 	return Super::CreateFactory(InContext, Factory);
 }
 

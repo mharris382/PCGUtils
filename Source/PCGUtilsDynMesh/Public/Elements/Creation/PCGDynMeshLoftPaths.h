@@ -80,7 +80,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Paths are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	// ── Rails ─────────────────────────────────────────────────────────────────
 
@@ -195,10 +199,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Surface", meta = (PCG_Overridable, ClampMin = "0.0"))
 	double UVScale = 0.01;
 
-	// ── Output ────────────────────────────────────────────────────────────────
-
-	/** Converts world-space path points into the PCG target actor's local space, the space DynMesh data is expected to be in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (PCG_Overridable))
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
 	bool bConvertWorldToActorLocal = true;
 
 protected:

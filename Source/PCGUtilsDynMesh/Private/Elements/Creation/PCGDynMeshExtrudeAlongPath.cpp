@@ -337,6 +337,7 @@ void UPCGDynMeshExtrudeAlongPathSettings::PostLoad()
 		ApplyLegacyLoadDefaults();
 	}
 	MigrateSelectionPins();
+	MigrateLegacySpaceSwitch(bConvertWorldToActorLocal, /*bOldDefault=*/true);
 }
 
 void UPCGDynMeshExtrudeAlongPathSettings::MigrateSelectionPins()
@@ -608,7 +609,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 	}
 
 	const FTransform ActorTransform = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-		Context, nullptr, Settings->bConvertWorldToActorLocal);
+		Context, nullptr, Settings->bConvertWorldToLocal);
 
 	TArray<FName> ExcludedAttributes;
 	if (Settings->bWriteMeshID)

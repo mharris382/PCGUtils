@@ -22,6 +22,7 @@ const FName FPCGUtilsEditorStyle::PrimitiveFactoriesOutputPinIcon(TEXT("PCGUtils
 const FName FPCGUtilsEditorStyle::FractureFactoryInputPinIcon(TEXT("PCGUtils.Pin.IN_FractureFactory"));
 const FName FPCGUtilsEditorStyle::FractureFactoryOutputPinIcon(TEXT("PCGUtils.Pin.OUT_FractureFactory"));
 const FName FPCGUtilsEditorStyle::GCSelectionFactoryInputPinIcon(TEXT("PCGUtils.Pin.IN_GCSelectionFactory"));
+const FName FPCGUtilsEditorStyle::MixedSelectorPinIcon(TEXT("PCGUtils.Pin.MixedSelector"));
 const FName FPCGUtilsEditorStyle::GCSelectionFactoryOutputPinIcon(TEXT("PCGUtils.Pin.OUT_GCSelectionFactory"));
 const FName FPCGUtilsEditorStyle::VoxelPatternInputPinIcon(TEXT("PCGUtils.Pin.IN_VoxelPattern"));
 const FName FPCGUtilsEditorStyle::VoxelPatternOutputPinIcon(TEXT("PCGUtils.Pin.OUT_VoxelPattern"));
@@ -105,6 +106,10 @@ TSharedRef<FSlateStyleSet> FPCGUtilsEditorStyle::Create()
 	Style->Set(FractureFactoryOutputPinIcon,
 		new FSlateVectorImageBrush(
 			Style->RootToContentDir(TEXT("Icons/PCGUtils_Pin_OUT_FractureFactory"), TEXT(".svg")),
+			FVector2D(22.0f, 22.0f)));
+	Style->Set(MixedSelectorPinIcon,
+		new FSlateVectorImageBrush(
+			Style->RootToContentDir(TEXT("Icons/PCGUtils_Pin_IN_MixedSelector"), TEXT(".svg")),
 			FVector2D(22.0f, 22.0f)));
 	Style->Set(GCSelectionFactoryInputPinIcon,
 		new FSlateVectorImageBrush(

@@ -34,7 +34,7 @@ namespace
 	const FName SampleInputPin = TEXT("Mesh");
 
 	// One generated point's geometry + attributes, always in the source DynMesh's local space. World-space
-	// conversion (bTransformToWorldSpace) is applied afterwards as a single, separate pass in ExecuteInternal,
+	// conversion (bConvertWorldToLocal) is applied afterwards as a single, separate pass in ExecuteInternal,
 	// so the sampling stage below never needs to know about it.
 	struct FSampledPoint
 	{
@@ -311,6 +311,12 @@ namespace
 	}
 }
 
+void UPCGDynMeshSampleSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bTransformToWorldSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshSampleSettings::GetDefaultNodeTitle() const
 {
@@ -438,9 +444,9 @@ bool FPCGDynMeshSampleElement::ExecuteInternal(FPCGContext* Context) const
 		}
 
 		// World-space conversion is a deliberate final pass over already-sampled local-space points, kept
-		// separate from the sampling stage above per bTransformToWorldSpace's contract.
+		// separate from the sampling stage above per bConvertWorldToLocal's contract.
 		const FTransform ToWorld = PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-			Context, SourceData, Settings->bTransformToWorldSpace);
+			Context, SourceData, Settings->bConvertWorldToLocal);
 
 		UPCGPointArrayData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGPointArrayData>(Context);
 		OutputData->SetNumPoints(SampledPoints.Num(), false);

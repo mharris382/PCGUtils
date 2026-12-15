@@ -202,7 +202,7 @@ public:
 	FGeometryScriptMeshSelfUnionOptions SelfUnionOptions;
 
 	/** The meshes are found in world space and DynMesh data is in the PCG target actor's local space by convention: convert each DynMesh into that space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|DynMesh", meta=(PCG_Overridable,
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Space", meta=(PCG_Overridable,
 		EditCondition="bOutputDynMesh", EditConditionHides))
 	bool bConvertToLocalSpace = true;
 

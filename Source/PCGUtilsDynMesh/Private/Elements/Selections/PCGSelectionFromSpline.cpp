@@ -87,6 +87,12 @@ namespace
 	};
 }
 
+void UPCGSelectionFromSplineSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertSplineToLocalSpace, /*bOldDefault=*/true);
+}
+
 #if WITH_EDITOR
 FText UPCGSelectionFromSplineSettings::GetUndecoratedNodeTitle() const
 {
@@ -144,7 +150,7 @@ UPCGUtilsDynMeshFactoryData* UPCGSelectionFromSplineSettings::CreateFactory(
 	Factory->SplineData = SplineData;
 	Factory->Radius = Radius;
 	Factory->CapMode = CapMode;
-	Factory->bConvertSplineToLocalSpace = bConvertSplineToLocalSpace;
+	Factory->bConvertSplineToLocalSpace = bConvertWorldToLocal;
 	return Super::CreateFactory(InContext, Factory);
 }
 

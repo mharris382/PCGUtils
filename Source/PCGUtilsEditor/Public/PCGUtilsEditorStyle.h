@@ -29,6 +29,8 @@ public:
 	static const FName FractureFactoryInputPinIcon;
 	static const FName FractureFactoryOutputPinIcon;
 	static const FName GCSelectionFactoryInputPinIcon;
+	/** A Selector pin that takes DynMesh Selectors and GC Selectors (a DynMesh process fed a GC). */
+	static const FName MixedSelectorPinIcon;
 	static const FName GCSelectionFactoryOutputPinIcon;
 
 	// PCGUtilsVoxel. One glyph for both directions.

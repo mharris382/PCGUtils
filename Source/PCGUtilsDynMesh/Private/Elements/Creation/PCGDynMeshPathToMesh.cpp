@@ -391,6 +391,12 @@ namespace
 	}
 }
 
+void UPCGDynMeshPathToMeshSettings::PostLoad()
+{
+	Super::PostLoad();
+	MigrateLegacySpaceSwitch(bConvertWorldToActorLocal, /*bOldDefault=*/true);
+}
+
 UPCGDynMeshPathToMeshSettings::UPCGDynMeshPathToMeshSettings()
 {
 	// Paths are point data, whose default domain is the points: the attributes must name @Data explicitly.
@@ -408,7 +414,8 @@ void UPCGDynMeshPathToMeshSettings::Serialize(FArchive& Ar)
 	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
 	// Convert World To Actor Local is on by default now. A node saved before that had it off unless it says otherwise,
 	// and an off value was the default then and so was never saved: set it before the saved properties are read. Only
-	// for real loads of saved data: duplication and undo carry current values.
+	// for real loads of saved data: duplication and undo carry current values. The old switch is hidden now and
+	// PostLoad carries it into Convert To Local Space.
 	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
 		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
 		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::PathToMeshActorLocalByDefault)
@@ -520,7 +527,7 @@ FPCGElementPtr UPCGDynMeshPathToMeshSettings::CreateElement() const
 bool FPCGDynMeshPathToMeshElement::CanExecuteOnlyOnMainThread(FPCGContext* Context) const
 {
 	const UPCGDynMeshPathToMeshSettings* Settings = Context ? Context->GetInputSettings<UPCGDynMeshPathToMeshSettings>() : nullptr;
-	return !Settings || Settings->bConvertWorldToActorLocal;
+	return !Settings || Settings->bConvertWorldToLocal;
 }
 
 bool FPCGDynMeshPathToMeshElement::ExecuteInternal(FPCGContext* Context) const
@@ -536,7 +543,7 @@ bool FPCGDynMeshPathToMeshElement::ExecuteInternal(FPCGContext* Context) const
 		PCGLog::LogWarningOnGraph(LOCTEXT("NoMeshTransformName",
 			"Path To Mesh: Mesh Transform Attribute Name is empty, so the outputs carry no frame and cannot be placed in the world."), Context);
 	}
-	if (!Settings->bConvertWorldToActorLocal && Settings->bUseTransformAttribute && StripPathToMeshDataPrefix(Settings->TransformAttributeName).IsNone())
+	if (!Settings->bConvertWorldToLocal && Settings->bUseTransformAttribute && StripPathToMeshDataPrefix(Settings->TransformAttributeName).IsNone())
 	{
 		PCGLog::LogWarningOnGraph(LOCTEXT("NoFrameAttributeName",
 			"Path To Mesh: Use Transform Attribute is on but Transform Attribute Name is empty; no input will be framed by an attribute."), Context);
@@ -622,7 +629,7 @@ bool FPCGDynMeshPathToMeshElement::ExecuteInternal(FPCGContext* Context) const
 		Gathered.Outline = MoveTemp(Outline);
 	}
 
-	const FTransform ActorTransform = Settings->bConvertWorldToActorLocal
+	const FTransform ActorTransform = Settings->bConvertWorldToLocal
 		? PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Context, nullptr, true)
 		: FTransform::Identity;
 
@@ -672,7 +679,7 @@ bool FPCGDynMeshPathToMeshElement::ExecuteInternal(FPCGContext* Context) const
 		// ── Frame ─────────────────────────────────────────────────────────────
 		FTransform Frame = Outline.NativeTransform;
 		bool bFramed = false;
-		if (Settings->bConvertWorldToActorLocal)
+		if (Settings->bConvertWorldToLocal)
 		{
 			Frame = ActorTransform;
 			bFramed = true;

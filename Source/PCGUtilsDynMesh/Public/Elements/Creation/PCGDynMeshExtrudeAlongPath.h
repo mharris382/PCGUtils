@@ -132,6 +132,8 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
+	/** Paths are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
 	virtual FString GetAdditionalTitleInformation() const override;
 	virtual bool IsPinUsedByNodeExecution(const UPCGPin* InPin) const override;
@@ -276,9 +278,6 @@ public:
 		meta = (PCG_Overridable, EditCondition = "bReadPointTangents", EditConditionHides))
 	FName LeaveTangentAttributeName = TEXT("LeaveTangent");
 
-	/** Converts world-space paths into the PCG target actor's local space, the space DynMesh data is expected to be in. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Path", meta = (PCG_Overridable))
-	bool bConvertWorldToActorLocal = true;
 
 	// ── Profile ───────────────────────────────────────────────────────────────
 
@@ -369,6 +368,10 @@ public:
 	TArray<FPCGUtilsDynMeshSelectorOutputDeclaration> GetEnabledSelectorOutputs() const;
 	/** The layer the Selection Outputs read: Region Layer Name, or the automatic per-node name. */
 	FName GetRegionLayerName() const;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertWorldToActorLocal = true;
 
 	/** Before the named outputs (2026-12-15): a Caps face selection pin. Loaded into CapsOutput by PostLoad. */
 	UPROPERTY()

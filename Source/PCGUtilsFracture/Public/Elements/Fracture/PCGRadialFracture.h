@@ -148,7 +148,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Center points are world space; the collection is in its source mesh's actor space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGRadialFracturePattern Pattern;
@@ -160,13 +164,6 @@ public:
 	/** No Centers connected: the axis the rings turn round, in the collection's space. The pattern lies in the plane normal to it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Without Centers", meta=(PCG_Overridable))
 	FVector Axis = FVector::UpVector;
-
-	/**
-	 * Centers connected: convert the points from world space into the collection's space. Leave on: PCG points are
-	 * world space, the collection is in its source DynMesh's local space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|With Centers", meta=(PCG_Overridable))
-	bool bCentersAreWorldSpace = true;
 
 	/** Centers connected: multiply each pattern's Radius by its point's largest scale component. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|With Centers", meta=(PCG_Overridable))
@@ -194,6 +191,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Noise", meta=(EditCondition="bAddSurfaceNoise"))
 	FPCGFractureNoiseSettings Noise;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bCentersAreWorldSpace = true;
 
 protected:
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(

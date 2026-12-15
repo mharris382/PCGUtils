@@ -59,7 +59,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	/** Points are world space; the mesh is made in the target actor's space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/**
 	 * Attribute holding the static mesh each point places, as a soft object path or a string. Required. Read from
@@ -67,10 +71,6 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	FName MeshAttributeName = TEXT("Mesh");
-
-	/** Points are world-space and DynMesh data is in the PCG target actor's local space by convention: convert each point's transform into that space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bConvertToLocalSpace = true;
 
 	/**
 	 * Where the DynMesh's vertex colors come from. From Mesh (default) keeps each static mesh's own vertex colors;
@@ -98,6 +98,10 @@ public:
 	FPCGAttributePropertyInputSelector BlendAttribute;
 
 	UPCGDynMeshFromStaticMeshPointsSettings();
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertToLocalSpace = true;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

@@ -142,7 +142,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Points are world space; the collection is in its source mesh's actor space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** Loading a Static Mesh and reading its mesh description must happen on the game thread. */
 	virtual bool RequiresMainThread(FPCGContext* InContext) const override;
@@ -160,15 +164,6 @@ public:
 	/** Static Mesh attribute (a soft object path) on the Points input. Each point places one instance of it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
 	FPCGAttributePropertyInputSelector MeshAttribute;
-
-	/**
-	 * Convert the Points input from world space into the collection's space before building the cutter.
-	 *
-	 * Leave this on. PCG authors points in world space by convention while the collection lives in its source
-	 * DynMesh's local space. DynMesh cutters are never converted - they already share the collection's space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
-	bool bConvertPointsToLocalSpace = true;
 
 	/** Use a Static Mesh's Nanite hi-res source when it has one. Editor only; ignored at runtime. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", AdvancedDisplay,
@@ -262,6 +257,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertPointsToLocalSpace = true;
 
 protected:
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(

@@ -79,7 +79,11 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FString GetAdditionalTitleInformation() const override;
+	/** Paths are world space; the collection is in its source mesh's actor space. */
+	virtual bool UsesLocalSpaceConversion() const override { return true; }
 #endif
+
+	virtual void PostLoad() override;
 
 	/** What a closed path cuts: a channel along the loop, or everything the loop encloses. Open paths always cut a channel. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Cutter", meta=(PCG_Overridable))
@@ -141,13 +145,6 @@ public:
 	FName PathClosedAttributeName = TEXT("IsClosed");
 
 	/**
-	 * Convert the paths from world space into the collection's space before building the cutter. Leave this on: PCG
-	 * authors paths in world space while the collection lives in its source DynMesh's local space.
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Path", meta=(PCG_Overridable))
-	bool bConvertPathsToLocalSpace = true;
-
-	/**
 	 * Self-union the combined cutter before cutting. Leave this on: where paths cross, or one path overlaps itself
 	 * on a tight bend, the cutter has surfaces inside its own volume and the cut would leave slivers along them.
 	 */
@@ -166,6 +163,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Split Islands",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", Units="cm", ClampMin="0.0"))
 	float VertexToSurfaceBridgeDistance = 0.0f;
+
+	/** Before Convert To Local Space moved to the top of the panel (2026-12-15). Loaded into it by PostLoad. */
+	UPROPERTY()
+	bool bConvertPathsToLocalSpace = true;
 
 protected:
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
