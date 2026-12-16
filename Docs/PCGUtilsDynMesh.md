@@ -1522,7 +1522,7 @@ and Selector, with Builder support:
   vertices regardless of angle.
 
 Un-Subdivide and Planar live in `PCGUtilsDynMeshDecimate` (`Geometry/PCGUtilsDynMeshDecimate.h`). They are written
-from Blender's documented behaviour, not translated from its GPL source, so they ship under the plugin's own
+from Blender's documented behaviour, not translated from its GPL source, so they ship under the plugin's MIT
 license. Every change goes through `FDynamicMesh3` collapses and flips, so UVs, normals, colors, material IDs and
 polygroups stay consistent. Unselected triangles are locked. When a straight-outline vertex cannot collapse
 because its triangle fan reaches other vertices on the same line, flips inside the region reduce its fan first.
