@@ -345,6 +345,7 @@ UPCGDynMeshOffsetSurfaceSettings::UPCGDynMeshOffsetSurfaceSettings()
 {
 }
 
+#if WITH_EDITOR
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshOffsetSurfaceSettings::GetPreconfiguredInfo() const
 {
 	return {
@@ -354,6 +355,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshOffsetSurfaceSettings::GetPreco
 			LOCTEXT("OriginalPresetTooltip", "Moves only the original surface of fractured pieces, and keeps the cut faces in their planes: the fronts of the bricks in a wall.") },
 	};
 }
+#endif
 
 void UPCGDynMeshOffsetSurfaceSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
 {
