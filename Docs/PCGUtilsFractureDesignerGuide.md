@@ -193,7 +193,8 @@ and seed. Disable it for a second-level pass when each large chunk should break 
 
 ### Grout
 
-Grout creates space between neighbouring pieces. Start at zero. Increase it only when the visible separation is
+Grout creates space between neighbouring pieces. The material in that space stays as pieces of its own; find them with
+**GC | Select | Grout**, for example to prune them or give them another material. Start at zero. Increase it only when the visible separation is
 part of the art direction; large values can consume small pieces and cause a cut to produce nothing.
 
 ### Split Islands

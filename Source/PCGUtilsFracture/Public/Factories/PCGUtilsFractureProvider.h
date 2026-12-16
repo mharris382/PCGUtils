@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Elements/PCGUtilsFractureElementBase.h"
+#include "Factories/PCGUtilsFractureBoneAttributes.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
 
 #include "PCGUtilsFractureProvider.generated.h"
@@ -62,6 +63,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
+	/** Bones attributes every operation can write about its pieces. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureCommonBoneAttributes CommonBoneAttributes;
+
 	virtual UPCGUtilsGeometryCollectionFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory = nullptr) const override;
 
@@ -76,5 +81,8 @@ protected:
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const
 		PURE_VIRTUAL(UPCGUtilsFractureProviderSettings::CreateFractureFactory, return nullptr;);
+
+	/** The Bones attributes to write. A node with its own adds them after calling Super. */
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const { CommonBoneAttributes.Gather(Out); }
 
 };

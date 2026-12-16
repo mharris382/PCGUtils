@@ -576,6 +576,7 @@ namespace PCGUtilsPointShorthands
 
 // _NAME, _TYPE, bHasMin, Min, bHasMax, Max
 #define PCGUTILS_FOREACH_POINT_SHORTHAND(MACRO) \
+	MACRO(Boolean, bool, false, 0, false, 0) \
 	MACRO(Integer32, int32, false, 0, false, 0) \
 	MACRO(Integer32Abs, int32, true, 0, false, 0) \
 	MACRO(Double, double, false, 0, false, 0) \

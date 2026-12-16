@@ -5,13 +5,90 @@
 #include "FractureEngineFracturing.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "GeometryCollection/GeometryCollection.h"
+#include "Helpers/PCGHelpers.h"
+#include "Math/RandomStream.h"
 #include "PCGContext.h"
 #include "PCGUtilsFracture.h"
 #include "PlanarCut.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
+#include "Elements/Fracture/PCGUtilsFractureGrout.h"
 
 #define LOCTEXT_NAMESPACE "PCGUniformVoronoiFracture"
+
+void UPCGUniformVoronoiFractureFactoryData::DescribeCut(
+	const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones, FPCGUtilsFractureCutRecord& OutCut) const
+{
+	Super::DescribeCut(InCollection, InTargetBones, OutCut);
+
+	// FFractureEngineFracturing::UniformFracture scatters its sites itself and keeps them to itself, so this repeats its
+	// steps: drop targets by chance, take the pieces under what is left, then scatter in their bounds.
+	// PCGUtils.Fracture.Provenance.Uniform fails if the engine's steps change.
+	FRandomStream Chance(RandomSeed);
+	TArray<int32> Kept;
+	for (int32 Bone = 0; Bone < InTargetBones.Num(); ++Bone)
+	{
+		if (InTargetBones.IsSelected(Bone) && Chance.GetFraction() < ChanceToFracture)
+		{
+			Kept.Add(Bone);
+		}
+	}
+	TSet<int32> Cut;
+	while (!Kept.IsEmpty())
+	{
+		const int32 Bone = Kept.Pop(EAllowShrinking::No);
+		if (InCollection.SimulationType[Bone] == FGeometryCollection::ESimulationTypes::FST_Rigid)
+		{
+			Cut.Add(Bone);
+		}
+		else
+		{
+			Kept.Append(InCollection.Children[Bone].Array());
+		}
+	}
+
+	TArray<FTransform> GlobalTransforms;
+	PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(InCollection, GlobalTransforms);
+	const int32 MinSites = FMath::Max(1, MinVoronoiSites);
+	const int32 MaxSites = FMath::Max(MinSites, MaxVoronoiSites);
+	auto Scatter = [&OutCut, MinSites, MaxSites](int32 CutBone, const FBox& Bounds, int32 Seed)
+	{
+		FPCGUtilsFractureDiagram& Diagram = OutCut.Diagrams.AddDefaulted_GetRef();
+		Diagram.CutBone = CutBone;
+		FRandomStream Stream(Seed);
+		const FVector Extent(Bounds.Max - Bounds.Min);
+		const int32 NumSites = Stream.RandRange(MinSites, MaxSites);
+		for (int32 Site = 0; Site < NumSites; ++Site)
+		{
+			// Written exactly as the engine writes it: the order the three numbers are drawn in is the compiler's choice.
+			Diagram.Sites.Emplace(Bounds.Min + FVector(Stream.FRand(), Stream.FRand(), Stream.FRand()) * Extent);
+			Diagram.Seeds.Add(PCGHelpers::ComputeSeed(Seed, Site));
+		}
+	};
+
+	FBox GroupBounds(ForceInit);
+	for (const int32 Bone : Cut)
+	{
+		const FBox LocalBounds = PCGUtilsGeometryCollectionHelpers::GetBoneLocalBounds(InCollection, Bone);
+		if (InCollection.TransformToGeometryIndex[Bone] == INDEX_NONE)
+		{
+			continue;
+		}
+		const FBox Bounds = LocalBounds.TransformBy(GlobalTransforms[Bone]);
+		if (bGroupFracture)
+		{
+			GroupBounds += Bounds;
+		}
+		else
+		{
+			Scatter(Bone, Bounds, RandomSeed + Bone);
+		}
+	}
+	if (bGroupFracture && GroupBounds.IsValid)
+	{
+		Scatter(INDEX_NONE, GroupBounds, RandomSeed);
+	}
+}
 
 bool UPCGUniformVoronoiFractureFactoryData::Fracture(
 	FGeometryCollection& InOutCollection,
@@ -65,7 +142,9 @@ bool UPCGUniformVoronoiFractureFactoryData::Fracture(
 	Settings.RandomSeed = RandomSeed;
 	Settings.ChanceToFracture = ChanceToFracture;
 	Settings.GroupFracture = bGroupFracture;
-	Settings.SplitIslands = bSplitIslands;
+	const FIslandSplitSettings AuthoredIslands(
+		bSplitIslands, static_cast<double>(CloseVertexDistance), static_cast<double>(VertexToSurfaceBridgeDistance));
+	Settings.SplitIslands = PCGUtilsFractureGrout::GetCutIslandSettings(AuthoredIslands, Grout).bSplitIslands;
 	Settings.CloseVertexDistance = static_cast<double>(CloseVertexDistance);
 	Settings.VertexToSurfaceBridgeDistance = static_cast<double>(VertexToSurfaceBridgeDistance);
 	Settings.Grout = Grout;
@@ -77,7 +156,9 @@ bool UPCGUniformVoronoiFractureFactoryData::Fracture(
 	const int32 ResultGeometryIndex =
 		FFractureEngineFracturing::UniformFracture(InOutCollection, InTargetBones, Settings);
 
-	if (ResultGeometryIndex == INDEX_NONE)
+	// With Group Fracture off the result is only that of the last bone cut, so an uncut last bone does not mean that
+	// nothing was cut.
+	if (ResultGeometryIndex == INDEX_NONE && InOutCollection.NumElements(FGeometryCollection::TransformGroup) == BonesBefore)
 	{
 		const FBox CollectionBounds = PCGUtilsGeometryCollectionHelpers::ComputeCollectionBounds(InOutCollection);
 		PCGLog::LogErrorOnGraph(FText::Format(
@@ -90,6 +171,11 @@ bool UPCGUniformVoronoiFractureFactoryData::Fracture(
 			FText::FromString(CollectionBounds.Max.ToCompactString()),
 			FText::AsNumber(Grout), FText::AsNumber(ChanceToFracture)), InContext);
 		return false;
+	}
+
+	if (LabelsGrout())
+	{
+		PCGUtilsFractureGrout::LabelAndSplit(InOutCollection, BonesBefore, PCGUtilsFractureGrout::EGroutChild::Last, AuthoredIslands);
 	}
 
 	const int32 BonesAfter = InOutCollection.NumElements(FGeometryCollection::TransformGroup);

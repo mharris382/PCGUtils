@@ -175,6 +175,83 @@ Apply Transforms off and use GC | Transform Bones. Errors name the failure: a mi
 attribute, an out-of-range index (value, point and input index), two points naming one bone, stale points, a
 type clash with an existing Bones attribute. Bones with no point keep their values.
 
+**Other conversions (2026-12-16).** Every conversion from a GC keeps the bone and collection attributes; each has
+**Copy Bone Attributes**, on by default, and a name the node itself writes is skipped with a warning:
+
+| Node | Bones attributes | GC `@Data` attributes |
+|---|---|---|
+| GC \| Bones To Points | on each bone's point | on the points' `@Data` |
+| GC \| Seams To Paths | on every point of the piece's paths, and on the path's `@Data` | on each path's `@Data` |
+| GC \| Seams To Cluster | on each vertex and edge, from the piece it belongs to | on both data's `@Data` |
+| GC \| To DynMesh, Per Piece | on that mesh's `@Data` | on that mesh's `@Data` |
+| GC \| To DynMesh, Combined | not written: one mesh has no place for a value per bone | on the mesh's `@Data` |
+
+A merged seam belongs to two pieces and takes the values of the first.
+
+### Attributes a fracture writes (2026-12-16)
+
+Every Fracture node has a **Bone Attributes** header. Each row is off by default and has its own name:
+
+| Row | Type | On | Meaning |
+|---|---|---|---|
+| Has Exterior | Boolean | every operation | the piece has at least one face of the original surface |
+| Operation Index | Integer32 | every operation | which operation on the GC \| Fracture node made the piece, from 0 |
+| Is Grout | Boolean | Planar, Slice, Brick, Voronoi, Uniform, Radial, Path | the piece is grout |
+| Inside Cutter | Boolean | Mesh, Path | the piece was inside the cutter |
+| Site Index | Integer32 | Voronoi, Uniform | the site whose cell the piece came from; for Voronoi From Points, the point's place on the Sites pin |
+| Site Seed | Integer32 | Voronoi, Uniform | a seed per site: the site point's own Seed, or one made from Random Seed |
+| Distance To Site | Double | Voronoi, Uniform | cm from the middle of the piece's surface to its site |
+| Center Index | Integer32 | Radial | the point's place on the Centers pin; 0 with no Centers |
+| Ring, Wedge | Integer32 | Radial | the place in the pattern, from 0 at the centre and from 0 at Angle Offset |
+| Distance To Center | Double | Radial | cm from the middle of the piece's surface to the centre, in the plane of the pattern |
+| Radial Seed | Integer32 | Radial | a seed per centre, ring and wedge |
+| Path Index | Integer32 | Path | the path's place on the Paths pin; the earliest when the piece is in several |
+| Is Intersection | Boolean | Path | the piece lies in the cut of more than one path |
+
+An operation writes its values on the pieces it makes and on nothing else. Two operations with different names give two
+separate attributes; with the same name, the later one replaces the value on the pieces it makes. A bone no operation
+wrote keeps what it carried in. Has Exterior is the exception: it is measured on every bone after the last operation,
+because a later cut can bury part of a piece, and a cluster is true when any piece under it is.
+
+**Where a value does not apply it is not written**, and the piece keeps the value of what it was cut from, or gets the
+default (-1, or false). That is the case for the site and radial rows on grout, which is outside every cell, and for the
+two path rows on what is left around the cut.
+
+**Finding the site.** The engine does not report which site made a piece. A Voronoi cell is convex and the whole piece is
+in it, so the middle of the piece's surface is too, and the nearest site is the right one, also after grout and island
+splitting. With surface noise, a piece about as small as the noise amplitude can get a neighbour's site. The engine does
+not report Uniform's random sites either, so `UPCGUniformVoronoiFractureFactoryData::DescribeCut` repeats its steps;
+`PCGUtils.Fracture.Provenance.Uniform` checks every vertex against them and fails if the engine changes. With Group
+Fracture off every bone has its own sites, so Site Index starts again in each.
+
+**Crossing paths come out as one piece.** Fracture | Path joins its paths into one cutter, so channels that cross are one
+connected bone: the whole network takes the earliest Path Index and is marked Is Intersection, not only the crossing. To
+keep crossing paths apart, give each its own Fracture | Path operation on the GC | Fracture node; the later one then cuts
+the earlier one's channel, and Operation Index or a name per operation tells them apart.
+
+**In code.** `DescribeCut` says what is known before the cut (bounds, Voronoi sites), and `ComputeBoneAttributes` fills
+the wanted values after it. The executor does the rest, so an operation never touches PCG metadata.
+
+A name that is None or invalid, that two rows of one node share, that has another type on an earlier operation or on
+the incoming collection, or that is the guard's name is an error naming the attribute. That attribute is not written;
+the fracture still runs.
+
+### Grout is part of the bone
+
+Apart from the attribute above, every bone carries whether it is grout, the way it carries exterior and interior faces.
+Nothing has to be switched on: **GC | Select | Grout** selects it, and **Is Grout** on GC | Bones To Points and
+GC | To DynMesh (Per Piece) writes it out. An operation with Grout sets it on the pieces it makes; an operation without
+grout leaves pieces cut from grout as grout. For Fracture | Path, the channel is the grout; the piece a Filled loop cuts
+out is not. Fracture | Mesh makes no grout. GC | Save Asset does not save the flag.
+
+The engine does not say which piece is grout, but it writes it at a fixed place (first for planes and slices, last for
+cells). So a cut with Grout runs with island splitting off, the grout is marked, and the islands are split afterwards
+with the engine's own function (`PCGUtilsFractureGrout`). The pieces are those the engine gives; only
+the order of islands that come from one piece can differ. `PCGUtils.Fracture.Grout.Labels` compares the two.
+
+**Planar and Slice with Grout need Split Islands.** With it off the engine gives two pieces per bone, the grout and
+everything else as one. The node warns.
+
 **Inspect.** The Bones tab shows one column per Bones attribute (row cap unchanged), and the Summary lists
 `Bone Attributes` and `Data Attributes` with their types.
 
@@ -275,12 +352,20 @@ Bones` includes clusters and roots, which is rarely what a spatial filter wants.
 at least one face has that surface class; **Match All Faces** requires every face to match. `Random` uses a
 deterministic seed and selects either a percentage or an exact count from Pieces, Clusters, or All Bones.
 
+`Grout` selects the pieces a fracture marked as grout (see *Grout is part of the bone*). Invert Selection gives the
+other pieces.
+
+`By Numeric Attribute` and `By Bool Attribute` (one node, two palette entries) compare a Bones attribute of each piece
+with a constant or with another attribute. **Operand A** is the attribute, **Comparison** the test, **Operand B** the
+constant or attribute; numbers also have **Tolerance** for Nearly Equal. `@Data.Name` reads one value for the whole
+collection. A missing attribute or the wrong type is an error naming the operand, the attribute and its type. Only pieces
+are tested.
+
 `By Size` selects pieces by how big they are. **Measure** is Bounds Size (the bounding box diagonal), Bounds
 Volume, Bounds Area, Volume (enclosed by the piece's own faces) or Surface Area; for Surface Area, **Surface
 Faces** chooses Exterior And Interior, Exterior only, or Interior only. **Mode** is Largest or Smallest, which
 rank the pieces and keep **Count** of them, or At Least / At Most, which compare each piece against **Threshold**.
-Ranking needs no retuning between meshes: one piece with the largest Bounds Size is the grout of a brick wall at
-any wall size. Bounds measures use each piece's own box, so turning a piece does not change them. Equal pieces
+Ranking needs no retuning between meshes. To find grout, use `Grout` instead. Bounds measures use each piece's own box, so turning a piece does not change them. Equal pieces
 are kept in bone order. Invert Selection gives the other pieces, never clusters.
 
 **Decorators** take a selection and return another. Parent, Children, Siblings, Ancestors and Descendants walk
@@ -684,7 +769,7 @@ would otherwise take significantly more complex DynMesh boolean/topology work.
 
 ## Mesh nodes that run on a GC
 
-`DynMesh | Smooth` and `DynMesh | Displace` take a GC directly and output a GC: they run once per piece, keep the
+`DynMesh | Smooth`, `DynMesh | Displace` and `DynMesh | Offset Surface` take a GC directly and output a GC: they run once per piece, keep the
 bones and attributes, and can read their settings per bone. GC Selectors on their Selector pin choose the pieces.
 See [Mesh nodes on Geometry Collections](PCGUtilsDynMesh/PieceInputs.md).
 

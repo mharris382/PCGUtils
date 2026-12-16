@@ -40,6 +40,7 @@ namespace
 		FPCGMetadataAttribute<double>* BoundsVolume = nullptr;
 
 		FPCGMetadataAttribute<bool>* IsExterior = nullptr;
+		FPCGMetadataAttribute<bool>* IsGrout = nullptr;
 		FPCGMetadataAttribute<double>* ExposureRatio = nullptr;
 		FPCGMetadataAttribute<double>* ExteriorArea = nullptr;
 		FPCGMetadataAttribute<double>* InteriorArea = nullptr;
@@ -95,6 +96,8 @@ namespace
 
 			Make(IsExterior, Options.bOutputIsExterior, Options.IsExteriorAttributeName,
 				false, TEXT("Is Exterior"));
+			Make(IsGrout, Options.bOutputIsGrout, Options.IsGroutAttributeName,
+				false, TEXT("Is Grout"));
 			Make(ExposureRatio, Options.bOutputExposureRatio, Options.ExposureRatioAttributeName,
 				double(0.0), TEXT("Exposure Ratio"));
 			Make(ExteriorArea, Options.bOutputExteriorArea, Options.ExteriorAreaAttributeName,
@@ -307,6 +310,11 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 		{
 			const FBox LocalBounds = PCGUtilsGeometryCollectionHelpers::GetBoneLocalBounds(Collection, BoneIndex);
 			Writers.BoundsVolume->SetValue(Entry, LocalBounds.IsValid ? LocalBounds.GetVolume() : 0.0);
+		}
+
+		if (Writers.IsGrout)
+		{
+			Writers.IsGrout->SetValue(Entry, PCGUtilsGeometryCollectionIdentity::IsGrout(Collection, BoneIndex));
 		}
 
 		if (bNeedsSurface)

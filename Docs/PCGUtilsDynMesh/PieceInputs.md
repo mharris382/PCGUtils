@@ -10,6 +10,7 @@ Today these nodes do it:
 | --- | --- |
 | `DynMesh \| Smooth` | Round the pieces: worn stone, pebbles, softened masonry. |
 | `DynMesh \| Displace` | Roughen or shift each piece's surface, or move whole pieces by a per-bone amount. |
+| `DynMesh \| Offset Surface` | Push each piece's front out by its own amount, or shrink pieces apart: see [Offset Surface](OffsetSurface.md). |
 
 A node qualifies when it only moves vertices. A node that adds or removes triangles could leave a piece open, so it
 does not accept a GC; convert with `GC | To DynMesh` first.

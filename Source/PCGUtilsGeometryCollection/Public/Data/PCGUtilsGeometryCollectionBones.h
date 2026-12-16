@@ -7,6 +7,7 @@
 class UPCGData;
 class UPCGBasePointData;
 class UPCGGeometryCollectionData;
+class UPCGMetadata;
 class FPCGMetadataAttributeBase;
 struct FPCGContext;
 class FPCGMetadataDomain;
@@ -107,6 +108,19 @@ namespace PCGUtilsGeometryCollectionBones
 	PCGUTILSGEOMETRYCOLLECTION_API void CopyToPoints(
 		const UPCGGeometryCollectionData& InData, TConstArrayView<int32> InBonePerPoint, UPCGBasePointData& InOutPoints,
 		TArray<FName>& OutSkipped);
+
+	/**
+	 * Copies what describes one output as a whole onto its @Data: every @Data attribute of the GC and, when InBone is a
+	 * bone, that bone's user Bones attributes (an output made from one piece). A bone's value replaces a GC @Data value
+	 * of the same name. Names InOutTarget's @Data already has are the ones the node wrote itself: they are left alone
+	 * and listed in OutSkipped, so call this after the node's own attributes are written.
+	 */
+	PCGUTILSGEOMETRYCOLLECTION_API void CopyToDataDomain(
+		const UPCGGeometryCollectionData& InData, int32 InBone, UPCGMetadata* InOutTarget, TArray<FName>& OutSkipped);
+
+	/** Warns once per distinct skipped name, naming the node, the GC input and the attribute. */
+	PCGUTILSGEOMETRYCOLLECTION_API void WarnSkippedAttributes(
+		FPCGContext* InContext, int32 InDataIndex, TConstArrayView<FName> InSkipped);
 
 	/** Copies one value between two attributes of the same type id (any domains). False when the types differ. */
 	PCGUTILSGEOMETRYCOLLECTION_API bool CopyValue(

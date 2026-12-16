@@ -5,6 +5,8 @@
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionRevisionPublisher.h"
+#include "Elements/Fracture/PCGUtilsFractureGrout.h"
+#include "Factories/PCGUtilsFractureBoneAttributes.h"
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsFractureProvider.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
@@ -173,6 +175,9 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 			continue;
 		}
 
+		FPCGUtilsFractureBoneRecorder BoneRecorder;
+		BoneRecorder.Begin(*Collection, FractureOperations);
+
 		int32 NumApplied = 0;
 		FPCGUtilsGeometryCollectionMutationResult Mutation;
 		for (int32 OperationIndex = 0; OperationIndex < FractureOperations.Num(); ++OperationIndex)
@@ -195,9 +200,20 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 				SelectAllBones(*Collection, TargetBones);
 			}
 
+			const int32 FirstNewBone = Collection->NumElements(FGeometryCollection::TransformGroup);
+			FPCGUtilsFractureCutRecord Cut;
+			if (!Operation->BoneAttributes.IsEmpty())
+			{
+				Operation->DescribeCut(*Collection, TargetBones, Cut);
+			}
 			FPCGUtilsGeometryCollectionMutationResult OperationMutation;
 			if (Operation->Fracture(*Collection, TargetBones, Context, OperationMutation))
 			{
+				if (!Operation->LabelsGrout())
+				{
+					PCGUtilsFractureGrout::Inherit(*Collection, FirstNewBone);
+				}
+				BoneRecorder.Record(*Operation, OperationIndex, *Collection, FirstNewBone, Cut, Context);
 				Mutation.Accumulate(OperationMutation);
 				++NumApplied;
 			}
@@ -234,6 +250,8 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 		{
 			continue;
 		}
+
+		BoneRecorder.Write(*OutputData, DataIndex, Context);
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = OutputData;

@@ -142,6 +142,15 @@ struct PCGUTILSGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttrib
 		meta=(PCG_Overridable, EditCondition="bOutputIsExterior", EditConditionHides))
 	FName IsExteriorAttributeName = PCGUtilsGeometryCollectionIdentity::IsExteriorAttribute;
 
+	/** True when the bone is the mortar a fracture with Grout left between its pieces, or the channel Fracture | Path cut. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	bool bOutputIsGrout = false;
+
+	/** Optional Boolean attribute, written when Output Is Grout is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+		meta=(PCG_Overridable, EditCondition="bOutputIsGrout", EditConditionHides))
+	FName IsGroutAttributeName = PCGUtilsGeometryCollectionIdentity::IsGroutAttribute;
+
 	/**
 	 * Fraction of this piece's surface that was originally on the outside, in [0,1].
 	 *

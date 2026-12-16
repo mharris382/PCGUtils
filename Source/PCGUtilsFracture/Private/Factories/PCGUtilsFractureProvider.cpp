@@ -82,6 +82,9 @@ UPCGUtilsGeometryCollectionFactoryData* UPCGUtilsFractureProviderSettings::Creat
 	}
 
 	Factory->Priority = Priority;
+	Factory->BoneAttributes.Reset();
+	GatherBoneAttributes(Factory->BoneAttributes);
+	PCGUtilsFractureBoneAttributes::Validate(Factory->BoneAttributes, InContext);
 	return Factory;
 }
 

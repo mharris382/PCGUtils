@@ -29,7 +29,10 @@ enum class EPCGGeometryCollectionBoneSelectionMode : uint8
 	Clusters UMETA(DisplayName="Clusters"),
 
 	/** Every bone at exactly one depth below the root. */
-	AtLevel UMETA(DisplayName="At Level")
+	AtLevel UMETA(DisplayName="At Level"),
+
+	/** Pieces that are grout: the mortar a fracture with Grout left, or the channel Fracture | Path cut. */
+	Grout UMETA(DisplayName="Grout")
 };
 
 /** Selects bones by their role in the collection, without reference to any other selection. */
@@ -53,6 +56,9 @@ public:
 		const FPCGUtilsGeometryCollectionSelectionEvaluationContext& InEvaluationContext,
 		FPCGContext* InContext,
 		FDataflowTransformSelection& OutSelection) const override;
+	virtual void ApplyInversion(
+		const FPCGUtilsGeometryCollectionSelectionEvaluationContext& InEvaluationContext,
+		FDataflowTransformSelection& InOutSelection) const override;
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;

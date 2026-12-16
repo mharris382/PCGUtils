@@ -250,6 +250,19 @@ namespace PCGUtilsGeometryCollectionIdentity
 	/** INDEX_NONE when no bone carries that id. Linear; for one-off lookups rather than bulk mapping. */
 	PCGUTILSGEOMETRYCOLLECTION_API int32 FindBoneById(const FGeometryCollection& InCollection, const FGuid& InBoneId);
 
+	/**
+	 * Transform-group bool: the bone is grout, the mortar a fracture left between its pieces (or the channel a path
+	 * fracture cut). Part of the bone, like its interior faces, and written by the fracture operation that made it.
+	 * Absent until something is grout. Not saved with an asset, like BoneIdAttribute.
+	 */
+	PCGUTILSGEOMETRYCOLLECTION_API extern const FName GroutAttribute;
+
+	/** False when nothing in the collection is grout, or the index is out of range. */
+	PCGUTILSGEOMETRYCOLLECTION_API bool IsGrout(const FGeometryCollection& InCollection, int32 InBone);
+
+	/** Sets the flag, adding the attribute the first time a bone becomes grout. */
+	PCGUTILSGEOMETRYCOLLECTION_API void SetGrout(FGeometryCollection& InOutCollection, int32 InBone, bool bInGrout);
+
 	/** Point attribute names carrying GC provenance. Kept in one place so producer and consumer cannot drift. */
 	inline const FName BoneIndexAttribute = TEXT("GC_BoneIndex");
 	inline const FName SourceIdAttribute = TEXT("GC_SourceId");
@@ -278,6 +291,7 @@ namespace PCGUtilsGeometryCollectionIdentity
 	// Surface breakdown. The collection tracks an Internal flag per face, so a bone's surface can be split
 	// into what it inherited from the source mesh and what a fracture cut created.
 	inline const FName IsExteriorAttribute = TEXT("GC_IsExterior");
+	inline const FName IsGroutAttribute = TEXT("GC_IsGrout");
 	inline const FName ExteriorFaceCountAttribute = TEXT("GC_ExteriorFaceCount");
 	inline const FName InteriorFaceCountAttribute = TEXT("GC_InteriorFaceCount");
 	inline const FName ExteriorAreaAttribute = TEXT("GC_ExteriorArea");

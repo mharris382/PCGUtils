@@ -115,6 +115,7 @@ public:
 		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const override;
 
 	virtual FString GetOperationDescription() const override;
+	virtual bool LabelsGrout() const override { return Common.Grout > 0.0f; }
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -172,7 +173,17 @@ public:
 	UPROPERTY()
 	bool bConvertPlanesToLocalSpace = true;
 
+	/** Whether each piece is grout, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
@@ -217,6 +228,7 @@ public:
 		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const override;
 
 	virtual FString GetOperationDescription() const override;
+	virtual bool LabelsGrout() const override { return Common.Grout > 0.0f; }
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -269,7 +281,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGPlanarFractureCommonSettings Common;
 
+	/** Whether each piece is grout, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 };
@@ -309,6 +331,7 @@ public:
 		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const override;
 
 	virtual FString GetOperationDescription() const override;
+	virtual bool LabelsGrout() const override { return Common.Grout > 0.0f; }
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -351,7 +374,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FPCGPlanarFractureCommonSettings Common;
 
+	/** Whether each piece is grout, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 };

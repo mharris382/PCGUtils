@@ -12,6 +12,7 @@ class IDetailLayoutBuilder;
  *     paths to local-space meshes; it is hidden on every other node (2026-12-15).
  *   - Selections is the second header, straight after Settings. It holds everything about selections: the node's
  *     Selection Outputs, the Selector Domain, and under Advanced, Require Selection and the Result options.
+ *   - Bone Attributes, on fracture operations, is straight after Settings (2026-12-16).
  *   - Mesh Stats is a header of its own below Debug, because it is rarely used. On DynMesh | Properties, whose whole job
  *     is mesh stats, it stays straight after Settings (and Selections).
  * Categories a node does not have are skipped. Safe to call more than once for one panel.
@@ -19,6 +20,8 @@ class IDetailLayoutBuilder;
 namespace PCGUtilsCategoryOrder
 {
 	inline const FName SettingsCategory = TEXT("Settings");
+	/** The Bones attributes a fracture operation writes: straight after Settings. */
+	inline const FName BoneAttributesCategory = TEXT("Bone Attributes");
 	inline const FName SelectionsCategory = TEXT("Selections");
 	inline const FName MeshStatsCategory = TEXT("Mesh Stats");
 	/** The island and vertex limit settings of nodes that can get heavy: straight after Selections. */

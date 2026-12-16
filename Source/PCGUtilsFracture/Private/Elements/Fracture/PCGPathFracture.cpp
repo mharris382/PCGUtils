@@ -8,17 +8,22 @@
 #include "Data/PCGSplineData.h"
 #include "Data/PCGUtilsDynMeshData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAABBTree3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMeshEditor.h"
+#include "Elements/Fracture/PCGUtilsFracturePieces.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "Geometry/PCGUtilsDynMeshPathReader.h"
 #include "Geometry/PCGUtilsDynMeshPathSweep.h"
+#include "GeometryCollection/GeometryCollection.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshQueries.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "PCGUtilsFracture.h"
+#include "Spatial/FastWinding.h"
 #include "Utils/PCGLogErrors.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(PCGPathFracture)
@@ -251,6 +256,133 @@ FString UPCGPathFractureFactoryData::GetOperationDescription() const
 	return FString::Printf(TEXT("Path (%d path%s)"), NumPaths, NumPaths == 1 ? TEXT("") : TEXT("s"));
 }
 
+namespace
+{
+	/** A closed mesh that can be asked whether a point is inside it, whichever way its faces are wound. */
+	struct FPathFractureSolid
+	{
+		explicit FPathFractureSolid(const FDynamicMesh3& InMesh)
+			: Bounds(InMesh.GetBounds()), Tree(&InMesh), Winding(&Tree)
+		{
+		}
+
+		bool Contains(const FVector& Point)
+		{
+			return Bounds.Contains(Point) && FMath::Abs(Winding.FastWindingNumber(Point)) > 0.5;
+		}
+
+		FAxisAlignedBox3d Bounds;
+		FDynamicMeshAABBTree3 Tree;
+		TFastWindingTree<FDynamicMesh3> Winding;
+	};
+}
+
+void UPCGPathFractureFactoryData::ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+	const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const
+{
+	Super::ComputeBoneAttributes(InCollection, InFirstNewBone, InCut, InOutValues);
+
+	TArray<TOptional<double>>* Indices = InOutValues.Find(EPCGUtilsFractureBoneAttribute::PathIndex);
+	TArray<TOptional<double>>* Intersections = InOutValues.Find(EPCGUtilsFractureBoneAttribute::IsIntersection);
+	if (!CuttingMesh || (!Indices && !Intersections))
+	{
+		return;
+	}
+
+	TArray<int32> Inside;
+	FindPiecesInsideCutter(InCollection, InFirstNewBone, InCut, Inside);
+
+	TArray<TUniquePtr<FPathFractureSolid>> Cutters;
+	for (const TSharedPtr<const FDynamicMesh3>& PathCutter : PathCutters)
+	{
+		Cutters.Add(MakeUnique<FPathFractureSolid>(*PathCutter));
+	}
+
+	TArray<FTransform> GlobalTransforms;
+	PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(InCollection, GlobalTransforms);
+
+	TArray<PCGUtilsFracturePieces::FFaceSample> Samples;
+	for (int32 Index = 0; Index < Inside.Num(); ++Index)
+	{
+		if (!Inside[Index])
+		{
+			continue;
+		}
+		const int32 Bone = InFirstNewBone + Index;
+		PCGUtilsFracturePieces::GatherFaceSamples(InCollection, Bone, GlobalTransforms[Bone], Samples);
+		FAxisAlignedBox3d PieceBounds = FAxisAlignedBox3d::Empty();
+		for (const PCGUtilsFracturePieces::FFaceSample& Sample : Samples)
+		{
+			PieceBounds.Contain(Sample.Point);
+		}
+
+		// Crossing channels come out as one piece, so this asks for any overlap, not for where most of the piece is: a
+		// piece is in a path's cut when a point just under one of its faces is.
+		// The other way round is for a cut wholly inside another path's, which leaves no face of its own.
+		TUniquePtr<FDynamicMesh3> PieceMesh;
+		TUniquePtr<FPathFractureSolid> PieceSolid;
+		auto PieceContains = [&](const FVector& Point)
+		{
+			if (!PieceSolid)
+			{
+				PieceMesh = MakeUnique<FDynamicMesh3>();
+				const int32 Geometry = InCollection.TransformToGeometryIndex[Bone];
+				for (int32 Face = InCollection.FaceStart[Geometry]; Face < InCollection.FaceStart[Geometry] + InCollection.FaceCount[Geometry]; ++Face)
+				{
+					const FIntVector& Triangle = InCollection.Indices[Face];
+					FIndex3i Corners;
+					for (int32 Corner = 0; Corner < 3; ++Corner)
+					{
+						Corners[Corner] = PieceMesh->AppendVertex(GlobalTransforms[Bone].TransformPosition(FVector(InCollection.Vertex[Triangle[Corner]])));
+					}
+					PieceMesh->AppendTriangle(Corners);
+				}
+				PieceSolid = MakeUnique<FPathFractureSolid>(*PieceMesh);
+			}
+			return PieceSolid->Contains(Point);
+		};
+
+		int32 FirstPath = INDEX_NONE;
+		bool bSeveral = false;
+		for (int32 Path = 0; Path < Cutters.Num() && !bSeveral; ++Path)
+		{
+			FPathFractureSolid& Cutter = *Cutters[Path];
+			if (!Cutter.Bounds.Intersects(PieceBounds))
+			{
+				continue;
+			}
+			bool bOverlaps = Samples.ContainsByPredicate(
+				[&Cutter](const PCGUtilsFracturePieces::FFaceSample& Sample) { return Cutter.Contains(Sample.Point); });
+			if (!bOverlaps)
+			{
+				const FDynamicMesh3& Mesh = *PathCutters[Path];
+				for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+				{
+					FVector3d Normal, Centroid;
+					double Area = 0.0;
+					Mesh.GetTriInfo(TriangleID, Normal, Area, Centroid);
+					if (Area > UE_DOUBLE_SMALL_NUMBER && PieceContains(Centroid))
+					{
+						bOverlaps = true;
+						break;
+					}
+				}
+			}
+			if (bOverlaps)
+			{
+				bSeveral = FirstPath != INDEX_NONE;
+				FirstPath = bSeveral ? FirstPath : Path;
+			}
+		}
+
+		if (FirstPath != INDEX_NONE)
+		{
+			if (Indices) { (*Indices)[Index] = FirstPath; }
+			if (Intersections) { (*Intersections)[Index] = bSeveral ? 1.0 : 0.0; }
+		}
+	}
+}
+
 // --- Settings --------------------------------------------------------------------------------------------
 
 void UPCGPathFractureSettings::PostLoad()
@@ -345,6 +477,11 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 	TSharedRef<FDynamicMesh3> Cutter = MakeShared<FDynamicMesh3>();
 	Cutter->EnableAttributes();
 	Cutter->Attributes()->EnableMaterialID();
+	// The channels on their own: what they cut out is the grout. A filled loop cuts out a piece like any other.
+	TSharedRef<FDynamicMesh3> Channels = MakeShared<FDynamicMesh3>();
+	int32 NumChannels = 0;
+	// Any failed path stops the node, so these line up with the Paths pin.
+	TArray<TSharedPtr<const FDynamicMesh3>> PathCutters;
 	int32 NumParts = 0;
 	bool bAnyFailed = false;
 
@@ -502,6 +639,13 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 		PCGMeshFractureCutter::EnsureNormals(Part);
 		FMeshIndexMappings Mappings;
 		FDynamicMeshEditor(&Cutter.Get()).AppendMesh(&Part, Mappings);
+		if (!bFilled)
+		{
+			FMeshIndexMappings ChannelMappings;
+			FDynamicMeshEditor(&Channels.Get()).AppendMesh(&Part, ChannelMappings);
+			++NumChannels;
+		}
+		PathCutters.Add(MakeShared<FDynamicMesh3>(MoveTemp(Part)));
 		++NumParts;
 	}
 
@@ -528,6 +672,7 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 	const FAxisAlignedBox3d Bounds = Cutter->GetBounds();
 	Factory->CutterBounds = FBox(Bounds.Min, Bounds.Max);
 	Factory->CuttingMesh = Cutter;
+	Factory->GroutMesh = NumChannels > 0 ? TSharedPtr<const FDynamicMesh3>(Channels) : nullptr;
 	Factory->CutDistribution = EMeshCutterCutDistribution::SingleCut;
 	Factory->ChanceToFracture = 1.0f;
 	Factory->bSplitIslands = bSplitIslands;
@@ -535,6 +680,7 @@ UPCGUtilsFractureFactoryData* UPCGPathFractureSettings::CreateFractureFactory(
 	Factory->VertexToSurfaceBridgeDistance = VertexToSurfaceBridgeDistance;
 	Factory->bSelfUnionInput = bSelfUnionInput;
 	Factory->NumPaths = NumParts;
+	Factory->PathCutters = MoveTemp(PathCutters);
 
 	// The cutter as mesh data, for looking at and for selecting the pieces inside it.
 	if (UPCGUtilsDynMeshData* CutterData = PCGUtilsAsyncObjects::NewObject<UPCGUtilsDynMeshData>(InContext))

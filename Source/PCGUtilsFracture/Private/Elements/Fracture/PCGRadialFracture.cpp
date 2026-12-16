@@ -3,9 +3,11 @@
 #include "Elements/Fracture/PCGRadialFracture.h"
 
 #include "Data/PCGBasePointData.h"
+#include "Elements/Fracture/PCGUtilsFracturePieces.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "GeometryCollection/GeometryCollection.h"
+#include "Helpers/PCGHelpers.h"
 #include "Math/RandomStream.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -99,6 +101,94 @@ void PCGRadialFracture::AppendSites(const FPCGRadialFracturePattern& Pattern, co
 	}
 }
 
+TArray<FPCGRadialFractureCenter> UPCGRadialFractureFactoryData::ResolveCenters(const FBox& InBounds) const
+{
+	if (!Centers.IsEmpty())
+	{
+		return Centers;
+	}
+	FPCGRadialFractureCenter Center;
+	Center.Location = InBounds.GetCenter() + CenterOffset;
+	Center.Axis = Axis;
+	return {Center};
+}
+
+TArray<FVector> UPCGRadialFractureFactoryData::MakeSites(const FBox& InBounds) const
+{
+	FRandomStream Stream(RandomSeed);
+	TArray<FVector> PatternSites;
+	for (const FPCGRadialFractureCenter& Center : ResolveCenters(InBounds))
+	{
+		PCGRadialFracture::AppendSites(Pattern, Center.Location, Center.Axis, Center.RadiusScale, Stream, PatternSites);
+	}
+	return PatternSites;
+}
+
+void UPCGRadialFractureFactoryData::DescribeCut(
+	const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones, FPCGUtilsFractureCutRecord& OutCut) const
+{
+	// Not the Voronoi factory's: its Sites are empty here, because the pattern is laid out when it runs.
+	UPCGUtilsFractureFactoryData::DescribeCut(InCollection, InTargetBones, OutCut);
+	if (Centers.IsEmpty() && !OutCut.BoundsBefore.IsValid)
+	{
+		return;
+	}
+	FPCGUtilsFractureDiagram& Diagram = OutCut.Diagrams.AddDefaulted_GetRef();
+	Diagram.Sites = MakeSites(OutCut.BoundsBefore);
+
+	const int32 Wedges = FMath::Max(1, Pattern.AngularSteps);
+	const int32 Rings = FMath::Max(1, Pattern.RadialSteps);
+	Diagram.Seeds.Reserve(Diagram.Sites.Num());
+	for (int32 Site = 0; Site < Diagram.Sites.Num(); ++Site)
+	{
+		const int32 CenterSeed = PCGHelpers::ComputeSeed(RandomSeed, Site / (Rings * Wedges));
+		Diagram.Seeds.Add(PCGHelpers::ComputeSeed(CenterSeed, (Site / Wedges) % Rings, Site % Wedges));
+	}
+}
+
+void UPCGRadialFractureFactoryData::ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+	const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const
+{
+	Super::ComputeBoneAttributes(InCollection, InFirstNewBone, InCut, InOutValues);
+
+	TArray<TOptional<double>>* CenterIndices = InOutValues.Find(EPCGUtilsFractureBoneAttribute::CenterIndex);
+	TArray<TOptional<double>>* RingIndices = InOutValues.Find(EPCGUtilsFractureBoneAttribute::Ring);
+	TArray<TOptional<double>>* WedgeIndices = InOutValues.Find(EPCGUtilsFractureBoneAttribute::Wedge);
+	TArray<TOptional<double>>* Distances = InOutValues.Find(EPCGUtilsFractureBoneAttribute::DistanceToCenter);
+	TArray<TOptional<double>>* Seeds = InOutValues.Find(EPCGUtilsFractureBoneAttribute::RadialSeed);
+	if (InCut.Diagrams.IsEmpty() || (!CenterIndices && !RingIndices && !WedgeIndices && !Distances && !Seeds))
+	{
+		return;
+	}
+
+	const int32 Wedges = FMath::Max(1, Pattern.AngularSteps);
+	const int32 Rings = FMath::Max(1, Pattern.RadialSteps);
+	const TArray<FPCGRadialFractureCenter> PatternCenters = ResolveCenters(InCut.BoundsBefore);
+
+	TArray<PCGUtilsFracturePieces::FPieceSite> Pieces;
+	PCGUtilsFracturePieces::FindSites(InCollection, InFirstNewBone, InCut, LabelsGrout(), Pieces);
+	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
+	{
+		const PCGUtilsFracturePieces::FPieceSite& Piece = Pieces[Index];
+		if (Piece.Site == INDEX_NONE)
+		{
+			continue;
+		}
+		const int32 CenterIndex = Piece.Site / (Rings * Wedges);
+		if (CenterIndices) { (*CenterIndices)[Index] = CenterIndex; }
+		if (RingIndices) { (*RingIndices)[Index] = (Piece.Site / Wedges) % Rings; }
+		if (WedgeIndices) { (*WedgeIndices)[Index] = Piece.Site % Wedges; }
+		if (Seeds) { (*Seeds)[Index] = InCut.Diagrams[Piece.Diagram].Seeds[Piece.Site]; }
+		if (Distances)
+		{
+			// The same fallback as AppendSites, so a zero axis measures in the plane the pattern was laid in.
+			const FPCGRadialFractureCenter& Center = PatternCenters[CenterIndex];
+			const FVector Up = Center.Axis.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			(*Distances)[Index] = FVector::VectorPlaneProject(Piece.Center - Center.Location, Up).Size();
+		}
+	}
+}
+
 bool UPCGRadialFractureFactoryData::Fracture(
 	FGeometryCollection& InOutCollection,
 	const FDataflowTransformSelection& InTargetBones,
@@ -108,29 +198,16 @@ bool UPCGRadialFractureFactoryData::Fracture(
 	const FText OperationName = LOCTEXT("RadialName", "Radial Fracture");
 
 	// The sites are built here, not when authored: without Centers the pattern sits on the target's bounds.
-	FRandomStream Stream(RandomSeed);
-	TArray<FVector> PatternSites;
-	if (Centers.IsEmpty())
+	const FBox Bounds = PCGUtilsGeometryCollectionHelpers::ComputeCollectionBounds(InOutCollection);
+	if (Centers.IsEmpty() && !Bounds.IsValid)
 	{
-		const FBox Bounds = PCGUtilsGeometryCollectionHelpers::ComputeCollectionBounds(InOutCollection);
-		if (!Bounds.IsValid)
-		{
-			PCGLog::LogErrorOnGraph(FText::Format(
-				LOCTEXT("NoBounds", "{0} could not compute the collection's bounds, which place the pattern when no Centers are connected."),
-				OperationName), InContext);
-			return false;
-		}
-		PCGRadialFracture::AppendSites(Pattern, Bounds.GetCenter() + CenterOffset, Axis, 1.0, Stream, PatternSites);
-	}
-	else
-	{
-		for (const FPCGRadialFractureCenter& Center : Centers)
-		{
-			PCGRadialFracture::AppendSites(Pattern, Center.Location, Center.Axis, Center.RadiusScale, Stream, PatternSites);
-		}
+		PCGLog::LogErrorOnGraph(FText::Format(
+			LOCTEXT("NoBounds", "{0} could not compute the collection's bounds, which place the pattern when no Centers are connected."),
+			OperationName), InContext);
+		return false;
 	}
 
-	return FractureWithSites(InOutCollection, InTargetBones, PatternSites, OperationName, InContext, OutMutation);
+	return FractureWithSites(InOutCollection, InTargetBones, MakeSites(Bounds), OperationName, InContext, OutMutation);
 }
 
 FText UPCGRadialFractureFactoryData::GetWorldSpaceSettingName() const

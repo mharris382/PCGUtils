@@ -13,6 +13,7 @@
 #include "PlanarCut.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
+#include "Elements/Fracture/PCGUtilsFractureGrout.h"
 
 #define LOCTEXT_NAMESPACE "PCGPlanarFracture"
 
@@ -22,6 +23,8 @@ namespace
 	struct FResolvedCommon
 	{
 		FBox Bounds = FBox(ForceInit);
+		FIslandSplitSettings AuthoredIslandSplit;
+		/** What to cut with: off while there is grout to find (PCGUtilsFractureGrout splits afterwards). */
 		FIslandSplitSettings IslandSplit;
 		FNoiseSettings Noise;
 		int32 BonesBefore = 0;
@@ -68,10 +71,11 @@ namespace
 			return false;
 		}
 
-		OutResolved.IslandSplit = FIslandSplitSettings(
+		OutResolved.AuthoredIslandSplit = FIslandSplitSettings(
 			InCommon.bSplitIslands,
 			static_cast<double>(InCommon.CloseVertexDistance),
 			static_cast<double>(InCommon.VertexToSurfaceBridgeDistance));
+		OutResolved.IslandSplit = PCGUtilsFractureGrout::GetCutIslandSettings(OutResolved.AuthoredIslandSplit, InCommon.Grout);
 
 		// Always through ApplyTo, for one source of truth across every operation - though note these three
 		// cutters gate on `InAmplitude > 0` and leave FInternalSurfaceMaterials::NoiseSettings unset otherwise,
@@ -103,6 +107,18 @@ namespace
 			FText::FromString(InBounds.Max.ToCompactString()),
 			FText::AsNumber(InCommon.Grout),
 			FText::AsNumber(InCommon.ChanceToFracture)), InContext);
+	}
+
+	/** Planes with grout cut a bone into the grout and everything else; only Split Islands makes separate pieces of the rest. */
+	void WarnGroutWithoutIslands(const FText& InOperationName, const FPCGPlanarFractureCommonSettings& InCommon, FPCGContext* InContext)
+	{
+		if (InCommon.Grout > 0.0f && !InCommon.bSplitIslands)
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("GroutNeedsIslands",
+				"{0}: Grout is {1} and Split Islands is off, so each bone gives two pieces, the grout and everything else "
+				"together. Turn Split Islands on to get a piece per gap between planes."),
+				InOperationName, FText::AsNumber(InCommon.Grout)), InContext);
+		}
 	}
 
 	/** Same reporting contract as the Voronoi paths: the cutters append, so only the cut bones changed. */
@@ -178,6 +194,12 @@ bool UPCGPlanarFractureFactoryData::Fracture(
 		return false;
 	}
 
+	WarnGroutWithoutIslands(OperationName, Common, InContext);
+	if (LabelsGrout())
+	{
+		PCGUtilsFractureGrout::LabelAndSplit(
+			InOutCollection, Resolved.BonesBefore, PCGUtilsFractureGrout::EGroutChild::First, Resolved.AuthoredIslandSplit);
+	}
 	OutMutation = MakeMutation(InOutCollection, Resolved.BonesBefore);
 	UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("Planar Fracture: %d plane(s)%s, bones %d -> %d"),
 		ResolvedCutPlanes.IsEmpty() ? NumGeneratedPlanes : ResolvedCutPlanes.Num(),
@@ -362,6 +384,12 @@ bool UPCGSliceFractureFactoryData::Fracture(
 		return false;
 	}
 
+	WarnGroutWithoutIslands(OperationName, Common, InContext);
+	if (LabelsGrout())
+	{
+		PCGUtilsFractureGrout::LabelAndSplit(
+			InOutCollection, Resolved.BonesBefore, PCGUtilsFractureGrout::EGroutChild::First, Resolved.AuthoredIslandSplit);
+	}
 	OutMutation = MakeMutation(InOutCollection, Resolved.BonesBefore);
 	UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("Slice Fracture: %dx%dx%d, bones %d -> %d"),
 		X, Y, Z, Resolved.BonesBefore, InOutCollection.NumElements(FGeometryCollection::TransformGroup));
@@ -489,6 +517,11 @@ bool UPCGBrickFractureFactoryData::Fracture(
 		return false;
 	}
 
+	if (LabelsGrout())
+	{
+		PCGUtilsFractureGrout::LabelAndSplit(
+			InOutCollection, Resolved.BonesBefore, PCGUtilsFractureGrout::EGroutChild::Last, Resolved.AuthoredIslandSplit);
+	}
 	OutMutation = MakeMutation(InOutCollection, Resolved.BonesBefore);
 	UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("Brick Fracture: %.1fx%.1fx%.1f, bones %d -> %d"),
 		BrickLength, BrickHeight, BrickDepth,

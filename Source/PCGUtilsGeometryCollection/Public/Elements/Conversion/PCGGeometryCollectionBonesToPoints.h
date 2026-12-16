@@ -170,6 +170,15 @@ public:
 		meta=(PCG_Overridable, EditCondition="bOutputIsExterior", EditConditionHides))
 	FName IsExteriorAttributeName = PCGUtilsGeometryCollectionIdentity::IsExteriorAttribute;
 
+	/** True when the bone is the mortar a fracture with Grout left between its pieces, or the channel Fracture | Path cut. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface", meta=(PCG_Overridable))
+	bool bOutputIsGrout = false;
+
+	/** Optional Boolean attribute, written when Output Is Grout is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Surface",
+		meta=(PCG_Overridable, EditCondition="bOutputIsGrout", EditConditionHides))
+	FName IsGroutAttributeName = PCGUtilsGeometryCollectionIdentity::IsGroutAttribute;
+
 	/**
 	 * Fraction of this piece's surface that was originally on the outside, in [0,1].
 	 *
@@ -240,7 +249,7 @@ public:
 	 * Math and so on with a bare name or @Bones.Name) onto the matching point, under the same name and type.
 	 * The GC_BoneId order guard is skipped (Output Bone Id writes it under its own setting). An attribute whose
 	 * name collides with one this node writes itself is skipped and warned about. Optional; on by default.
-	 * The way back is GC | Apply Points By Bone.
+	 * The way back is GC | Apply Points By Bone. The GC's @Data attributes are always copied to the points' @Data.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bCopyBoneAttributes = true;

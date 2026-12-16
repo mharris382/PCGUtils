@@ -312,6 +312,30 @@ int32 PCGUtilsGeometryCollectionIdentity::EnsureBoneIds(FGeometryCollection& InO
 	return NumMinted;
 }
 
+const FName PCGUtilsGeometryCollectionIdentity::GroutAttribute = TEXT("PCGUtils_IsGrout");
+
+bool PCGUtilsGeometryCollectionIdentity::IsGrout(const FGeometryCollection& InCollection, int32 InBone)
+{
+	const TManagedArray<bool>* Grout =
+		InCollection.FindAttributeTyped<bool>(GroutAttribute, FGeometryCollection::TransformGroup);
+	return Grout && Grout->IsValidIndex(InBone) && (*Grout)[InBone];
+}
+
+void PCGUtilsGeometryCollectionIdentity::SetGrout(FGeometryCollection& InOutCollection, int32 InBone, bool bInGrout)
+{
+	if (IsGrout(InOutCollection, InBone) == bInGrout
+		|| InBone < 0 || InBone >= InOutCollection.NumElements(FGeometryCollection::TransformGroup))
+	{
+		return;
+	}
+	if (!InOutCollection.HasAttribute(GroutAttribute, FGeometryCollection::TransformGroup))
+	{
+		const FManagedArrayCollection::FConstructionParameters Parameters(NAME_None, /*Saved=*/false);
+		InOutCollection.AddAttribute<bool>(GroutAttribute, FGeometryCollection::TransformGroup, Parameters).Fill(false);
+	}
+	InOutCollection.ModifyAttribute<bool>(GroutAttribute, FGeometryCollection::TransformGroup)[InBone] = bInGrout;
+}
+
 FGuid PCGUtilsGeometryCollectionIdentity::GetBoneId(const FGeometryCollection& InCollection, int32 InBone)
 {
 	const TManagedArray<FGuid>* BoneIds =

@@ -108,6 +108,18 @@ namespace
 			/*bAllowsInterpolation=*/false, /*bOverrideParent=*/true, /*bOverwriteIfTypeMismatch=*/true);
 	}
 
+	/** The bones' own attributes on the points, and the collection's (plus one bone's, for a path) on @Data. */
+	void SeamCopyAttributes(const UPCGGeometryCollectionData& Collection, const UPCGGeometryCollectionSeamsSettingsBase& Settings,
+		TConstArrayView<int32> BonePerPoint, int32 DataBone, UPCGPointArrayData* Data, TArray<FName>& OutSkipped)
+	{
+		if (Settings.bCopyBoneAttributes)
+		{
+			PCGUtilsGeometryCollectionBones::CopyToPoints(Collection, BonePerPoint, *Data, OutSkipped);
+		}
+		PCGUtilsGeometryCollectionBones::CopyToDataDomain(
+			Collection, Settings.bCopyBoneAttributes ? DataBone : INDEX_NONE, Data->MutableMetadata(), OutSkipped);
+	}
+
 	FQuat SeamRotation(const FVector& Tangent, const FVector& Normal)
 	{
 		const bool bHasTangent = !Tangent.IsNearlyZero();
@@ -124,7 +136,8 @@ namespace
 	}
 
 	void EmitSeamPaths(FPCGContext* Context, const UPCGGeometryCollectionSeamsToPathsSettings& Settings, const FPCGTaggedData& Input,
-		const Seams::FGraph& Graph, TConstArrayView<int32> Degrees, const FSeamIdentity& Identity)
+		const UPCGGeometryCollectionData& Collection, const Seams::FGraph& Graph, TConstArrayView<int32> Degrees,
+		const FSeamIdentity& Identity, TArray<FName>& OutSkipped)
 	{
 		TArray<Seams::FPath> Paths;
 		Seams::SplitIntoPaths(Graph, Paths);
@@ -169,6 +182,10 @@ namespace
 				}
 			}
 
+			TArray<int32> BonePerPoint;
+			BonePerPoint.Init(Path.Bone, Num);
+			SeamCopyAttributes(Collection, Settings, BonePerPoint, Path.Bone, Data, OutSkipped);
+
 			FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 			Output.Data = Data;
 			Output.Pin = PCGGeometryCollectionSeamsConstants::PathsOutputPin;
@@ -176,7 +193,8 @@ namespace
 	}
 
 	void EmitSeamCluster(FPCGContext* Context, const UPCGGeometryCollectionSeamsToClusterSettings& Settings, const FPCGTaggedData& Input,
-		const Seams::FGraph& Graph, TConstArrayView<int32> Degrees, const FSeamIdentity& Identity)
+		const UPCGGeometryCollectionData& Collection, const Seams::FGraph& Graph, TConstArrayView<int32> Degrees,
+		const FSeamIdentity& Identity, TArray<FName>& OutSkipped)
 	{
 		using namespace PCGUtilsClusterInterop;
 		const int32 NumVertices = Graph.Positions.Num();
@@ -236,6 +254,9 @@ namespace
 				}
 			}
 		}
+
+		SeamCopyAttributes(Collection, Settings, Graph.VertexBone, INDEX_NONE, VtxData, OutSkipped);
+		SeamCopyAttributes(Collection, Settings, Graph.EdgeBone, INDEX_NONE, EdgesData, OutSkipped);
 
 		const int64 PairId = MakePairId(VtxData);
 		FPCGTaggedData& VtxOutput = Context->OutputData.TaggedData.Emplace_GetRef(Input);
@@ -369,6 +390,10 @@ bool FPCGGeometryCollectionSeamsElement::ExecuteInternal(FPCGContext* Context) c
 				NodeName, FText::AsNumber(DataIndex)), Context);
 			continue;
 		}
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *CollectionData, DataIndex))
+		{
+			continue;
+		}
 		const FGeometryCollection& Collection = CollectionData->GetCollection();
 
 		FDataflowTransformSelection Selection;
@@ -438,14 +463,16 @@ bool FPCGGeometryCollectionSeamsElement::ExecuteInternal(FPCGContext* Context) c
 		Identity.SourceStateId = PCGUtilsGeometryCollectionIdentity::FoldGuid(CollectionData->GetStateId());
 		Identity.DataId = CollectionData->GetDataId();
 
+		TArray<FName> Skipped;
 		if (const UPCGGeometryCollectionSeamsToClusterSettings* ClusterSettings = Cast<UPCGGeometryCollectionSeamsToClusterSettings>(Settings))
 		{
-			EmitSeamCluster(Context, *ClusterSettings, Input, Graph, Degrees, Identity);
+			EmitSeamCluster(Context, *ClusterSettings, Input, *CollectionData, Graph, Degrees, Identity, Skipped);
 		}
 		else if (const UPCGGeometryCollectionSeamsToPathsSettings* PathSettings = Cast<UPCGGeometryCollectionSeamsToPathsSettings>(Settings))
 		{
-			EmitSeamPaths(Context, *PathSettings, Input, Graph, Degrees, Identity);
+			EmitSeamPaths(Context, *PathSettings, Input, *CollectionData, Graph, Degrees, Identity, Skipped);
 		}
+		PCGUtilsGeometryCollectionBones::WarnSkippedAttributes(Context, DataIndex, Skipped);
 	}
 
 	return true;

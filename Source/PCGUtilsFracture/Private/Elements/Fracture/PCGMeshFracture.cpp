@@ -4,12 +4,15 @@
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGDynamicMeshData.h"
+#include "Data/PCGGeometryCollectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "DynamicMesh/DynamicMeshAABBTree3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMesh/MeshNormals.h"
 #include "DynamicMesh/MeshTransforms.h"
 #include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
 #include "DynamicMeshEditor.h"
+#include "Elements/Fracture/PCGUtilsFracturePieces.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "FractureEngineFracturing.h"
@@ -24,6 +27,7 @@
 #include "PCGUtilsFracture.h"
 #include "PlanarCut.h"
 #include "Serialization/ArchiveCrc32.h"
+#include "Spatial/FastWinding.h"
 #include "StaticMeshLODResourcesToDynamicMesh.h"
 #include "StaticMeshResources.h"
 #include "UDynamicMesh.h"
@@ -139,6 +143,103 @@ namespace
 
 // --- Factory ---------------------------------------------------------------------------------------------
 
+namespace
+{
+	/**
+	 * For every bone from FirstNewBone on, whether it is inside any copy of Cutter.
+	 *
+	 * A cut piece is wholly inside or wholly outside, so a point just under its surface answers for all of it. Its
+	 * surface lies on the cutter's where it was cut, which is why the point is moved inwards; the largest faces vote, by
+	 * area, so a sliver thinner than that step cannot decide alone.
+	 */
+	void FindBonesInsideMeshFractureCutter(const FGeometryCollection& Collection, int32 FirstNewBone,
+		const UE::Geometry::FDynamicMesh3& Cutter, TConstArrayView<FTransform> CutTransforms, TArray<int32>& OutInside)
+	{
+		const int32 NumBones = Collection.NumElements(FGeometryCollection::TransformGroup);
+		OutInside.Init(0, FMath::Max(0, NumBones - FirstNewBone));
+
+		UE::Geometry::FDynamicMeshAABBTree3 Tree(&Cutter);
+		UE::Geometry::TFastWindingTree<UE::Geometry::FDynamicMesh3> Winding(&Tree);
+		TArray<FTransform> GlobalTransforms;
+		PCGUtilsGeometryCollectionHelpers::ComputeGlobalTransforms(Collection, GlobalTransforms);
+
+		constexpr int32 NumSamples = 5;
+
+		for (int32 Bone = FirstNewBone; Bone < NumBones; ++Bone)
+		{
+			TArray<PCGUtilsFracturePieces::FFaceSample> Faces;
+			PCGUtilsFracturePieces::GatherFaceSamples(Collection, Bone, GlobalTransforms[Bone], Faces);
+			Faces.Sort([](const PCGUtilsFracturePieces::FFaceSample& Left, const PCGUtilsFracturePieces::FFaceSample& Right) { return Left.Area > Right.Area; });
+
+			double InsideArea = 0.0;
+			double SampledArea = 0.0;
+			for (int32 Index = 0; Index < FMath::Min(NumSamples, Faces.Num()); ++Index)
+			{
+				SampledArea += Faces[Index].Area;
+				for (const FTransform& CutTransform : CutTransforms)
+				{
+					if (Winding.IsInside(CutTransform.InverseTransformPosition(Faces[Index].Point)))
+					{
+						InsideArea += Faces[Index].Area;
+						break;
+					}
+				}
+			}
+			OutInside[Bone - FirstNewBone] = InsideArea > 0.5 * SampledArea ? 1 : 0;
+		}
+	}
+}
+
+TArray<FTransform> UPCGMeshFractureFactoryData::MakeCutTransforms(const FBox& InBounds) const
+{
+	TArray<FTransform> CutTransforms;
+	if (CutDistribution == EMeshCutterCutDistribution::SingleCut)
+	{
+		CutTransforms.Add(FTransform::Identity);
+		return CutTransforms;
+	}
+	FFractureEngineFracturing::GenerateMeshTransforms(
+		CutTransforms,
+		InBounds,
+		RandomSeed,
+		CutDistribution,
+		FMath::Max(1, NumberToScatter),
+		FMath::Max(1, GridX),
+		FMath::Max(1, GridY),
+		FMath::Max(1, GridZ),
+		FMath::Max(0.0f, Variability),
+		FMath::Max(0.001f, MinScaleFactor),
+		FMath::Max(0.001f, MaxScaleFactor),
+		bRandomOrientation,
+		RollRange,
+		PitchRange,
+		YawRange);
+	return CutTransforms;
+}
+
+void UPCGMeshFractureFactoryData::FindPiecesInsideCutter(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+	const FPCGUtilsFractureCutRecord& InCut, TArray<int32>& OutInside) const
+{
+	FindBonesInsideMeshFractureCutter(InCollection, InFirstNewBone, *CuttingMesh, MakeCutTransforms(InCut.BoundsBefore), OutInside);
+}
+
+void UPCGMeshFractureFactoryData::ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+	const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const
+{
+	Super::ComputeBoneAttributes(InCollection, InFirstNewBone, InCut, InOutValues);
+	TArray<TOptional<double>>* InsideCutter = InOutValues.Find(EPCGUtilsFractureBoneAttribute::InsideCutter);
+	if (!InsideCutter || !CuttingMesh)
+	{
+		return;
+	}
+	TArray<int32> Inside;
+	FindPiecesInsideCutter(InCollection, InFirstNewBone, InCut, Inside);
+	for (int32 Index = 0; Index < Inside.Num(); ++Index)
+	{
+		(*InsideCutter)[Index] = Inside[Index];
+	}
+}
+
 bool UPCGMeshFractureFactoryData::Fracture(
 	FGeometryCollection& InOutCollection,
 	const FDataflowTransformSelection& InTargetBones,
@@ -199,22 +300,7 @@ bool UPCGMeshFractureFactoryData::Fracture(
 	}
 	else
 	{
-		FFractureEngineFracturing::GenerateMeshTransforms(
-			CutTransforms,
-			CollectionBounds,
-			RandomSeed,
-			CutDistribution,
-			FMath::Max(1, NumberToScatter),
-			FMath::Max(1, GridX),
-			FMath::Max(1, GridY),
-			FMath::Max(1, GridZ),
-			FMath::Max(0.0f, Variability),
-			FMath::Max(0.001f, MinScaleFactor),
-			FMath::Max(0.001f, MaxScaleFactor),
-			bRandomOrientation,
-			RollRange,
-			PitchRange,
-			YawRange);
+		CutTransforms = MakeCutTransforms(CollectionBounds);
 	}
 
 	const int32 BonesBefore = InOutCollection.NumElements(FGeometryCollection::TransformGroup);
@@ -249,6 +335,16 @@ bool UPCGMeshFractureFactoryData::Fracture(
 	// The cutter appends new pieces and removes only the intermediate clusters it created itself, so every bone
 	// below BonesBefore still means what it did - the same contract as the other cutters.
 	const int32 BonesAfter = InOutCollection.NumElements(FGeometryCollection::TransformGroup);
+	if (LabelsGrout())
+	{
+		TArray<int32> IsGrout;
+		FindBonesInsideMeshFractureCutter(InOutCollection, BonesBefore, *GroutMesh, CutTransforms, IsGrout);
+		for (int32 Index = 0; Index < IsGrout.Num(); ++Index)
+		{
+			PCGUtilsGeometryCollectionIdentity::SetGrout(InOutCollection, BonesBefore + Index, IsGrout[Index] != 0);
+		}
+	}
+
 	OutMutation = FPCGUtilsGeometryCollectionMutationResult::Fracture(BonesAfter > BonesBefore ? BonesBefore : INDEX_NONE);
 
 	UE_LOG(LogPCGUtilsFracture, Verbose, TEXT("Mesh Fracture: %d cut(s), cutter %d tri(s), bones %d -> %d"),

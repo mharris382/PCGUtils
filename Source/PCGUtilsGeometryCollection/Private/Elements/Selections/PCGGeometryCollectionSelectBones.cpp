@@ -2,6 +2,7 @@
 
 #include "Elements/Selections/PCGGeometryCollectionSelectBones.h"
 
+#include "Data/PCGGeometryCollectionData.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "GeometryCollection/Facades/CollectionTransformSelectionFacade.h"
 #include "GeometryCollection/GeometryCollection.h"
@@ -25,6 +26,7 @@ namespace
 	constexpr int32 PreconfiguredPieces = 3;
 	constexpr int32 PreconfiguredClusters = 4;
 	constexpr int32 PreconfiguredAtLevel = 5;
+	constexpr int32 PreconfiguredGrout = 6;
 
 	EPCGGeometryCollectionBoneSelectionMode BoneSelectionModeFromPreconfiguredIndex(int32 InIndex, bool& bOutFound)
 	{
@@ -37,6 +39,7 @@ namespace
 		case PreconfiguredPieces: return EPCGGeometryCollectionBoneSelectionMode::Pieces;
 		case PreconfiguredClusters: return EPCGGeometryCollectionBoneSelectionMode::Clusters;
 		case PreconfiguredAtLevel: return EPCGGeometryCollectionBoneSelectionMode::AtLevel;
+		case PreconfiguredGrout: return EPCGGeometryCollectionBoneSelectionMode::Grout;
 		default: break;
 		}
 		bOutFound = false;
@@ -83,6 +86,11 @@ bool UPCGGeometryCollectionSelectBonesFactoryData::Evaluate(
 		PCGUtilsGeometryCollectionHierarchy::GatherClusters(Collection, Bones);
 		break;
 
+	case EPCGGeometryCollectionBoneSelectionMode::Grout:
+		PCGUtilsGeometryCollectionHierarchy::GatherPieces(Collection, Bones);
+		Bones.RemoveAll([&Collection](int32 Bone) { return !PCGUtilsGeometryCollectionIdentity::IsGrout(Collection, Bone); });
+		break;
+
 	case EPCGGeometryCollectionBoneSelectionMode::AtLevel:
 	{
 		if (!PCGUtilsGeometryCollectionHierarchy::HasLevelAttribute(Collection))
@@ -114,6 +122,24 @@ bool UPCGGeometryCollectionSelectBonesFactoryData::Evaluate(
 	return true;
 }
 
+void UPCGGeometryCollectionSelectBonesFactoryData::ApplyInversion(
+	const FPCGUtilsGeometryCollectionSelectionEvaluationContext& InEvaluationContext,
+	FDataflowTransformSelection& InOutSelection) const
+{
+	if (Mode != EPCGGeometryCollectionBoneSelectionMode::Grout)
+	{
+		Super::ApplyInversion(InEvaluationContext, InOutSelection);
+		return;
+	}
+	// Grout is a property of pieces, so "not grout" is the other pieces, not also every cluster above them.
+	const TSet<int32> Selected(InOutSelection.AsArrayValidated(InEvaluationContext.Collection));
+	TArray<int32> Pieces;
+	PCGUtilsGeometryCollectionHierarchy::GatherPieces(InEvaluationContext.Collection, Pieces);
+	Pieces.RemoveAll([&Selected](int32 Bone) { return Selected.Contains(Bone); });
+	InOutSelection.InitializeFromCollection(InEvaluationContext.Collection, false);
+	InOutSelection.SetFromArray(Pieces);
+}
+
 void UPCGGeometryCollectionSelectBonesFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const
 {
 	Super::AddToCrc(Ar, bFullDataCrc);
@@ -141,6 +167,7 @@ FText UPCGGeometryCollectionSelectBonesSettings::GetUndecoratedNodeTitle() const
 	case EPCGGeometryCollectionBoneSelectionMode::Pieces: return LOCTEXT("PiecesTitle", "GC | Select | Pieces");
 	case EPCGGeometryCollectionBoneSelectionMode::Clusters: return LOCTEXT("ClustersTitle", "GC | Select | Clusters");
 	case EPCGGeometryCollectionBoneSelectionMode::AtLevel: return LOCTEXT("LevelTitle", "GC | Select | Bones At Level");
+	case EPCGGeometryCollectionBoneSelectionMode::Grout: return LOCTEXT("GroutTitle", "GC | Select | Grout");
 	default: return LOCTEXT("Title", "GC | Select | Bones");
 	}
 }
@@ -149,7 +176,7 @@ FText UPCGGeometryCollectionSelectBonesSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
 		"Selects Geometry Collection bones by their role: all of them, the roots, the fracture pieces (rigid "
-		"bones that own geometry), the structural clusters, or everything at one depth. Takes no input "
+		"bones that own geometry), the structural clusters, everything at one depth, or the grout a fracture left. Takes no input "
 		"selection - this is where a selection graph starts. Walk the hierarchy from here with the Select "
 		"Parent / Children / Siblings decorators, or combine it with a geometric selector using GC | Select | AND / OR / NOT.");
 }
@@ -169,6 +196,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectBonesSettings:
 		// same selections. Their indices still apply, so nodes already placed keep working.
 		FPCGPreConfiguredSettingsInfo(PreconfiguredRoot, LOCTEXT("RootTitle", "GC | Select | Root Bones")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAtLevel, LOCTEXT("LevelTitle", "GC | Select | Bones At Level")),
+		FPCGPreConfiguredSettingsInfo(PreconfiguredGrout, LOCTEXT("GroutTitle", "GC | Select | Grout")),
 	};
 }
 

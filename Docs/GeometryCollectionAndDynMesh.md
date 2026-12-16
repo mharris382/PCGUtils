@@ -264,7 +264,7 @@ longer needed.
 
 | Fit | Nodes | Why |
 |---|---|---|
-| Best | Smooth, Displace | vertices move, counts do not; writing back is cheap |
+| Best | Smooth, Displace, Offset Surface | vertices move, counts do not; writing back is cheap |
 | Wanted | Bevel | per-brick and per-block edge wear |
 | Repair tools | Remesh, Simplify | mainly for fixing a collection |
 | Awkward, not early | Inset, Extrude | |

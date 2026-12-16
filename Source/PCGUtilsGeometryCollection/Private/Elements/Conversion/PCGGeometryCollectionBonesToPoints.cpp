@@ -220,6 +220,8 @@ UPCGGeometryCollectionBonesToPointsSettings::GetBonePointAttributes() const
 
 	Attributes.bOutputIsExterior = bOutputIsExterior;
 	Attributes.IsExteriorAttributeName = IsExteriorAttributeName;
+	Attributes.bOutputIsGrout = bOutputIsGrout;
+	Attributes.IsGroutAttributeName = IsGroutAttributeName;
 	Attributes.bOutputExposureRatio = bOutputExposureRatio;
 	Attributes.ExposureRatioAttributeName = ExposureRatioAttributeName;
 	Attributes.bOutputExteriorArea = bOutputExteriorArea;
@@ -296,6 +298,12 @@ bool FPCGGeometryCollectionBonesToPointsElement::ExecuteInternal(FPCGContext* Co
 					"GC Bones To Points (GC input {0}): Bones attribute '{1}' was not copied because the points already have an attribute with that name (written by this node). Rename one of them."),
 					FText::AsNumber(DataIndex), FText::FromName(Name)), Context);
 			}
+		}
+
+		{
+			TArray<FName> Skipped;
+			PCGUtilsGeometryCollectionBones::CopyToDataDomain(*CollectionData, INDEX_NONE, OutputData->MutableMetadata(), Skipped);
+			PCGUtilsGeometryCollectionBones::WarnSkippedAttributes(Context, DataIndex, Skipped);
 		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);

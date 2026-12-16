@@ -130,7 +130,18 @@ public:
 
 	virtual FString GetOperationDescription() const override;
 
+	virtual void DescribeCut(const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones,
+		FPCGUtilsFractureCutRecord& OutCut) const override;
+	virtual void ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+		const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const override;
+
 protected:
+	/** Centers, or the one pattern on the middle of InBounds when there are none. */
+	TArray<FPCGRadialFractureCenter> ResolveCenters(const FBox& InBounds) const;
+
+	/** Every pattern's sites, one centre after another, each ring by ring and wedge by wedge within a ring. */
+	TArray<FVector> MakeSites(const FBox& InBounds) const;
+
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 	virtual FText GetWorldSpaceSettingName() const override;
 };
@@ -196,7 +207,22 @@ public:
 	UPROPERTY()
 	bool bCentersAreWorldSpace = true;
 
+	/** Where in the pattern each piece came from, as Bones attributes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureRadialBoneAttributes RadialBoneAttributes;
+
+	/** Whether each piece is grout, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		RadialBoneAttributes.Gather(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

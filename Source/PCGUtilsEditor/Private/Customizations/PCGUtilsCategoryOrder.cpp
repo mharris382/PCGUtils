@@ -95,6 +95,7 @@ namespace PCGUtilsCategoryOrder
 				const int32 SettingsIndex = IndexOfCategory(Ordered, SettingsCategory);
 				Ordered.Insert(Space, SettingsIndex != INDEX_NONE ? SettingsIndex : 0);
 			}
+			MoveCategoryAfter(Ordered, BoneAttributesCategory, { SettingsCategory }, /*bEndWhenNoAnchor=*/false);
 			MoveCategoryAfter(Ordered, SelectionsCategory, { SettingsCategory }, /*bEndWhenNoAnchor=*/false);
 			MoveCategoryAfter(Ordered, OptimizationsCategory, { SelectionsCategory, SettingsCategory }, /*bEndWhenNoAnchor=*/false);
 			if (bMeshStatsArePrimary)

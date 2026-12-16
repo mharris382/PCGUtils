@@ -31,6 +31,9 @@ public:
 	/** Voronoi cell centres, already converted into the Geometry Collection's own space. */
 	TArray<FVector> Sites;
 
+	/** The Seed of each site's point, for Site Seed. */
+	TArray<int32> SiteSeeds;
+
 	UPROPERTY()
 	int32 RandomSeed = 0;
 
@@ -68,6 +71,9 @@ public:
 		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const override;
 
 	virtual FString GetOperationDescription() const override;
+	virtual bool LabelsGrout() const override { return Grout > 0.0f; }
+	virtual void DescribeCut(const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones,
+		FPCGUtilsFractureCutRecord& OutCut) const override;
 
 protected:
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -145,7 +151,22 @@ public:
 		meta=(EditCondition="bAddSurfaceNoise"))
 	FPCGFractureNoiseSettings Noise;
 
+	/** Which site made each piece, as Bones attributes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureSiteBoneAttributes SiteBoneAttributes;
+
+	/** Whether each piece is grout, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		SiteBoneAttributes.Gather(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

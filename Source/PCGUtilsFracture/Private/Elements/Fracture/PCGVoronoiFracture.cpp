@@ -7,12 +7,14 @@
 #include "FractureEngineFracturing.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "GeometryCollection/GeometryCollection.h"
+#include "Helpers/PCGHelpers.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
 #include "PCGUtilsFracture.h"
 #include "PlanarCut.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
+#include "Elements/Fracture/PCGUtilsFractureGrout.h"
 
 #define LOCTEXT_NAMESPACE "PCGVoronoiFracture"
 
@@ -23,6 +25,20 @@ bool UPCGVoronoiFractureFactoryData::Fracture(
 	FPCGUtilsGeometryCollectionMutationResult& OutMutation) const
 {
 	return FractureWithSites(InOutCollection, InTargetBones, Sites, LOCTEXT("VoronoiName", "Voronoi Fracture"), InContext, OutMutation);
+}
+
+void UPCGVoronoiFractureFactoryData::DescribeCut(
+	const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones, FPCGUtilsFractureCutRecord& OutCut) const
+{
+	Super::DescribeCut(InCollection, InTargetBones, OutCut);
+	FPCGUtilsFractureDiagram& Diagram = OutCut.Diagrams.AddDefaulted_GetRef();
+	Diagram.Sites = Sites;
+	Diagram.Seeds = SiteSeeds;
+	// Sites set from C++ may come without seeds.
+	for (int32 Site = Diagram.Seeds.Num(); Site < Sites.Num(); ++Site)
+	{
+		Diagram.Seeds.Add(PCGHelpers::ComputeSeed(RandomSeed, Site));
+	}
 }
 
 bool UPCGVoronoiFractureFactoryData::FractureWithSites(
@@ -142,7 +158,7 @@ bool UPCGVoronoiFractureFactoryData::FractureWithSites(
 		FTransform::Identity,
 		RandomSeed,
 		ChanceToFracture,
-		FIslandSplitSettings(bSplitIslands),
+		PCGUtilsFractureGrout::GetCutIslandSettings(FIslandSplitSettings(bSplitIslands), Grout),
 		Grout,
 		NoiseSettings.Amplitude,
 		NoiseSettings.Frequency,
@@ -171,6 +187,12 @@ bool UPCGVoronoiFractureFactoryData::FractureWithSites(
 			FText::FromString(CollectionBounds.Max.ToCompactString()),
 			FText::AsNumber(Grout), OperationName), InContext);
 		return false;
+	}
+
+	if (LabelsGrout())
+	{
+		PCGUtilsFractureGrout::LabelAndSplit(
+			InOutCollection, BonesBefore, PCGUtilsFractureGrout::EGroutChild::Last, FIslandSplitSettings(bSplitIslands));
 	}
 
 	const int32 BonesAfter = InOutCollection.NumElements(FGeometryCollection::TransformGroup);
@@ -228,6 +250,10 @@ void UPCGVoronoiFractureFactoryData::AddToCrc(FArchiveCrc32& Ar, bool bFullDataC
 		FVector LocalSite = Site;
 		Ar << LocalSite;
 	}
+	for (int32 Seed : SiteSeeds)
+	{
+		Ar << Seed;
+	}
 }
 
 #if WITH_EDITOR
@@ -270,6 +296,7 @@ UPCGUtilsFractureFactoryData* UPCGVoronoiFractureSettings::CreateFractureFactory
 		InContext, /*MeshData=*/nullptr, /*bConvertToLocalSpace=*/true);
 
 	TArray<FVector> ResolvedSites;
+	TArray<int32> ResolvedSeeds;
 	for (const FPCGTaggedData& Input :
 		InContext->InputData.GetInputsByPin(PCGVoronoiFractureConstants::SitesInputPin))
 	{
@@ -285,6 +312,10 @@ UPCGUtilsFractureFactoryData* UPCGVoronoiFractureSettings::CreateFractureFactory
 			ResolvedSites.Add(bSitesAreWorldSpace
 				? LocalToWorld.InverseTransformPosition(PointTransform.GetLocation())
 				: PointTransform.GetLocation());
+		}
+		for (const int32 PointSeed : Points->GetConstSeedValueRange())
+		{
+			ResolvedSeeds.Add(PointSeed);
 		}
 	}
 
@@ -304,6 +335,7 @@ UPCGUtilsFractureFactoryData* UPCGVoronoiFractureSettings::CreateFractureFactory
 	}
 
 	Factory->Sites = MoveTemp(ResolvedSites);
+	Factory->SiteSeeds = MoveTemp(ResolvedSeeds);
 	Factory->RandomSeed = RandomSeed;
 	Factory->ChanceToFracture = ChanceToFracture;
 	Factory->Grout = Grout;

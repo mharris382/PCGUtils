@@ -121,6 +121,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable, EditCondition="bOutputDegree"))
 	FName DegreeAttributeName = TEXT("SeamDegree");
 
+	/**
+	 * Copies every Bones attribute of the GC (one value per bone) onto the output, under the same name and type: each
+	 * point takes the values of the bone that owns it (Bone Index),
+	 * a path takes them on @Data too, and a cluster edge takes those of the bone that owns the edge. A merged seam
+	 * belongs to several bones; only the first one's values are copied. An attribute whose name this node writes
+	 * itself is skipped with a warning. The GC's @Data attributes are always copied to the output's @Data.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	bool bCopyBoneAttributes = true;
+
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;
 	virtual FPCGElementPtr CreateElement() const override;

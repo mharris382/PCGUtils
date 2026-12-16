@@ -45,15 +45,45 @@ enum class EPCGUtilsDynMeshOffsetMode : uint8
 	VertexNormals UMETA(DisplayName="Vertex Normals"),
 };
 
+/** Which faces the offset moves, on a mesh that came from a fracture. */
+UENUM()
+enum class EPCGUtilsDynMeshOffsetSurfaceFaces : uint8
+{
+	/** Every face. */
+	All UMETA(DisplayName="All"),
+	/** Only faces of the surface the source had before it was fractured (1 in the Internal Faces Layer). */
+	OriginalSurface UMETA(DisplayName="Original Surface"),
+	/** Only faces a fracture made (2 in the Internal Faces Layer). */
+	CutFaces UMETA(DisplayName="Cut Faces"),
+};
+
+/** What happens to the faces next to the moved ones. */
+UENUM()
+enum class EPCGUtilsDynMeshOffsetUnmovedFaces : uint8
+{
+	/**
+	 * The rim of the moved faces moves by every face around it, so it goes outwards as well as up and the faces next to
+	 * it tilt. Growing the front of a brick makes the front wider.
+	 */
+	Follow UMETA(DisplayName="Follow"),
+	/**
+	 * The rim slides along the faces that are not moved until the moved faces are Amount away, so those faces only get
+	 * longer or shorter. Growing the front of a brick leaves its width alone, and neighbouring bricks still meet.
+	 */
+	KeepTheirPlanes UMETA(DisplayName="Keep Their Planes"),
+};
+
 /**
  * Offsets the surface of a DynMesh: every vertex moves along its outward normal, so a positive Amount grows the mesh
  * and a negative one shrinks it. The mesh counterpart of Voxel | Offset Surface, with the same Directions and Amount
  * Scale. Topology, UVs, colors, materials and PolyGroups are kept; only vertex positions (and normals) change.
  * With a DynMesh Selection or a Selector, only the selected vertices move; their direction still comes from every
- * face around them, selected or not.
+ * face around them, selected or not, unless Unmoved Faces is Keep Their Planes.
+ *
+ * Also takes a Geometry Collection, and then runs on each piece: see Docs/PCGUtilsDynMesh/PieceInputs.md.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh selection selector offset surface grow shrink inset outset shell thicken thin fatten erode dilate normal normals push"))
+	meta=(Keywords="DynMesh mesh selection selector offset surface grow shrink inset outset shell thicken thin fatten erode dilate normal normals push Geometry Collection GC piece pieces bones fracture brick bricks wall rock"))
 class PCGUTILSDYNMESH_API UPCGDynMeshOffsetSurfaceSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -69,10 +99,20 @@ public:
 	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
 
+	// One class, two palette entries: the whole surface, and only the original surface of fractured pieces.
+	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
+	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
+
+	/** Only vertices move, so a GC's pieces stay closed. */
+	virtual bool AcceptsPieceInputs() const override { return true; }
+
 	/**
 	 * How far the surface moves, in mesh units (times Amount Scale). Positive grows along the outward normals,
-	 * negative shrinks. A shrink larger than the mesh's local thickness turns that part inside out; nothing stops it.
+	 * negative shrinks. A shrink larger than the mesh's local thickness turns that part inside out; the node then warns.
 	 *
+	 * On a GC, @Data mode reads each piece's own value: the bone's attribute, or else the collection's @Data.
 	 * @Data mode reads one value per input from the input's @Data domain: a number (Integer32, Integer64, Float or
 	 * Double; default attribute 'OffsetAmount'). The attribute is required on every input: an input without it, or
 	 * with a non-numeric value, fails with an error and is skipped; the constant is never a fallback. Builder inputs
@@ -106,6 +146,47 @@ public:
 	/** Parallel Faces (default) keeps faces parallel and corners square, like the voxel node's box offset; Vertex Normals moves each vertex along its normal. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshOffsetMode Mode = EPCGUtilsDynMeshOffsetMode::ParallelFaces;
+
+	/**
+	 * Which faces move, on a mesh made of fractured pieces: all of them, only the surface the source had before it was
+	 * fractured, or only the faces the fracture made. A GC's pieces always know which is which; a DynMesh does when it
+	 * comes from GC | To DynMesh with Tag Internal Faces on. Together with a Selection or Selector, only faces that both
+	 * choose move.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshOffsetSurfaceFaces Surface = EPCGUtilsDynMeshOffsetSurfaceFaces::All;
+
+	/**
+	 * Surface is not All: the PolyGroup layer (an integer per triangle) that says which faces a fracture made: 1 original
+	 * surface, 2 cut face. Required on every input then; an input without it is an error. The default is the layer GC
+	 * pieces and GC | To DynMesh write.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Surface != EPCGUtilsDynMeshOffsetSurfaceFaces::All", EditConditionHides))
+	FName InternalFacesLayerName = TEXT("GeometryCollectionInternalFaces");
+
+	/**
+	 * Parallel Faces, when only some faces move (Surface, a Selection or a Selector): what happens to the faces next to
+	 * them. Follow lets the rim move with the direction of every face around it, so those faces tilt. Keep Their Planes
+	 * slides the rim along them, so they only get longer or shorter: use it for bricks, and for pieces that must still
+	 * meet their neighbours. It is also exact where uneven faces meet, so irregular pieces keep flat, parallel faces.
+	 *
+	 * With Keep Their Planes a triangle or PolyGroup selection says which faces move; a vertex or edge selection moves the
+	 * faces whose corners are all selected. Where an unmoved face lies in the same plane as a moved one, their shared
+	 * vertices stay.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshOffsetMode::ParallelFaces", EditConditionHides))
+	EPCGUtilsDynMeshOffsetUnmovedFaces UnmovedFaces = EPCGUtilsDynMeshOffsetUnmovedFaces::Follow;
+
+	/**
+	 * Keep Their Planes: unmoved faces around a vertex whose directions are closer than this count as one plane, so the
+	 * small bumps of a noisy cut do not pin the rim in place. Must be above 0 and below 90.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
+		meta=(PCG_Overridable, ClampMin="0.1", ClampMax="89.0", Units="deg",
+			EditCondition="Mode == EPCGUtilsDynMeshOffsetMode::ParallelFaces && UnmovedFaces == EPCGUtilsDynMeshOffsetUnmovedFaces::KeepTheirPlanes", EditConditionHides))
+	double PlaneTolerance = 15.0;
 
 	/**
 	 * Parallel Faces: how far a vertex may be pushed, as a multiple of Amount, to keep the faces around it parallel.
@@ -166,6 +247,10 @@ public:
 	FPCGUtilsInputShorthandVector AmountScale;
 	int32 Directions = static_cast<int32>(EPCGUtilsDynMeshOffsetDirections::All);
 	EPCGUtilsDynMeshOffsetMode Mode = EPCGUtilsDynMeshOffsetMode::ParallelFaces;
+	EPCGUtilsDynMeshOffsetSurfaceFaces Surface = EPCGUtilsDynMeshOffsetSurfaceFaces::All;
+	FName InternalFacesLayerName;
+	EPCGUtilsDynMeshOffsetUnmovedFaces UnmovedFaces = EPCGUtilsDynMeshOffsetUnmovedFaces::Follow;
+	double PlaneTolerance = 15.0;
 	double MaxCornerStretch = 4.0;
 	bool bTreatCoincidentAsOne = true;
 	double CoincidentTolerance = 0.001;
@@ -173,4 +258,7 @@ public:
 
 	virtual bool Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		FPCGUtilsDynMeshProcessOutcome& OutOutcome) const override;
+
+	/** The faces that turned inside out, over every piece of the input. */
+	virtual void LogIslandReport(const FPCGUtilsDynMeshProcessInvocation& Invocation, const FPCGUtilsDynMeshIslandReport& Report) const override;
 };

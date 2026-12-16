@@ -98,6 +98,17 @@ namespace PCGUtilsPointShorthands
 	bool SerializeFromMismatchedTag(const FPropertyTag& Tag, FStructuredArchive::FSlot Slot);
 
 USTRUCT(BlueprintType)
+struct PCGUTILSCORE_API FPCGUtilsPointShorthandBoolean : public FPCGUtilsPointShorthandBase
+{
+	GENERATED_BODY()
+	PCGUTILS_POINT_SHORTHAND_BODY(Boolean, bool)
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	bool Constant = false;
+};
+PCGUTILS_INPUT_SHORTHAND_MISMATCHED_TAG_TRAITS(FPCGUtilsPointShorthandBoolean)
+
+USTRUCT(BlueprintType)
 struct PCGUTILSCORE_API FPCGUtilsPointShorthandInteger32 : public FPCGUtilsPointShorthandBase
 {
 	GENERATED_BODY()

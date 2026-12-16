@@ -4,6 +4,7 @@
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGGeometryCollectionData.h"
+#include "Data/PCGUtilsGeometryCollectionBones.h"
 #include "Data/PCGUtilsGeometryCollectionPieceMesh.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
@@ -149,6 +150,9 @@ namespace
 			PCGUtilsGeometryCollectionHierarchy::GetParent(Collection, InBoneIndex), TEXT("Parent Index"));
 		Write(InSettings->bOutputHierarchyLevel, InSettings->HierarchyLevelAttributeName,
 			PCGUtilsGeometryCollectionHierarchy::GetLevel(Collection, InBoneIndex), TEXT("Hierarchy Level"));
+
+		Write(InSettings->bOutputIsGrout, InSettings->IsGroutAttributeName,
+			PCGUtilsGeometryCollectionIdentity::IsGrout(Collection, InBoneIndex), TEXT("Is Grout"));
 
 		if (InSettings->NeedsSurfaceInfo())
 		{
@@ -375,6 +379,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 			continue;
 		}
 
+		if (!PCGUtilsGeometryCollectionBones::ValidateInput(Context, *CollectionData, DataIndex))
+		{
+			continue;
+		}
+
 		const FGeometryCollection& Collection = CollectionData->GetCollection();
 
 		TArray<int32> Pieces;
@@ -419,6 +428,7 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 					"GC | To DynMesh: Interior Faces and Remove Bubbles apply to Combined output only; with Output Mode Per Piece they were ignored."), Context);
 			}
 			int32 NumEmitted = 0;
+			TArray<FName> Skipped;
 			for (int32 Index = 0; Index < Identities.Num(); ++Index)
 			{
 				FDynamicMesh3& PieceMesh = PresentedMeshes[Index];
@@ -445,12 +455,17 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 				WritePieceAttributes(
 					OutputData, Settings, CollectionData,
 					Identities[Index].TransformIndex, Identities[Index].GeometryIndex, Context);
+				PCGUtilsGeometryCollectionBones::CopyToDataDomain(*CollectionData,
+					Settings->bCopyBoneAttributes ? Identities[Index].TransformIndex : INDEX_NONE,
+					OutputData->MutableMetadata(), Skipped);
 
 				FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 				Output.Data = OutputData;
 				Output.Pin = PCGGeometryCollectionToDynMeshConstants::MeshOutputPin;
 				++NumEmitted;
 			}
+
+			PCGUtilsGeometryCollectionBones::WarnSkippedAttributes(Context, DataIndex, Skipped);
 
 			UE_LOG(LogPCGUtilsGeometryCollection, Verbose,
 				TEXT("GC To DynMesh: %d piece(s) -> %d mesh(es), space: %s"),
@@ -487,6 +502,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 
 		UPCGDynamicMeshData* OutputData = FPCGContext::NewObject_AnyThread<UPCGDynamicMeshData>(Context);
 		OutputData->Initialize(MoveTemp(CombinedMesh), Materials);
+		{
+			TArray<FName> Skipped;
+			PCGUtilsGeometryCollectionBones::CopyToDataDomain(*CollectionData, INDEX_NONE, OutputData->MutableMetadata(), Skipped);
+			PCGUtilsGeometryCollectionBones::WarnSkippedAttributes(Context, DataIndex, Skipped);
+		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = OutputData;

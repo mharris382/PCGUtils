@@ -242,6 +242,31 @@ public:
 			EditConditionHides))
 	FName HierarchyLevelAttributeName = PCGUtilsGeometryCollectionIdentity::HierarchyLevelAttribute;
 
+	/**
+	 * Copies every Bones attribute of the piece's bone onto the mesh's @Data, under the same name and type. An attribute
+	 * whose name this node writes itself is skipped with a warning; a bone's value replaces a GC @Data value of the same
+	 * name. The GC's @Data attributes are always copied, in both output modes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable,
+			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
+	bool bCopyBoneAttributes = true;
+
+	/**
+	 * True when the piece is the mortar a fracture with Grout left between its pieces, or the channel Fracture | Path cut.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable,
+			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
+	bool bOutputIsGrout = false;
+
+	/** Optional Boolean @Data attribute, written when Output Is Grout is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition=
+			"bOutputIsGrout && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
+			EditConditionHides))
+	FName IsGroutAttributeName = PCGUtilsGeometryCollectionIdentity::IsGroutAttribute;
+
 	/** True when the piece has at least one face from the original mesh surface. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable,

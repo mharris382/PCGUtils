@@ -52,6 +52,12 @@ public:
 	/** The combined cutter, in collection space. Shared because the factory is immutable once emitted. */
 	TSharedPtr<const UE::Geometry::FDynamicMesh3> CuttingMesh;
 
+	/**
+	 * The part of the cutter whose inside is grout (Fracture | Path's channels), in collection space; null when nothing
+	 * this operation cuts out is grout. Solid parts may overlap. Used by a single cut only.
+	 */
+	TSharedPtr<const UE::Geometry::FDynamicMesh3> GroutMesh;
+
 	/** Bounds of CuttingMesh, kept for diagnostics when a single cut misses the geometry. */
 	UPROPERTY()
 	FBox CutterBounds = FBox(ForceInit);
@@ -117,8 +123,18 @@ public:
 		FPCGUtilsGeometryCollectionMutationResult& OutMutation) const override;
 
 	virtual FString GetOperationDescription() const override;
+	virtual bool LabelsGrout() const override { return GroutMesh.IsValid(); }
+	virtual void ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+		const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const override;
 
 protected:
+	/** For every bone from InFirstNewBone on, whether it was inside the cutter. */
+	void FindPiecesInsideCutter(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+		const FPCGUtilsFractureCutRecord& InCut, TArray<int32>& OutInside) const;
+
+	/** Where each copy of the cutter goes. InBounds are the collection's bounds before the cut. */
+	TArray<FTransform> MakeCutTransforms(const FBox& InBounds) const;
+
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
 };
 
@@ -262,7 +278,17 @@ public:
 	UPROPERTY()
 	bool bConvertPointsToLocalSpace = true;
 
+	/** Whether each piece was inside the cutter, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureCutterBoneAttributes CutterBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		CutterBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

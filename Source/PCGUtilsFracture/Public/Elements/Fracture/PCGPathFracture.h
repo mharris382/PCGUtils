@@ -60,7 +60,12 @@ public:
 	UPROPERTY()
 	int32 NumPaths = 0;
 
+	/** Each path's own cutter before they were joined into CuttingMesh, in the order of the Paths pin. */
+	TArray<TSharedPtr<const UE::Geometry::FDynamicMesh3>> PathCutters;
+
 	virtual FString GetOperationDescription() const override;
+	virtual void ComputeBoneAttributes(const FGeometryCollection& InCollection, int32 InFirstNewBone,
+		const FPCGUtilsFractureCutRecord& InCut, FPCGUtilsFractureBoneValues& InOutValues) const override;
 };
 
 /**
@@ -168,7 +173,27 @@ public:
 	UPROPERTY()
 	bool bConvertPathsToLocalSpace = true;
 
+	/** Which path cut each piece, as Bones attributes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFracturePathBoneAttributes PathBoneAttributes;
+
+	/** Whether each piece was inside the cutter, as a Bones attribute. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureCutterBoneAttributes CutterBoneAttributes;
+
+	/** Whether each piece is the channel a path cut (its grout), as a Bones attribute. A Filled loop is not grout. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes", meta=(PCG_Overridable, ShowOnlyInnerProperties))
+	FPCGUtilsFractureGroutBoneAttributes GroutBoneAttributes;
+
 protected:
+	virtual void GatherBoneAttributes(TArray<FPCGUtilsFractureBoneAttributeRequest>& Out) const override
+	{
+		Super::GatherBoneAttributes(Out);
+		PathBoneAttributes.Gather(Out);
+		CutterBoneAttributes.Gather(Out);
+		GroutBoneAttributes.Gather(Out);
+	}
+
 	virtual UPCGUtilsFractureFactoryData* CreateFractureFactory(
 		FPCGContext* InContext, UPCGUtilsGeometryCollectionFactoryData* InFactory) const override;
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

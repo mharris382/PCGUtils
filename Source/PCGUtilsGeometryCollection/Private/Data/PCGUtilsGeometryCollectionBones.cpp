@@ -356,6 +356,94 @@ namespace PCGUtilsGeometryCollectionBones
 		}
 	}
 
+	void CopyToDataDomain(const UPCGGeometryCollectionData& InData, int32 InBone, UPCGMetadata* InOutTarget, TArray<FName>& OutSkipped)
+	{
+		FPCGMetadataDomain* Target = InOutTarget ? InOutTarget->GetMetadataDomain(PCGMetadataDomainID::Data) : nullptr;
+		if (!Target)
+		{
+			return;
+		}
+
+		TSet<FName> WrittenByNode;
+		{
+			TArray<FName> Names;
+			TArray<EPCGMetadataTypes> Types;
+			Target->GetAttributes(Names, Types);
+			WrittenByNode.Append(Names);
+		}
+
+		auto CopyOne = [&](const FPCGMetadataDomain& Source, FName Name, int64 SourceKey)
+		{
+			const FPCGMetadataAttributeBase* SourceAttribute = Source.GetConstAttribute(Name);
+			if (!SourceAttribute)
+			{
+				return;
+			}
+			if (WrittenByNode.Contains(Name))
+			{
+				OutSkipped.AddUnique(Name);
+				return;
+			}
+			// The data domain holds one entry, standing for the data itself.
+			if (Target->GetItemCountForChild() == 0)
+			{
+				Target->AddEntry();
+			}
+			if (Target->HasAttribute(Name))
+			{
+				Target->DeleteAttribute(Name);
+			}
+			if (FPCGMetadataAttributeBase* TargetAttribute =
+				Target->CopyAttribute(SourceAttribute, Name, /*bKeepParent=*/false, /*bCopyEntries=*/false, /*bCopyValues=*/false))
+			{
+				// As the default too: some readers take an @Data value from there, and it is what copies between nodes keep.
+				PCGMetadataAttribute::CallbackWithRightType(SourceAttribute->GetTypeId(), [&]<typename T>(T)
+				{
+					static_cast<FPCGMetadataAttribute<T>*>(TargetAttribute)->SetDefaultValue(
+						static_cast<const FPCGMetadataAttribute<T>*>(SourceAttribute)->GetValueFromItemKey(SourceKey));
+				});
+				CopyValue(*SourceAttribute, SourceKey, *TargetAttribute, PCGFirstEntryKey);
+			}
+		};
+
+		const UPCGMetadata* SourceMetadata = InData.ConstMetadata();
+		if (const FPCGMetadataDomain* SourceData = SourceMetadata ? SourceMetadata->GetConstMetadataDomain(PCGMetadataDomainID::Data) : nullptr)
+		{
+			TArray<FName> Names;
+			TArray<EPCGMetadataTypes> Types;
+			SourceData->GetAttributes(Names, Types);
+			for (const FName Name : Names)
+			{
+				CopyOne(*SourceData, Name, PCGFirstEntryKey);
+			}
+		}
+
+		const FPCGMetadataDomain* Bones = GetBonesDomain(InData);
+		if (Bones && InBone >= 0 && InBone < InData.NumTransforms())
+		{
+			for (const FName Name : GetUserAttributeNames(InData))
+			{
+				CopyOne(*Bones, Name, InBone);
+			}
+		}
+	}
+
+	void WarnSkippedAttributes(FPCGContext* InContext, int32 InDataIndex, TConstArrayView<FName> InSkipped)
+	{
+		TSet<FName> Warned;
+		for (const FName Name : InSkipped)
+		{
+			bool bAlready = false;
+			Warned.Add(Name, &bAlready);
+			if (!bAlready)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("AttributeCollision",
+					"{0} (GC input {1}): GC attribute '{2}' was not copied because this node writes its own attribute with that name. Rename one of them."),
+					NodeLabel(InContext), FText::AsNumber(InDataIndex), FText::FromName(Name)), InContext);
+			}
+		}
+	}
+
 	FText NodeLabel(const FPCGContext* InContext)
 	{
 		const UPCGSettings* Settings = InContext ? InContext->GetInputSettings<UPCGSettings>() : nullptr;
