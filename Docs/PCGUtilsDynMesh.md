@@ -1238,6 +1238,16 @@ outputs are named Selection Outputs (bound Selectors), not DynMesh Selection dat
 `PCGUtils.DynMesh.ExtrudeAlongPath.*`. For flat offsets of the path itself use `Path | Offset`
 (`Docs/PCGUtils/PathOffset.md`).
 
+## Revolving profiles
+
+`DynMesh | Revolve Path` and `DynMesh | Revolve Spline` (one class, two palette entries, 2026-12-16) turn each profile
+round an axis into a DynMesh, like a lathe: glasses, vases, balusters, columns, springs. They are Modeling Mode's Revolve
+Path and Revolve Spline tools as a node and run the same engine code (`FCurveSweepOp`, set up as
+`URevolveProperties::ApplyToCurveSweepOp` does). An open profile with `Close Path To Axis` on is closed top and bottom.
+The axis is the actor's Z (default), the spline's up axis, the line between the profile's ends, or explicit (constant or
+`@Data`). `Path At Midpoint` with 4 or 8 steps gives square or octagonal sections; `Height Offset Per Degree` gives
+springs. Full page: `Docs/PCGUtilsDynMesh/Revolve.md`. Coverage: `PCGUtils.DynMesh.Revolve.*`.
+
 ## More Builders
 
 Besides the eleven Geometry Script primitives, `Builder | Star` (a star prism with fanned caps) and `Builder | Static
