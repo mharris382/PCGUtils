@@ -416,7 +416,8 @@ Creation nodes may generate geometry:
 
 Examples:
 
-* DynMesh | Copy Builders (the Builder materialization point; supersedes the withdrawn Create Primitive)
+* DynMesh | Copy Builders (Builders placed on seed points; supersedes the withdrawn Create Primitive)
+* DynMesh | From Builder (a Builder as authored, no seeds)
 * Builder | Box
 * Builder | Sphere
 * Builder | Cylinder

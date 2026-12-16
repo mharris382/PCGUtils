@@ -1512,7 +1512,7 @@ and Selector, with Builder support:
   vertices regardless of angle.
 
 Un-Subdivide and Planar live in `PCGUtilsDynMeshDecimate` (`Geometry/PCGUtilsDynMeshDecimate.h`). They are written
-from Blender's documented behaviour, not translated from its GPL source, so they ship under the plugin's MIT
+from Blender's documented behaviour, not translated from its GPL source, so they ship under the plugin's own
 license. Every change goes through `FDynamicMesh3` collapses and flips, so UVs, normals, colors, material IDs and
 polygroups stay consistent. Unselected triangles are locked. When a straight-outline vertex cannot collapse
 because its triangle fan reaches other vertices on the same line, flips inside the region reduce its fan first.
@@ -2401,6 +2401,21 @@ See [Mesh Repair](Mesh%20Repair.md) for Select | Mesh Issues and DynMesh | Repai
 
 Builders now work as instanced geometry, the way Blender's Realize Instances works, as well as a recipe fitted to
 seed points.
+
+### DynMesh | From Builder (2026-12-16)
+
+The plain way to turn a Builder into a DynMesh: drag off a Builder pin and type `DynMesh`. It is Copy Builders' No
+Seeds mode as its own node, with only the settings that mean something without seeds. No seed means no fitting, so
+Scale To Fit, Justification, Padding and Orientation never apply; every leaf keeps its authored size.
+
+| Setting | Meaning |
+|---|---|
+| `Space` | `Actor Local` (default) or `World`, exactly as described below. |
+| `One Per Builder` | Off (default): every Builder on the pin goes into one DynMesh, with the union of their tags. On: one DynMesh per Builder, with that Builder's tags. |
+
+It runs the same code as Copy Builders in No Seeds mode, so the meshes are identical (test
+`PCGUtils.DynMesh.BuilderParity.FromBuilder`). Dropping a Builder wire on a GC pin now inserts From Builder. Copy
+Builders' Mode dropdown no longer offers No Seeds; saved nodes in that mode load and run unchanged.
 
 ### Copy Builders: Mode and Space
 

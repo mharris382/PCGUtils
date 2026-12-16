@@ -44,7 +44,7 @@ For someone writing C++ against the plugin:
 | From | To | Node | Inserted automatically |
 |---|---|---|---|
 | DynMesh | GC | `GC | From DynMesh` | yes, when a DynMesh wire is dropped on a GC pin |
-| Builder | GC | `Copy Builders` (No Seeds), then `GC | From DynMesh` | yes |
+| Builder | GC | `DynMesh | From Builder`, then `GC | From DynMesh` | yes |
 | GC | DynMesh | `GC | To DynMesh` | only onto a pin that takes DynMesh alone |
 
 **The automatic conversion limit.** The engine never inserts a conversion onto a pin that accepts several data types.

@@ -368,7 +368,7 @@ Connect the DynMesh. Defaults are correct:
 The node always adds a cluster root above the geometry, so the geometry bones are always prunable.
 
 **Automatic conversion (2026-12-10).** Dropping a DynMesh wire on a GC pin inserts `GC | From DynMesh`; dropping a
-Builder wire inserts `Copy Builders` (No Seeds) and then `GC | From DynMesh`; dropping a GC wire on a pin that
+Builder wire inserts `DynMesh | From Builder` and then `GC | From DynMesh`; dropping a GC wire on a pin that
 takes DynMesh alone inserts `GC | To DynMesh`. The GC type info provides all three: the first two through the
 PCGUtilsCore conversion registry (registered in `FPCGUtilsGeometryCollectionModule::RegisterConversions`), the third through
 its own `SupportsConversionTo`. **Limit:** the engine never converts into a pin that accepts several types, and

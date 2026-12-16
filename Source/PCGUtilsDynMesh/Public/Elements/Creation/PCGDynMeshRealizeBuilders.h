@@ -49,10 +49,12 @@ enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 	SeedPoints UMETA(DisplayName="Seed Points"),
 
 	/**
+	 * Hidden since 2026-12-16: DynMesh | From Builder does this with only the settings that apply. Kept so saved nodes
+	 * load and run unchanged.
 	 * No Seeds pin. Each Builder becomes a DynMesh as authored, like Blender's Realize Instances: its leaves keep their
 	 * authored size (Scale To Fit, Justification, Padding and Orientation do not apply), its origin sits where Space says.
 	 */
-	NoSeeds UMETA(DisplayName="No Seeds")
+	NoSeeds UMETA(DisplayName="No Seeds", Hidden)
 };
 
 /** What DynMesh | Copy Builders puts on its output pin. */

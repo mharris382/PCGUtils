@@ -13,7 +13,7 @@
 #include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Data/PCGGeometryCollectionData.h"
 #include "Elements/Conversion/PCGDynMeshToGeometryCollection.h"
-#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+#include "Elements/Creation/PCGDynMeshFromBuilder.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Pieces/PCGUtilsGeometryCollectionPieceProvider.h"
 
@@ -79,20 +79,13 @@ void FPCGUtilsGeometryCollectionModule::RegisterConversions()
 		Register(MoveTemp(Conversion));
 	}
 	// A Builder realised to a DynMesh. Never a direct hook (DynMesh pins are the engine's type); it is the first half of
-	// the Builder -> GC chain: Copy Builders (No Seeds), then GC | From DynMesh.
+	// the Builder -> GC chain: DynMesh | From Builder, then GC | From DynMesh.
 	{
 		FPCGUtilsConversion Conversion;
 		Conversion.FromType = FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId();
 		Conversion.ToType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
-		Conversion.SettingsClass = UPCGDynMeshRealizeBuildersSettings::StaticClass();
-		// No Seeds: the Builders pin is then the first input, which receives the dropped wire.
-		Conversion.ConfigureNode = [](UPCGSettings* Settings, const FPCGDataTypeBaseId&)
-		{
-			UPCGDynMeshRealizeBuildersSettings* Realize = CastChecked<UPCGDynMeshRealizeBuildersSettings>(Settings);
-			Realize->Mode = EPCGUtilsDynMeshRealizeBuildersMode::NoSeeds;
-			return true;
-		};
-		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with Copy Builders");
+		Conversion.SettingsClass = UPCGDynMeshFromBuilderSettings::StaticClass();
+		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with DynMesh | From Builder");
 		Register(MoveTemp(Conversion));
 	}
 }

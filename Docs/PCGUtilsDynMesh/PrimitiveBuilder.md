@@ -140,7 +140,7 @@ bounds are the mesh's bounding box, and the Fitting block places it in each seed
 mesh back where it was, with its materials. A mesh with no triangles is an error naming the input.
 
 Wiring DynMesh data onto a Builder-only pin (Builder | Refit, DynMesh | Copy Builders) inserts this node. The other
-way needs no new node: `DynMesh | Copy Builders` in No Seeds mode turns a Builder into a DynMesh, and most DynMesh
+way is `DynMesh | From Builder`, which turns a Builder into a DynMesh as authored, and most DynMesh
 nodes take a Builder directly.
 
 ### `DynMesh | Copy Builders` and its Builder output (2026-12-14)
