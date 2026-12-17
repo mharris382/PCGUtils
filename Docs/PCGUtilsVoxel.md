@@ -1386,7 +1386,7 @@ preview with meshes in the asset editor.
 ## 4p. Voxel | Pattern and Voxel | Apply Patterns
 
 Built 2026-11-20 from the designer's sketches and the Sol handoff (`VoxelPatternFactory_UE58`). One small set of
-right-angle wedge meshes (`/PCGUtils/Assets/Meshes`) scales to any chunk, so shaped edges and corners come down to
+right-angle wedge meshes (`/PCGKitchen/Assets/Meshes`) scales to any chunk, so shaped edges and corners come down to
 two decisions per place: which cells form a chunk, and how the mesh is turned in it. A pattern authors both. Fitting
 the mesh to the chunk stays downstream (a PCGEx mesh collection read by `MeshIndex`, fitted to the point's bounds).
 

@@ -81,7 +81,7 @@ render-vertex traversal can evaluate the same Painter expressions — but legiti
 in the module are expected and fine.
 
 > Migration note: the Painter classes, structs and enums kept their names when they moved from
-> `/Script/PCGUtilsDynMesh.*` to `/Script/PCGUtilsPainter.*`. Core Redirects in `Config/DefaultPCGUtils.ini`
+> `/Script/PCGKitchenDynMesh.*` to `/Script/PCGKitchenPainter.*`. Core Redirects in `Config/DefaultPCGUtils.ini`
 > keep existing graphs loading. A later pass may drop `DynMesh` from the genuinely generic identifiers.
 
 ## Painter fields

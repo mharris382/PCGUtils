@@ -1,0 +1,181 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "PCGKitchen",
+    "Description": "",
+    "Category": "PCG",
+    "CreatedBy": "Max Harris",
+    "CreatedByURL": "",
+    "DocsURL": "",
+    "MarketplaceURL": "",
+    "SupportURL": "",
+    "CanContainContent": true,
+    "IsBetaVersion": false,
+    "EngineVersion": "5.8.0",
+    "IsExperimentalVersion": false,
+    "Installed": true,
+    "Modules": [
+        {
+            "Name": "PCGKitchenCore",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchen",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenEditor",
+            "Type": "UncookedOnly",
+            "LoadingPhase": "PostEngineInit",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenDynMeshCore",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenDynMesh",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenModifiers",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenComponents",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenPainter",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenTexturesShaders",
+            "Type": "Runtime",
+            "LoadingPhase": "PostConfigInit",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenTextures",
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenGeometryCollection",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenFracture",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenDataCache",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenVoxel",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenSelectors",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        },
+        {
+            "Name": "PCGKitchenNiagara",
+            "Type": "Runtime",
+            "LoadingPhase": "PreDefault",
+            "PlatformAllowList": [
+                "Win64"
+            ]
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "GeometryCollectionPlugin",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        },
+        {
+            "Name": "PCG",
+            "Enabled": true
+        },
+        {
+            "Name": "GeometryScripting",
+            "Enabled": true
+        },
+        {
+            "Name": "PCGGeometryScriptInterop",
+            "Enabled": true
+        },
+        {
+            "Name": "Fracture",
+            "Enabled": true
+        },
+        {
+            "Name": "PlanarCut",
+            "Enabled": true
+        },
+        {
+            "Name": "Niagara",
+            "Enabled": true
+        }
+    ]
+}

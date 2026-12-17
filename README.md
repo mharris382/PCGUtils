@@ -1,4 +1,4 @@
-# PCGUtils
+# PCGKitchen
 
 PCGUtils extends Unreal Engine's PCG framework with composable Dynamic Mesh processing, procedural vertex
 painting, editor asset-authoring workflows, and artist-facing PCG authoring utilities.

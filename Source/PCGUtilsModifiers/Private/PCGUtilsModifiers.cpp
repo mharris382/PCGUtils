@@ -1,5 +1,0 @@
-// Copyright Max Harris
-
-#include "Modules/ModuleManager.h"
-
-IMPLEMENT_MODULE(FDefaultModuleImpl, PCGUtilsModifiers)

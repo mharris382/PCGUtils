@@ -17,7 +17,7 @@ PCGUtilsTextures          sampling, vectorization; loads at Default
 
 Global shaders must be registered before the shader maps are built, so they live in their own module that loads at
 `PostConfigInit` and knows nothing about UObjects, Engine or PCG. `PCGUtilsTextures` hands it a raw RHI texture.
-The shader source is under `Shaders/Private/PCGUtilsTextures/`, mapped to `/Plugin/PCGUtils`.
+The shader source is under `Shaders/Private/PCGUtilsTextures/`, mapped to `/Plugin/PCGKitchen`.
 
 ## Sampling: texture to greyscale
 
@@ -82,7 +82,7 @@ Curve paths store Hermite tangents per point (`ArriveTangents`, `LeaveTangents`)
 ## Image Path component
 
 `UImagePathComponent` (display name *Image Path*, module `PCGUtilsComponents`; a Core Redirect maps the old
-`/Script/PCGUtilsTextures.ImagePathComponent` path) derives from `UPCGPathProviderComponent`, like
+`/Script/PCGKitchenTextures.ImagePathComponent` path) derives from `UPCGPathProviderComponent`, like
 `UShapePathComponent`. The base supplies Path Data, the modifier stack, regeneration on edits and moves, PCG bounds
 and the editor drawing (see the README's Shape Path section).
 
