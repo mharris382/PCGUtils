@@ -8,6 +8,7 @@
 #include "GeometryScript/GeometryScriptTypes.h"
 
 #include "PCGUtilsSettingsBase.h"
+#include "PCGUtilsDynMeshNodeColor.h"
 #include "PCGPaintPoints.generated.h"
 
 /** Where Point | Paint writes the Painter result. */
@@ -85,6 +86,7 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual EPCGSettingsType GetType() const override;
+	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 #endif
 	virtual FString GetAdditionalTitleInformation() const override;
 

@@ -83,6 +83,14 @@ namespace
 				/*bOverwriteIfTypeMismatch=*/true))
 			{
 				IsClosedAttribute->SetValue(PCGInvalidEntryKey, true);
+				// An entry copied from the source mesh keeps its own stored value, so write the answer onto every existing entry too.
+				if (const FPCGMetadataDomain* DataDomain = Metadata->GetConstMetadataDomain(PCGMetadataDomainID::Data))
+				{
+					for (int64 EntryKey = 0; EntryKey < DataDomain->GetItemCountForChild(); ++EntryKey)
+					{
+						IsClosedAttribute->SetValue(EntryKey, true);
+					}
+				}
 			}
 		}
 	}

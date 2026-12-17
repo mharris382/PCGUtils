@@ -246,9 +246,9 @@ void UPCGDynMeshRefitBuilderData::AddToCrc(FArchiveCrc32 &Ar, bool bFullDataCrc)
 	uint32 SourceCrc = Source ? Source->GetOrComputeCrc(true).GetValue() : 0;
 	uint32 TargetCrc = Target ? Target->GetOrComputeCrc(true).GetValue() : 0;
 	bool Retarget = bRetarget, UseFrame = bUseTargetFrame;
-	bool OverrideScale = bOverrideScaleToFit, OverridePadMin = bOverridePaddingMin, OverridePadMax = bOverridePaddingMax,
+	bool OverrideScale = bOverrideScaleToFit, OverrideJustify = bOverrideJustification, OverridePadMin = bOverridePaddingMin, OverridePadMax = bOverridePaddingMax,
 	     Align = bAlignToTargetFrame;
-	Ar << SourceCrc << TargetCrc << Retarget << UseFrame << OverrideScale << OverridePadMin << OverridePadMax << Align;
+	Ar << SourceCrc << TargetCrc << Retarget << UseFrame << OverrideScale << OverrideJustify << OverridePadMin << OverridePadMax << Align;
 	// The Justification axis switches (the per-axis overrides) are part of the struct.
 	FPCGUtilsFittingDetails Copy = Fitting;
 	FPCGUtilsFittingDetails::StaticStruct()->SerializeItem(Ar, &Copy, nullptr);
@@ -282,7 +282,7 @@ void UPCGDynMeshRefitBuilderSettings::ApplyLegacyWholeFitting()
 	PaddingMin = Fitting.PaddingMin;
 	PaddingMax = Fitting.PaddingMax;
 	LocalTransform = Fitting.LocalTransform;
-	bOverrideScaleToFit = bOverridePaddingMin = bOverridePaddingMax = true;
+	bOverrideScaleToFit = bOverrideJustification = bOverridePaddingMin = bOverridePaddingMax = true;
 	// An older Refit always read Target when something was connected, and used the seed when nothing was.
 	TargetMode = bUseTargetFrame ? EPCGUtilsRefitTarget::TargetBuilder : EPCGUtilsRefitTarget::TargetBuilderIncomingAxes;
 	bAlignToTargetFrame = true;

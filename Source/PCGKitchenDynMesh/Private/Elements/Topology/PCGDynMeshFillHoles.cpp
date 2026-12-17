@@ -139,6 +139,15 @@ namespace
 			if (Stats) { Stats->FailedHoles = Op.NumFailedLoops; }
 			OutResultTriangles = MoveTemp(Op.NewTriangles);
 			Mesh = MoveTemp(*Op.ExtractResult());
+			// Not every fill type reports its new triangles (Minimal returns none). The fill only adds triangles, so the
+			// ones the source did not have are the fill.
+			if (OutResultTriangles.IsEmpty())
+			{
+				for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+				{
+					if (!Source.IsTriangle(TriangleID)) { OutResultTriangles.Add(TriangleID); }
+				}
+			}
 			return true;
 		}
 	};

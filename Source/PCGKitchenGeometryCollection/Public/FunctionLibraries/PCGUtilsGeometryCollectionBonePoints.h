@@ -33,19 +33,19 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	// --- Identity -------------------------------------------------------------------------------------
 
 	/** Bone index this point represents. Must match Select Bones From Points' Bone Index Attribute. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	FName BoneIndexAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIndexAttribute;
 
 	/** Identifies the collection lineage these bone indices came from. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	FName SourceIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceIdAttribute;
 
 	/** Revision number, for human-readable staleness diagnostics. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	FName SourceRevisionAttributeName = PCGUtilsGeometryCollectionIdentity::SourceRevisionAttribute;
 
 	/** Identifies the exact collection state; this is what makes a stale selection detectable. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	FName SourceStateIdAttributeName = PCGUtilsGeometryCollectionIdentity::SourceStateIdAttribute;
 
 	/**
@@ -55,7 +55,7 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * take only the points made from the GC they are processing. Deterministic across regenerations (see
 	 * UPCGGeometryCollectionData::GetDataId). Must match the consumer's Data Id Attribute.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	FName DataIdAttributeName = PCGUtilsGeometryCollectionIdentity::DataIdAttribute;
 
 	/**
@@ -63,7 +63,7 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * filter or split whole data sets (one point data comes from exactly one GC). Consumers read the per-point value
 	 * first; the @Data value is only a fallback, because merging point data keeps one data's @Data values.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	bool bOutputDataIdOnDataDomain = false;
 
 	/**
@@ -75,36 +75,36 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * before", and is what a multi-pass workflow needs. Off by default: only enable it if something downstream
 	 * follows bones across revisions.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity", meta=(PCG_Overridable))
 	bool bOutputBoneId = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Identity",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Identity",
 		meta=(PCG_Overridable, EditCondition="bOutputBoneId", EditConditionHides))
 	FName BoneIdAttributeName = PCGUtilsGeometryCollectionIdentity::BoneIdPointAttribute;
 
 	// --- Hierarchy ------------------------------------------------------------------------------------
 
 	/** Index of this bone's parent, or -1 at the root. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy", meta=(PCG_Overridable))
 	bool bOutputParentIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy",
 		meta=(PCG_Overridable, EditCondition="bOutputParentIndex", EditConditionHides))
 	FName ParentIndexAttributeName = PCGUtilsGeometryCollectionIdentity::ParentIndexAttribute;
 
 	/** Depth below the root: 0 at the root, 1 for its children, and so on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy", meta=(PCG_Overridable))
 	bool bOutputHierarchyLevel = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy",
 		meta=(PCG_Overridable, EditCondition="bOutputHierarchyLevel", EditConditionHides))
 	FName HierarchyLevelAttributeName = PCGUtilsGeometryCollectionIdentity::HierarchyLevelAttribute;
 
 	/** Index into the collection's geometry group, for cross-referencing raw collection data. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy", meta=(PCG_Overridable))
 	bool bOutputGeometryIndex = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hierarchy",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Hierarchy",
 		meta=(PCG_Overridable, EditCondition="bOutputGeometryIndex", EditConditionHides))
 	FName GeometryIndexAttributeName = PCGUtilsGeometryCollectionIdentity::GeometryIndexAttribute;
 
@@ -114,10 +114,10 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * Volume of this piece's bounding box. Not true mesh volume - the collection's real Volume attribute
 	 * requires convex-hull generation, which is far too heavy for a points conversion.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Size", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Size", meta=(PCG_Overridable))
 	bool bOutputBoundsVolume = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Size",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Size",
 		meta=(PCG_Overridable, EditCondition="bOutputBoundsVolume", EditConditionHides))
 	FName BoundsVolumeAttributeName = PCGUtilsGeometryCollectionIdentity::BoundsVolumeAttribute;
 
@@ -135,19 +135,19 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * This is what makes random damage safe. A piece with no exterior surface is buried inside the solid:
 	 * pruning it changes nothing visible while leaving behind interior faces nothing will ever see.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputIsExterior = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputIsExterior", EditConditionHides))
 	FName IsExteriorAttributeName = PCGUtilsGeometryCollectionIdentity::IsExteriorAttribute;
 
 	/** True when the bone is the mortar a fracture with Grout left between its pieces, or the channel Fracture | Path cut. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputIsGrout = false;
 
 	/** Optional Boolean attribute, written when Output Is Grout is on. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputIsGrout", EditConditionHides))
 	FName IsGroutAttributeName = PCGUtilsGeometryCollectionIdentity::IsGroutAttribute;
 
@@ -158,42 +158,42 @@ struct PCGKITCHENGEOMETRYCOLLECTION_API FPCGUtilsGeometryCollectionBonePointAttr
 	 * that works on one mesh works on the next. 0 is fully buried, near 1 is a piece the fracture barely
 	 * touched, and the middle is a chunk with real exposure.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputExposureRatio = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExposureRatio", EditConditionHides))
 	FName ExposureRatioAttributeName = PCGUtilsGeometryCollectionIdentity::ExposureRatioAttribute;
 
 	/** Surface area inherited from the original mesh, measured in collection space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputExteriorArea = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExteriorArea", EditConditionHides))
 	FName ExteriorAreaAttributeName = PCGUtilsGeometryCollectionIdentity::ExteriorAreaAttribute;
 
 	/** Surface area created by fracture cuts, measured in collection space. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputInteriorArea = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputInteriorArea", EditConditionHides))
 	FName InteriorAreaAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorAreaAttribute;
 
 	/** Number of faces inherited from the original mesh. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputExteriorFaceCount = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputExteriorFaceCount", EditConditionHides))
 	FName ExteriorFaceCountAttributeName = PCGUtilsGeometryCollectionIdentity::ExteriorFaceCountAttribute;
 
 	/** Number of faces created by fracture cuts. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface", meta=(PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface", meta=(PCG_Overridable))
 	bool bOutputInteriorFaceCount = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Surface",
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Bone Attributes|Surface",
 		meta=(PCG_Overridable, EditCondition="bOutputInteriorFaceCount", EditConditionHides))
 	FName InteriorFaceCountAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorFaceCountAttribute;
 
