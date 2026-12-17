@@ -1,6 +1,6 @@
 # PCGKitchen
 
-PCGUtils extends Unreal Engine's PCG framework with composable Dynamic Mesh processing, procedural vertex
+PCGKitchen extends Unreal Engine's PCG framework with composable Dynamic Mesh processing, procedural vertex
 painting, editor asset-authoring workflows, and artist-facing PCG authoring utilities.
 
 Unreal Engine **5.8** · MIT licensed · <https://github.com/mharris382/PCGUtils>
@@ -46,15 +46,15 @@ Unreal Engine **5.8** · MIT licensed · <https://github.com/mharris382/PCGUtils
 
 ## Overview
 
-PCGUtils began as a set of conveniences for building reusable PCG tools: an actor base that manages its own
+PCGKitchen began as a set of conveniences for building reusable PCG tools: an actor base that manages its own
 bounds and asset save paths, splines and markers that carry procedural control data, and native nodes for
 pulling that authored data into a graph. Those utilities are still here and still supported.
 
-What the plugin has grown into is larger. The majority of the codebase is now **PCGUtilsDynMesh**, a layer that
+What the plugin has grown into is larger. The majority of the codebase is now **PCGKitchenDynMesh**, a layer that
 makes Dynamic Mesh geometry behave like ordinary composable PCG data — meshes flow between operations, subsets
 of geometry are described by reusable selectors, and mesh work can be deferred into recipes that are realized
-against points. **PCGUtilsPainter** builds on that to author vertex colors and vertex masks procedurally, and
-**PCGUtilsFracture** borrows Unreal's Geometry Collection stack as a transient modelling backend.
+against points. **PCGKitchenPainter** builds on that to author vertex colors and vertex masks procedurally, and
+**PCGKitchenFracture** borrows Unreal's Geometry Collection stack as a transient modelling backend.
 
 The consistent goal across all of it is that these workflows should feel *native to PCG*: data flows between
 operations, behaviour is reusable, point processing participates in mesh work, and repetitive editor
@@ -62,17 +62,17 @@ bookkeeping is automated where practical.
 
 | Module | Role |
 |---|---|
-| `PCGUtilsDynMesh` | PCG-native Dynamic Mesh processing: selections, selectors, builders, topology, attributes, conversion |
-| `PCGUtilsPainter` | Procedural vertex-color and vertex-mask authoring for Dynamic Meshes and Static Mesh Components |
-| `PCGUtils` | Provider interfaces, shared path/bake data, bake settings, save parameters, general PCG nodes |
-| `PCGUtilsComponents` | **Authoring.** PCG Actor, PCG spline/marker/volume/shape path components, Static Mesh Brushes, and the Get nodes that read them |
-| `PCGUtilsModifiers` | **Authoring.** Modifiers (Array, Mirror): as stacks on components, applied by the Get nodes, and as the `Modifier \|` nodes that run them on DynMeshes, Builders, points and splines |
-| `PCGUtilsCore` | Shared factory foundation used by the Selector, Builder and Painter families |
-| `PCGUtilsDynMeshCore` | Mesh services with no nodes, shared by the mesh, voxel, fracture, painter and selector modules: spaces, mesh identity, content hashing, projection, shells, selection data |
-| `PCGUtilsGeometryCollection` | **Experimental.** Geometry Collections as PCG data: conversions to and from meshes, assets and level components, bone selections and bone edits |
-| `PCGUtilsFracture` | **Experimental.** Cutting a Geometry Collection: Voronoi, planar and mesh fracture, and the Dataflow processor. Builds on `PCGUtilsGeometryCollection` |
-| `PCGUtilsDataCache` | Saving and reloading PCG data as cache assets |
-| `PCGUtilsEditor` | Component visualizers, details customizations, editor styling |
+| `PCGKitchenDynMesh` | PCG-native Dynamic Mesh processing: selections, selectors, builders, topology, attributes, conversion |
+| `PCGKitchenPainter` | Procedural vertex-color and vertex-mask authoring for Dynamic Meshes and Static Mesh Components |
+| `PCGKitchen` | Provider interfaces, shared path/bake data, bake settings, save parameters, general PCG nodes |
+| `PCGKitchenComponents` | **Authoring.** PCG Actor, PCG spline/marker/volume/shape path components, Static Mesh Brushes, and the Get nodes that read them |
+| `PCGKitchenModifiers` | **Authoring.** Modifiers (Array, Mirror): as stacks on components, applied by the Get nodes, and as the `Modifier \|` nodes that run them on DynMeshes, Builders, points and splines |
+| `PCGKitchenCore` | Shared factory foundation used by the Selector, Builder and Painter families |
+| `PCGKitchenDynMeshCore` | Mesh services with no nodes, shared by the mesh, voxel, fracture, painter and selector modules: spaces, mesh identity, content hashing, projection, shells, selection data |
+| `PCGKitchenGeometryCollection` | **Experimental.** Geometry Collections as PCG data: conversions to and from meshes, assets and level components, bone selections and bone edits |
+| `PCGKitchenFracture` | **Experimental.** Cutting a Geometry Collection: Voronoi, planar and mesh fracture, and the Dataflow processor. Builds on `PCGKitchenGeometryCollection` |
+| `PCGKitchenDataCache` | Saving and reloading PCG data as cache assets |
+| `PCGKitchenEditor` | Component visualizers, details customizations, editor styling |
 
 The two authoring modules can be removed without touching the PCG element modules; see
 [Module layout and removing the authoring modules](#module-layout-and-removing-the-authoring-modules).
@@ -83,7 +83,7 @@ The two authoring modules can be removed without touching the PCG element module
 
 ### One contract for every operation
 
-PCGUtilsDynMesh is not a set of Geometry Script functions re-exposed one node at a time. Almost every node that
+PCGKitchenDynMesh is not a set of Geometry Script functions re-exposed one node at a time. Almost every node that
 touches an existing mesh derives from a single settings contract, and that contract is what makes the nodes
 compose.
 
@@ -112,7 +112,7 @@ Select Up Faces ─▶ Extrude ─▶ Inset ─▶ Extrude ─▶ Bevel
 ### Selectors
 
 Many mesh operations should only apply to *part* of a mesh. Rather than every node inventing its own targeting
-settings, PCGUtilsDynMesh separates the question "which geometry?" from the question "what do I do to it?".
+settings, PCGKitchenDynMesh separates the question "which geometry?" from the question "what do I do to it?".
 
 A **Selector** is a reusable predicate on mesh elements, travelling on its own colored pin. It carries no mesh:
 the same Selector can drive several operations, sit inside a subgraph, or be evaluated against different meshes.
@@ -120,7 +120,7 @@ the same Selector can drive several operations, sit inside a subgraph, or be eva
 If you have used PCGEx, the mental model transfers directly:
 
 > **PCGEx Filters → subsets of PCG points**
-> **PCGUtils DynMesh Selectors → subsets of mesh geometry**
+> **PCGKitchen DynMesh Selectors → subsets of mesh geometry**
 
 The architecture is deliberately modelled on PCGEx's factory pattern, but there is no dependency in either
 direction and no API compatibility is implied.
@@ -136,15 +136,13 @@ Every selection operation offers two presentations of the same implementation: a
 materializes concrete selection data, and a **Selector** mode that decorates an upstream Selector and stays
 reusable. There is one node per algorithm, not two.
 
-`[ADD SCREENSHOT/GIF HERE - Dynamic Mesh selection created using point data and PCG/PCGEx composite filters]`
-
 <a id="dynmesh-points"></a>
 ### DynMesh ↔ Points
 
 This is one of the defining ideas of the module.
 
 PCG already has a mature ecosystem for querying, filtering, transforming, sorting, sampling and randomizing
-points — and PCGEx extends it considerably further. PCGUtilsDynMesh does not attempt to recreate any of that
+points — and PCGEx extends it considerably further. PCGKitchenDynMesh does not attempt to recreate any of that
 for mesh elements. It instead makes mesh information available *as points*, lets the existing ecosystem do the
 work, and then turns the result back into something a mesh operation can consume.
 
@@ -215,8 +213,6 @@ Builder support is opt-in per operation, and currently covers the families where
 Builders also carry their own rigid frame and an internal active selection, so a topology result flows to the
 next operation in the chain without an extra Selector wire.
 
-`[ADD SCREENSHOT/GIF HERE - Compound Dynamic Mesh builder recipe being instantiated from PCG points]`
-
 ### World space and local space
 
 PCG authors points, splines and bounds in world space; Dynamic Mesh geometry in this module is target-actor
@@ -264,8 +260,6 @@ Also included: brush actors and components (`DynMeshBrushActor`, `StaticMeshBrus
 geometry for Dynamic Mesh workflows, and a reusable closest-point **surface correspondence** utility for
 transferring per-corner attributes between two representations of the same surface.
 
-`[ADD SCREENSHOT/GIF HERE - A complete Dynamic Mesh graph and its resulting geometry, showing selectors and topology operations chained together]`
-
 ---
 
 ## Procedural Vertex Painting
@@ -274,7 +268,7 @@ Vertex colors are cheap procedural data embedded directly in a mesh: material ma
 blending, per-instance colour variation, surface effects, environment blending, and reusable mesh variation all
 fall out of having the right values in the right channels.
 
-PCGUtilsPainter is an authoring system for those masks, not a node that sets vertex colors. The point is to
+PCGKitchenPainter is an authoring system for those masks, not a node that sets vertex colors. The point is to
 make complex vertex data practical to produce procedurally, instead of hand-painting every asset.
 
 ### How a Painter graph is built
@@ -331,15 +325,11 @@ Current limitations, stated plainly:
 dissolve the base of an asset into the terrain — no per-asset painting, and the same graph works on every mesh
 it is pointed at.
 
-`[ADD SCREENSHOT/GIF HERE - Axis Gradient Painter creating a ground-blending vertex mask]`
-
 **Reusable mesh variation.** Because brushes come from PCG points, spatial regions can author parts of a mask
 procedurally. Placing PCG Markers over a bird mesh and feeding them to a Bounds Brush Painter writes a palette
 coordinate into the red channel; the material reads `VertexColor.R` as a gradient lookup. The same underlying
 mesh then produces dramatically different species — a scarlet macaw and a very different bird are the same
 asset with different marker placement.
-
-`[ADD SCREENSHOT/GIF HERE - Bounds Painter and PCG Markers turning one bird mesh into multiple species/color variants]`
 
 **Composite masks.** Painters combine like any other expression — an axis gradient multiplied by a brush field,
 written to alpha as a wind mask, while a separate brush field writes red as a blend mask, all in one traversal.
@@ -348,7 +338,7 @@ written to alpha as a wind mask, while a separate brush field writes red as a bl
 
 ## PCG Authoring Utilities
 
-The original layer of PCGUtils: components and actors that make reusable PCG tools cleaner to author, and
+The original layer of the plugin: components and actors that make reusable PCG tools cleaner to author, and
 native nodes that pull their authored data into a graph.
 
 ### PCGActorBase
@@ -480,12 +470,12 @@ nodes pick it up.
 
 ## Procedural Asset Authoring
 
-PCGUtils is useful for runtime generation, but a lot of it exists to support the *editor* case: using PCG to
+PCGKitchen is useful for runtime generation, but a lot of it exists to support the *editor* case: using PCG to
 process authored geometry and commit an optimized result as a real asset.
 
 The recurring friction there is bookkeeping. A graph that produces assets needs to decide a name and a path
 every time it runs, and doing that by hand — or through a save dialog on every execution — makes the workflow
-unusable. PCGUtils is built so the graph can determine asset name, save path and actor-specific identity on its
+unusable. PCGKitchen is built so the graph can determine asset name, save path and actor-specific identity on its
 own.
 
 ### Save parameters and bake identity
@@ -531,9 +521,7 @@ derived save names stay unique.
 4. A persistent Static Mesh asset is written to an automatically determined path and name.
 5. The authored source geometry stays editor-only while the baked result is what ships.
 
-`[ADD SCREENSHOT/GIF HERE - Editor-authored cliff rocks processed by PCG and baked into a single optimized Static Mesh asset]`
-
-Note on scope: the asset *creation* step uses Unreal's own PCG asset-saving nodes. What PCGUtils contributes is
+Note on scope: the asset *creation* step uses Unreal's own PCG asset-saving nodes. What PCGKitchen contributes is
 the identity around them — name, path, group, actor association — plus the LOD commit step below.
 
 ### Committing LODs
@@ -567,7 +555,7 @@ save dialog, which is what makes it usable inside a graph that runs repeatedly.
 
 ## Voxels
 
-`PCGUtilsVoxel` works on voxel sets that are ordinary point data: one point per occupied cell, with the cell size in
+`PCGKitchenVoxel` works on voxel sets that are ordinary point data: one point per occupied cell, with the cell size in
 `@Data.VoxelSize` and an optional grid placement in `@Data.VoxelGridTransform`. There is no voxel data type, so every
 point node still works on them and the engine's Volume Sampler output goes straight in (add `@Data.VoxelSize`). A point
 with a `VoxelSpan` attribute covers a box of cells (a chunk); every node reads a chunked set exactly as its expanded
@@ -597,12 +585,12 @@ The contract and every node's rules are in `Docs/PCGUtilsVoxel.md`.
 
 ## Experimental — Procedural Fracture
 
-> **`PCGUtilsFracture` is experimental.** The pipeline works end to end and is covered by round-trip tests, but
+> **`PCGKitchenFracture` is experimental.** The pipeline works end to end and is covered by round-trip tests, but
 > the node set is deliberately small and the module should be treated as a prototype.
 
 Unreal's Chaos Fracture / Geometry Collection stack does robust solid decomposition that is genuinely hard to
 reproduce with Dynamic Mesh boolean and topology work, and PCG is already good at producing the spatial inputs
-that drive it. `PCGUtilsFracture` joins the two — as a **transient procedural modelling backend**, not as a
+that drive it. `PCGKitchenFracture` joins the two — as a **transient procedural modelling backend**, not as a
 runtime destruction feature. Nothing it creates becomes an asset, actor, component or package.
 
 ```
@@ -636,8 +624,6 @@ internal-face UVs are unscaled; and fracture cannot be time-sliced. `GC | Save A
 through PCG's standard asset-export path and exposes the Geometry Collection render, Nanite, collision, mass,
 clustering and damage settings needed to produce a configured asset.
 
-`[ADD SCREENSHOT/GIF HERE - Procedurally generated column fractured through a compact PCG graph]`
-
 ---
 
 ## Also in the plugin
@@ -645,7 +631,7 @@ clustering and damage settings needed to produce a configured asset.
 Chaos Cache, Material Cache and Simulation development modules are preserved on `5.8-Experimental`; they are
 not part of the main release plugin. Textures and Texture Shaders remain included.
 
-**PCGUtilsDataCache** — described under *Procedural Asset Authoring* above.
+**PCGKitchenDataCache** — described under *Procedural Asset Authoring* above.
 
 ---
 
@@ -654,25 +640,26 @@ not part of the main release plugin. Textures and Texture Shaders remain include
 1. Clone or download this repository into your project's `Plugins` directory:
 
    ```
-   YourProject/Plugins/PCGUtils
+   YourProject/Plugins/PCGKitchen
    ```
 
-2. Ensure the required engine plugins are enabled (see below). PCGUtils enables them through its descriptor,
+2. Ensure the required engine plugins are enabled (see below). PCGKitchen enables them through its descriptor,
    so this normally happens automatically.
 3. For a source checkout, compile the plugin in a C++ host or package it with Unreal Automation Tool. For a
-   matching precompiled distribution, copy the installed plugin into Plugins/PCGUtils; Blueprint-only projects
+   matching precompiled distribution, copy the installed plugin into Plugins/PCGKitchen; Blueprint-only projects
    can open it without converting the project to C++ or compiling the plugin.
-4. Restart the editor. DynMesh and GC nodes appear under `PCGUtils | DynMesh` and `PCGUtils | GC`, split into
-   functional subcategories such as Selection, Topology, Deform, Attributes, Creation, Fracture, Edit, and
-   Conversion.
+4. Restart the editor. In a PCG graph, search the palette by prefix: `DynMesh |`, `Builder |`, `Select |`,
+   `Selector |`, `Painter |`, `Voxel |`, `GC |`, `Path |` and `Param |`. Mesh nodes are in PCG's Dynamic Mesh category.
 
 ---
 
 ## Requirements and dependencies
 
 - **Unreal Engine 5.8** (`"EngineVersion": "5.8.0"`).
-- Engine plugins, all enabled by the PCGUtils descriptor: `PCG`, `GeometryScripting`,
-  `PCGGeometryScriptInterop`, `Fracture`, `PlanarCut`.
+- Engine plugins, all enabled by the PCGKitchen descriptor: `PCG`, `GeometryScripting`,
+  `PCGGeometryScriptInterop`, `GeometryCollectionPlugin`, `Fracture`, `PlanarCut`, `Niagara`. Epic marks
+  `PCGGeometryScriptInterop`, `GeometryCollectionPlugin`, `Fracture` and `PlanarCut` as beta.
+- Windows (Win64) only. Other platforms have not been built.
 - Dynamic Mesh functionality additionally uses Unreal's Geometry Framework, Geometry Core and Modeling modules
   through the module dependencies declared in `Source/`.
 
@@ -683,33 +670,33 @@ them) in two runtime modules of their own, so a project that only wants the PCG 
 
 | Module | Contents |
 |---|---|
-| `PCGUtilsModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers, and the nodes Modifier \| Array, Modifier \| Mirror and Modifier \| Stack. Depends on `PCGUtilsDynMesh` (and so on `PCGUtils` and `PCGUtilsCore`): a modifier can target a DynMesh, and the Modifier nodes are DynMesh process nodes that also take points and splines. Removing this module removes those three nodes. |
-| `PCGUtilsComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UPCGPathProviderComponent` and its subclasses `UShapePathComponent` (with its shape generators) and `UImagePathComponent`; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGUtilsCore`, `PCGUtils` (for the provider interfaces and shared data the components implement), `PCGUtilsDynMesh` (brush cache), `PCGUtilsModifiers` and `PCGUtilsTextures` (Image Path tracing). |
+| `PCGKitchenModifiers` | `UPCGUtilsComponentModifier`, `FPCGUtilsModifierStack`, `IPCGUtilsModifierStackOwner`, the Array and Mirror modifiers, and the nodes Modifier \| Array, Modifier \| Mirror and Modifier \| Stack. Depends on `PCGKitchenDynMesh` (and so on `PCGKitchen` and `PCGKitchenCore`): a modifier can target a DynMesh, and the Modifier nodes are DynMesh process nodes that also take points and splines. Removing this module removes those three nodes. |
+| `PCGKitchenComponents` | `APCGActorBase`; `UPCGSplineComponent`, `UPCGShapeSplineComponent`, `UPCGChildSplineComponent`, `UPCGMarkerComponent`, `UPCGVolumeComponent`, `UPCGPathProviderComponent` and its subclasses `UShapePathComponent` (with its shape generators) and `UImagePathComponent`; `UStaticMeshBrushComponent`, `UStaticMeshBrushCombinerComponent`, `AStaticMeshBrushActor`, `ADynMeshBrushActor`, `IDynMeshBrush`; `UPCGUtilsComponentHelpers`; the nodes Get PCG Path Data, Get PCG Point Data, Get Marker Data, Get PCG Volume Data, Get PCG Spline Data, Get Shape Path Data and Get Static Mesh Brush Data. Depends on `PCGKitchenCore`, `PCGKitchen` (for the provider interfaces and shared data the components implement), `PCGKitchenDynMesh` (brush cache), `PCGKitchenModifiers` and `PCGKitchenTextures` (Image Path tracing). |
 
-The dependency only runs one way: `PCGUtilsModifiers` builds on `PCGUtilsDynMesh`, never the reverse. `PCGUtils`, `PCGUtilsCore`, `PCGUtilsDynMesh`, `PCGUtilsPainter`,
-`PCGUtilsSelectors`, `PCGUtilsVoxel`, `PCGUtilsFracture`, `PCGUtilsTextures`, `PCGUtilsTexturesShaders`,
-`PCGUtilsDataCache` and `PCGUtilsNiagara` never depend on the authoring modules. Edit-triggered regeneration in
-`PCGUtils` reaches `APCGActorBase` through hooks `PCGUtilsComponents` registers at startup
-(`FPCGUtilsAutoRegen::SetManagedActorHooks`). In `PCGUtilsEditor`, everything that names an authoring type lives
-in `Source/PCGUtilsEditor/Private/ComponentsEditor/`, reached through `FPCGUtilsComponentsEditor::Register()` and
+The dependency only runs one way: `PCGKitchenModifiers` builds on `PCGKitchenDynMesh`, never the reverse. `PCGKitchen`, `PCGKitchenCore`, `PCGKitchenDynMesh`, `PCGKitchenPainter`,
+`PCGKitchenSelectors`, `PCGKitchenVoxel`, `PCGKitchenFracture`, `PCGKitchenTextures`, `PCGKitchenTexturesShaders`,
+`PCGKitchenDataCache` and `PCGKitchenNiagara` never depend on the authoring modules. Edit-triggered regeneration in
+`PCGKitchen` reaches `APCGActorBase` through hooks `PCGKitchenComponents` registers at startup
+(`FPCGUtilsAutoRegen::SetManagedActorHooks`). In `PCGKitchenEditor`, everything that names an authoring type lives
+in `Source/PCGKitchenEditor/Private/ComponentsEditor/`, reached through `FPCGUtilsComponentsEditor::Register()` and
 `::Unregister()`. The automation test `PCGUtils.Modules.AuthoringBoundary` fails if either rule is broken, and
 `PCGUtils.Modules.AuthoringRedirects` checks the Core Redirects from the types' old modules
-(`Config/DefaultPCGUtils.ini`).
+(`Config/DefaultPCGKitchen.ini`).
 
 To remove the authoring modules:
 
-1. Delete `Source/PCGUtilsEditor/Private/ComponentsEditor/`.
-2. In `Source/PCGUtilsEditor/Private/PCGUtilsEditor.cpp`, delete `#include "ComponentsEditor/PCGUtilsComponentsEditor.h"`,
+1. Delete `Source/PCGKitchenEditor/Private/ComponentsEditor/`.
+2. In `Source/PCGKitchenEditor/Private/PCGUtilsEditor.cpp`, delete `#include "ComponentsEditor/PCGUtilsComponentsEditor.h"`,
    the `FPCGUtilsComponentsEditor::Register();` line in `StartupModule` and the
    `FPCGUtilsComponentsEditor::Unregister();` line in `ShutdownModule`.
-3. In `Source/PCGUtilsEditor/PCGUtilsEditor.Build.cs`, delete the two lines that add `PCGUtilsComponents` and
-   `PCGUtilsModifiers`.
-4. In `PCGUtils.uplugin`, delete the `PCGUtilsComponents` and `PCGUtilsModifiers` module entries.
-5. Delete `Source/PCGUtilsComponents/` and `Source/PCGUtilsModifiers/`.
-6. The redirect lines in `Config/DefaultPCGUtils.ini` can stay; a redirect to a missing type is ignored.
+3. In `Source/PCGKitchenEditor/PCGKitchenEditor.Build.cs`, delete the two lines that add `PCGKitchenComponents` and
+   `PCGKitchenModifiers`.
+4. In `PCGKitchen.uplugin`, delete the `PCGKitchenComponents` and `PCGKitchenModifiers` module entries.
+5. Delete `Source/PCGKitchenComponents/` and `Source/PCGKitchenModifiers/`.
+6. The redirect lines in `Config/DefaultPCGKitchen.ini` can stay; a redirect to a missing type is ignored.
 7. Only if you also build the separate `PCGUtilsTests` plugin (see Examples and documentation): remove its
-   `PCGUtilsComponentsTests` module, and delete
-   `Source/PCGUtilsEditorTests/Private/Tests/PCGUtilsAuthoringBoundaryTests.cpp` from it.
+   `PCGKitchenComponentsTests` module, and delete
+   `Source/PCGKitchenEditorTests/Private/Tests/PCGUtilsAuthoringBoundaryTests.cpp` from it.
 
 Anything saved that uses these types loads without them: levels lose the actors and components, Blueprints that
 derive from them stop compiling, and PCG graphs, subgraphs and templates that contain one of the Get nodes above
@@ -718,18 +705,17 @@ components (checked by searching their package name tables), so the bundled grap
 own content has to be checked separately. Other code that uses these types (a project module deriving from
 `APCGActorBase`, for example) must drop them or keep the modules.
 
-**PCGExtendedToolkit is not required.** PCGUtils does not link against it in any module. Some bundled example
-graphs under `Content/` do use [PCG Extended Toolkit](https://github.com/PCGEx/PCGExtendedToolkit), and the
-point and cluster workflows described above are designed to interoperate with it, but the plugin builds and
-runs without it.
+**PCGExtendedToolkit is not required.** No module links against
+[PCG Extended Toolkit](https://github.com/PCGEx/PCGExtendedToolkit) and no bundled asset uses it. The point and
+cluster workflows described above are designed to work with it when you have it.
 
 ---
 
 ## Examples and documentation
 
-Sample levels and graphs ship under `Content/Samples/` — mesh baking, a multi-mesh sampler, PCG markers, and
-path utilities — alongside reusable templates and subgraphs in `Content/PCG/`. These are binary Unreal assets;
-open them in the editor rather than reading them here.
+The plugin ships reusable subgraphs and graph templates in `Content/PCG/` (bake hooks, path and marker override
+graphs, a DynMesh debug view), and debug materials and voxel meshes in `Content/Assets/`. Sample levels are in the
+separate example project.
 
 `FPCGUtilsNoiseFactorySettings`, made to be used as a graph parameter, describes one noise with every
 setting in a single struct. The plugin only stores the values. The example project's `MakeNoise` and `MakeNoises` graphs
@@ -765,14 +751,14 @@ overview of what the plugin is and how its pieces fit together.
 ### Tests
 
 The plugin ships without its test suite. The unit and integration tests live in a separate plugin,
-[PCGUtilsTests](https://github.com/mharris382/PCGUtilsTests), with one test module per PCGUtils module
-(`PCGUtilsDynMeshTests` for `PCGUtilsDynMesh`, and so on). Put it beside PCGUtils in a project's `Plugins`
+[PCGUtilsTests](https://github.com/mharris382/PCGUtilsTests), with one test module per PCGKitchen module
+(`PCGKitchenDynMeshTests` for `PCGKitchenDynMesh`, and so on). Put it beside PCGKitchen in a project's `Plugins`
 folder to build and run them. Where a doc in `Docs/` names a file under `Private/Tests/`, that file is now
 in the matching test module of that plugin.
 
 ## License, acknowledgements and support
 
-PCGUtils is released under the **MIT License** — see [LICENSE.md](LICENSE.md).
+PCGKitchen is released under the **MIT License** — see [LICENSE.md](LICENSE.md).
 
 The Selector, Builder and Painter families follow the factory architecture pioneered by
 [PCGExtendedToolkit](https://github.com/PCGEx/PCGExtendedToolkit) (Timothé Lapetite and contributors, MIT), and
