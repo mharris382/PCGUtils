@@ -11,6 +11,15 @@ namespace PCGUtilsDynMeshBevelClamp
 	class PCGKITCHENDYNMESH_API FBevel final : public UE::Geometry::FMeshBevel
 	{
 	public:
+		/**
+		 * The engine's setup, then one correction. Where a run of beveled edges ends inside the PolyGroups it runs along
+		 * (no other group around that vertex), UE 5.8 never sets the PolyGroup of the face that closes the strip, so it
+		 * was whatever the memory held and changed from run to run. Here that face gets a new PolyGroup. Hides the base
+		 * function, which is not virtual: call it on an FBevel.
+		 */
+		void InitializeFromTriangleEdges(const UE::Geometry::FDynamicMesh3& Mesh, TConstArrayView<int32> TriangleEdges,
+			TFunctionRef<bool(int32)> IsCornerVertex);
+
 		void RefreshAttributes(UE::Geometry::FDynamicMesh3& Mesh) { ComputeNormals(Mesh); ComputeUVs(Mesh); }
 		/**
 		 * After Apply: the new faces of the polygons that fill each vertex where three or more beveled edges meet (junction

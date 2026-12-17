@@ -5,6 +5,25 @@
 
 namespace PCGUtilsDynMeshBevelClamp
 {
+	void FBevel::InitializeFromTriangleEdges(const UE::Geometry::FDynamicMesh3& Mesh, TConstArrayView<int32> TriangleEdges,
+		TFunctionRef<bool(int32)> IsCornerVertex)
+	{
+		FMeshBevel::InitializeFromTriangleEdges(Mesh, TriangleEdges, IsCornerVertex);
+		for (FBevelVertex& Vertex : Vertices)
+		{
+			if (Vertex.VertexType != EBevelVertexType::TerminatorVertex || Vertex.IncomingBevelMeshEdges.Num() != 1) { continue; }
+			// The same test as FMeshBevel::BuildTerminatorVertex, which sets NewGroupID only when it finds another group.
+			const UE::Geometry::FIndex2i EdgeTriangles = Mesh.GetEdgeT(Vertex.IncomingBevelMeshEdges[0]);
+			const UE::Geometry::FIndex2i EdgeGroups(Mesh.GetTriangleGroup(EdgeTriangles.A), Mesh.GetTriangleGroup(EdgeTriangles.B));
+			const bool bHasOtherGroup = Vertex.SortedTriangles.ContainsByPredicate([&Mesh, &EdgeGroups](int32 TriangleID)
+			{
+				return !EdgeGroups.Contains(Mesh.GetTriangleGroup(TriangleID));
+			});
+			// Negative: the engine allocates a new group when it appends the face.
+			if (!bHasOtherGroup) { Vertex.NewGroupID = -1; }
+		}
+	}
+
 	void FBevel::GetCornerTriangles(const UE::Geometry::FDynamicMesh3& Mesh, TArray<int32>& OutTriangles) const
 	{
 		OutTriangles.Reset();
