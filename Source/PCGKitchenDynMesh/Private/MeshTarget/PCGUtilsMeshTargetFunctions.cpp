@@ -640,6 +640,32 @@ FPCGUtilsMeshTargetHandle FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
 		Invocation.MeshData, Invocation.SelectionData, Preparation, Invocation.Context);
 }
 
+UDynamicMesh* FPCGUtilsMeshTargetFunctions::ResolveInPlaceTarget(
+	const FPCGUtilsDynMeshProcessInvocation& Invocation, TOptional<TSet<int32>>& OutSelectedTriangles)
+{
+	OutSelectedTriangles.Reset();
+	UDynamicMesh* Mesh = Invocation.MeshData ? Invocation.MeshData->GetMutableDynamicMesh() : nullptr;
+	if (!Mesh)
+	{
+		PCGLog::LogWarningOnGraph(LOCTEXT("InvalidInPlaceMesh", "Mesh Target: skipped an invalid Dynamic Mesh input."), Invocation.Context);
+		return nullptr;
+	}
+	if (Mesh->GetTriangleCount() == 0)
+	{
+		PCGLog::LogWarningOnGraph(LOCTEXT("EmptyInPlaceMesh", "Mesh Target: skipped an empty Dynamic Mesh input."), Invocation.Context);
+		return nullptr;
+	}
+	if (Invocation.SelectionData)
+	{
+		FGeometryScriptMeshSelection Selection;
+		Selection.SetSelection(Invocation.SelectionData->GetSelection());
+		TArray<int32> Triangles;
+		Selection.ConvertToMeshIndexArray(Mesh->GetMeshRef(), Triangles, EGeometryScriptIndexType::Triangle);
+		OutSelectedTriangles.Emplace(Triangles);
+	}
+	return Mesh;
+}
+
 bool FPCGUtilsMeshTargetFunctions::RestoreRegion(FPCGUtilsMeshTargetHandle& Handle)
 {
 	if (!Handle.IsValid())

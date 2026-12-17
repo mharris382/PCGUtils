@@ -65,6 +65,21 @@ bool FPCGUtilsDynMeshSimplifyOperation::Execute(
 	FPCGUtilsDynMeshProcessOutcome& OutOutcome) const
 {
 	OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
+	if (PCGUtilsDynMeshSimplify::SupportsSelectedTriangles(Mode))
+	{
+		TOptional<TSet<int32>> SelectedTriangles;
+		UDynamicMesh* Target = FPCGUtilsMeshTargetFunctions::ResolveInPlaceTarget(Invocation, SelectedTriangles);
+		if (!Target)
+		{
+			return false;
+		}
+		if (!SelectedTriangles || !SelectedTriangles->IsEmpty())
+		{
+			PCGUtilsDynMeshSimplify::ApplySimplify(Target, ToParameters(), /*bSuppressAutoCompact=*/false, SelectedTriangles.GetPtrOrNull());
+		}
+		return true;
+	}
+
 	FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
 		Invocation, EPCGUtilsMeshTargetPreparation::Region);
 	if (!Handle.IsValid())

@@ -345,11 +345,9 @@ selection when **Output Selection Data** is on. So the next node's Selector pick
 the previous node's result faces you wire its **Result** pin into the next node's Selector, as in step 3. A topology
 node that requires a selection (Extrude, Inset) and gets neither skips the seed with the usual warning, in both
 modes. `PCGUtils.DynMesh.BuilderParity.*` runs every Builder-capable node both ways, singly and after each node
-that reports result faces (`Tests/PCGUtilsDynMeshBuilderParity.h` is the reusable harness). Two documented
-exceptions: `Builder Local` space (Mirror, Array) is the Builder's own frame on a Builder but falls back to DynMesh
-Local on concrete data, which has no Builder frame, so use DynMesh Local or Actor Local where both must agree; and
-Decimate breaks cost ties by element order, so on a highly symmetric shape it can collapse different edges in the two
-modes (same counts). Copy Builders in Per Seed mode emits an empty mesh for a seed whose chain failed, where the
+that reports result faces (`Tests/PCGUtilsDynMeshBuilderParity.h` is the reusable harness). One documented
+exception: `Builder Local` space (Mirror, Array) is the Builder's own frame on a Builder but falls back to DynMesh
+Local on concrete data, which has no Builder frame, so use DynMesh Local or Actor Local where both must agree. Copy Builders in Per Seed mode emits an empty mesh for a seed whose chain failed, where the
 realised node emits nothing.
 
 Before the fix the chain handed on the result faces (and a node's Selector-restricted selection) whatever Output
@@ -1509,8 +1507,8 @@ and Selector, with Builder support:
 
 - **Collapse** reduces to a fraction (`Ratio`) of the triangles with Geometry Script's quadric simplifier. The
   optional `WeightMapName` names a vertex weight map that steers where detail is kept, like Blender's vertex group,
-  scaled by `WeightFactor` (negative inverts it). A missing map is an error naming the map. Selections run on an
-  extracted region that is welded back. Blender's Symmetry and Triangulate options are not implemented.
+  scaled by `WeightFactor` (negative inverts it). A missing map is an error naming the map. A selection
+  is decimated in place (see below). Blender's Symmetry and Triangulate options are not implemented.
 - **Un-Subdivide** reverses grid subdivision: each pass merges every 2x2 block of quads into one quad. It pairs
   triangles into quads, labels each vertex as an original vertex, an edge midpoint or a face center, and removes
   the face centers and edge midpoints. Labels are vertex classes, not grid directions, because the two grid
@@ -1531,6 +1529,19 @@ On the test meshes, Planar at 5 degrees gives the same triangle count and smalle
 Simplify Planar (box 432 to 12, grid 288 to 2, capped cylinder 384 to 92). The differences are the extras: delimits,
 selections, `bAllBoundaries`, and an angle limit that also merges curved surfaces at large angles. Coverage:
 `PCGUtils.DynMesh.Decimate`.
+
+**Simplifying a selection (2026-12-17).** Decimate's Collapse mode and Simplify's Planar, Triangle Count, Vertex Count,
+Tolerance and Edge Length modes run the engine simplifier through `PCGUtilsDynMeshSimplify::ApplySimplify`, on the
+whole mesh with every vertex of an unselected triangle pinned. Unselected triangles keep their positions and
+attributes, and a closed mesh stays closed. Before this, the selection was cut out, simplified and welded back; the
+simplifier moved the cut-out border, so the weld left holes. With a selection, a target count means the selected
+triangles (or the vertices they use). **Known gap:** Simplify's Polygroup Topology and Cluster Edge Length modes still
+cut out and weld, and still leave holes when given a selection of a larger surface.
+
+Do not call Geometry Script's `ApplySimplifyToTriangleCount`, `...VertexCount`, `...Tolerance` or `...EdgeLength`
+directly. In UE 5.8 they never set `TMeshSimplification`'s `MeshBoundaryConstraint`, `GroupBoundaryConstraint` and
+`MaterialBoundaryConstraint`, which have no default value and are read after every collapse, so the same input could
+give a different mesh on each run. `ApplySimplify` sets them. Coverage: `PCGUtils.DynMesh.Decimate.SelectionBorder`.
 
 **Dark triangles after Simplify** usually come from earlier in the chain. In the tidepool Builder
 (`Builder_Box_Tidepool`: Box with 2/2/6 steps, then Bevel 21, Taubin Smooth, Simplify Planar), the Bevel is wider

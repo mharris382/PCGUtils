@@ -79,6 +79,15 @@ public:
 		const FPCGUtilsDynMeshProcessInvocation& Invocation, EPCGUtilsMeshTargetPreparation Preparation);
 
 	/**
+	 * For operations that limit themselves to a set of triangles and so need no extraction or weld: returns the
+	 * invocation's own mesh, ready to edit. OutSelectedTriangles is set when there is a selection (empty if it
+	 * resolved to nothing, which callers treat as "leave the mesh alone") and unset for a whole mesh.
+	 * Returns null, with a logged warning, for a missing or empty mesh.
+	 */
+	static UDynamicMesh* ResolveInPlaceTarget(
+		const FPCGUtilsDynMeshProcessInvocation& Invocation, TOptional<TSet<int32>>& OutSelectedTriangles);
+
+	/**
 	 * Finalizes a handle created with EPCGUtilsMeshTargetPreparation::Region: for a Selection source,
 	 * reinserts/welds the (possibly retopologized) target mesh back into the untouched remainder of the source
 	 * via the FMeshRegionOperator captured at CreateTarget() time. For a FullMesh source, or an empty-selection

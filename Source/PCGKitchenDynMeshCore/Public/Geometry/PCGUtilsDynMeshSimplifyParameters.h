@@ -78,9 +78,21 @@ namespace PCGUtilsDynMeshSimplify
 	/**
 	 * Runs the simplification on Mesh. bSuppressAutoCompact turns off each mode's own compaction, for callers that
 	 * still need the pre-simplify element IDs (region restoration) and compact afterwards themselves.
+	 *
+	 * Planar, Triangle Count, Vertex Count, Tolerance and Edge Length run the engine's simplifier from here rather
+	 * than through Geometry Script, for two reasons. Geometry Script leaves the simplifier's Mesh/Group/Material
+	 * BoundaryConstraint members uninitialised and the simplifier reads them after each collapse, so the same input
+	 * could give a different mesh on each run. And it cannot hold a selection's border still.
+	 *
+	 * SelectedTriangles (only for modes where SupportsSelectedTriangles is true) limits the change to those triangles,
+	 * in place: every vertex of an unselected triangle is pinned, so nothing outside the selection changes and no
+	 * hole can open along its border. Target counts then count the selected triangles, or their vertices.
 	 */
 	PCGKITCHENDYNMESHCORE_API void ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
-		bool bSuppressAutoCompact = false);
+		bool bSuppressAutoCompact = false, const TSet<int32>* SelectedTriangles = nullptr);
+
+	/** False for Polygroup Topology and Cluster Edge Length, which only run on a whole mesh. */
+	PCGKITCHENDYNMESHCORE_API bool SupportsSelectedTriangles(EPCGDynMeshSimplifyMode Mode);
 
 	PCGKITCHENDYNMESHCORE_API FText ModeText(EPCGDynMeshSimplifyMode Mode);
 }

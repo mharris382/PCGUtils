@@ -6,6 +6,7 @@
 
 #include "Data/PCGDynamicMeshData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Geometry/PCGUtilsDynMeshSimplifyParameters.h"
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataDomain.h"
@@ -387,14 +388,19 @@ bool FPCGDynMeshGenerateLODsElement::ExecuteInternal(FPCGContext* Context) const
 			return;
 		}
 		UDynamicMesh* Mesh = Job.OutputData->GetMutableDynamicMesh();
+		FPCGDynMeshSimplifyParameters Parameters;
+		Parameters.SimplifyOptions = Options;
 		if (Job.Target.Kind == FLODTarget::EKind::TriangleCount)
 		{
-			UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToTriangleCount(Mesh, Job.Target.TriangleCount, Options);
+			Parameters.Mode = EPCGDynMeshSimplifyMode::TriangleCount;
+			Parameters.TargetTriangleCount = Job.Target.TriangleCount;
 		}
 		else
 		{
-			UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToTolerance(Mesh, static_cast<float>(Job.Target.Tolerance), Options);
+			Parameters.Mode = EPCGDynMeshSimplifyMode::Tolerance;
+			Parameters.GeometricTolerance = static_cast<float>(Job.Target.Tolerance);
 		}
+		PCGUtilsDynMeshSimplify::ApplySimplify(Mesh, Parameters);
 	});
 
 	for (const FInputOutputs& Outputs : PerInput)

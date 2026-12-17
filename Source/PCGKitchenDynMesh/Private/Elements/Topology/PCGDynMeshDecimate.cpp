@@ -7,6 +7,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Geometry/PCGUtilsDynMeshDecimate.h"
+#include "Geometry/PCGUtilsDynMeshSimplifyParameters.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -210,48 +211,38 @@ bool FPCGUtilsDynMeshDecimateOperation::ExecuteResolved(const FPCGUtilsDynMeshPr
 			return false;
 		}
 
-		// Geometry Script's simplifier is whole-mesh only: work on the selected region and weld it back.
-		FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
-			Invocation, EPCGUtilsMeshTargetPreparation::Region);
-		if (!Handle.IsValid())
+		TOptional<TSet<int32>> SelectedTriangles;
+		UDynamicMesh* Target = FPCGUtilsMeshTargetFunctions::ResolveInPlaceTarget(Invocation, SelectedTriangles);
+		if (!Target)
 		{
 			return false;
 		}
-		const bool bSelectionRegion = Handle.IsSelection() && !Handle.IsEmptySelectionNoOp();
-		if (!Handle.IsEmptySelectionNoOp() && R.Ratio < 1.0f)
+		const int32 TriangleCount = SelectedTriangles ? SelectedTriangles->Num() : Target->GetTriangleCount();
+		if (TriangleCount == 0 || R.Ratio >= 1.0f)
 		{
-			UDynamicMesh* Target = Handle.GetTargetMesh();
-			const int32 TriangleCount = Target->GetTriangleCount();
-			FGeometryScriptSimplifyMeshOptions Options = CollapseOptions;
-			if (R.bUseWeightMap)
+			return true;
+		}
+
+		FPCGDynMeshSimplifyParameters Parameters;
+		Parameters.Mode = EPCGDynMeshSimplifyMode::TriangleCount;
+		Parameters.TargetTriangleCount = FMath::Max(1, FMath::RoundToInt32(R.Ratio * TriangleCount));
+		Parameters.SimplifyOptions = CollapseOptions;
+		if (R.bUseWeightMap)
+		{
+			const int32 Layer = PCGUtilsDynMeshDecimateNode::FindWeightLayer(Target->GetMeshRef(), R.WeightMapName);
+			if (Layer == INDEX_NONE)
 			{
-				const int32 Layer = PCGUtilsDynMeshDecimateNode::FindWeightLayer(Target->GetMeshRef(), R.WeightMapName);
-				if (Layer == INDEX_NONE)
-				{
-					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MissingWeightMap",
-						"DynMesh | Decimate: Weight Map Name is '{0}', but the mesh has no vertex weight map with that name."),
-						FText::FromName(R.WeightMapName)), Invocation.Context);
-					return false;
-				}
-				Options.QuadricErrorWeightMap.Handle.WeightMapAttributeLayerIndex = Layer;
-				Options.QuadricErrorWeightMap.RelativeDensity = R.WeightFactor;
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MissingWeightMap",
+					"DynMesh | Decimate: Weight Map Name is '{0}', but the mesh has no vertex weight map with that name."),
+					FText::FromName(R.WeightMapName)), Invocation.Context);
+				return false;
 			}
-			// Region restoration needs the pre-collapse boundary IDs, so compact only after the weld.
-			if (bSelectionRegion)
-			{
-				Options.bAutoCompact = false;
-			}
-			const int32 Target_Count = FMath::Max(1, FMath::RoundToInt32(R.Ratio * TriangleCount));
-			UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToTriangleCount(Target, Target_Count, Options);
+			Parameters.SimplifyOptions.QuadricErrorWeightMap.Handle.WeightMapAttributeLayerIndex = Layer;
+			Parameters.SimplifyOptions.QuadricErrorWeightMap.RelativeDensity = R.WeightFactor;
 		}
-		if (!FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle))
-		{
-			return false;
-		}
-		if (bSelectionRegion && CollapseOptions.bAutoCompact)
-		{
-			Handle.GetTargetMesh()->EditMesh([](UE::Geometry::FDynamicMesh3& Mesh) { Mesh.CompactInPlace(); });
-		}
+		// In place, with the vertices of unselected triangles pinned. Simplifying a cut-out copy of the selection and
+		// welding it back opened holes: the simplifier moved the copy's border off the rest of the mesh.
+		PCGUtilsDynMeshSimplify::ApplySimplify(Target, Parameters, /*bSuppressAutoCompact=*/false, SelectedTriangles.GetPtrOrNull());
 		return true;
 	}
 
