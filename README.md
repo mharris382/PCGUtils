@@ -731,6 +731,10 @@ Sample levels and graphs ship under `Content/Samples/` — mesh baking, a multi-
 path utilities — alongside reusable templates and subgraphs in `Content/PCG/`. These are binary Unreal assets;
 open them in the editor rather than reading them here.
 
+`FPCGUtilsNoiseFactorySettings`, made to be used as a graph parameter, describes one noise with every
+setting in a single struct. The plugin only stores the values. The example project's `MakeNoise` and `MakeNoises` graphs
+(`Content/PCG/PCGExInterops`) turn them into PCGEx noises, so they need PCGEx; the plugin does not.
+
 Deeper written documentation lives in `Docs/`:
 
 | Document | Covers |
