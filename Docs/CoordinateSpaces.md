@@ -64,9 +64,7 @@ These are actual source findings requiring focused validation; this work does no
 | Saved examples and retained debug graph | Replace native endpoints with PCGUtils endpoints where full actor-local data is used. Verify a moved, rotated, nonuniformly scaled and mirrored actor in the actual museum, then capture screenshots. |
 | Provenance | Native UPCGDynamicMeshData records TargetActor but has no local/world/custom-frame flag. This patch keeps explicit settings; it does not infer the frame of arbitrary native mesh data. |
 
-Validation records are in B:/_PCGUtilsRelease/20261121/CoordinateSpaces*.log and the task's
-PCGUtilsCoordinateSpaces folder. Editor automation, packaged runtime compilation and live visual checks are
-separate evidence; the final verification record identifies which completed.
+
 
 ## Verified result
 
