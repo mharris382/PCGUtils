@@ -238,4 +238,36 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 
 		return true;
 	}
+
+	void RemovePolygroupLayer(UE::Geometry::FDynamicMesh3& InOutMesh, FName InLayerName)
+	{
+		if (!InOutMesh.HasAttributes())
+		{
+			return;
+		}
+
+		UE::Geometry::FDynamicMeshAttributeSet* Attributes = InOutMesh.Attributes();
+		for (int32 Index = Attributes->NumPolygroupLayers() - 1; Index >= 0; --Index)
+		{
+			if (Attributes->GetPolygroupLayer(Index)->GetName() == InLayerName)
+			{
+				// SetNumPolygroupLayers only truncates, so a layer that is not last is swapped to the end
+				// first. Order carries no meaning - every consumer resolves layers by name.
+				const int32 LastIndex = Attributes->NumPolygroupLayers() - 1;
+				if (Index != LastIndex)
+				{
+					UE::Geometry::FDynamicMeshPolygroupAttribute* Layer = Attributes->GetPolygroupLayer(Index);
+					const UE::Geometry::FDynamicMeshPolygroupAttribute* LastLayer = Attributes->GetPolygroupLayer(LastIndex);
+					const FName LastName = LastLayer->GetName();
+					for (const int32 TriangleID : InOutMesh.TriangleIndicesItr())
+					{
+						Layer->SetValue(TriangleID, LastLayer->GetValue(TriangleID));
+					}
+					Layer->SetName(LastName);
+				}
+				Attributes->SetNumPolygroupLayers(LastIndex);
+				return;
+			}
+		}
+	}
 }

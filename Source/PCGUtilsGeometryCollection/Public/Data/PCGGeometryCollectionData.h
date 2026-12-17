@@ -292,6 +292,11 @@ namespace PCGUtilsGeometryCollectionIdentity
 	// into what it inherited from the source mesh and what a fracture cut created.
 	inline const FName IsExteriorAttribute = TEXT("GC_IsExterior");
 	inline const FName IsGroutAttribute = TEXT("GC_IsGrout");
+
+	/** @Data Soft Object Path on a mesh: the interior material its bones remember (PCGUtilsGeometryCollectionMaterials). */
+	inline const FName InteriorMaterialAttribute = TEXT("GC_InteriorMaterial");
+	inline const FName BoneColorAttribute = TEXT("GC_BoneColor");
+	inline const FName BoneDensityAttribute = TEXT("GC_BoneDensity");
 	inline const FName ExteriorFaceCountAttribute = TEXT("GC_ExteriorFaceCount");
 	inline const FName InteriorFaceCountAttribute = TEXT("GC_InteriorFaceCount");
 	inline const FName ExteriorAreaAttribute = TEXT("GC_ExteriorArea");

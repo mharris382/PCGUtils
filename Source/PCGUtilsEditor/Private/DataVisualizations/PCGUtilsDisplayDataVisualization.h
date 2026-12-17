@@ -25,7 +25,8 @@
  *
  *  - Data viewport (inspect): the display mesh, plus the one-line status in the viewport toolbar. No wireframe overlay of
  *    its own: plain mesh edges are the viewport's Mesh Edges show flag.
- *  - Attribute list (inspect): two domains, Summary (the @Data row) and the family's element rows.
+ *  - Attribute list (inspect): Summary (one row about the data), Data (the data's own @Data attributes) and the
+ *    family's element rows.
  *  - Level viewport (debug): the same display mesh, through the engine's DynMesh debug display, which draws it as a
  *    transient component on the target actor - so it lands at the actor transform, like any DynMesh.
  *
@@ -53,6 +54,11 @@ public:
 
 	virtual FPCGTableVisualizerInfo GetTableVisualizerInfoWithDomain(const UPCGData* Data, const FPCGMetadataDomainID& DomainID) const override
 	{
+		// The data's own @Data attributes, read from the data itself.
+		if (DomainID == PCGMetadataDomainID::Data)
+		{
+			return Data ? PCGDataVisualizationHelpers::CreateDefaultMetadataColumnInfos(Data, DomainID) : FPCGTableVisualizerInfo();
+		}
 		UPCGParamData* Table = GetOrBuildTable(Data);
 		if (!Table) { return {}; }
 		const FPCGMetadataDomainID& Domain = DomainID == PCGMetadataDomainID::Elements ? PCGMetadataDomainID::Elements : PCGMetadataDomainID::Data;
@@ -64,18 +70,22 @@ public:
 
 	virtual FPCGMetadataDomainID GetDefaultDomainForInspection(const UPCGData* Data) const override
 	{
-		return Data ? PCGMetadataDomainID::Data : PCGMetadataDomainID::Invalid;
+		return Data ? PCGUtilsDataDisplay::SummaryDomain : PCGMetadataDomainID::Invalid;
 	}
 
 	virtual TArray<FPCGMetadataDomainID> GetAllSupportedDomainsForInspection(const UPCGData* Data) const override
 	{
 		if (!Data) { return {}; }
-		return { PCGMetadataDomainID::Data, PCGMetadataDomainID::Elements };
+		TArray<FPCGMetadataDomainID> Domains = { PCGUtilsDataDisplay::SummaryDomain };
+		if (Data->IsSupportedMetadataDomainID(PCGMetadataDomainID::Data)) { Domains.Add(PCGMetadataDomainID::Data); }
+		Domains.Add(PCGMetadataDomainID::Elements);
+		return Domains;
 	}
 
 	virtual FString GetDomainDisplayNameForInspection(const UPCGData* Data, const FPCGMetadataDomainID& DomainID) const override
 	{
-		return DomainID == PCGMetadataDomainID::Elements ? GetElementsDomainName() : FString(TEXT("Summary"));
+		if (DomainID == PCGMetadataDomainID::Elements) { return GetElementsDomainName(); }
+		return DomainID == PCGMetadataDomainID::Data ? FString(TEXT("Data")) : FString(TEXT("Summary"));
 	}
 
 	virtual FPCGSetupSceneFunc GetViewportSetupFunc(const UPCGSettingsInterface* SettingsInterface, const UPCGData* Data) const override

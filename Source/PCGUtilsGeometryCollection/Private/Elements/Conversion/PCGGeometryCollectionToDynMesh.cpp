@@ -9,8 +9,12 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "Geometry/PCGUtilsDynMeshShells.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionFaceLayers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePaint.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionMaterials.h"
+#include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionMeshPresentation.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "Materials/MaterialInterface.h"
@@ -30,54 +34,33 @@ namespace
 	using namespace UE::Geometry;
 	namespace Presentation = PCGUtilsGeometryCollectionMeshPresentation;
 
-	/** Removes a named PolyGroup layer, for the layers the user asked not to have. */
-	void RemovePolygroupLayer(FDynamicMesh3& InOutMesh, FName InLayerName)
-	{
-		if (!InOutMesh.HasAttributes())
-		{
-			return;
-		}
-
-		FDynamicMeshAttributeSet* Attributes = InOutMesh.Attributes();
-		for (int32 Index = Attributes->NumPolygroupLayers() - 1; Index >= 0; --Index)
-		{
-			if (Attributes->GetPolygroupLayer(Index)->GetName() == InLayerName)
-			{
-				// SetNumPolygroupLayers only truncates, so a layer that is not last is swapped to the end
-				// first. Order carries no meaning - every consumer resolves layers by name.
-				const int32 LastIndex = Attributes->NumPolygroupLayers() - 1;
-				if (Index != LastIndex)
-				{
-					FDynamicMeshPolygroupAttribute* Layer = Attributes->GetPolygroupLayer(Index);
-					const FDynamicMeshPolygroupAttribute* LastLayer = Attributes->GetPolygroupLayer(LastIndex);
-					const FName LastName = LastLayer->GetName();
-					for (const int32 TriangleID : InOutMesh.TriangleIndicesItr())
-					{
-						Layer->SetValue(TriangleID, LastLayer->GetValue(TriangleID));
-					}
-					Layer->SetName(LastName);
-				}
-				Attributes->SetNumPolygroupLayers(LastIndex);
-				return;
-			}
-		}
-	}
-
 	/** Strips the layers the settings did not ask for, after everything that needed them has run. */
 	void ApplyLayerSettings(
 		FDynamicMesh3& InOutMesh, const UPCGGeometryCollectionToDynMeshSettings* InSettings)
 	{
 		if (!InSettings->bTagInternalFaces)
 		{
-			RemovePolygroupLayer(
+			Presentation::RemovePolygroupLayer(
 				InOutMesh, PCGUtilsGeometryCollectionPieceMesh::InternalFacePolygroupLayerName());
+		}
+		else if (InOutMesh.HasAttributes())
+		{
+			for (int32 Index = 0; Index < InOutMesh.Attributes()->NumPolygroupLayers(); ++Index)
+			{
+				FDynamicMeshPolygroupAttribute* Layer = InOutMesh.Attributes()->GetPolygroupLayer(Index);
+				if (Layer->GetName() == PCGUtilsGeometryCollectionPieceMesh::InternalFacePolygroupLayerName())
+				{
+					Layer->SetName(InSettings->InternalFacesLayerName);
+					break;
+				}
+			}
 		}
 
 		if (!InSettings->bIncludeHiddenFaces)
 		{
 			// Every remaining face is visible, so the layer would say nothing. Kept when hidden faces were
 			// emitted, because then it is the only way to tell them apart.
-			RemovePolygroupLayer(
+			Presentation::RemovePolygroupLayer(
 				InOutMesh, PCGUtilsGeometryCollectionPieceMesh::VisibleFacePolygroupLayerName());
 		}
 	}
@@ -153,6 +136,10 @@ namespace
 
 		Write(InSettings->bOutputIsGrout, InSettings->IsGroutAttributeName,
 			PCGUtilsGeometryCollectionIdentity::IsGrout(Collection, InBoneIndex), TEXT("Is Grout"));
+		Write(InSettings->bOutputBoneColor, InSettings->BoneColorAttributeName,
+			FVector4(PCGUtilsGeometryCollectionBonePaint::GetColor(Collection, InBoneIndex)), TEXT("Bone Color"));
+		Write(InSettings->bOutputBoneDensity, InSettings->BoneDensityAttributeName,
+			PCGUtilsGeometryCollectionBonePaint::GetDensity(Collection, InBoneIndex), TEXT("Bone Density"));
 
 		if (InSettings->NeedsSurfaceInfo())
 		{
@@ -298,6 +285,78 @@ namespace
 		}
 	}
 
+	float BlendGeometryCollectionVertexColor(EPCGGeometryCollectionVertexColorBlend InBlend, float InVertex, float InBone)
+	{
+		switch (InBlend)
+		{
+		case EPCGGeometryCollectionVertexColorBlend::Multiply: return InVertex * InBone;
+		case EPCGGeometryCollectionVertexColorBlend::Add: return InVertex + InBone;
+		case EPCGGeometryCollectionVertexColorBlend::Average: return 0.5f * (InVertex + InBone);
+		case EPCGGeometryCollectionVertexColorBlend::Min: return FMath::Min(InVertex, InBone);
+		case EPCGGeometryCollectionVertexColorBlend::Max: return FMath::Max(InVertex, InBone);
+		default: return InBone;
+		}
+	}
+
+	/** Blends a bone's color and density into every color element of its piece, as the settings ask. */
+	void BlendBoneIntoVertexColors(FDynamicMesh3& InOutPiece, const FGeometryCollection& InCollection, int32 InBone,
+		const UPCGGeometryCollectionToDynMeshSettings* InSettings)
+	{
+		if (!InSettings->bBlendBoneColor && !InSettings->bBlendBoneDensity)
+		{
+			return;
+		}
+		FDynamicMeshColorOverlay* Colors = InOutPiece.HasAttributes() ? InOutPiece.Attributes()->PrimaryColors() : nullptr;
+		if (!ensure(Colors))
+		{
+			return;
+		}
+		const FVector4f BoneColor(PCGUtilsGeometryCollectionBonePaint::GetColor(InCollection, InBone));
+		const float Density = PCGUtilsGeometryCollectionBonePaint::GetDensity(InCollection, InBone);
+		const int32 DensityChannel = static_cast<int32>(InSettings->BoneDensityChannel);
+		for (const int32 Element : Colors->ElementIndicesItr())
+		{
+			FVector4f Color = Colors->GetElement(Element);
+			for (int32 Channel = 0; InSettings->bBlendBoneColor && Channel < 4; ++Channel)
+			{
+				Color[Channel] = BlendGeometryCollectionVertexColor(InSettings->BoneColorBlend, Color[Channel], BoneColor[Channel]);
+			}
+			if (InSettings->bBlendBoneDensity)
+			{
+				Color[DensityChannel] = BlendGeometryCollectionVertexColor(InSettings->BoneDensityBlend, Color[DensityChannel], Density);
+			}
+			Colors->SetElement(Element, Color);
+		}
+	}
+
+	/** Writes the interior material these bones remember on the mesh's @Data. Nothing when they remember none. */
+	void WriteInteriorMaterial(UPCGDynamicMeshData* InOutData, const UPCGGeometryCollectionData& InCollectionData,
+		TConstArrayView<int32> InBones, const UPCGGeometryCollectionToDynMeshSettings* InSettings, int32 InDataIndex, FPCGContext* InContext)
+	{
+		if (!InSettings->bKeepInteriorMaterial || InBones.IsEmpty()
+			|| !PCGUtilsGeometryCollectionMaterials::HasInteriorSlots(InCollectionData.GetCollection()))
+		{
+			return;
+		}
+		const int32 Slot = PCGUtilsGeometryCollectionMaterials::GetInteriorSlot(InCollectionData.GetCollection(), InBones[0]);
+		for (const int32 Bone : InBones)
+		{
+			if (PCGUtilsGeometryCollectionMaterials::GetInteriorSlot(InCollectionData.GetCollection(), Bone) != Slot)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("MixedInteriorMaterials",
+					"GC | To DynMesh (GC input {0}): GC | Set Materials gave its pieces different interior materials, and one combined mesh can only pass on one for later cuts, so '{1}' was not written. The faces keep their materials. Use Output Mode Per Piece to pass on each piece's own."),
+					FText::AsNumber(InDataIndex), FText::FromName(InSettings->InteriorMaterialAttributeName)), InContext);
+				return;
+			}
+		}
+		const TArray<TObjectPtr<UMaterialInterface>>& Materials = InCollectionData.GetMaterials();
+		FPCGMetadataDomain* Domain = PCGUtilsDataDomain::GetMutableDataDomain(InOutData);
+		if (Domain && Materials.IsValidIndex(Slot) && Materials[Slot])
+		{
+			PCGUtilsDataDomain::WriteValue(*Domain, InSettings->InteriorMaterialAttributeName, FSoftObjectPath(Materials[Slot].Get()));
+		}
+	}
+
 	TArray<UMaterialInterface*> ResolveMaterials(const UPCGGeometryCollectionData* InCollectionData)
 	{
 		// Face MaterialIDs index the collection's array absolutely, so every output carries the whole array
@@ -365,6 +424,20 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 	const UPCGGeometryCollectionToDynMeshSettings* Settings = Context->GetInputSettings<UPCGGeometryCollectionToDynMeshSettings>();
 	check(Settings);
 
+	if (Settings->bTagInternalFaces && Settings->InternalFacesLayerName.IsNone())
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("InternalLayerNone",
+			"GC | To DynMesh: Tag Internal Faces is on but Internal Faces Layer Name is None. Give the layer a name."), Context);
+		return true;
+	}
+
+	if (Settings->bKeepInteriorMaterial && Settings->InteriorMaterialAttributeName.IsNone())
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("InteriorMaterialNone",
+			"GC | To DynMesh: Keep Interior Material is on but Interior Material Attribute Name is None. Give the attribute a name."), Context);
+		return true;
+	}
+
 	int32 DataIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input :
 		Context->InputData.GetInputsByPin(PCGGeometryCollectionToDynMeshConstants::CollectionInputPin))
@@ -385,6 +458,14 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 		}
 
 		const FGeometryCollection& Collection = CollectionData->GetCollection();
+		if (Settings->bTagInternalFaces
+			&& PCGUtilsGeometryCollectionFaceLayers::Find(Collection, Settings->InternalFacesLayerName))
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("InternalLayerTaken",
+				"GC | To DynMesh (GC input {0}): Internal Faces Layer Name is '{1}', but the GC already keeps a PolyGroup layer of that name. Use another name, or turn Tag Internal Faces off to get only the kept layer."),
+				FText::AsNumber(DataIndex), FText::FromName(Settings->InternalFacesLayerName)), Context);
+			continue;
+		}
 
 		TArray<int32> Pieces;
 		PCGUtilsGeometryCollectionHierarchy::GatherPieces(Collection, Pieces);
@@ -416,6 +497,11 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 			PCGLog::LogErrorOnGraph(
 				LOCTEXT("ConversionFailed", "GC To DynMesh could not convert the Geometry Collection."), Context);
 			continue;
+		}
+
+		for (int32 Index = 0; Index < Identities.Num(); ++Index)
+		{
+			BlendBoneIntoVertexColors(PresentedMeshes[Index], Collection, Identities[Index].TransformIndex, Settings);
 		}
 
 		const TArray<UMaterialInterface*> Materials = ResolveMaterials(CollectionData);
@@ -458,6 +544,7 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 				PCGUtilsGeometryCollectionBones::CopyToDataDomain(*CollectionData,
 					Settings->bCopyBoneAttributes ? Identities[Index].TransformIndex : INDEX_NONE,
 					OutputData->MutableMetadata(), Skipped);
+				WriteInteriorMaterial(OutputData, *CollectionData, {Identities[Index].TransformIndex}, Settings, DataIndex, Context);
 
 				FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 				Output.Data = OutputData;
@@ -507,6 +594,7 @@ bool FPCGGeometryCollectionToDynMeshElement::ExecuteInternal(FPCGContext* Contex
 			PCGUtilsGeometryCollectionBones::CopyToDataDomain(*CollectionData, INDEX_NONE, OutputData->MutableMetadata(), Skipped);
 			PCGUtilsGeometryCollectionBones::WarnSkippedAttributes(Context, DataIndex, Skipped);
 		}
+		WriteInteriorMaterial(OutputData, *CollectionData, Pieces, Settings, DataIndex, Context);
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);
 		Output.Data = OutputData;

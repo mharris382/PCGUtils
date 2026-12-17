@@ -12,8 +12,8 @@
  *
  *  - Data viewport (inspect): the mesh with selected triangles tinted orange and selected edges and vertices drawn as
  *    small yellow boxes, plus a one-line summary in the viewport toolbar.
- *  - Attribute list (inspect): two domains, Summary (one row: kind, element type, counts, rule settings, status) and
- *    Elements (one row per selected element: mesh, element ID, position, normal).
+ *  - Attribute list (inspect): Summary (one row: kind, element type, counts, rule settings, status), Data (the data's
+ *    own @Data attributes) and Elements (one row per selected element: mesh, element ID, position, normal).
  *  - Level viewport (debug): the same display mesh, through the engine's DynMesh debug display.
  *
  * A Builder is built once on a fixed preview seed for display only; downstream data never sees that mesh.

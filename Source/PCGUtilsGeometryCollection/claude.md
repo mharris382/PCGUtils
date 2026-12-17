@@ -518,6 +518,15 @@ and the cluster goes through the shared writer in `PCGUtilsClusterInterop`.
 selectable with the existing DynMesh Select by PolyGroup node with no new code. "Select only the walls of the
 cavity I just carved" works because of the second layer. Do not drop either to simplify the append loop.
 
+Named layers (2026-12-16, `PCGUtilsGeometryCollectionFaceLayers`): the collection keeps any named PolyGroup layer as an
+int32 Faces attribute `PCGUtils_PolyGroup_<Name>`, and the piece view emits them after the two engine layers. Attributes
+of the Faces group survive everything except a cut, because PlanarCut rebuilds faces from material ID, Internal and
+Visible only. `FPCGUtilsGeometryCollectionFaceLayerCarrier` packs (slot, interior, layer values) into the material ID
+around `Fracture()`, clearing Internal so that afterwards Internal means "made by this cut". Consequences: an
+operation's `Fracture()` must not read MaterialID or Internal, and a cutter that is told an interior slot must report
+it in `GetForcedInteriorMaterial()`. The test `PCGUtils.Fracture.FaceLayers.LaterCuts` compares every face against the
+same chain without layers; add new cutters to its list.
+
 Note `AppendWithOffsets` only carries attributes the destination already has - call `EnableMatchingAttributes`
 first or the layers silently vanish.
 

@@ -6,6 +6,7 @@
 #include "Async/ParallelFor.h"
 #include "Data/PCGBasePointData.h"
 #include "Metadata/PCGMetadataDomain.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePaint.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionTransforms.h"
@@ -196,10 +197,8 @@ UPCGPointArrayData* PCGUtilsGeometryCollectionBonePoints::Build(
 			BoundsMax[Index] = FVector::ZeroVector;
 		}
 
-		Densities[Index] = 1.0f;
-		const FLinearColor BoneColor = Collection.BoneColor.IsValidIndex(BoneIndex)
-			? Collection.BoneColor[BoneIndex] : FLinearColor::White;
-		Colors[Index] = FVector4(BoneColor);
+		Densities[Index] = PCGUtilsGeometryCollectionBonePaint::GetDensity(Collection, BoneIndex);
+		Colors[Index] = FVector4(PCGUtilsGeometryCollectionBonePaint::GetColor(Collection, BoneIndex));
 	}
 
 	UPCGMetadata* Metadata = OutputData->MutableMetadata();

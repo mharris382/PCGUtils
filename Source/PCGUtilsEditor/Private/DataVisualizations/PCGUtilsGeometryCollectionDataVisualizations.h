@@ -11,8 +11,8 @@
  * computed by PCGUtilsGeometryCollectionDisplay; how it is drawn is TPCGUtilsDisplayDataVisualization:
  *
  *  - Data viewport (inspect): a GC's leaf pieces at rest, one stable colour per piece, with wireframe.
- *  - Attribute list (inspect): Summary (counts, hierarchy, bounds, materials, attribute groups) and Bones (one row
- *    per bone, capped at PCGUtilsGeometryCollectionDisplay::MaxBoneRows).
+ *  - Attribute list (inspect): Summary (counts, hierarchy, bounds, materials, attribute groups), Data (the GC's @Data
+ *    attributes) and Bones (one row per bone, capped at PCGUtilsGeometryCollectionDisplay::MaxBoneRows).
  *  - Level viewport (debug): the same coloured pieces at the target actor, through the engine's DynMesh debug display.
  *
  * GC Selectors and Fracture operations are rules with no collection of their own: they show their settings only.

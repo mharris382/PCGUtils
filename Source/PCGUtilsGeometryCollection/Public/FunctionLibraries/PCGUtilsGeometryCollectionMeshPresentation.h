@@ -102,4 +102,7 @@ namespace PCGUtilsGeometryCollectionMeshPresentation
 		UE::Geometry::FDynamicMesh3& InOutMesh,
 		FName InLayerName,
 		TArrayView<const FCombinedPieceRange> InRanges);
+
+	/** Removes a named PolyGroup layer, for the layers a node's settings ask not to have. Nothing when there is none. */
+	PCGUTILSGEOMETRYCOLLECTION_API void RemovePolygroupLayer(UE::Geometry::FDynamicMesh3& InOutMesh, FName InLayerName);
 }

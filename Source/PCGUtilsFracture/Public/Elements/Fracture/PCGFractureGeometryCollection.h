@@ -62,6 +62,26 @@ public:
 		meta=(PCG_Overridable, EditCondition="bOverrideInternalMaterial", ClampMin="0"))
 	int32 InternalMaterialID = 0;
 
+	/**
+	 * Mark the faces this node cuts in a named PolyGroup layer of their own, so they can still be told apart after
+	 * more fractures, pruning and conversions.
+	 *
+	 * The GC's interior flag is one flag for every cut ever made. A named layer remembers these cuts only: later
+	 * fractures, GC | To DynMesh and GC | From DynMesh all keep it. Pick the faces with Select | PolyGroup, Group
+	 * Layer Name set to this name and Group ID 2.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))
+	bool bNameInteriorFaces = false;
+
+	/**
+	 * Name of the PolyGroup layer for the faces this node cuts (integer per face: 2 cut by this node, 1 already there,
+	 * 0 cut later by a fracture that does not write this layer). Required while Name Interior Faces is on. If the GC
+	 * already keeps this layer, these faces are added to the ones it marks.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups",
+		meta=(PCG_Overridable, EditCondition="bNameInteriorFaces"))
+	FName InteriorFacesLayerName = TEXT("InteriorFaces");
+
 	/** Emit a reusable Selector containing every bone created by this fracture execution. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Selections")
 	bool bOutputResultSelector = false;

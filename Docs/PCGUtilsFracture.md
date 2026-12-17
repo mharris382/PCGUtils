@@ -65,6 +65,7 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **Fracture \| Mesh** | `DynMesh`, `Points` (Static Mesh attribute) - either or both | `Fracture` |
 | **Fracture \| Path** | `Paths` (points in path order, or splines) | `Fracture`, `Cutter` (DynMesh) |
 | **GC \| Bones To Points** | `GC` | `Points`, `Edges` (cluster mode) |
+| **GC \| Pack** | `GC` | `Points`, each with its piece's mesh ([Pack and Unpack](PCGUtilsDynMesh/PackUnpack.md)) |
 | **GC \| Seams To Paths** | `GC`, `Selection` (optional) | `Paths` (one point data per seam path) |
 | **GC \| Seams To Cluster** | `GC`, `Selection` (optional) | `Points`, `Edges` (PCGEx cluster) |
 | **GC \| Transform Bones** | `GC`, `Points` (From Points mode only), `Selection` (optional) | `GC` |
@@ -72,6 +73,7 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **GC \| Explode** | `GC`, `Selection` (optional) | `GC` |
 | **GC \| Project Bones** | `GC`, `Target` (DynMesh, optional), `Selection` (optional) | `GC` |
 | **GC \| Select \| Bones From Points** | `Points` | `Selection` |
+| **GC \| Set Materials** | `GC`, `Selection` (optional) | `GC` |
 | **GC \| Separate Selection** | `GC`, `Selection` | `Selected`, `Unselected` |
 | **GC \| Prune** | `GC`, `Selection` | `GC` |
 | **GC \| To DynMesh** (compact) | `GC` | `DynMesh` (one, or one per piece) |
@@ -252,13 +254,41 @@ the order of islands that come from one piece can differ. `PCGUtils.Fracture.Gro
 **Planar and Slice with Grout need Split Islands.** With it off the engine gives two pieces per bone, the grout and
 everything else as one. The node warns.
 
-**Inspect.** The Bones tab shows one column per Bones attribute (row cap unchanged), and the Summary lists
-`Bone Attributes` and `Data Attributes` with their types.
+**Inspect.** The Bones tab shows one column per Bones attribute (row cap unchanged), the Data tab
+shows the `@Data` attributes with their values, and the Summary lists the names and types of both.
 
 **Not supported.** `$`-properties on bones (`$Level`, `$Parent`...) are not registered: GC data has no property
 accessors, so `$` selectors fail on it. Registering them would mean an `FPCGAttributeAccessorMethods` table for
 the class through `RegisterMethods` in the module startup, with read-only accessors over the managed arrays.
 Bones attributes are PCG metadata only: GC | Save Asset does not write them into the asset.
+
+### Interior and exterior materials (2026-12-16)
+
+**GC | Set Materials** has a tick and a material for the interior faces (made by cuts) and for the exterior faces (the
+original surface). Each material is a constant or a path read from the GC's `@Data`. A side that is not ticked does not
+change. With a Selection, only the selected bones and the pieces under them change.
+
+- **The interior material also applies to later cuts.** The bones remember it, and every `GC | Fracture` after it gives
+  it to the faces it cuts. One node before the first fracture is therefore enough. A later Set Materials replaces it. It
+  wins over the engine's own choice (the bone's most common interior slot). The fracture's Override Internal Material
+  still runs last and retags every interior face.
+- **The exterior material replaces every slot of the outside.** Leave it off for a mesh with several materials.
+- Materials already in the list stay there, and slot numbers do not change. A new material is added at the end.
+- `GC | To DynMesh` and `GC | From DynMesh` carry it across a mesh (Keep Interior Material, on by default). Combined
+  output with pieces that have different interior materials cannot: it warns, and Per Piece can.
+- `GC | Save Asset` saves the faces' materials but not the remembered one.
+
+Tests: `PCGUtils.Fracture.Materials.SetMaterials`, `PCGUtils.Fracture.Materials.RoundTrip`.
+
+### Bone color and bone density (2026-12-16)
+
+Every bone has a color (the engine's own bone color) and a density (1 unless something sets it), like a point. Cuts pass
+both on to the new pieces. `GC | Bones To Points` and `GC | Pack` write them to the points' Color and Density.
+
+`GC | To DynMesh` can blend them into the vertex colors: **Blend Bone Color** into all four channels (Multiply by
+default), **Blend Bone Density** into one channel (Replace in alpha by default), in that order. In Per Piece mode they
+can also be written to `@Data` as `GC_BoneColor` (Vector4) and `GC_BoneDensity` (Float). Density is not saved with an
+asset. Test: `PCGUtils.Fracture.BonePaint.ToDynMesh`.
 
 ## Clustering
 
@@ -748,8 +778,7 @@ meant to see, and leaving this off is right.
 | `Auto` | tries the flag method and keeps it if the result is as closed as the pieces were, otherwise unions; logs which and why | always | as the method it picked |
 
 The flag method warns precisely when it is not safe: no internal-face layer, no face flagged internal while
-there are several pieces (a collection not cut by a fracture node, or flags lost through From DynMesh, which
-marks every face exterior), or `N open edges remain after removing M internal faces` (a moved, exploded or
+there are several pieces (a collection not cut by a fracture node, or one made from a mesh without that layer), or `N open edges remain after removing M internal faces` (a moved, exploded or
 missing piece, or cuts triangulated differently). Per Piece output ignores the setting with a warning.
 
 **Remove Bubbles** (off) then deletes closed shells lying entirely inside another closed shell: shell C goes when
@@ -828,6 +857,30 @@ The two PolyGroup layers from step 10 are the payoff, and both are readable by t
 So "assign a different material to the walls of the cavity I just carved" is a `Select by PolyGroup` +
 `Set Material` away, with no fracture-specific node involved.
 
+### Naming the faces of one cut
+
+The built-in layer is one flag for every cut so far, so after a second fracture it no longer tells the first cut's
+faces from the rest. Turn on **Name Interior Faces** on the `GC | Fracture` whose faces matter later and give the layer
+a name. The GC keeps it through later fractures, pruning, bone transforms, `GC | To DynMesh` and `GC | From DynMesh`.
+
+| Value in the layer | Meaning |
+|---|---|
+| 2 | cut by a `GC | Fracture` that writes this layer |
+| 1 | already there when the layer was made |
+| 0 | cut later, by a fracture that does not write it |
+
+To paint only those faces at the end of a chain: `Select | PolyGroup` (Group Layer Name = your name, Group IDs = 2) ->
+a painter -> `DynMesh | Paint Vertex Color`. Two fractures may share a name; the layer then marks both cuts.
+
+Every named PolyGroup layer of a mesh entering `GC | From DynMesh` is kept the same way, so a layer made with mesh nodes
+also survives fracturing (faces a cut makes get 0). Unnamed extended layers and the default PolyGroup IDs are not kept.
+
+`GC | To DynMesh` can also rename the built-in layer (**Internal Faces Layer Name**). A renamed layer is an ordinary
+named layer from then on: `GC | From DynMesh` keeps it, but no longer reads it as the GC's interior flag.
+
+Layers are not saved with a Geometry Collection asset. Mesh nodes that rebuild the surface from scratch, such as
+`DynMesh | Voxel Wrap`, give the new faces 0 in every layer.
+
 ---
 
 ## Inspecting Geometry Collections
@@ -838,10 +891,11 @@ selections and Builders do (`PCGUtilsDynMesh.md`, "Debugging selections and Buil
 
 - **A (Toggle Inspection)**, then click a `GC` output pin: the data viewport draws the collection's **leaf pieces at
   rest**, each in its own colour (stable per bone index, so the same piece keeps its colour from run to run), with
-  wireframe on. The viewport toolbar has a one-line status. The attribute list has two tabs:
+  wireframe on. The viewport toolbar has a one-line status. The attribute list has three tabs:
   - **Summary**: collection id / revision / state, bones, pieces, clusters, hierarchy depth, bones and pieces per
     level, vertex and triangle totals, bounds, materials, one row per attribute group with its element count and
     attribute names, what the preview shows, shown pieces and triangles, the caps, and a status.
+  - **Data**: the GC's own `@Data` attributes and their values, as on any other PCG data (2026-12-16).
   - **Bones**: one row per bone - index, parent, level, type (Piece, Cluster, Root Cluster, Embedded, Empty),
     vertex and triangle count, and bone-local bounds size.
 - **D (Toggle Debug)**: the same coloured pieces in the level, through the engine's DynMesh debug display, at the

@@ -100,6 +100,12 @@ public:
 	virtual bool LabelsGrout() const { return false; }
 
 	/**
+	 * The material slot the engine's cutter gives every interior face of the bones it makes, older cut faces included.
+	 * INDEX_NONE, the usual case, when new faces follow the bone's most common interior slot and older ones keep theirs.
+	 */
+	virtual int32 GetForcedInteriorMaterial() const { return INDEX_NONE; }
+
+	/**
 	 * Describes the cut Fracture is about to make on the same collection and targets. Only called when the operation has
 	 * BoneAttributes to write. An override calls Super, which fills BoundsBefore.
 	 */

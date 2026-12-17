@@ -57,6 +57,11 @@ refused. Place `GC | To DynMesh` by hand.
 |---|---|---|
 | Which piece each face came from | PolyGroup layer `GC_Bone` (Set Polygroup Per Bone, on by default) | `Select | PolyGroup` with that layer name selects one piece inside the combined mesh |
 | Cut face or original face | PolyGroup layer `GeometryCollectionInternalFaces` (Tag Internal Faces, on by default) | `Select | PolyGroup` selects the surfaces a fracture created |
+| The faces of one particular cut | the PolyGroup layer named on `GC | Fracture` (Name Interior Faces, off by default) | `Select | PolyGroup`, Group ID 2; still works after later fractures |
+| Any other named PolyGroup layer the source mesh had | the same layer | `Select | PolyGroup` |
+| Materials | the mesh's material list and material IDs, interior and exterior alike | nothing to do |
+| The interior material set with `GC | Set Materials` | `@Data` attribute `GC_InteriorMaterial` (Keep Interior Material, on by default) | `GC | From DynMesh` reads it back, so later cuts still use it |
+| Bone color and bone density | blended into the vertex colors (Blend Bone Color, Blend Bone Density), or `@Data` attributes per piece; all off by default | shading per piece |
 | Collection identity, per piece | `@Data` attributes `GC_BoneIndex`, `GC_SourceId`, `GC_SourceRevision`, `GC_SourceStateId` (Per Piece output only) | tracing a piece mesh back to its collection |
 | Hidden faces | dropped unless Include Hidden Faces is on | |
 
@@ -75,13 +80,20 @@ cross-referencing within one state, not as a lasting identity.
 ### What does not survive DynMesh to GC
 
 - **The collection is a new lineage.** Bone selections recorded against another collection are rejected.
-- **Every face is marked exterior.** A mesh has no record of which faces were cuts, so `With Interior`, the Interior
-  surface target and the By Internal Flag method have nothing to work with on a collection that came straight from a
-  mesh and was not cut again.
+- **Faces count as exterior, unless the mesh says otherwise.** `GC | From DynMesh` reads the PolyGroup layer
+  `GeometryCollectionInternalFaces` back as the interior flag, so a mesh that came from `GC | To DynMesh` with Tag
+  Internal Faces on keeps its cut faces. Any other mesh has no record of cuts, and `With Interior`, the Interior surface
+  target and the By Internal Flag method have nothing to work with until it is cut.
 - **Bone attributes start empty.**
 
-So a round trip GC, To DynMesh, mesh edits, From DynMesh keeps the geometry and loses the hierarchy, the bone IDs and
-the interior flags. Section 6 exists to remove the need for that round trip.
+So a round trip GC, To DynMesh, mesh edits, From DynMesh keeps the geometry, the materials and the interior flags, and
+loses the hierarchy and the bone IDs. Section 6 exists to remove the need for that round trip.
+
+### One mesh per bone, and meshes on points
+
+`GC | To DynMesh` with **Output Mode: Per Piece** gives one DynMesh per piece, each with its bone index in `GC_BoneIndex`
+on `@Data`. `GC | Pack` goes one step further and puts each piece's mesh on its bone point. See
+[Pack and Unpack](PCGUtilsDynMesh/PackUnpack.md).
 
 ---
 

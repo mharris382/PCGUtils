@@ -71,6 +71,28 @@ enum class EPCGGeometryCollectionInteriorFaces : uint8
 	Auto UMETA(DisplayName="Auto")
 };
 
+/** How a bone's color or density joins the vertex color a piece already has. */
+UENUM(BlueprintType)
+enum class EPCGGeometryCollectionVertexColorBlend : uint8
+{
+	Replace UMETA(ToolTip="The bone's value replaces the vertex color."),
+	Multiply UMETA(ToolTip="Vertex color times the bone's value. White vertices take the bone's value; painted shading stays."),
+	Add UMETA(ToolTip="Vertex color plus the bone's value. Not clamped."),
+	Average UMETA(ToolTip="Halfway between the two."),
+	Min UMETA(DisplayName="Darken (Min)", ToolTip="The smaller of the two, per channel."),
+	Max UMETA(DisplayName="Lighten (Max)", ToolTip="The larger of the two, per channel.")
+};
+
+/** One channel of a vertex color. */
+UENUM(BlueprintType)
+enum class EPCGGeometryCollectionVertexColorChannel : uint8
+{
+	Red,
+	Green,
+	Blue,
+	Alpha
+};
+
 /**
  * Converts the surviving Geometry Collection pieces back to DynMesh, preserving fracture-piece identity and
  * interior/exterior surface tagging as named PolyGroup layers.
@@ -144,12 +166,63 @@ public:
 	FName BonePolygroupLayerName = PCGGeometryCollectionToDynMeshConstants::DefaultBonePolygroupLayer;
 
 	/**
-	 * Keep the interior/exterior face tagging as the named PolyGroup layer
-	 * "GeometryCollectionInternalFaces". This is what makes "select only the walls of the cavity I carved"
-	 * work through the existing Select by PolyGroup node.
+	 * Keep the interior/exterior face tagging as a named PolyGroup layer (Internal Faces Layer Name): 1 on an
+	 * original surface, 2 on a cut face. This is what makes "select only the walls of the cavity I carved" work
+	 * through the existing Select by PolyGroup node. It covers every cut so far; to keep one cut apart from later
+	 * ones, name its faces on GC | Fracture. Layers named there are always written.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))
 	bool bTagInternalFaces = true;
+
+	/**
+	 * Name of the PolyGroup layer Tag Internal Faces writes (integer per triangle: 1 original surface, 2 cut face).
+	 * Required while Tag Internal Faces is on. GC | From DynMesh reads the default name back as the collection's
+	 * interior flag. Under any other name it is an ordinary layer: kept through every later cut, but the new
+	 * collection's faces then all count as original surface.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups",
+		meta=(PCG_Overridable, EditCondition="bTagInternalFaces"))
+	FName InternalFacesLayerName = TEXT("GeometryCollectionInternalFaces");
+
+	// --- Materials ------------------------------------------------------------------------------------
+
+	/**
+	 * Writes the interior material chosen with GC | Set Materials on the mesh's @Data, so GC | From DynMesh can give it
+	 * to faces cut after the round trip. Faces keep their materials either way. Nothing is written for a GC that never
+	 * went through GC | Set Materials, nor (with a warning) for Combined output whose pieces have different ones.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable))
+	bool bKeepInteriorMaterial = true;
+
+	/** Optional @Data attribute (Soft Object Path) Keep Interior Material writes. Must match GC | From DynMesh's. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials",
+		meta=(PCG_Overridable, EditCondition="bKeepInteriorMaterial"))
+	FName InteriorMaterialAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorMaterialAttribute;
+
+	// --- Vertex color ----------------------------------------------------------------------------------
+
+	/** Blends each piece's bone color into the red, green, blue and alpha of its vertex colors. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable))
+	bool bBlendBoneColor = false;
+
+	/** How the bone color joins the vertex color that is already there. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color",
+		meta=(PCG_Overridable, EditCondition="bBlendBoneColor", EditConditionHides))
+	EPCGGeometryCollectionVertexColorBlend BoneColorBlend = EPCGGeometryCollectionVertexColorBlend::Multiply;
+
+	/** Blends each piece's bone density into one channel of its vertex colors, after the bone color. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color", meta=(PCG_Overridable))
+	bool bBlendBoneDensity = false;
+
+	/** The vertex color channel that receives the bone density. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color",
+		meta=(PCG_Overridable, EditCondition="bBlendBoneDensity", EditConditionHides))
+	EPCGGeometryCollectionVertexColorChannel BoneDensityChannel = EPCGGeometryCollectionVertexColorChannel::Alpha;
+
+	/** How the bone density joins the value that channel already has. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Vertex Color",
+		meta=(PCG_Overridable, EditCondition="bBlendBoneDensity", EditConditionHides))
+	EPCGGeometryCollectionVertexColorBlend BoneDensityBlend = EPCGGeometryCollectionVertexColorBlend::Replace;
 
 	// --- Interior (Combined only) ----------------------------------------------------------------------
 
@@ -241,6 +314,32 @@ public:
 			"bOutputHierarchyLevel && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
 			EditConditionHides))
 	FName HierarchyLevelAttributeName = PCGUtilsGeometryCollectionIdentity::HierarchyLevelAttribute;
+
+	/** Writes the piece's bone color on the mesh's @Data. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable,
+			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
+	bool bOutputBoneColor = false;
+
+	/** Optional Vector4 attribute (red, green, blue, alpha), written when Output Bone Color is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition=
+			"bOutputBoneColor && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
+			EditConditionHides))
+	FName BoneColorAttributeName = PCGUtilsGeometryCollectionIdentity::BoneColorAttribute;
+
+	/** Writes the piece's bone density on the mesh's @Data. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable,
+			EditCondition="OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece", EditConditionHides))
+	bool bOutputBoneDensity = false;
+
+	/** Optional Float attribute, written when Output Bone Density is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition=
+			"bOutputBoneDensity && OutputMode == EPCGGeometryCollectionToDynMeshOutputMode::PerPiece",
+			EditConditionHides))
+	FName BoneDensityAttributeName = PCGUtilsGeometryCollectionIdentity::BoneDensityAttribute;
 
 	/**
 	 * Copies every Bones attribute of the piece's bone onto the mesh's @Data, under the same name and type. An attribute

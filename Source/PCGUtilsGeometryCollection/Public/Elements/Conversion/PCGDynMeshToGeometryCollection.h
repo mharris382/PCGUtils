@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Data/PCGGeometryCollectionData.h"
 #include "PCGCommon.h"
 #include "Elements/PCGUtilsFractureElementBase.h"
 
@@ -76,6 +77,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="bSplitIslands", DisplayName="Split Islands"))
 	FPCGUtilsGCSplitIslandsSettings SplitIslands;
+
+	/**
+	 * Takes the interior material a mesh carries on @Data (written by GC | To DynMesh) as the material of faces cut
+	 * later. A mesh without the attribute is not affected.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable))
+	bool bKeepInteriorMaterial = true;
+
+	/** Optional @Data attribute (Soft Object Path or String) Keep Interior Material reads. Must match GC | To DynMesh's. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials",
+		meta=(PCG_Overridable, EditCondition="bKeepInteriorMaterial"))
+	FName InteriorMaterialAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorMaterialAttribute;
 
 	//~Begin UObject interface
 	virtual void Serialize(FArchive& Ar) override;

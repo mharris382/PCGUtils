@@ -1686,8 +1686,8 @@ shared Summary/mesh layer in `PCGUtilsDataDisplay`. The usual keys:
   as a faint grey wireframe (the engine's `/Engine/EngineDebugMaterials/WireframeMaterial` in a second material
   slot), so the selection is the only solid thing in view. Since 2026-12-09 the viewport draws no wireframe overlay
   of its own; turn on the viewport's Mesh Edges show flag for plain edges. The viewport toolbar has
-  a one-line summary. The attribute list has two domains: **Summary** (one row: kind, element type, selected and
-  total counts, mesh counts, a Selector's settings, a Builder's chain, status and failure message) and **Elements**
+  a one-line summary. The attribute list has three domains: **Summary** (one row: kind, element type, selected and
+  total counts, mesh counts, a Selector's settings, a Builder's chain, status and failure message), **Data** (the data's own `@Data` attributes) and **Elements**
   (one row per selected element: mesh index, element ID, position, normal).
 - **D (Toggle Debug)**: the same coloured mesh is drawn in the level through the engine's DynMesh debug display.
   Only the node's first connected output pin is debug-drawn (an engine rule).
@@ -2318,6 +2318,11 @@ Under **Advanced**, `Write Mesh ID` (on) stamps the points with the mesh's ID an
   mesh does not have is a warning naming the entry.
 
 `Selector From Points` uses the same compact conversion icon as `DynMesh | To Points`.
+
+## Whole meshes on points
+
+`DynMesh | Pack` makes one point per mesh and stores the mesh itself behind a Soft Object Path attribute;
+`DynMesh | Unpack` turns such points back into meshes. See [Pack and Unpack](PCGUtilsDynMesh/PackUnpack.md).
 
 ## Coordinate spaces
 

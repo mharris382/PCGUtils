@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Metadata/PCGMetadataCommon.h"
 #include "Templates/Function.h"
 
 class UDynamicMeshComponent;
@@ -19,6 +20,12 @@ class UPCGParamData;
  */
 namespace PCGUtilsDataDisplay
 {
+	/**
+	 * The attribute list's Summary tab. A domain of the display only, no data has it: the summary must not stand in for
+	 * the data's real @Data domain, which has its own tab.
+	 */
+	inline const FPCGMetadataDomainID SummaryDomain{EPCGMetadataDomainFlag::Custom, 0x5355, TEXT("Summary")};
+
 	struct FDisplayBase
 	{
 		/** What the data is, in the words of the graph: "DynMesh Selection", "GC", "GC Selector (Rule)", ... */

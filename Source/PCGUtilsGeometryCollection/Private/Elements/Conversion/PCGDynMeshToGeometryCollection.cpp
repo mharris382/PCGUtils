@@ -8,7 +8,12 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
 #include "DynamicMeshEditor.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionFaceLayers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionMaterials.h"
+#include "Details/PCGUtilsInputShorthands.h"
+#include "Metadata/PCGMetadata.h"
+#include "Metadata/PCGMetadataDomain.h"
 #include "GeometryCollection/GeometryCollection.h"
 #include "GeometryCollectionToDynamicMesh.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
@@ -89,7 +94,8 @@ namespace
 	/** Appends every prepared mesh under a fresh cluster root, returning the number of geometry bones added. */
 	int32 BuildCollection(
 		FGeometryCollection& OutCollection,
-		const TArray<TUniquePtr<FDynamicMesh3>>& InMeshes)
+		const TArray<TUniquePtr<FDynamicMesh3>>& InMeshes,
+		TConstArrayView<int32> InInteriorSlots)
 	{
 		FGeometryCollectionToDynamicMeshes Convert;
 		FGeometryCollectionToDynamicMeshes::FToCollectionOptions Options;
@@ -101,8 +107,9 @@ namespace
 		Options.bAllowAppendAsRoot = false;
 
 		int32 NumAdded = 0;
-		for (const TUniquePtr<FDynamicMesh3>& Mesh : InMeshes)
+		for (int32 MeshIndex = 0; MeshIndex < InMeshes.Num(); ++MeshIndex)
 		{
+			const TUniquePtr<FDynamicMesh3>& Mesh = InMeshes[MeshIndex];
 			if (!Mesh || Mesh->TriangleCount() == 0)
 			{
 				continue;
@@ -114,10 +121,58 @@ namespace
 					OutCollection, *Mesh, FTransform::Identity, Options);
 			if (TransformIndex != INDEX_NONE)
 			{
+				// The engine's converter reads only its own interior and visible layers.
+				PCGUtilsGeometryCollectionFaceLayers::CopyFromMesh(
+					*Mesh, OutCollection, OutCollection.TransformToGeometryIndex[TransformIndex]);
+				PCGUtilsGeometryCollectionMaterials::SetInteriorSlot(OutCollection, TransformIndex, InInteriorSlots[MeshIndex]);
 				++NumAdded;
 			}
 		}
 		return NumAdded;
+	}
+
+	/**
+	 * The slot of the interior material the mesh carries on @Data, in InOutMaterials (added when missing). INDEX_NONE when
+	 * it carries none.
+	 */
+	int32 ReadInteriorMaterialSlot(const UPCGDynamicMeshData* InMeshData, const UPCGDynMeshToGeometryCollectionSettings* Settings,
+		int32 InFirstOwnSlot, TArray<TObjectPtr<UMaterialInterface>>& InOutMaterials, int32 InInputIndex, FPCGContext* InContext)
+	{
+		const FPCGMetadataDomain* Domain = InMeshData->ConstMetadata()
+			? InMeshData->ConstMetadata()->GetConstMetadataDomain(PCGMetadataDomainID::Data) : nullptr;
+		if (!Settings->bKeepInteriorMaterial || !Domain || !Domain->HasAttribute(Settings->InteriorMaterialAttributeName))
+		{
+			return INDEX_NONE;
+		}
+		FPCGAttributePropertyInputSelector Selector;
+		Selector.SetAttributeName(Settings->InteriorMaterialAttributeName);
+		Selector.SetDomainName(PCGDataConstants::DataDomainName);
+		FSoftObjectPath Path;
+		FText Error;
+		if (!PCGUtilsInputShorthands::ReadDataDomainValue(InMeshData, Selector, Path, Error))
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InteriorMaterialUnreadable",
+				"GC | From DynMesh (DynMesh input {0}): Interior Material Attribute Name '{1}' could not be read, so later cuts choose the interior material themselves. {2}"),
+				FText::AsNumber(InInputIndex), FText::FromName(Settings->InteriorMaterialAttributeName), Error), InContext);
+			return INDEX_NONE;
+		}
+		// The mesh's own materials first: the path names one of them unless a node replaced the list.
+		for (int32 Slot = InFirstOwnSlot; Slot < InOutMaterials.Num(); ++Slot)
+		{
+			if (InOutMaterials[Slot] && FSoftObjectPath(InOutMaterials[Slot].Get()) == Path)
+			{
+				return Slot;
+			}
+		}
+		UMaterialInterface* Material = Cast<UMaterialInterface>(Path.ResolveObject());
+		if (!Material)
+		{
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InteriorMaterialMissing",
+				"GC | From DynMesh (DynMesh input {0}): the interior material '{1}' (@Data.{2}) is neither in the mesh's material list nor loaded, so later cuts choose the interior material themselves."),
+				FText::AsNumber(InInputIndex), FText::FromString(Path.ToString()), FText::FromName(Settings->InteriorMaterialAttributeName)), InContext);
+			return INDEX_NONE;
+		}
+		return InOutMaterials.Add(Material);
 	}
 }
 
@@ -132,7 +187,8 @@ FText UPCGDynMeshToGeometryCollectionSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"Converts DynMesh data into a transient Geometry Collection so Unreal's fracture backend can be used as "
 		"a procedural modelling step. Geometry is placed under a cluster root at identity, preserving the "
-		"DynMesh's own local space with no re-pivoting. No asset, actor or component is created.");
+		"DynMesh's own local space with no re-pivoting. Named PolyGroup layers are kept on the collection's faces, "
+		"through later fractures too. No asset, actor or component is created.");
 }
 #endif
 
@@ -227,6 +283,8 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 	struct FBatch
 	{
 		TArray<TUniquePtr<FDynamicMesh3>> Meshes;
+		/** One per mesh: the slot faces cut from it later get, or INDEX_NONE. */
+		TArray<int32> InteriorSlots;
 		TArray<TObjectPtr<UMaterialInterface>> Materials;
 		const FPCGTaggedData* SourceInput = nullptr;
 	};
@@ -237,9 +295,18 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 		Batches.Emplace();
 	}
 
+	if (Settings->bKeepInteriorMaterial && Settings->InteriorMaterialAttributeName.IsNone())
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("InteriorMaterialNone",
+			"GC | From DynMesh: Keep Interior Material is on but Interior Material Attribute Name is None. Give the attribute a name."), Context);
+		return true;
+	}
+
 	int32 NumSkippedInputs = 0;
+	int32 InputIndex = INDEX_NONE;
 	for (const FPCGTaggedData& Input : Inputs)
 	{
+		++InputIndex;
 		const UPCGDynamicMeshData* MeshData = Cast<const UPCGDynamicMeshData>(Input.Data);
 		const UDynamicMesh* DynamicMesh = MeshData ? MeshData->GetDynamicMesh() : nullptr;
 		const FDynamicMesh3* SourceMesh = DynamicMesh ? DynamicMesh->GetMeshPtr() : nullptr;
@@ -258,6 +325,7 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 		// Material IDs are per-mesh; shift them so they index the batch's combined array.
 		const int32 MaterialOffset = Batch.Materials.Num();
 		Batch.Materials.Append(MeshData->GetMaterials());
+		const int32 InteriorSlot = ReadInteriorMaterialSlot(MeshData, Settings, MaterialOffset, Batch.Materials, InputIndex, Context);
 
 		TArray<TUniquePtr<FDynamicMesh3>> Prepared;
 		if (Settings->bSplitIslands)
@@ -273,6 +341,7 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 		{
 			OffsetMaterialIDs(*Mesh, MaterialOffset);
 			Batch.Meshes.Emplace(MoveTemp(Mesh));
+			Batch.InteriorSlots.Add(InteriorSlot);
 		}
 	}
 
@@ -294,7 +363,7 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 		}
 
 		TSharedRef<FGeometryCollection> Collection = MakeShared<FGeometryCollection>();
-		const int32 NumBones = BuildCollection(*Collection, Batch.Meshes);
+		const int32 NumBones = BuildCollection(*Collection, Batch.Meshes, Batch.InteriorSlots);
 		if (NumBones == 0)
 		{
 			PCGLog::LogErrorOnGraph(

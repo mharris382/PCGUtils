@@ -68,6 +68,8 @@ public:
 
 	virtual FString GetOperationDescription() const override;
 	virtual bool LabelsGrout() const override { return Grout > 0.0f; }
+	/** Uniform Voronoi is the one engine cutter that is told a slot (0), and it repaints older cut faces with it too. */
+	virtual int32 GetForcedInteriorMaterial() const override { return 0; }
 	/** Works out the sites the engine will scatter: it does not report them. */
 	virtual void DescribeCut(const FGeometryCollection& InCollection, const FDataflowTransformSelection& InTargetBones,
 		FPCGUtilsFractureCutRecord& OutCut) const override;

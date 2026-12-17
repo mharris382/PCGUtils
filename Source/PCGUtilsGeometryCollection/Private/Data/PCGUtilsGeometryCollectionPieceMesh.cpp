@@ -5,6 +5,7 @@
 #include "Data/PCGGeometryCollectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionFaceLayers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "GeometryCollection/Facades/CollectionUVFacade.h"
 #include "GeometryCollection/GeometryCollection.h"
@@ -88,11 +89,19 @@ namespace PCGUtilsGeometryCollectionPieceMesh
 
 		// The engine's own layer names and its 1 + flag encoding, so a mesh leaving this module is readable by
 		// anything that already understands a converted Geometry Collection - Select by PolyGroup included.
-		Attributes->SetNumPolygroupLayers(2);
+		// The collection's own named layers follow the two flags.
+		const TArray<FName> FaceLayerNames = PCGUtilsGeometryCollectionFaceLayers::GetNames(InCollection);
+		Attributes->SetNumPolygroupLayers(2 + FaceLayerNames.Num());
 		FDynamicMeshPolygroupAttribute* InternalLayer = Attributes->GetPolygroupLayer(0);
 		InternalLayer->SetName(InternalFacePolygroupLayerName());
 		FDynamicMeshPolygroupAttribute* VisibleLayer = Attributes->GetPolygroupLayer(1);
 		VisibleLayer->SetName(VisibleFacePolygroupLayerName());
+		TArray<const TManagedArray<int32>*> FaceLayerValues;
+		for (int32 Layer = 0; Layer < FaceLayerNames.Num(); ++Layer)
+		{
+			Attributes->GetPolygroupLayer(2 + Layer)->SetName(FaceLayerNames[Layer]);
+			FaceLayerValues.Add(PCGUtilsGeometryCollectionFaceLayers::Find(InCollection, FaceLayerNames[Layer]));
+		}
 
 		// --- Vertices --------------------------------------------------------------------------------------
 		// Appended in collection order and never removed, which is what makes the mapping arithmetic. Overlay
@@ -204,6 +213,10 @@ namespace PCGUtilsGeometryCollectionPieceMesh
 			Attributes->GetMaterialID()->SetValue(TriangleID, InCollection.MaterialID[CollectionFace]);
 			InternalLayer->SetValue(TriangleID, 1 + static_cast<int32>(InCollection.Internal[CollectionFace]));
 			VisibleLayer->SetValue(TriangleID, 1 + static_cast<int32>(InCollection.Visible[CollectionFace]));
+			for (int32 Layer = 0; Layer < FaceLayerValues.Num(); ++Layer)
+			{
+				Attributes->GetPolygroupLayer(2 + Layer)->SetValue(TriangleID, (*FaceLayerValues[Layer])[CollectionFace]);
+			}
 		}
 
 		OutView.Mesh = Mesh;

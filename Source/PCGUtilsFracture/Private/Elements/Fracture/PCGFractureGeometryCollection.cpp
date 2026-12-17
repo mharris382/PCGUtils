@@ -10,6 +10,8 @@
 #include "Factories/PCGUtilsFractureFactory.h"
 #include "Factories/PCGUtilsFractureProvider.h"
 #include "Factories/PCGUtilsGeometryCollectionSelectionFactory.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionFaceLayers.h"
+#include "FunctionLibraries/PCGUtilsGeometryCollectionBonePaint.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "GeometryCollection/Facades/CollectionTransformSelectionFacade.h"
@@ -103,6 +105,21 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 	check(Context);
 	const UPCGFractureGeometryCollectionSettings* Settings = Context->GetInputSettings<UPCGFractureGeometryCollectionSettings>();
 	check(Settings);
+
+	const FName CutLayerName = Settings->bNameInteriorFaces ? Settings->InteriorFacesLayerName : NAME_None;
+	if (Settings->bNameInteriorFaces && CutLayerName.IsNone())
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("CutLayerNone",
+			"GC | Fracture: Name Interior Faces is on but Interior Faces Layer Name is None. Give the layer a name."), Context);
+		return true;
+	}
+	if (PCGUtilsGeometryCollectionFaceLayers::IsReservedName(CutLayerName))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("CutLayerReserved",
+			"GC | Fracture: Interior Faces Layer Name is '{0}', which GC | To DynMesh writes from the GC's own flags for every cut. Use another name."),
+			FText::FromName(CutLayerName)), Context);
+		return true;
+	}
 
 	TArray<TObjectPtr<const UPCGUtilsFractureFactoryData>> FractureOperations;
 	if (!PCGUtilsGeometryCollectionFactories::GetInputFactories<UPCGUtilsFractureFactoryData>(
@@ -207,12 +224,17 @@ bool FPCGFractureGeometryCollectionElement::ExecuteInternal(FPCGContext* Context
 				Operation->DescribeCut(*Collection, TargetBones, Cut);
 			}
 			FPCGUtilsGeometryCollectionMutationResult OperationMutation;
-			if (Operation->Fracture(*Collection, TargetBones, Context, OperationMutation))
+			FPCGUtilsGeometryCollectionFaceLayerCarrier FaceLayers;
+			FaceLayers.Begin(*Collection, CutLayerName);
+			const bool bFractured = Operation->Fracture(*Collection, TargetBones, Context, OperationMutation);
+			FaceLayers.End(*Collection, FirstNewBone, Operation->GetForcedInteriorMaterial());
+			if (bFractured)
 			{
 				if (!Operation->LabelsGrout())
 				{
 					PCGUtilsFractureGrout::Inherit(*Collection, FirstNewBone);
 				}
+				PCGUtilsGeometryCollectionBonePaint::InheritDensity(*Collection, FirstNewBone);
 				BoneRecorder.Record(*Operation, OperationIndex, *Collection, FirstNewBone, Cut, Context);
 				Mutation.Accumulate(OperationMutation);
 				++NumApplied;
