@@ -241,7 +241,7 @@ Both are worth doing later.
 
 ## Tests
 
-All tests run in the scratch host (`C:\PCGUtilsShadow`, DebugGame, non-unity).
+The tests are in the separate PCGUtilsTests plugin.
 
 - **`PCGUtils.DynMesh.ParallelInputs.Gates`**: each gate on its own forces the serial path (Disable Parallel,
   a node opt-out, an operation opt-out, one input, the console variable at 0), and with none set the parallel

@@ -1,8 +1,7 @@
 # PCGUtilsVoxel (plan)
 
-Status: **phase 1 built** (To DynMesh, Pack Points, Compress, Expand; module `PCGUtilsVoxel`), tested headless in a
-scratch project and in the VRMonkeyGolf Development build, not yet tried in a real graph. To DynMesh speed is in
-section 3.8. Decisions D1-D4 are settled (section 6). Where the build differs from
+Status: **phase 1 built** (To DynMesh, Pack Points, Compress, Expand; module `PCGUtilsVoxel`), tested with
+automation tests. To DynMesh speed is in section 3.8. Decisions D1-D4 are settled (section 6). Where the build differs from
 the plan it says so below ("Built:").
 
 A new runtime module of voxel operations. It adds no PCG data type. A voxel set is ordinary point data, the way
@@ -649,11 +648,10 @@ edge plus two corners. Concave diagonals are reported for open cells too (a wall
 edge); `IsInnerCorner` is the case with no open side. Use: offsetting a surface by its open sides misses these cells;
 they are where a negative offset would have to split the box, or a positive offset of the neighbours closes the gap.
 
-- **Shape outputs** (added 2026-11-15, item 3 of the Offset Surface queue, from the designer's analysis sketch
-  `Monkey Golf Docs/Excalidraw/Attachments/Pasted image 20261115122454.png`): `Protrusion Radius` and `Gap Radius`
+- **Shape outputs** (added 2026-11-15, item 3 of the Offset Surface queue): `Protrusion Radius` and `Gap Radius`
   (default 1, cells) set the feature size; `Shape Axes` (default X | Y | Z) the axes they are measured along, so X | Y
-  finds thin features and slots in plan (a one-cell plate is solid in plan, all protrusion in 3D). The sketch's
-  protrusion test B ("distance to any cell with depth 2 is greater than X") is `CoreDistance > X` with radius 1.
+  finds thin features and slots in plan (a one-cell plate is solid in plan, all protrusion in 3D). A protrusion
+  test ("distance to any cell with depth 2 is greater than X") is `CoreDistance > X` with radius 1.
   These four (not Thickness) work on a dense box of the set's bounds padded by max(Protrusion R, 2 x Gap R) + 1, capped
   by `Max Shape Cells` (default 64M; over it the input fails with an error naming the box). The morphology is the
   shared `Voxel/PCGVoxelMorphology` library (section 5). Thin gaps are flagged on the cells next to them; the gap

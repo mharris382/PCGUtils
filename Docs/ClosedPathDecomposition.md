@@ -53,9 +53,9 @@ This is an experimental surface inference heuristic. A boundary does not uniquel
 
 ## Migration and validation
 
-This replaces the initial CourseGen `Decompose Closed Spline` experiment. A class redirect is supplied, but the data contract changed: reconnect point-path data, not spline data. To use a spline-only consumer, convert each output path to a closed linear spline afterward.
+This replaces the earlier `Decompose Closed Spline` experiment. A class redirect is supplied, but the data contract changed: reconnect point-path data, not spline data. To use a spline-only consumer, convert each output path to a closed linear spline afterward.
 
-Native suite: `PCGUtils.Paths.Decomposition`. Covers the captured 32-point Ex fixture / 12 handmade patches, cyclic starts, reversed winding, rigid transforms and uniform scale, folded overhangs, invalid geometry, multiple inputs, metadata/native property preservation and outgoing cut flags. The fixture is a saved capture; these tests do not validate a subsequently edited Island actor or authored graph.
+Native suite: `PCGUtils.Paths.Decomposition`. Covers the captured 32-point Ex fixture / 12 handmade patches, cyclic starts, reversed winding, rigid transforms and uniform scale, folded overhangs, invalid geometry, multiple inputs, metadata/native property preservation and outgoing cut flags. The fixture is a saved capture; these tests do not validate an edited actor or authored graph.
 
 Verified 2026-10-20 on UE 5.8: Development Editor build with `-DisableAdaptiveUnity` succeeded; five decomposition tests plus `PCGUtils.Palette.SearchContract` passed (6 successes, 0 warnings, 0 failures). Project report: `Saved/Automation/PathDecomposition/index.json`.
 

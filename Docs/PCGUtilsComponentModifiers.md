@@ -73,7 +73,7 @@ palette beside the Modifier nodes.
 | --- | --- | --- |
 | `UPCGUtilsComponentModifier` | PCGUtilsModifiers | Abstract `EditInlineNew` base. Declares targets and has one virtual per target. |
 | `FPCGUtilsModifierStack` | PCGUtilsModifiers | `TArray<TObjectPtr<UPCGUtilsComponentModifier>>` (Instanced) plus `Apply*` helpers. |
-| `IPCGUtilsModifierStackOwner` | PCGUtilsModifiers | Interface returning the stack, so any component (CourseGen ones too) can opt in. |
+| `IPCGUtilsModifierStackOwner` | PCGUtilsModifiers | Interface returning the stack, so any component can opt in. |
 | `UPCGUtilsArrayModifier`, `UPCGUtilsMirrorModifier` | PCGUtilsModifiers | The two first modifiers. |
 | `UPCGUtilsModifierElementSettings` and the three Modifier nodes | PCGUtilsModifiers | The modifiers as PCG nodes; see Modifier nodes. |
 | `FPCGUtilsModifierVisualizerRegistry` | PCGUtilsEditor | `UClass*` → visualizer factory. Lookup walks up the class chain. |
@@ -136,9 +136,7 @@ Every Get node that runs a stack has an advanced **Suppress Warnings** setting (
 it stops the stack's warnings being logged, such as Mirror's "path end is farther than Merge Distance from the
 plane". The data is the same either way.
 
-Known gap: CourseGen code that calls `IPCGPathProvider::Execute_GetPCGPathPoints` directly bypasses the stack.
-This includes Course Design Export, route ramp snapshots and `CourseGenHelperFunctionLibrary`. Those callers
-should move to a shared `UPCGUtilsModifierLibrary::GetModifiedPaths(Component)` when it matters to them.
+Known gap: code that calls `IPCGPathProvider::Execute_GetPCGPathPoints` directly bypasses the stack.
 
 ## Array
 
