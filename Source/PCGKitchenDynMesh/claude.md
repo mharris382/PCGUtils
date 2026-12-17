@@ -1,6 +1,6 @@
-# PCGUtilsDynMesh Development Conventions
+# PCGKitchenDynMesh Development Conventions
 
-This file defines module-specific conventions for work inside `PCGUtilsDynMesh`.
+This file defines module-specific conventions for work inside `PCGKitchenDynMesh`.
 
 These conventions should be followed when adding new PCG elements, data types, settings, files, or related functionality.
 
@@ -8,16 +8,16 @@ These conventions should be followed when adding new PCG elements, data types, s
 
 ## Shared mesh tier
 
-`PCGUtilsDynMeshCore` sits under this module and holds mesh services that have no nodes: space types and helpers,
+`PCGKitchenDynMeshCore` sits under this module and holds mesh services that have no nodes: space types and helpers,
 mesh identity, content hashing, projection, shells, surface correspondence, mesh properties, the static mesh brush
 cache and selection data. Voxel, Fracture, Painter, Selectors, Modifiers and Components use it too. Put a helper
 there when another module needs it and it does not depend on a node or on the process base. It must never depend
-on this module. A module that uses its symbols lists `PCGUtilsDynMeshCore` in its own build file; the dependency
-does not carry through `PCGUtilsDynMesh` at link time.
+on this module. A module that uses its symbols lists `PCGKitchenDynMeshCore` in its own build file; the dependency
+does not carry through `PCGKitchenDynMesh` at link time.
 
 ## Core Product Principles
 
-`PCGUtilsDynMesh` exists to make DynMesh processing feel native to PCG rather than like a thin collection of
+`PCGKitchenDynMesh` exists to make DynMesh processing feel native to PCG rather than like a thin collection of
 unrelated Geometry Script wrappers. Every design and review must preserve these priorities:
 
 1. Make DynMesh data PCG-native and graph-friendly, including consistent handling of PCG world space versus
@@ -56,9 +56,9 @@ and restoration.
 
 ## Elements Must Build On the Existing DynMesh Base Classes
 
-Do not derive a new PCG element's Settings/Element pair directly from `UPCGSettings`/`IPCGElement` when an existing PCGUtilsDynMesh (or engine) base class already models the shape of its input. Building a new node "from scratch" in parallel to the module's existing infrastructure - instead of extending it - is not acceptable, even if the from-scratch version works. Before writing a new Settings/Element pair, search the module for something that already fits; do not assume it must be written fresh.
+Do not derive a new PCG element's Settings/Element pair directly from `UPCGSettings`/`IPCGElement` when an existing PCGKitchenDynMesh (or engine) base class already models the shape of its input. Building a new node "from scratch" in parallel to the module's existing infrastructure - instead of extending it - is not acceptable, even if the from-scratch version works. Before writing a new Settings/Element pair, search the module for something that already fits; do not assume it must be written fresh.
 
-* `UPCGDynamicMeshBaseSettings` / `IPCGDynamicMeshBaseElement` - **an engine base**, not module code. It lives in `Elements/PCGDynamicMeshBaseElement.h` inside the `PCGGeometryScriptInterop` plugin (already a `PCGUtilsDynMesh.Build.cs` dependency) and resolves correctly as long as no PCGUtilsDynMesh file reuses that same relative path. It fixes "Add Node" categorization and provides `CopyOrSteal()`. Use it directly only when no more specific base fits.
+* `UPCGDynamicMeshBaseSettings` / `IPCGDynamicMeshBaseElement` - **an engine base**, not module code. It lives in `Elements/PCGDynamicMeshBaseElement.h` inside the `PCGGeometryScriptInterop` plugin (already a `PCGKitchenDynMesh.Build.cs` dependency) and resolves correctly as long as no PCGKitchenDynMesh file reuses that same relative path. It fixes "Add Node" categorization and provides `CopyOrSteal()`. Use it directly only when no more specific base fits.
 * `UPCGDynamicMeshSelectionBaseSettings` / `FPCGDynamicMeshSelectionBaseElement` (`Selections/PCGDynamicMeshSelectionBase.h`) - authors a brand-new selection from a bare DynMesh input only.
 * `UPCGDynamicMeshSelectionFilterBaseSettings` / `FPCGDynamicMeshSelectionFilterBaseElement` (`Selections/PCGDynamicMeshSelectionFilterBase.h`) - computes a selection while accepting either a bare Mesh or an existing Selection to intersect with (eg Sharp Edge Filter, Edge Direction, Select in Point Bounds). Read-only - never copies the mesh.
 * `UPCGUtilsDynMeshProcessBaseSettings` / `FPCGUtilsDynMeshProcessBaseElement` (`PCGUtilsDynMeshProcessBase.h`) - the required base contract for a process/query/conversion that consumes DynMesh or DynMesh Selection data. It owns the unified input and optional Selector pin, selection requirement/domain policy, and shared resolution. Its default element executor deep-copies and calls `ProcessMesh(...)`; specialized executors may override `ExecuteInternal()` but must still use `FPCGUtilsDynMeshProcessFunctions::ResolveInput()` or pass their settings to `CreateTarget()`.
@@ -117,7 +117,7 @@ default. Nodes that combine them must use `PCGUtilsDynMeshSpaceHelpers`/`PCGUtil
 conversion setting where inference is not possible. Never scatter bespoke target-actor transform code through a
 new element.
 
-The engine `UPCGDynamicMeshData` type does not record coordinate-space provenance. Until PCGUtils introduces a
+The engine `UPCGDynamicMeshData` type does not record coordinate-space provenance. Until PCGKitchen introduces a
 space-aware data wrapper or metadata contract, do not claim that an arbitrary mesh's space can be inferred
 perfectly. Treat local space as the module default, preserve explicit To World/To Local nodes, and document any
 node that intentionally operates in world space. A future process-base space policy should centralize input and
@@ -156,7 +156,7 @@ Avoid unnecessarily verbose names such as:
 This does **not** mean renaming Unreal Engine API types such as `UDynamicMesh` or `FDynamicMesh3`. Use the engine's official type names when referring to engine APIs.
 
 The convention applies to filenames, C++ identifiers, pin display names, data-type display names, node names,
-node titles, categories, tooltips, and documentation introduced by PCGUtilsDynMesh. Existing Unreal Engine API
+node titles, categories, tooltips, and documentation introduced by PCGKitchenDynMesh. Existing Unreal Engine API
 names remain unchanged. When compatibility prevents renaming an existing reflected class immediately, change its
 user-facing node/data display names now and schedule the C++ rename with Core Redirects separately.
 
@@ -212,9 +212,9 @@ When introducing a new custom PCG data type, verify its graph pin appearance as 
 
 # PCG Element Categories
 
-`Generic` is not an acceptable category for PCGUtilsDynMesh elements.
+`Generic` is not an acceptable category for PCGKitchenDynMesh elements.
 
-All PCGUtilsDynMesh nodes should live under the root category:
+All PCGKitchenDynMesh nodes should live under the root category:
 
 `Utils DynMesh`
 
@@ -494,11 +494,11 @@ If a growing family of nodes no longer fits the taxonomy cleanly, introduce a me
 
 # General Principle
 
-PCGUtilsDynMesh should remain predictable to someone browsing the PCG node palette.
+PCGKitchenDynMesh should remain predictable to someone browsing the PCG node palette.
 
 Naming, categorization, pin coloring, node coloring, and override behavior are part of the public UX of the module, not merely implementation details.
 
 When adding a new feature, consider both:
 
 1. whether the implementation is technically correct, and
-2. whether the node behaves consistently with the rest of the PCGUtilsDynMesh authoring experience.
+2. whether the node behaves consistently with the rest of the PCGKitchenDynMesh authoring experience.

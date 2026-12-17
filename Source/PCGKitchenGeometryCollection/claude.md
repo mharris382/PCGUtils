@@ -1,4 +1,4 @@
-# PCGUtilsGeometryCollection and PCGUtilsFracture Development Conventions
+# PCGKitchenGeometryCollection and PCGKitchenFracture Development Conventions
 
 Module-specific conventions for the Geometry Collection domain. Repository-wide rules are in `AGENTS.md`.
 
@@ -6,13 +6,13 @@ Module-specific conventions for the Geometry Collection domain. Repository-wide 
 
 | Module | Holds |
 |---|---|
-| `PCGUtilsGeometryCollection` | the GC data type, conversions (From DynMesh, From Asset, Get GC Data, To DynMesh, Bones To Points, Save Asset), bone selections, bone edits (Prune, Separate Selection, Transform, Project, Explode, Cluster, Apply Points By Bone), helpers |
-| `PCGUtilsFracture` | cutting: Voronoi, Uniform Voronoi, Planar and Mesh fracture, the fracture pattern factories, noise, and the Dataflow processor |
+| `PCGKitchenGeometryCollection` | the GC data type, conversions (From DynMesh, From Asset, Get GC Data, To DynMesh, Bones To Points, Save Asset), bone selections, bone edits (Prune, Separate Selection, Transform, Project, Explode, Cluster, Apply Points By Bone), helpers |
+| `PCGKitchenFracture` | cutting: Voronoi, Uniform Voronoi, Planar and Mesh fracture, the fracture pattern factories, noise, and the Dataflow processor |
 
-`PCGUtilsFracture` depends on `PCGUtilsGeometryCollection`, never the reverse. A node that cuts geometry goes in
-`PCGUtilsFracture`; everything else about collections goes here. This module's only uses of the engine's fracture
+`PCGKitchenFracture` depends on `PCGKitchenGeometryCollection`, never the reverse. A node that cuts geometry goes in
+`PCGKitchenFracture`; everything else about collections goes here. This module's only uses of the engine's fracture
 backend are `FFractureEngineEdit` in Prune and Separate Selection and `FFractureEngineClustering` in Cluster (a private dependency). Below, text written before
-the split says `PCGUtilsFracture` for both modules; read it as the domain, and use the table above for where a file lives.
+the split says `PCGKitchenFracture` for both modules; read it as the domain, and use the table above for where a file lives.
 Type names that contain `Fracture` (`UPCGUtilsFractureElementBaseSettings`, the `PCGUtilsFracture` namespace for the
 domain colour) kept their names.
 
@@ -34,7 +34,7 @@ implementation layer for ordinary fracture elements. See `Docs/PCGUtilsDataflowP
 
 ## What this module is for
 
-`PCGUtilsFracture` uses Unreal's Geometry Collection / Fracture stack as a **transient procedural modelling
+`PCGKitchenFracture` uses Unreal's Geometry Collection / Fracture stack as a **transient procedural modelling
 backend inside PCG**. It is not a runtime Chaos destruction feature.
 
 Geometry Collections expose solid-mesh decomposition operations that are very hard to reproduce robustly with
@@ -66,11 +66,11 @@ correctly rejected. Because an asset's collection did not come from this module,
 ## Dependency direction
 
 ```
-PCGUtilsEditor -> PCGUtilsFracture -> PCGUtilsGeometryCollection -> PCGUtilsDynMesh -> PCGUtilsDynMeshCore -> PCGUtilsCore
+PCGKitchenEditor -> PCGKitchenFracture -> PCGKitchenGeometryCollection -> PCGKitchenDynMesh -> PCGKitchenDynMeshCore -> PCGKitchenCore
 ```
 
-`PCGUtilsDynMesh` must remain completely unaware of `PCGUtilsFracture`. Do not add a reverse dependency, and do
-not "temporarily" move a fracture type into `PCGUtilsDynMesh` to avoid one.
+`PCGKitchenDynMesh` must remain completely unaware of `PCGKitchenFracture`. Do not add a reverse dependency, and do
+not "temporarily" move a fracture type into `PCGKitchenDynMesh` to avoid one.
 
 Engine dependencies are deliberately minimal. `FGeometryCollection`, the collection facades and
 `GeometryCollectionAlgo` live in **Chaos**; the DynMesh converter in **MeshConversionEngineTypes**;
@@ -240,12 +240,12 @@ otherwise offset every piece by its own bounds centre, and still look plausible.
 
 `GC | Project Bones` is deliberately not one algorithm. Keep the split:
 
-- **`PCGUtilsProjectionSolver`** (in `PCGUtilsDynMesh`) takes traced samples and returns a transform. No
+- **`PCGUtilsProjectionSolver`** (in `PCGKitchenDynMesh`) takes traced samples and returns a transform. No
   collection, no PCG, no world. Its one rule is that a body rests at the **minimum** travel over its samples -
   first contact stops it - which also handles a buried body, where the minimum is the deepest penetration and
   lifting by it is what brings the body clear. Taking the maximum instead is the one sign error here that still
   looks plausible in review; `PCGUtils.Projection.Solver.RestsOnFirstContact` exists to catch it.
-- **`IPCGUtilsProjectionEnvironment`** (in `PCGUtilsDynMesh`) is what gets traced: world collision, a Dynamic
+- **`IPCGUtilsProjectionEnvironment`** (in `PCGKitchenDynMesh`) is what gets traced: world collision, a Dynamic
   Mesh, or an analytic plane. The plane is not only a test double - it is what lets settling behaviour be
   asserted exactly, with no map and no physics scene, and it is why the whole feature is testable at all. Do not
   inline a `UWorld::LineTrace` into the algorithm and lose that.
@@ -326,7 +326,7 @@ every DynMesh input plus one Static Mesh instance per point, converted into coll
 `Fracture | Path` is a cutter builder in front of the same operation: it sweeps a closed channel (or fills a closed
 loop) along each path and emits a `UPCGPathFractureFactoryData`, which is a `UPCGMeshFractureFactoryData` with a
 different description. It adds no cutting code. The shared steps are `PCGMeshFractureCutter::EnsureNormals` and
-`Finish` (self-union, normals, material -1); paths are read by `PCGUtilsDynMeshPathReader` (in `PCGUtilsDynMesh`), the
+`Finish` (self-union, normals, material -1); paths are read by `PCGUtilsDynMeshPathReader` (in `PCGKitchenDynMesh`), the
 same reader `DynMesh | Extrude Along Path` uses, and placed with `PCGUtilsDynMeshPathSweep`'s frames and mitres. A
 future cutter built from other data should follow it: build the mesh, call `Finish`, fill a mesh fracture factory.
 
@@ -343,7 +343,7 @@ filling an `FNoiseSettings` by hand; see the trap documented below.
 
 ### GC selection is set-valued, not a per-element predicate
 
-This deliberately differs from `PCGUtilsDynMesh`, whose selection operations implement `TestElement(int32)`.
+This deliberately differs from `PCGKitchenDynMesh`, whose selection operations implement `TestElement(int32)`.
 That shape suits vertex/edge/face predicates but is wrong for bones: the useful bone selectors
 (`FCollectionTransformSelectionFacade::SelectContact`, `SelectLevel`, `SelectSiblings`, `SelectByPercentage`)
 compute over the whole hierarchy at once. `Evaluate()` therefore returns a whole `FDataflowTransformSelection`.
@@ -489,7 +489,7 @@ nodes disagreeing about a piece would be a trap; the test asserts they agree.
 
 `FPCGUtilsGeometryCollectionPieceProvider` (`Pieces/`) is how a DynMesh process node runs on a collection without a
 conversion node: it hands out each piece's view welded and in collection space, takes moved vertices back, and
-publishes one geometry-only revision. `PCGUtilsDynMesh` sees only the interface in `PCGUtilsDynMeshCore`. Keep its
+publishes one geometry-only revision. `PCGKitchenDynMesh` sees only the interface in `PCGKitchenDynMeshCore`. Keep its
 give-back rule strict: the triangles must be the ones handed out, so a piece can never come back open. Writing back
 changed triangles (Bevel) is the next step and needs the piece's geometry replaced, not this path loosened.
 `Docs/PCGUtilsDynMesh/PieceInputs.md` is the user-facing description.
@@ -545,9 +545,9 @@ names are still exposed so they can be matched against that node.
 
 ## Cluster interop
 
-`GC Bones To Points` can emit the bone adjacency graph as a PCGEx-compatible cluster. `PCGUtilsFracture` must
+`GC Bones To Points` can emit the bone adjacency graph as a PCGEx-compatible cluster. `PCGKitchenFracture` must
 **not** gain a dependency on PCGExtendedToolkit to do it - the whole contract is two int64 attributes and three
-tags, reproduced in `PCGUtilsClusterInterop` (PCGUtilsCore `Data/PCGUtilsClusterInterop.h`, moved from this module 2026-11-16) with the source files
+tags, reproduced in `PCGUtilsClusterInterop` (PCGKitchenCore `Data/PCGUtilsClusterInterop.h`, moved from this module 2026-11-16) with the source files
 it was verified against listed in the comment.
 
 Since 2026-12-14 the vtx attribute, the edges data and the tags are written by the shared writer in that header
