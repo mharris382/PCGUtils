@@ -83,6 +83,12 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 			Scoped.bHasFittingTarget = true;
 			Scoped.FittingTransform = TargetFrame;
 			Scoped.FittingBounds = TargetBounds;
+			// The seed scale held apart from its frame follows the frame's: gone with a connected Target, whose measured
+			// bounds already have their real size, and otherwise carried through the same axis remap.
+			FTransform ScaleFrame(FQuat::Identity, FVector::ZeroVector, Target ? FVector::OneVector : Input.UnfittedSeedScale);
+			FBox UnusedBounds(FVector::ZeroVector, FVector::ZeroVector);
+			Data->Fitting.Orientation.RemapTarget(ScaleFrame, UnusedBounds);
+			Scoped.UnfittedSeedScale = ScaleFrame.GetScale3D();
 			return Source->Build(Scoped, Output);
 		}
 		return Refit(Input, Output, Ctx, TargetFrame, TargetBounds);

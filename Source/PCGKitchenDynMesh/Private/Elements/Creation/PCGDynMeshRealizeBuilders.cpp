@@ -206,6 +206,8 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 				const FVector ScaledB = PointBounds.Max * Scale;
 				PointBounds = FBox(ScaledA.ComponentMin(ScaledB), ScaledA.ComponentMax(ScaledB));
 				PointTransform.SetScale3D(FVector::OneVector);
+				// Only a fitted axis reads the bounds' size, so the scale also travels on its own for the others.
+				BuildContext.UnfittedSeedScale = Scale.GetAbs();
 			}
 			BuildContext.SeedTransform = bConvertSeedsToLocalSpace
 				? PointTransform.GetRelativeTransform(ActorTransform)

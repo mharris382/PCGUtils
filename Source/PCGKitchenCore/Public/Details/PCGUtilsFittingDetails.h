@@ -179,6 +179,9 @@ struct PCGKITCHENCORE_API FPCGUtilsScaleToFitDetails
 
 	/** Resolves the fit scale factor for InBounds against a target of TargetSize*TargetScale. */
 	void Process(const FVector& TargetSize, const FVector& TargetScale, const FBox& InBounds, FVector& OutScale) const;
+
+	/** True when this axis is sized from the target bounds: neither the mode nor the axis' own strategy is None. */
+	bool IsAxisFitted(int32 Axis) const;
 };
 
 USTRUCT(BlueprintType)
@@ -290,8 +293,13 @@ struct PCGKITCHENCORE_API FPCGUtilsFittingDetails
 	/**
 	 * Computes the final placement transform for a primitive whose native (unfitted) local bounds are
 	 * CandidateBounds, being placed at a seed with the given local-space transform and bounds.
+	 *
+	 * UnfittedScale is seed scale that is already part of SeedLocalBounds rather than of SeedTransform (Copy Builders'
+	 * Seed Scale: Apply To Bounds). A fitted axis gets it through the bounds; an axis with Scale To Fit None does not
+	 * read their size, so it is scaled by it here and the seed's scale is kept either way.
 	 */
-	void ComputeLocalTransform(const FTransform& SeedTransform, const FBox& SeedLocalBounds, const FBox& CandidateBounds, FTransform& OutTransform) const;
+	void ComputeLocalTransform(const FTransform& SeedTransform, const FBox& SeedLocalBounds, const FBox& CandidateBounds, FTransform& OutTransform,
+		const FVector& UnfittedScale = FVector::OneVector) const;
 
 	/**
 	 * The placement with no seed to fit to (a Builder realised as authored): Origin composed with Local Transform only.

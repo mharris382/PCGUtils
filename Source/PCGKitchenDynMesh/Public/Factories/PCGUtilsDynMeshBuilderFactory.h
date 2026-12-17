@@ -76,6 +76,19 @@ struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshBuildContext
 	/** The seed's own local-space (unscaled) bounds. */
 	FBox SeedLocalBounds = FBox(ForceInit);
 
+	/**
+	 * The seed's own scale when it was multiplied into SeedLocalBounds instead of left on SeedTransform (Copy Builders'
+	 * Seed Scale: Apply To Bounds), one otherwise. A leaf applies it on every axis it does not fit to the bounds, so a
+	 * Builder that fits nothing still takes the seed's scale. Never negative: Apply To Bounds does not mirror.
+	 */
+	FVector UnfittedSeedScale = FVector::OneVector;
+
+	/** Where a subtree that fits nothing to the seed's bounds is carried to: SeedTransform with the whole seed scale. */
+	FTransform GetUnfittedSeedTransform() const
+	{
+		return FTransform(SeedTransform.GetRotation(), SeedTransform.GetLocation(), SeedTransform.GetScale3D() * UnfittedSeedScale);
+	}
+
 	/** Source point data and index for the seed being realized, for future attribute-driven Builders. */
 	const UPCGBasePointData* SeedData = nullptr;
 	int32 SeedIndex = INDEX_NONE;

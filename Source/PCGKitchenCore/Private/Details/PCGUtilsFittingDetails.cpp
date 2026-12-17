@@ -222,6 +222,19 @@ void FPCGUtilsScaleToFitDetails::Process(const FVector& TargetSize, const FVecto
 	PCGUtilsFitting::ScaleToFitAxes(ScaleToFitMode, ScaleToFit, ScaleToFitX, ScaleToFitY, ScaleToFitZ, TargetSize, TargetScale, InBounds, OutScale);
 }
 
+bool FPCGUtilsScaleToFitDetails::IsAxisFitted(const int32 Axis) const
+{
+	switch (ScaleToFitMode)
+	{
+	case EPCGUtilsFitMode::Uniform:
+		return ScaleToFit != EPCGUtilsScaleToFit::None;
+	case EPCGUtilsFitMode::Individual:
+		return (Axis == 0 ? ScaleToFitX : Axis == 1 ? ScaleToFitY : ScaleToFitZ) != EPCGUtilsScaleToFit::None;
+	default:
+		return false;
+	}
+}
+
 void FPCGUtilsSingleJustifyDetails::JustifyAxis(const int32 Axis, const FVector& InCenter, const FVector& InSize, const FVector& OutCenter, const FVector& OutSize, FVector& OutTranslation) const
 {
 	PCGUtilsFitting::JustifyAxis(From, To, FromValue, ToValue, Axis, InCenter, InSize, OutCenter, OutSize, OutTranslation);
@@ -250,7 +263,8 @@ void FPCGUtilsJustificationDetails::Process(const FBox& TargetBounds, const FBox
 }
 
 void FPCGUtilsFittingDetails::ComputeLocalTransform(
-	const FTransform& SeedTransform, const FBox& SeedLocalBounds, const FBox& CandidateBounds, FTransform& OutTransform) const
+	const FTransform& SeedTransform, const FBox& SeedLocalBounds, const FBox& CandidateBounds, FTransform& OutTransform,
+	const FVector& UnfittedScale) const
 {
 	if (!Orientation.GetRotation().IsIdentity())
 	{
@@ -258,10 +272,14 @@ void FPCGUtilsFittingDetails::ComputeLocalTransform(
 		FBox TargetBounds = SeedLocalBounds;
 		PCGUtilsFitting::ApplyPadding(TargetBounds, PaddingMin, PaddingMax);
 		Orientation.RemapTarget(TargetFrame, TargetBounds);
+		// The unfitted scale is per seed axis, so it follows the axes as the frame's own scale does.
+		FTransform ScaleFrame(FQuat::Identity, FVector::ZeroVector, UnfittedScale);
+		FBox UnusedBounds(FVector::ZeroVector, FVector::ZeroVector);
+		Orientation.RemapTarget(ScaleFrame, UnusedBounds);
 		FPCGUtilsFittingDetails Remapped = *this;
 		Remapped.Orientation = FPCGUtilsFittingOrientation();
 		Remapped.PaddingMin = Remapped.PaddingMax = FVector::ZeroVector;
-		Remapped.ComputeLocalTransform(TargetFrame, TargetBounds, CandidateBounds, OutTransform);
+		Remapped.ComputeLocalTransform(TargetFrame, TargetBounds, CandidateBounds, OutTransform, ScaleFrame.GetScale3D());
 		return;
 	}
 
@@ -283,6 +301,13 @@ void FPCGUtilsFittingDetails::ComputeLocalTransform(
 	FVector OutScale = SeedTransform.GetScale3D();
 	const FVector PaddedSize = PaddedBounds.GetSize();
 	ScaleToFit.Process(PaddedSize, SeedTransform.GetScale3D(), ScaledCandidateBounds, OutScale);
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		if (!ScaleToFit.IsAxisFitted(Axis))
+		{
+			OutScale[Axis] *= UnfittedScale[Axis];
+		}
+	}
 
 	FBox FittedBounds = ScaledCandidateBounds.TransformBy(FTransform(FQuat::Identity, FVector::ZeroVector, OutScale));
 	if (!LocalRotation.IsIdentity())

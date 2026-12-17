@@ -2500,7 +2500,7 @@ proportions. The preview still cannot know the real seeds: it shows one seed of 
 
 | Seed Scale | What happens |
 | --- | --- |
-| Apply To Bounds (default) | The seed's scale is multiplied into its Bounds Min and Bounds Max, and the seed is then treated as unscaled. This is what an Apply Scale To Bounds node in front of Copy Builders did, so that node is no longer needed. Builders fit the box the seed shows in the level, and anything sized in cm (padding, a bevel, an inset) keeps its size. A negative scale no longer mirrors the result. |
+| Apply To Bounds (default) | The seed's scale is multiplied into its Bounds Min and Bounds Max, and the seed is then treated as unscaled. This is what an Apply Scale To Bounds node in front of Copy Builders did, so that node is no longer needed. Builders fit the box the seed shows in the level, and anything sized in cm (padding, a bevel, an inset) keeps its size. A Builder axis with Scale To Fit None reads no bounds, so the Builder is scaled by the seed on that axis (since 2026-12-16; before, the seed's scale was lost there). A negative scale no longer mirrors the result. |
 | Scale Mesh | Builders fit the seed's unscaled bounds, and the built mesh is then scaled by the seed's scale, so padding and bevels stretch with it. This was the only behaviour before. |
 
 Copy Builders nodes saved before this setting existed load as Scale Mesh and give the same result as before. For an

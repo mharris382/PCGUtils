@@ -77,7 +77,8 @@ enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
 	/**
 	 * The seed's scale is multiplied into its Bounds Min and Bounds Max and the seed is then treated as unscaled, as
 	 * the Apply Scale To Bounds node does. Builders fit the box the seed shows in the level, and sizes such as a
-	 * padding or a bevel stay in cm. A negative scale no longer mirrors the result.
+	 * padding or a bevel stay in cm. An axis a Builder does not fit (Scale To Fit None) reads no bounds, so the Builder
+	 * is scaled by the seed on that axis instead. A negative scale no longer mirrors the result.
 	 */
 	ApplyToBounds UMETA(DisplayName="Apply To Bounds"),
 
@@ -165,8 +166,8 @@ public:
 	EPCGUtilsDynMeshBuilderSpace Space = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	/**
-	 * What a seed point's scale does. Apply To Bounds (the default) fits the Builders to the scaled box and leaves the
-	 * mesh unscaled, so no Apply Scale To Bounds node is needed in front of this one. Scale Mesh fits the unscaled
+	 * What a seed point's scale does. Apply To Bounds (the default) fits the Builders to the scaled box, and
+	 * scales a Builder by the seed only on the axes it does not fit, so no Apply Scale To Bounds node is needed in front of this one. Scale Mesh fits the unscaled
 	 * bounds and scales the built mesh, which is what nodes saved before 2026-12-11 keep doing.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",

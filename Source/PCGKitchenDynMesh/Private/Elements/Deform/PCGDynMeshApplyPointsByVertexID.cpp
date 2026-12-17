@@ -491,7 +491,7 @@ namespace PCGDynMeshApplyPointsByVertexIDPrivate
 				// placed relative to the seed without fitting to its bounds. (2) The Builder frames (rigid): a subtree
 				// placed by its frame, a Retarget say.
 				const FMatrix Candidates[] = {
-					ApplyPointsRelativeMatrix(AuthoredContext.SeedTransform, BuildContext->SeedTransform),
+					ApplyPointsRelativeMatrix(AuthoredContext.SeedTransform, BuildContext->GetUnfittedSeedTransform()),
 					ApplyPointsRelativeMatrix(
 						Authored.bHasBuilderFrame ? Authored.BuilderFrame : AuthoredContext.SeedTransform,
 						Invocation.bHasBuilderFrame ? Invocation.BuilderFrame : BuildContext->SeedTransform),

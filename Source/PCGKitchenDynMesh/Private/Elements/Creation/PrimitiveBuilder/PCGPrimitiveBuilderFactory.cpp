@@ -87,7 +87,8 @@ namespace
 					return false;
 				}
 				Factory->Fitting.ComputeLocalTransform(
-					BuildContext.GetFittingTransform(), BuildContext.GetFittingBounds(), CandidateBounds, PlacementTransform);
+					BuildContext.GetFittingTransform(), BuildContext.GetFittingBounds(), CandidateBounds, PlacementTransform,
+					BuildContext.UnfittedSeedScale);
 			}
 
 			Factory->Primitive->AppendPrimitive(LeafMesh, PlacementTransform);
