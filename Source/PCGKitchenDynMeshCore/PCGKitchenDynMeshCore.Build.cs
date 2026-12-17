@@ -21,6 +21,7 @@ public class PCGKitchenDynMeshCore : ModuleRules
                 "Engine",
                 "DynamicMesh",
                 "GeometryFramework",
+                "GeometryAlgorithms",
                 "GeometryCore",
                 "GeometryScriptingCore",
                 "PCG",

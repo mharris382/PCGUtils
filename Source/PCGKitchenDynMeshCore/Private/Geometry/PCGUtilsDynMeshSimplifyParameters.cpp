@@ -5,10 +5,15 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAABBTree3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
+#include "DynamicMeshEditor.h"
+#include "ConstrainedDelaunay2.h"
+#include "GroupTopology.h"
 #include "MeshConstraints.h"
 #include "MeshConstraintsUtil.h"
 #include "MeshSimplification.h"
 #include "MeshSimplificationQuadrics.h"
+#include "Operations/PolygroupRemesh.h"
 #include "ProjectionTargets.h"
 #include "UDynamicMesh.h"
 
@@ -288,46 +293,185 @@ namespace PCGUtilsDynMeshSimplifyPrivate
 	}
 }
 
-bool PCGUtilsDynMeshSimplify::SupportsSelectedTriangles(EPCGDynMeshSimplifyMode Mode)
+namespace PCGUtilsDynMeshSimplifyPrivate
 {
-	return Mode != EPCGDynMeshSimplifyMode::PolygroupTopology && Mode != EPCGDynMeshSimplifyMode::ClusterEdgeLength;
+	/** The modes that rebuild the whole mesh they are given, renumbering its elements. */
+	void RunRebuild(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters, bool bCompact)
+	{
+		if (Parameters.Mode == EPCGDynMeshSimplifyMode::ClusterEdgeLength)
+		{
+			UGeometryScriptLibrary_MeshSimplifyFunctions::ApplyClusterSimplifyToEdgeLength(
+				Mesh, Parameters.TargetEdgeLength, Parameters.ClusterOptions);
+			return;
+		}
+		FGeometryScriptPolygroupSimplifyOptions Options = Parameters.PolygroupOptions;
+		Options.bAutoCompact = bCompact;
+		UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToPolygroupTopology(Mesh, Options, Parameters.GroupLayer);
+	}
+
+	/** Geometry Script's Simplify To Polygroup Topology, keeping the vertices in Kept as if they were group corners. */
+	void RunPolygroupKeeping(FDynamicMesh3& Mesh, const FPCGDynMeshSimplifyParameters& Parameters, const TSet<int32>& Kept)
+	{
+		const FGeometryScriptGroupLayer& Layer = Parameters.GroupLayer;
+		TUniquePtr<FGroupTopology> Topology;
+		if (Layer.bDefaultLayer)
+		{
+			if (!Mesh.HasTriangleGroups()) { return; }
+			Topology = MakeUnique<FGroupTopology>(&Mesh, true);
+		}
+		else
+		{
+			if (!Mesh.HasAttributes() || Layer.ExtendedLayerIndex < 0 || Layer.ExtendedLayerIndex >= Mesh.Attributes()->NumPolygroupLayers()) { return; }
+			Topology = MakeUnique<FGroupTopology>(&Mesh, Mesh.Attributes()->GetPolygroupLayer(Layer.ExtendedLayerIndex), true);
+		}
+		for (const int32 Vid : Kept)
+		{
+			FGroupTopology::FCorner Corner;
+			Corner.VertexID = Vid;
+			Topology->Corners.Add(MoveTemp(Corner));
+		}
+		FPolygroupRemesh Remesh(&Mesh, Topology.Get(), ConstrainedDelaunayTriangulate<double>);
+		Remesh.SimplificationAngleTolerance = Parameters.PolygroupOptions.AngleThreshold;
+		Remesh.Compute();
+	}
+
+	int32 CountOpenEdges(const FDynamicMesh3& Mesh)
+	{
+		int32 Count = 0;
+		for (const int32 Eid : Mesh.BoundaryEdgeIndicesItr()) { (void)Eid; ++Count; }
+		return Count;
+	}
+
+	/** Makes triangles around Vid share an overlay element where theirs hold exactly the same value. */
+	template <typename OverlayType>
+	void ShareEqualElements(OverlayType* Overlay, int32 Vid)
+	{
+		TArray<int> Elements;
+		Overlay->GetVertexElements(Vid, Elements);
+		for (int32 First = 0; First < Elements.Num(); ++First)
+		{
+			for (int32 Second = Elements.Num() - 1; Second > First; --Second)
+			{
+				if (Overlay->GetElement(Elements[First]) == Overlay->GetElement(Elements[Second]))
+				{
+					Overlay->MergeElement(Elements[Second], Elements[First]);
+					Elements.RemoveAt(Second);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Cuts the selection out, rebuilds it and joins it back by position: the rebuild renumbers every element, so IDs
+	 * cannot be used. False, with Mesh unchanged, if any border edge found no partner or the rebuild tore the selection.
+	 */
+	bool RebuildSelection(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters, const TSet<int32>& Selected, bool bCompact)
+	{
+		const FDynamicMesh3 Original(Mesh->GetMeshRef());
+		const FSelectionVertices Vertices(Original, Selected);
+
+		FDynamicMesh3 Cut(Original), Rest(Original);
+		for (const int32 Tid : Original.TriangleIndicesItr())
+		{
+			(Selected.Contains(Tid) ? Rest : Cut).RemoveTriangle(Tid, /*bRemoveIsolatedVertices=*/true, /*bPreserveManifold=*/false);
+		}
+		TSet<int32> BorderEdges;
+		for (const int32 Eid : Original.EdgeIndicesItr())
+		{
+			const FIndex2i Triangles = Original.GetEdgeT(Eid);
+			if (Triangles.B != FDynamicMesh3::InvalidID && Selected.Contains(Triangles.A) != Selected.Contains(Triangles.B)) { BorderEdges.Add(Eid); }
+		}
+		const int32 OwnOpenEdges = CountOpenEdges(Cut) - BorderEdges.Num();
+
+		// The mesh object is lent to the rebuild, so no temporary object is needed (this can run off the game thread).
+		auto SetMesh = [Mesh](FDynamicMesh3&& Value)
+		{
+			Mesh->EditMesh([&Value](FDynamicMesh3& EditMesh) { EditMesh = MoveTemp(Value); },
+				EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
+		};
+		if (Parameters.Mode == EPCGDynMeshSimplifyMode::PolygroupTopology)
+		{
+			RunPolygroupKeeping(Cut, Parameters, Vertices.Border);
+		}
+		else
+		{
+			FPCGDynMeshSimplifyParameters FixedBorder = Parameters;
+			FixedBorder.ClusterOptions.EdgeConstraints.MeshBoundary = EGeometryScriptClusterSimplifyConstraintLevel::Fixed;
+			SetMesh(MoveTemp(Cut));
+			RunRebuild(Mesh, FixedBorder, /*bCompact=*/false);
+			Mesh->EditMesh([&Cut](FDynamicMesh3& EditMesh) { Cut = MoveTemp(EditMesh); },
+				EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
+		}
+
+		bool bFits = CountOpenEdges(Cut) - BorderEdges.Num() <= OwnOpenEdges;
+		if (bFits)
+		{
+			FMeshIndexMappings Maps;
+			FDynamicMeshEditor(&Rest).AppendMesh(&Cut, Maps);
+			if (Cut.HasTriangleGroups() && Rest.HasTriangleGroups())
+			{
+				// AppendMesh gives the copy new group IDs.
+				for (const TPair<int32, int32>& Pair : Maps.GetTriangleMap().GetForwardMap())
+				{
+					Rest.SetTriangleGroup(Pair.Value, Cut.GetTriangleGroup(Pair.Key));
+				}
+			}
+
+			FMergeCoincidentMeshEdges Merge(&Rest);
+			Merge.EdgesToMerge = &BorderEdges;
+			Merge.Apply();
+			for (const int32 Eid : BorderEdges) { bFits &= !Rest.IsEdge(Eid) || !Rest.IsBoundaryEdge(Eid); }
+		}
+		if (!bFits)
+		{
+			SetMesh(FDynamicMesh3(Original));
+			return false;
+		}
+
+		if (FDynamicMeshAttributeSet* Attributes = Rest.Attributes())
+		{
+			// Either copy of a border vertex may have survived the merge, so go by the edges around both.
+			TSet<FVector3d> BorderPositions;
+			for (const int32 Vid : Vertices.Border) { BorderPositions.Add(Original.GetVertex(Vid)); }
+			for (const int32 Vid : Rest.VertexIndicesItr())
+			{
+				if (!BorderPositions.Contains(Rest.GetVertex(Vid))) { continue; }
+				for (int32 Layer = 0; Layer < Attributes->NumNormalLayers(); ++Layer) { ShareEqualElements(Attributes->GetNormalLayer(Layer), Vid); }
+				for (int32 Layer = 0; Layer < Attributes->NumUVLayers(); ++Layer) { ShareEqualElements(Attributes->GetUVLayer(Layer), Vid); }
+				if (Attributes->HasPrimaryColors()) { ShareEqualElements(Attributes->PrimaryColors(), Vid); }
+			}
+		}
+		if (bCompact) { Rest.CompactInPlace(); }
+		SetMesh(MoveTemp(Rest));
+		return true;
+	}
 }
 
-void PCGUtilsDynMeshSimplify::ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
+bool PCGUtilsDynMeshSimplify::ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
 	bool bSuppressAutoCompact, const TSet<int32>* SelectedTriangles)
 {
 	if (!Mesh)
 	{
-		return;
+		return false;
 	}
 
-	if (SupportsSelectedTriangles(Parameters.Mode))
+	const bool bCompact = !bSuppressAutoCompact && Parameters.WantsAutoCompact();
+	if (Parameters.Mode == EPCGDynMeshSimplifyMode::PolygroupTopology || Parameters.Mode == EPCGDynMeshSimplifyMode::ClusterEdgeLength)
 	{
-		const bool bCompact = !bSuppressAutoCompact && Parameters.WantsAutoCompact();
-		Mesh->EditMesh([&](UE::Geometry::FDynamicMesh3& EditMesh)
+		if (SelectedTriangles && SelectedTriangles->Num() < Mesh->GetTriangleCount())
 		{
-			PCGUtilsDynMeshSimplifyPrivate::Run(EditMesh, Parameters, SelectedTriangles);
-			if (bCompact) { EditMesh.CompactInPlace(); }
-		}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
-		return;
-	}
-	checkf(!SelectedTriangles, TEXT("This simplify mode runs on a whole mesh only; extract the selection first."));
-
-	FGeometryScriptPolygroupSimplifyOptions Polygroups = Parameters.PolygroupOptions;
-	if (bSuppressAutoCompact)
-	{
-		Polygroups.bAutoCompact = false;
+			return PCGUtilsDynMeshSimplifyPrivate::RebuildSelection(Mesh, Parameters, *SelectedTriangles, bCompact);
+		}
+		PCGUtilsDynMeshSimplifyPrivate::RunRebuild(Mesh, Parameters, bCompact);
+		return true;
 	}
 
-	switch (Parameters.Mode)
+	Mesh->EditMesh([&](UE::Geometry::FDynamicMesh3& EditMesh)
 	{
-	case EPCGDynMeshSimplifyMode::PolygroupTopology:
-		UGeometryScriptLibrary_MeshSimplifyFunctions::ApplySimplifyToPolygroupTopology(
-			Mesh, Polygroups, Parameters.GroupLayer); break;
-	case EPCGDynMeshSimplifyMode::ClusterEdgeLength:
-		UGeometryScriptLibrary_MeshSimplifyFunctions::ApplyClusterSimplifyToEdgeLength(
-			Mesh, Parameters.TargetEdgeLength, Parameters.ClusterOptions); break;
-	}
+		PCGUtilsDynMeshSimplifyPrivate::Run(EditMesh, Parameters, SelectedTriangles);
+		if (bCompact) { EditMesh.CompactInPlace(); }
+	}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, false);
+	return true;
 }
 
 FText PCGUtilsDynMeshSimplify::ModeText(EPCGDynMeshSimplifyMode Mode)

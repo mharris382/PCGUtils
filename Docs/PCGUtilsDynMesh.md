@@ -1535,8 +1535,12 @@ Tolerance and Edge Length modes run the engine simplifier through `PCGUtilsDynMe
 whole mesh with every vertex of an unselected triangle pinned. Unselected triangles keep their positions and
 attributes, and a closed mesh stays closed. Before this, the selection was cut out, simplified and welded back; the
 simplifier moved the cut-out border, so the weld left holes. With a selection, a target count means the selected
-triangles (or the vertices they use). **Known gap:** Simplify's Polygroup Topology and Cluster Edge Length modes still
-cut out and weld, and still leave holes when given a selection of a larger surface.
+triangles (or the vertices they use).
+
+Simplify's Polygroup Topology and Cluster Edge Length modes rebuild and renumber the mesh they are given, so a selection is
+still cut out there. Its border vertices are kept, and the result is joined back by matching border edges by position,
+not by ID. Cluster Edge Length also keeps any open edges of the mesh that the selection touches. If a rebuilt selection
+does not fit its border, the node warns and leaves the mesh unchanged.
 
 Do not call Geometry Script's `ApplySimplifyToTriangleCount`, `...VertexCount`, `...Tolerance` or `...EdgeLength`
 directly. In UE 5.8 they never set `TMeshSimplification`'s `MeshBoundaryConstraint`, `GroupBoundaryConstraint` and

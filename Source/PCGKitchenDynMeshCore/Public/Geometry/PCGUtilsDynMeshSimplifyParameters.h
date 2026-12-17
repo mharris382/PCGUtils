@@ -84,15 +84,16 @@ namespace PCGUtilsDynMeshSimplify
 	 * BoundaryConstraint members uninitialised and the simplifier reads them after each collapse, so the same input
 	 * could give a different mesh on each run. And it cannot hold a selection's border still.
 	 *
-	 * SelectedTriangles (only for modes where SupportsSelectedTriangles is true) limits the change to those triangles,
-	 * in place: every vertex of an unselected triangle is pinned, so nothing outside the selection changes and no
-	 * hole can open along its border. Target counts then count the selected triangles, or their vertices.
+	 * SelectedTriangles limits the change to those triangles, and no hole opens along their border. Target counts then
+	 * count the selected triangles, or their vertices. The modes above work in place with every vertex of an unselected
+	 * triangle pinned. Polygroup Topology and Cluster Edge Length rebuild the mesh they are given, so the selection is
+	 * cut out, rebuilt with its border vertices kept, and joined back edge by edge. Cluster Edge Length also keeps any
+	 * open edges of the mesh itself that the selection touches.
+	 *
+	 * Returns false, with Mesh unchanged, when a rebuilt selection did not fit its border.
 	 */
-	PCGKITCHENDYNMESHCORE_API void ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
+	PCGKITCHENDYNMESHCORE_API bool ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
 		bool bSuppressAutoCompact = false, const TSet<int32>* SelectedTriangles = nullptr);
-
-	/** False for Polygroup Topology and Cluster Edge Length, which only run on a whole mesh. */
-	PCGKITCHENDYNMESHCORE_API bool SupportsSelectedTriangles(EPCGDynMeshSimplifyMode Mode);
 
 	PCGKITCHENDYNMESHCORE_API FText ModeText(EPCGDynMeshSimplifyMode Mode);
 }

@@ -65,44 +65,18 @@ bool FPCGUtilsDynMeshSimplifyOperation::Execute(
 	FPCGUtilsDynMeshProcessOutcome& OutOutcome) const
 {
 	OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
-	if (PCGUtilsDynMeshSimplify::SupportsSelectedTriangles(Mode))
-	{
-		TOptional<TSet<int32>> SelectedTriangles;
-		UDynamicMesh* Target = FPCGUtilsMeshTargetFunctions::ResolveInPlaceTarget(Invocation, SelectedTriangles);
-		if (!Target)
-		{
-			return false;
-		}
-		if (!SelectedTriangles || !SelectedTriangles->IsEmpty())
-		{
-			PCGUtilsDynMeshSimplify::ApplySimplify(Target, ToParameters(), /*bSuppressAutoCompact=*/false, SelectedTriangles.GetPtrOrNull());
-		}
-		return true;
-	}
-
-	FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
-		Invocation, EPCGUtilsMeshTargetPreparation::Region);
-	if (!Handle.IsValid())
+	TOptional<TSet<int32>> SelectedTriangles;
+	UDynamicMesh* Target = FPCGUtilsMeshTargetFunctions::ResolveInPlaceTarget(Invocation, SelectedTriangles);
+	if (!Target)
 	{
 		return false;
 	}
-
-	const bool bSelectionRegion = Handle.IsSelection() && !Handle.IsEmptySelectionNoOp();
-	const FPCGDynMeshSimplifyParameters Parameters = ToParameters();
-	if (!Handle.IsEmptySelectionNoOp())
+	if ((!SelectedTriangles || !SelectedTriangles->IsEmpty()) &&
+		!PCGUtilsDynMeshSimplify::ApplySimplify(Target, ToParameters(), /*bSuppressAutoCompact=*/false, SelectedTriangles.GetPtrOrNull()))
 	{
-		// Region restoration uses the extracted region's original boundary IDs. Compact only after it is welded
-		// back into the base mesh or those IDs cease to describe the seam.
-		PCGUtilsDynMeshSimplify::ApplySimplify(Handle.GetTargetMesh(), Parameters, bSelectionRegion);
-	}
-	if (!FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle))
-	{
-		return false;
-	}
-
-	if (bSelectionRegion && Parameters.WantsAutoCompact())
-	{
-		Handle.GetTargetMesh()->EditMesh([](UE::Geometry::FDynamicMesh3& Mesh) { Mesh.CompactInPlace(); });
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("SelectionNotSimplified",
+			"DynMesh | Simplify: the selected faces were left unchanged. {0} mode could not rebuild them without opening a hole along the selection's border."),
+			PCGUtilsDynMeshSimplify::ModeText(Mode)), Invocation.Context);
 	}
 	return true;
 }
