@@ -5,6 +5,7 @@
 #include "DynamicMesh/MeshTransforms.h"
 #include "GameFramework/Actor.h"
 #include "PCGContext.h"
+#include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshSpaceHelpers"
