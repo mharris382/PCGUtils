@@ -26,7 +26,7 @@ SOFTWARE.
 Third-party notice: PCGExtendedToolkit (PCGEx)
 https://github.com/PCGEx/PCGExtendedToolkit
 
-PCGUtils contains code and icons adapted from PCGExtendedToolkit, by Timothé Lapetite and contributors. PCGUtils does
+PCGKitchen contains code and icons adapted from PCGExtendedToolkit, by Timothé Lapetite and contributors. PCGKitchen does
 not include or depend on the PCGEx plugin itself. The adapted material is used under the following license:
 
 MIT License
