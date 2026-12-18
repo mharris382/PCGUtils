@@ -281,6 +281,9 @@ class PCGKITCHENDYNMESH_API UPCGStaticMeshBuilderSettings : public UPCGPrimitive
 	GENERATED_BODY()
 
 public:
+	/** DynMesh | From Static Mesh already makes a DynMesh from an asset. */
+	virtual bool OffersDynMeshOutput() const override { return false; }
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("StaticMeshBuilder"); }
 	virtual FText GetDefaultNodeTitle() const override;

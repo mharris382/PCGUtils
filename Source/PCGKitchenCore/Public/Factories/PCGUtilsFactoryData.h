@@ -28,7 +28,7 @@ struct FPCGContext;
  *
  * A factory is an attribute set (experiment, 2026-11-24): it derives from UPCGParamData, so it has metadata of its
  * own (@Data and Elements) and its Crc folds that metadata in. That alone changes nothing for a factory family.
- * A family opts in to being edited by ordinary attribute nodes with two more steps, as UPCGVoxelPatternData does:
+ * A family opts in to being edited by ordinary attribute nodes with two more steps:
  * derive its type info from FPCGDataTypeInfoParam (so its wire fits attribute set pins), and override DuplicateData
  * to return its own class with its own fields copied (attribute nodes edit a duplicate, never the instance they
  * were given, so "immutable once emitted" still holds). A family that does neither is as closed as before; the

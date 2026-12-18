@@ -65,7 +65,7 @@ protected:
 };
 
 /**
- * Selector | To Voxel: a Selector as a Voxel Selector, for the Selector pin of Voxel | Pattern, Extrude, Compress or
+ * Selector | To Voxel: a Selector as a Voxel Selector, for the Selector pin of Extrude, Compress or
  * Offset Surface.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",

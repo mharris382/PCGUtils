@@ -108,6 +108,16 @@ FText UPCGDynamicMeshSelectionToPathsSettings::GetDefaultNodeTitle() const
 	return LOCTEXT("Title", "DynMesh | Selection To Paths");
 }
 
+TArray<FPCGPreConfiguredSettingsInfo> UPCGDynamicMeshSelectionToPathsSettings::GetPreconfiguredInfo() const
+{
+	return {
+		{0, LOCTEXT("Title", "DynMesh | Selection To Paths"),
+			LOCTEXT("SelectionEntryTip", "The boundary loops of a DynMesh Selection, or of a mesh and a Selector, as closed paths.")},
+		{1, LOCTEXT("BoundTitle", "DynMesh | Bound Selector To Paths"),
+			LOCTEXT("BoundEntryTip", "Selection To Paths with Use Bound Selector on: the boundary loops of what a bound Selector selects on the mesh it is bound to.")},
+	};
+}
+
 FText UPCGDynamicMeshSelectionToPathsSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
@@ -116,6 +126,11 @@ FText UPCGDynamicMeshSelectionToPathsSettings::GetNodeTooltipText() const
 		"Optional hole tagging uses projected winding and the PCGEx convention.");
 }
 #endif
+
+void UPCGDynamicMeshSelectionToPathsSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
+{
+	bUseBoundSelector = PreconfiguredInfo.PreconfiguredIndex == 1;
+}
 
 #if WITH_EDITOR
 void UPCGDynamicMeshSelectionToPathsSettings::ApplyDeprecationBeforeUpdatePins(
@@ -133,6 +148,7 @@ TArray<FPCGPinProperties> UPCGDynamicMeshSelectionToPathsSettings::InputPinPrope
 {
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
 	Pins[0] = FPCGUtilsMeshTargetFunctions::MakeMeshInputPinProperties(SelectionToPathsInputPin);
+	ApplyBoundSelectorInputPin(Pins, SelectionToPathsInputPin);
 	Pins[0].SetRequiredPin();
 	return Pins;
 }
@@ -164,10 +180,14 @@ bool FPCGDynamicMeshSelectionToPathsElement::ExecuteInternal(FPCGContext* Contex
 			Context);
 	}
 
-	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(SelectionToPathsInputPin))
+	const TArray<FPCGUtilsDynMeshReadInput> ReadInputs = FPCGUtilsDynMeshProcessFunctions::GatherReadInputs(
+		Context, Settings, SelectionToPathsInputPin, LOCTEXT("NodeTitleForErrors", "Dynamic Mesh Selection To Paths"));
+
+	for (const FPCGUtilsDynMeshReadInput& ReadInput : ReadInputs)
 	{
+		const FPCGTaggedData& Input = ReadInput.Tagged;
 		const FPCGUtilsDynMeshResolvedInput ResolvedInput =
-			FPCGUtilsDynMeshProcessFunctions::ResolveInput(Input.Data, Settings, Context);
+			FPCGUtilsDynMeshProcessFunctions::ResolveReadInput(ReadInput, Settings, Context);
 		if (!ResolvedInput.IsValid())
 		{
 			continue;

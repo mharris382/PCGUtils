@@ -6,7 +6,9 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/Creation/CreatePrimitive/PCGCreatePrimitiveSettingsBase.h"
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "PCGContext.h"
+#include "PCGPin.h"
 #include "PCGUtilsCustomVersion.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "UDynamicMesh.h"
@@ -179,9 +181,127 @@ void UPCGPrimitiveBuilderProviderSettingsBase::Serialize(FArchive& Ar)
 	Super::Serialize(Ar);
 }
 
+void UPCGPrimitiveBuilderProviderSettingsBase::PostInitProperties()
+{
+	Super::PostInitProperties();
+	bShowOutputDynMesh = OffersDynMeshOutput();
+}
+
 FName UPCGPrimitiveBuilderProviderSettingsBase::GetMainOutputPin() const
 {
-	return PCGUtilsDynMeshBuilderFactoryConstants::OutputPin;
+	return OutputsDynMesh() ? PCGPinConstants::DefaultOutputLabel : PCGUtilsDynMeshBuilderFactoryConstants::OutputPin;
+}
+
+TArray<FPCGPinProperties> UPCGPrimitiveBuilderProviderSettingsBase::OutputPinProperties() const
+{
+	if (!OutputsDynMesh())
+	{
+		return Super::OutputPinProperties();
+	}
+	return {FPCGPinProperties(PCGPinConstants::DefaultOutputLabel, EPCGDataType::DynamicMesh, false, false)};
+}
+
+FPCGElementPtr UPCGPrimitiveBuilderProviderSettingsBase::CreateElement() const
+{
+	if (OutputsDynMesh())
+	{
+		return MakeShared<FPCGPrimitiveBuilderDynMeshElement>();
+	}
+	return Super::CreateElement();
+}
+
+#if WITH_EDITOR
+EPCGChangeType UPCGPrimitiveBuilderProviderSettingsBase::GetChangeTypeForProperty(const FName& InPropertyName) const
+{
+	EPCGChangeType ChangeType = Super::GetChangeTypeForProperty(InPropertyName);
+	if (InPropertyName == GET_MEMBER_NAME_CHECKED(UPCGPrimitiveBuilderProviderSettingsBase, bOutputDynMesh))
+	{
+		// The output pin changes type and the title changes family.
+		ChangeType |= EPCGChangeType::Structural | EPCGChangeType::Cosmetic;
+	}
+	return ChangeType;
+}
+
+namespace PCGPrimitiveBuilderTitles
+{
+	/** "Builder | Box" -> "DynMesh | Box". A title without the Builder family is returned as it is. */
+	FText ToDynMeshTitle(const FText& BuilderTitle)
+	{
+		static const FString BuilderFamily = TEXT("Builder | ");
+		const FString Title = BuilderTitle.ToString();
+		if (!Title.StartsWith(BuilderFamily))
+		{
+			return BuilderTitle;
+		}
+		return FText::Format(LOCTEXT("DynMeshShapeTitle", "DynMesh | {0}"), FText::FromString(Title.RightChop(BuilderFamily.Len())));
+	}
+}
+
+FText UPCGPrimitiveBuilderProviderSettingsBase::MakeShapeTitle(const FText& BuilderTitle) const
+{
+	return OutputsDynMesh() ? PCGPrimitiveBuilderTitles::ToDynMeshTitle(BuilderTitle) : BuilderTitle;
+}
+
+TArray<FPCGPreConfiguredSettingsInfo> UPCGPrimitiveBuilderProviderSettingsBase::GetPreconfiguredInfo() const
+{
+	TArray<FPCGPreConfiguredSettingsInfo> Infos;
+	if (!OffersDynMeshOutput())
+	{
+		return Infos;
+	}
+	// The class default object's title is the Builder title: Output DynMesh is off on it.
+	const UPCGPrimitiveBuilderProviderSettingsBase* Default = GetClass()->GetDefaultObject<UPCGPrimitiveBuilderProviderSettingsBase>();
+	const FText BuilderTitle = Default->GetDefaultNodeTitle();
+	Infos.Emplace(0, BuilderTitle, GetNodeTooltipText());
+	Infos.Emplace(1, PCGPrimitiveBuilderTitles::ToDynMeshTitle(BuilderTitle), FText::Format(LOCTEXT("DynMeshEntryTooltip",
+		"{0}\n\nThis entry has Output DynMesh on: the node puts the shape out as DynMesh data, as authored, with no Builder "
+		"step and no Fitting settings. Turn Output DynMesh off on the node to get the Builder."), GetNodeTooltipText()));
+	return Infos;
+}
+
+void UPCGPrimitiveBuilderProviderSettingsBase::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
+{
+	bOutputDynMesh = PreconfiguredInfo.PreconfiguredIndex == 1 && OffersDynMeshOutput();
+}
+#endif
+
+bool FPCGPrimitiveBuilderDynMeshElement::CanExecuteOnlyOnMainThread(FPCGContext* Context) const
+{
+	const UPCGPrimitiveBuilderProviderSettingsBase* Settings =
+		Context ? Context->GetInputSettings<UPCGPrimitiveBuilderProviderSettingsBase>() : nullptr;
+	return Settings && Settings->RequiresMainThread(Context);
+}
+
+bool FPCGPrimitiveBuilderDynMeshElement::ExecuteInternal(FPCGContext* Context) const
+{
+	TRACE_CPUPROFILER_EVENT_SCOPE(FPCGPrimitiveBuilderDynMeshElement::ExecuteInternal);
+	check(Context);
+	const UPCGPrimitiveBuilderProviderSettingsBase* Settings = Context->GetInputSettings<UPCGPrimitiveBuilderProviderSettingsBase>();
+	check(Settings);
+
+	// The same Builder the node would put out, built once as DynMesh | From Builder builds it.
+	const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Settings->CreateFactory(Context));
+	if (!Builder)
+	{
+		return true;
+	}
+	if (!const_cast<UPCGUtilsDynMeshBuilderFactoryData*>(Builder)->Prepare(Context))
+	{
+		PCGLog::LogErrorOnGraph(LOCTEXT("DynMeshPrepareFailed", "The shape could not be prepared, so no DynMesh was made."), Context);
+		return true;
+	}
+
+	FPCGUtilsDynMeshBuildResult Result;
+	if (!PCGUtilsDynMeshBuilderRealization::BuildAuthored(
+		Context, *Builder, Settings->DynMeshSpace, LOCTEXT("DynMeshNodeName", "The shape node"), Result))
+	{
+		return true;
+	}
+
+	FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef();
+	Output.Data = Result.MeshData;
+	Output.Pin = PCGPinConstants::DefaultOutputLabel;
+	return true;
 }
 
 const FPCGDataTypeBaseId& UPCGPrimitiveBuilderProviderSettingsBase::GetFactoryTypeId() const
@@ -210,7 +330,8 @@ UPCGUtilsDynMeshFactoryData* UPCGPrimitiveBuilderProviderSettingsBase::CreateFac
 	}
 
 	Factory->Primitive = PrimitiveSettings;
-	Factory->Fitting = Fitting;
+	// With Output DynMesh on the Fitting settings are hidden, so they must not apply.
+	Factory->Fitting = OutputsDynMesh() ? FPCGUtilsFittingDetails() : Fitting;
 	return Super::CreateFactory(InContext, Factory);
 }
 

@@ -10,6 +10,8 @@
 
 
 class UPCGDynamicMeshData;
+enum class EPCGUtilsDynMeshTransformSpace : uint8;
+namespace UE::Geometry { class FDynamicMesh3; }
 class UPCGDynamicMeshSelectionData;
 struct FPCGContext;
 class UPCGData;
@@ -160,6 +162,14 @@ struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshProcessInvocation
 	 */
 	const FPCGUtilsDynMeshBuildContext* BuildContext = nullptr;
 	const FPCGUtilsDynMeshBuilderOperation* ChildBuilderOperation = nullptr;
+
+	/**
+	 * The frame of Space in this mesh's coordinates: the one answer DynMesh | Array, DynMesh | Mirror and the modifier
+	 * nodes share. World: the inverse of the mesh's actor transform. Builder Local: the Builder frame, or DynMesh Local
+	 * when there is none. DynMesh Local: the centre of the mesh's bounds (of BoundsMesh when given, for a node that
+	 * works on a region; of MeshData otherwise). Actor Local: identity.
+	 */
+	FTransform ResolveSpaceFrame(EPCGUtilsDynMeshTransformSpace Space, const UE::Geometry::FDynamicMesh3* BoundsMesh = nullptr) const;
 };
 
 /**

@@ -9,8 +9,8 @@ selectors, domains, coordinate spaces, and operations that Geometry Script only 
 1. Make DynMesh workflows feel native to PCG, including flexible typed pins, overrides, graph composition, and
    consistent transitions between PCG world space and DynMesh local space.
 2. Expose Geometry Script's mesh-processing surface comprehensively through PCG.
-3. Port useful procedural operations from Blender when no Geometry Script equivalent exists, following the
-   source algorithm and applicable open-source license requirements.
+3. Offer useful procedural operations Blender has when no Geometry Script equivalent exists, written from their
+   documented behaviour. Blender's source is GPL and is never translated or copied into this plugin.
 4. Make practically every operation selection-aware unless applying it to only part of a mesh is semantically
    invalid.
 
@@ -1144,6 +1144,35 @@ DynMesh convention), because a surface path is normally fed straight into spline
   the seed dataset's own attributes plus Seed Index and Reached Boundary, so hoisting would collide by name.
   Nothing is interpolated — every point of one path shares a single seed — and Transform, Steepness and Seed are
   the node's own, as with Route Path On DynMesh.
+
+**Route Path additions (2026-12-17).**
+
+- **Normal Offset** (constant, or read from each guide path's `@Data`): moves every on-surface point of the routed
+  path along its sampled surface normal by this distance, after routing. Negative sinks it. `0` (default) leaves the
+  path on the surface.
+- **Mode**, with two palette entries. **On Mesh** (`DynMesh | Route Path`): as above, the whole path lies on the
+  surface. **Around Mesh** (`DynMesh | Route Path Around`): the guide path is kept where it is and only the stretches
+  that would cut through the mesh are replaced by a surface route from the point the path enters the mesh to the
+  point it leaves. A guide point inside the mesh is dropped in favour of the route. Needs a closed mesh to tell inside
+  from outside (winding number).
+- **Is Inside output**, Around Mesh only (`Output Is Inside`, off by default; name `Is Inside Attribute Name`, default
+  `IsInside`; Boolean, per point): true on the points put on the surface because the path was inside the mesh there
+  (where it goes in, where it comes out, and everything between), false on the points left as drawn. A None name with
+  the output on writes nothing and warns.
+- **Speed.** One working copy of the mesh is made per mesh input, with every guide point of every path inserted
+  once; each segment is then solved on its own worker (`ParallelFor` over all segments of all paths), gated by
+  `pcgutils.ParallelInputs` and the node's Disable Parallel setting. Before this every segment was solved in turn.
+  Results are joined in path order, so the output does not depend on the worker count. Trace Surface Path traces its
+  seeds the same way, and `DynMesh | Sample` samples its inputs in parallel.
+
+**Use Bound Selector (2026-12-17).** The four nodes that read a mesh and put out something else (`DynMesh | Sample`,
+`DynMesh | Selection To Paths`, `DynMesh | Route Path`, `DynMesh | Trace Surface Path`) have a `Use Bound Selector`
+setting. On: the mesh pin and the `Selector` pin are replaced by one required `Bound Selector` pin, and the node
+reads the mesh the Selector is bound to, with that Selector applied. A Selector that is not bound, or is bound to a
+Builder, is an error naming the input. Nodes that change a mesh never offer this: changing a mesh always means
+having the mesh on a pin. `DynMesh | Bound Selector To Paths` is Selection To Paths with the setting on, so it shows
+when dragging from a bound Selector. `DynMesh | From Bound Selector` (compact conversion node) gives the bound
+meshes themselves as DynMesh data, unchanged, one per bound mesh, with the Selector input's tags.
 
 Neither node competes with PCGEx's cluster pathfinding: there are no heuristics, costs, obstacles or flood
 fills. The value is solving directly on the real triangle surface with no cluster conversion step.

@@ -201,6 +201,12 @@ struct PCGKITCHENVOXEL_API FPCGVoxelGrid
 	/** Grid space to world: location and rotation only. A cell's grid-space centre is Index * VoxelSize. */
 	FTransform GridToWorld = FTransform::Identity;
 
+	/**
+	 * The point data the grid was read from (Build only; null for a grid filled by hand). Not owned: it outlives the
+	 * grid, as the node input it is. For code that reads the points' attributes per cell (Voxel | Select | Compare).
+	 */
+	const UPCGBasePointData* SourcePoints = nullptr;
+
 	/** The data had the span attribute. */
 	bool bChunked = false;
 

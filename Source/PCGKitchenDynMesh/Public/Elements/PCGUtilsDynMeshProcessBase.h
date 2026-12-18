@@ -29,6 +29,8 @@ namespace PCGUtilsDynMeshProcessConstants
 	inline const FName OutputPin = TEXT("Out");
 	/** The bound Selector a node with a Selector input emits: the Selector it used, bound to the data it used it on. */
 	inline const FName SelectedOutputPin = TEXT("Selected");
+	/** Replaces the main input and the Selector on a read-only node with Use Bound Selector on. */
+	inline const FName BoundSelectorInputPin = TEXT("Bound Selector");
 }
 
 /**
@@ -410,6 +412,34 @@ public:
 	UPROPERTY(Transient, DuplicateTransient, NonPIEDuplicateTransient)
 	bool bShowSelectedOutput = true;
 
+	/**
+	 * Read the mesh and the selection from one bound (gold) Selector instead of a mesh pin and a Selector pin. A bound
+	 * Selector carries the mesh it was bound to, so a node that only reads the mesh needs nothing else: the Mesh and
+	 * Selector pins are replaced by one Bound Selector pin. Every mesh the Selector is bound to is one input, in order,
+	 * with the Selector's tags. A Selector bound to a Builder is an error: build it first (DynMesh | From Builder).
+	 * Only on nodes that read a mesh and emit something else; a node that changes a mesh always takes the mesh itself.
+	 * Not overridable: it changes the node's pins.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(DisplayName="Use Bound Selector", EditCondition="bShowUseBoundSelector", EditConditionHides, HideEditConditionToggle))
+	bool bUseBoundSelector = false;
+
+	/** True when this node class offers Use Bound Selector; drives the row's visibility. Set in PostInitProperties. */
+	UPROPERTY(Transient, DuplicateTransient, NonPIEDuplicateTransient)
+	bool bShowUseBoundSelector = false;
+
+	/** Whether the node class offers Use Bound Selector. Read-only nodes whose executor reads through GatherReadInputs. */
+	virtual bool OffersBoundSelectorInput() const { return false; }
+
+	/** True when this node reads its mesh from the Bound Selector pin now. */
+	bool UsesBoundSelectorInput() const { return bUseBoundSelector && OffersBoundSelectorInput(); }
+
+	/**
+	 * For the end of an opted-in node's InputPinProperties: with Use Bound Selector on, puts the Bound Selector pin where
+	 * MainPinLabel was and removes the Selector pin. Does nothing otherwise.
+	 */
+	void ApplyBoundSelectorInputPin(TArray<FPCGPinProperties>& Pins, FName MainPinLabel) const;
+
 	/** Whether the node class offers Selected: by default when it has the Selector input pin and no own pin of that name. */
 	virtual bool OffersSelectedOutput() const;
 
@@ -503,6 +533,17 @@ protected:
 	friend class FPCGUtilsDynMeshProcessBaseElement;
 };
 
+/**
+ * One input of a read-only node: the data it reads with the tags its output carries, and the Selector that came with it
+ * when it was read from the Bound Selector pin (null when it came from the node's own mesh pin).
+ */
+struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshReadInput
+{
+	FPCGTaggedData Tagged;
+	const UPCGUtilsDynMeshSelectionFactoryData* BoundSelector = nullptr;
+	bool bFromBoundSelector = false;
+};
+
 /** Resolved, domain-compatible process input. Any synthesized selection is owned by the PCG context. */
 struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshResolvedInput
 {
@@ -553,6 +594,19 @@ public:
 	 */
 	static FPCGUtilsDynMeshResolvedInput ResolveInput(
 		const UPCGData* InputData, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FPCGContext* Context);
+
+	/**
+	 * What a read-only node works on. Use Bound Selector off: the data on MainPinLabel, as it is. On: one input per mesh
+	 * each Selector on the Bound Selector pin is bound to (Selector-major, in order), tagged with that Selector's tags.
+	 * Logs a graph error naming NodeTitle, the Selector's index and what it is bound to for a Selector bound to nothing
+	 * or to a Builder, and skips it.
+	 */
+	static TArray<FPCGUtilsDynMeshReadInput> GatherReadInputs(
+		FPCGContext* Context, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FName MainPinLabel, const FText& NodeTitle);
+
+	/** Resolves one read input: through the node's Selector pin, or with the bound Selector it came with. */
+	static FPCGUtilsDynMeshResolvedInput ResolveReadInput(
+		const FPCGUtilsDynMeshReadInput& Input, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FPCGContext* Context);
 
 	/**
 	 * The selection a process emits with its main output when Output Selection Data is on, in either execution mode:

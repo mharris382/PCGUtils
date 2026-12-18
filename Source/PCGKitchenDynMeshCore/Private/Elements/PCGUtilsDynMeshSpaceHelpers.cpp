@@ -1,6 +1,7 @@
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 
 #include "Data/PCGDynamicMeshData.h"
+#include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/MeshTransforms.h"
 #include "GameFramework/Actor.h"
 #include "PCGContext.h"
@@ -65,6 +66,36 @@ namespace PCGUtilsDynMeshSpaceHelpers
 			}
 		}
 		return FTransform(Rotation, MeshToWorld.TransformPosition(Position), FVector::OneVector);
+	}
+
+	FTransform BoundsCentreFrame(const UE::Geometry::FDynamicMesh3* Mesh)
+	{
+		return Mesh && Mesh->VertexCount() > 0 ? FTransform(FVector(Mesh->GetBounds().Center())) : FTransform::Identity;
+	}
+
+	FTransform BoundsCentreFrame(const UPCGDynamicMeshData* MeshData)
+	{
+		const UDynamicMesh* MeshObject = MeshData ? MeshData->GetDynamicMesh() : nullptr;
+		return BoundsCentreFrame(MeshObject ? MeshObject->GetMeshPtr() : nullptr);
+	}
+
+	FBox ComputeBoundsInFrame(const UE::Geometry::FDynamicMesh3& Mesh, const FTransform& Frame)
+	{
+		FBox Bounds(ForceInit);
+		const bool bIdentity = Frame.Equals(FTransform::Identity, 0.0);
+		for (const int32 VertexID : Mesh.VertexIndicesItr())
+		{
+			const FVector Position(Mesh.GetVertex(VertexID));
+			Bounds += bIdentity ? Position : Frame.InverseTransformPosition(Position);
+		}
+		return Bounds;
+	}
+
+	FVector AxisNormalOutOfFrame(const FTransform& Frame, const FVector& AxisNormalInFrame)
+	{
+		const FVector Scale = Frame.GetScale3D();
+		const FVector Signs(Scale.X < 0.0 ? -1.0 : 1.0, Scale.Y < 0.0 ? -1.0 : 1.0, Scale.Z < 0.0 ? -1.0 : 1.0);
+		return Frame.GetRotation().RotateVector(AxisNormalInFrame * Signs).GetSafeNormal();
 	}
 
 }

@@ -140,8 +140,8 @@ Known gap: code that calls `IPCGPathProvider::Execute_GetPCGPathPoints` directly
 
 ## Array
 
-This follows Blender's Array modifier (`source/blender/modifiers/intern/MOD_array.cc`). All math is in modifier
-space, the component's own frame, as Blender works in the object's local space.
+The controls and modes follow the design of Blender's Array modifier as its manual describes it; the code is
+PCGKitchen's own. All math is in modifier space, the component's own frame.
 
 **Step translation.** `D = Relative Offset * BoundsSize + Constant Offset`, where BoundsSize is the input's
 local bounds before any copies are made (`max - min` per axis). For a marker, those are its `BoundsMin/Max`.
@@ -150,7 +150,7 @@ Offset is off by default. Each offset has its own enable toggle, as in Blender.
 
 **Count.** The fit types work as in Blender:
 - **Fixed Count**: the count is the Count setting. Count is clamped to at least 1. The original is copy 0.
-- **Fit Length**: `count = floor((Length + eps) / |step translation|) + 1`. This measures from the start of the
+- **Fit Length**: the original plus one copy for every whole step that fits in Length (`floor(Length / |step translation|) + 1`). This measures from the start of the
   first copy to the start of the last.
 - **Fit Curve**: same formula, with Length replaced by the length of the referenced curve.
 
@@ -159,7 +159,7 @@ A zero step leaves one copy, with a warning.
 | Mode | How copy *c* is placed | Edit in Scene |
 | --- | --- | --- |
 | **Line** | Position is linear: `c * D`. Rotation and scale are iterative: copy *c* has `RotationStep^c` and `ScaleStep^c` applied about its own pivot. The copies' orientation is not preserved when a rotation step is set. The line direction is always `D` and never rotates. | Gizmo on copy 1. Move edits the step, by changing Constant Offset. Rotate edits Rotation Step. Scale edits Scale Step. |
-| **Transform** | Blender's Object Offset, applied as a full matrix: `Offset = T(D) * Step`, and copy *c* = `Offset^c`. Rotation compounds into position, which gives circles, helices, fans and spirals. | Full move/rotate/scale gizmo on copy 1, editing Step. Blender edits this through an empty object. |
+| **Transform** | The role Blender's Object Offset plays: one step turns and scales about the origin, then moves by the Object Offset plus `D`, and copy *c* is that step applied *c* times. Rotation compounds into position, which gives circles, helices, fans and spirals. | Full move/rotate/scale gizmo on copy 1, editing Step. Blender edits this through an empty object. |
 | **Circle** | Convenience form of Transform. Copies are rotated about Center around Axis by `Total Angle / Count` per copy. At 360 the copies divide the ring evenly, with no duplicate at the seam. | Move: the center. |
 | **Curve** | Count comes from Fit Curve. Copies are spaced `|D|` apart along the referenced curve and aligned to its tangent. This is what Blender gets by stacking Array (Fit Curve) with a Curve modifier. | None. The curve's own spline editor is the handle. |
 
@@ -170,8 +170,8 @@ Blender's other options:
   copy are dropped. First and Last compares the last copy against the first, which removes a closed ring's seam
   duplicate. For paths, Merge joins consecutive copies whose ends are within Distance into one path. This comes
   in slice 4. Until then, each path copy is its own path.
-- **Start / End Cap**: Blender adds a different mesh one step before the first copy (`Offset^-1`) and one step
-  after the last (`Offset^count`). Not in v1. If wanted, a cap would be an extra point with its own group ID.
+- **Start / End Cap**: Blender adds a different mesh one step before the first copy and one step
+  after the last. Not in v1. If wanted, a cap would be an extra point with its own group ID.
 - **UV offset**: no equivalent.
 
 ## Mirror

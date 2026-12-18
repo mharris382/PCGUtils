@@ -43,4 +43,21 @@ namespace PCGUtilsDynMeshSpaceHelpers
 	PCGKITCHENDYNMESHCORE_API FTransform TransformSurfaceFrameToWorld(
 		const FTransform& MeshToWorld, const FVector& Position, const FVector& Normal, const FVector& Tangent);
 
+	/**
+	 * A frame at the centre of Mesh's bounds with the mesh's own axes: what the DynMesh Local space of Array, Mirror
+	 * and the modifiers means. Identity for a null or empty mesh.
+	 */
+	PCGKITCHENDYNMESHCORE_API FTransform BoundsCentreFrame(const UE::Geometry::FDynamicMesh3* Mesh);
+	PCGKITCHENDYNMESHCORE_API FTransform BoundsCentreFrame(const UPCGDynamicMeshData* MeshData);
+
+	/** The bounds of Mesh's vertices in Frame's coordinates (Frame maps its coordinates to the mesh's). Invalid for an empty mesh. */
+	PCGKITCHENDYNMESHCORE_API FBox ComputeBoundsInFrame(const UE::Geometry::FDynamicMesh3& Mesh, const FTransform& Frame);
+
+	/**
+	 * The normal of an axis plane of Frame (AxisNormalInFrame is +-X, +-Y or +-Z in Frame's coordinates) in the
+	 * coordinates Frame maps to. By inverse transpose an axis normal stays that axis, rotated, with its sign flipped by
+	 * a negative scale on it; a zero scale still leaves the axis, so no case is degenerate. Unit length.
+	 */
+	PCGKITCHENDYNMESHCORE_API FVector AxisNormalOutOfFrame(const FTransform& Frame, const FVector& AxisNormalInFrame);
+
 }

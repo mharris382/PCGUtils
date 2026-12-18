@@ -6,7 +6,6 @@
 #include "DataVisualizations/PCGUtilsDynMeshDataVisualizations.h"
 #include "DataVisualizations/PCGUtilsGeometryCollectionDataVisualizations.h"
 #include "Data/Registry/PCGDataTypeRegistry.h"
-#include "Elements/PCGVoxelPattern.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshPainterFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
@@ -169,22 +168,6 @@ void FPCGUtilsEditor::RegisterPinIcons()
 			return MakeTuple(Brush, Brush);
 		});
 
-	FPCGModule::GetMutableDataTypeRegistry().RegisterPinIconsFunction(
-		FPCGVoxelPatternDataTypeInfo::AsId(),
-		[](const FPCGDataTypeIdentifier&, const FPCGPinProperties& PinProperties, const bool bIsInput)
-		{
-			const bool bIsMultiple =
-				PinProperties.bAllowMultipleData || PinProperties.AllowsMultipleConnections();
-			const FName& BrushName = bIsMultiple
-				? (bIsInput
-					? FPCGUtilsEditorStyle::VoxelPatternsInputPinIcon
-					: FPCGUtilsEditorStyle::VoxelPatternsOutputPinIcon)
-				: (bIsInput
-					? FPCGUtilsEditorStyle::VoxelPatternInputPinIcon
-					: FPCGUtilsEditorStyle::VoxelPatternOutputPinIcon);
-			const FSlateBrush* Brush = FPCGUtilsEditorStyle::Get().GetBrush(BrushName);
-			return MakeTuple(Brush, Brush);
-		});
 
 	bPinIconsRegistered = true;
 }
@@ -210,8 +193,6 @@ void FPCGUtilsEditor::UnregisterPinIcons()
 		FPCGUtilsGeometryCollectionSelectionFactoryDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGVoxelSelectorDataTypeInfo::AsId());
-	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
-		FPCGVoxelPatternDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(
 		FPCGUtilsSelectorDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinIconsFunction(MixedSelectorTypes());

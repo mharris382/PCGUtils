@@ -1,6 +1,8 @@
 // Copyright Max Harris
 
 #include "Elements/Conversion/PCGUtilsDynMeshSurfacePathCommon.h"
+
+#include "Async/ParallelFor.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
@@ -90,10 +92,21 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 		FPCGContext* Context,
 		const FText& NodeTitle)
 	{
+		FPCGUtilsDynMeshReadInput Input;
+		Input.Tagged.Data = InputData;
+		return ResolveSurface(Input, Settings, Context, NodeTitle);
+	}
+
+	FResolvedSurface ResolveSurface(
+		const FPCGUtilsDynMeshReadInput& Input,
+		const UPCGUtilsDynMeshProcessBaseSettings* Settings,
+		FPCGContext* Context,
+		const FText& NodeTitle)
+	{
 		FResolvedSurface Surface;
 
 		const FPCGUtilsDynMeshResolvedInput ResolvedInput =
-			FPCGUtilsDynMeshProcessFunctions::ResolveInput(InputData, Settings, Context);
+			FPCGUtilsDynMeshProcessFunctions::ResolveReadInput(Input, Settings, Context);
 		if (!ResolvedInput.IsValid())
 		{
 			// ResolveInput has already reported why.
@@ -204,11 +217,25 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 			: FConstPCGPointValueRanges();
 		const int32 NumSourcePoints = SourceData ? SourceData->GetNumPoints() : 0;
 
+		const bool bHasSurfaceFlags = Options.OnSurface.Num() == MeshLocalPositions.Num();
+		auto IsOnSurface = [&Options, bHasSurfaceFlags](int32 Index) { return !bHasSurfaceFlags || Options.OnSurface[Index]; };
+
+		// One closest-triangle query per point: the only costly part of this loop, and it only reads the tree.
+		TArray<FVector3d> LocalNormals;
+		LocalNormals.SetNumUninitialized(MeshLocalPositions.Num());
+		ParallelFor(MeshLocalPositions.Num(), [&](int32 Index)
+		{
+			LocalNormals[Index] = IsOnSurface(Index)
+				? SurfaceNormalAt(NormalSource, MeshLocalPositions[Index]) : FVector3d::UnitZ();
+		}, MeshLocalPositions.Num() < 256 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
+
 		for (int32 Index = 0; Index < MeshLocalPositions.Num(); ++Index)
 		{
-			const FVector3d& LocalPosition = MeshLocalPositions[Index];
+			const bool bOnSurface = IsOnSurface(Index);
 			const FVector3d LocalTangent = TangentAt(MeshLocalPositions, Index, Options.bClosed);
-			const FVector3d LocalNormal = SurfaceNormalAt(NormalSource, LocalPosition);
+			const FVector3d LocalNormal = LocalNormals[Index];
+			const FVector3d LocalPosition = bOnSurface
+				? MeshLocalPositions[Index] + LocalNormal * Options.NormalOffset : MeshLocalPositions[Index];
 
 			// The frame is built in mesh-local space and carried into output space by the same transform as the
 			// position, so a rotated/scaled target actor cannot desynchronize the two.
@@ -226,7 +253,7 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 
 			// MakeFromXZ keeps X exactly and orthogonalizes Z against it, so the path tangent survives and the
 			// surface normal only supplies the roll - matching the Sample DynMesh frame convention.
-			const FTransform PointTransform(FRotationMatrix::MakeFromXZ(Tangent, Normal).ToQuat(), Position);
+			FTransform PointTransform(FRotationMatrix::MakeFromXZ(Tangent, Normal).ToQuat(), Position);
 
 			// A default-constructed point carries PCGInvalidEntryKey, so no uninitialized metadata entry can
 			// escape into the output even when there is nothing to inherit from.
@@ -282,6 +309,13 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 						OutPoint.MetadataEntry = BlendedKey;
 					}
 				}
+			}
+
+			// A point left in open space is still its guide point: it keeps that point's rotation and scale.
+			if (!bOnSurface && SourceData && SourceRef.IsValid() && SourceRef.NearestIndex() < NumSourcePoints)
+			{
+				PointTransform = SourceRanges.GetPoint(SourceRef.NearestIndex()).Transform;
+				PointTransform.SetLocation(Position);
 			}
 
 			OutPoint.Transform = PointTransform;

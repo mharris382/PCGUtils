@@ -2,11 +2,13 @@
 
 #include "Elements/Conversion/PCGTraceSurfacePath.h"
 
+#include "Async/ParallelFor.h"
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGPointArrayData.h"
 #include "Elements/Conversion/PCGUtilsDynMeshSurfacePathCommon.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Geometry/PCGUtilsDynMeshSurfacePathing.h"
+#include "Helpers/PCGUtilsParallelInputs.h"
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
 #include "Metadata/Accessors/PCGAttributeAccessorHelpers.h"
 #include "Metadata/Accessors/PCGAttributeAccessorKeys.h"
@@ -95,6 +97,7 @@ TArray<FPCGPinProperties> UPCGTraceSurfacePathSettings::InputPinProperties() con
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
 	Pins.Emplace_GetRef(PCGTraceSurfacePathConstants::SeedsInputPin, EPCGDataType::Point, true, true)
 		.SetRequiredPin();
+	ApplyBoundSelectorInputPin(Pins, PCGTraceSurfacePathConstants::MeshInputPin);
 	return Pins;
 }
 
@@ -145,13 +148,15 @@ bool FPCGTraceSurfacePathElement::ExecuteInternal(FPCGContext* Context) const
 	const TArray<FPCGTaggedData> SeedInputs =
 		Context->InputData.GetInputsByPin(PCGTraceSurfacePathConstants::SeedsInputPin);
 
-	for (const FPCGTaggedData& MeshInput :
-		Context->InputData.GetInputsByPin(PCGTraceSurfacePathConstants::MeshInputPin))
+	const TArray<FPCGUtilsDynMeshReadInput> MeshInputs = FPCGUtilsDynMeshProcessFunctions::GatherReadInputs(
+		Context, Settings, PCGTraceSurfacePathConstants::MeshInputPin, TraceNodeTitle());
+
+	for (const FPCGUtilsDynMeshReadInput& MeshInput : MeshInputs)
 	{
 		// One resolve and one AABB tree per mesh input, reused for every seed projection and every output-point
 		// normal lookup. The tracer needs no acceleration structure of its own and copies nothing.
 		Common::FResolvedSurface Surface =
-			Common::ResolveSurface(MeshInput.Data, Settings, Context, TraceNodeTitle());
+			Common::ResolveSurface(MeshInput, Settings, Context, TraceNodeTitle());
 		if (!Surface.IsValid())
 		{
 			continue;
@@ -238,17 +243,37 @@ bool FPCGTraceSurfacePathElement::ExecuteInternal(FPCGContext* Context) const
 			int32 NumUnprojectedSeeds = 0;
 			int32 NumDegenerateTraces = 0;
 			int32 NumDetailedWarnings = 0;
-			TArray<FVector3d> TracedPositions;
+			// Every seed's trace, solved in parallel: the tracer only reads the mesh and writes its own seed's result.
+			struct FSeedTrace
+			{
+				Pathing::ESurfaceTraceStatus Status = Pathing::ESurfaceTraceStatus::Degenerate;
+				TArray<FVector3d> Positions;
+				bool bReachedBoundary = false;
+			};
+			TArray<FSeedTrace> Traces;
+			Traces.SetNum(NumSeeds);
+			{
+				TRACE_CPUPROFILER_EVENT_SCOPE(FPCGTraceSurfacePathElement::TraceSeeds);
+				const UE::Geometry::FDynamicMesh3& TraceMesh = *Surface.Mesh;
+				const double MaxPathLength = Settings->MaxPathLength;
+				const bool bParallel = NumSeeds > 1 && (Settings->AllowsParallelInputs() && PCGUtilsParallelInputs::IsEnabledGlobally());
+				ParallelFor(NumSeeds, [&Traces, &TraceMesh, &Projection, &MeshLocalDirections, MaxPathLength](int32 SeedIndex)
+				{
+					FSeedTrace& Trace = Traces[SeedIndex];
+					Trace.Status = Pathing::TraceSurfacePath(TraceMesh, Projection.Projections[SeedIndex],
+						MeshLocalDirections[SeedIndex], MaxPathLength, Trace.Positions, Trace.bReachedBoundary);
+				}, bParallel ? EParallelForFlags::Unbalanced : EParallelForFlags::ForceSingleThread);
+			}
+
 			// Every point of one traced path comes from the same single seed, so this is one repeated reference
 			// rather than a per-point correspondence. Declared out here to be reused across seeds.
 			TArray<Common::FPathSourceRef> TracedSources;
 
 			for (int32 SeedIndex = 0; SeedIndex < NumSeeds; ++SeedIndex)
 			{
-				bool bReachedBoundary = false;
-				const Pathing::ESurfaceTraceStatus Status = Pathing::TraceSurfacePath(
-					*Surface.Mesh, Projection.Projections[SeedIndex], MeshLocalDirections[SeedIndex],
-					Settings->MaxPathLength, TracedPositions, bReachedBoundary);
+				const TArray<FVector3d>& TracedPositions = Traces[SeedIndex].Positions;
+				const bool bReachedBoundary = Traces[SeedIndex].bReachedBoundary;
+				const Pathing::ESurfaceTraceStatus Status = Traces[SeedIndex].Status;
 
 				if (Status != Pathing::ESurfaceTraceStatus::Ok)
 				{
@@ -322,7 +347,7 @@ bool FPCGTraceSurfacePathElement::ExecuteInternal(FPCGContext* Context) const
 				FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(SeedInput);
 				Output.Data = OutputData;
 				Output.Pin = PCGTraceSurfacePathConstants::PathsOutputPin;
-				Output.Tags.Append(MeshInput.Tags);
+				Output.Tags.Append(MeshInput.Tagged.Tags);
 			}
 
 			if (NumDetailedWarnings > MaxDetailedSeedWarnings)

@@ -103,6 +103,30 @@ void UPCGUtilsDynMeshProcessBaseSettings::PostInitProperties()
 	bShowDisableParallelInputs = SupportsParallelInputs();
 	bShowCacheResult = SupportsResultCache();
 	bShowSelectedOutput = OffersSelectedOutput();
+	bShowUseBoundSelector = OffersBoundSelectorInput();
+}
+
+void UPCGUtilsDynMeshProcessBaseSettings::ApplyBoundSelectorInputPin(TArray<FPCGPinProperties>& Pins, FName MainPinLabel) const
+{
+	if (!UsesBoundSelectorInput()) { return; }
+	Pins.RemoveAll([](const FPCGPinProperties& Pin) { return Pin.Label == PCGUtilsDynMeshProcessConstants::SelectionFactoryInputPin; });
+	const int32 MainIndex = Pins.IndexOfByPredicate([MainPinLabel](const FPCGPinProperties& Pin) { return Pin.Label == MainPinLabel; });
+	FPCGPinProperties BoundPin(PCGUtilsDynMeshProcessConstants::BoundSelectorInputPin,
+		FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::AsId(), /*bAllowMultipleConnections=*/true, /*bAllowMultipleData=*/true);
+	BoundPin.SetRequiredPin();
+#if WITH_EDITOR
+	BoundPin.Tooltip = LOCTEXT("BoundSelectorPinTooltip",
+		"A bound (gold) Selector: the mesh it is bound to is the mesh this node reads, and what it selects is the part of "
+		"that mesh the node works on. One input per bound mesh.");
+#endif
+	if (MainIndex != INDEX_NONE)
+	{
+		Pins[MainIndex] = MoveTemp(BoundPin);
+	}
+	else
+	{
+		Pins.Insert(MoveTemp(BoundPin), 0);
+	}
 }
 
 bool UPCGUtilsDynMeshProcessBaseSettings::OffersSelectedOutput() const
@@ -438,6 +462,11 @@ EPCGChangeType UPCGUtilsDynMeshProcessBaseSettings::GetChangeTypeForProperty(FPr
 	if (GetVertexScaleModifier() && Member && Member->Struct == FPCGUtilsDynMeshVertexScaleModifier::StaticStruct() &&
 		(PCGUtilsDynMeshVertexScale::IsPinChange(PropertyChangedEvent, Member->GetFName()) ||
 		 PropertyChangedEvent.GetPropertyName() == GET_MEMBER_NAME_CHECKED(FPCGUtilsDynMeshVertexScaleModifier, bEnabled)))
+	{
+		ChangeType |= EPCGChangeType::Structural;
+	}
+	// Use Bound Selector swaps the Mesh and Selector pins for the Bound Selector pin.
+	if (PropertyChangedEvent.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGUtilsDynMeshProcessBaseSettings, bUseBoundSelector))
 	{
 		ChangeType |= EPCGChangeType::Structural;
 	}
@@ -792,6 +821,84 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 	}
 
 	return ResolveInput(InputData, Selector, Settings->CaptureSelectionPolicy(), Context, InlineSelectors);
+}
+
+TArray<FPCGUtilsDynMeshReadInput> FPCGUtilsDynMeshProcessFunctions::GatherReadInputs(
+	FPCGContext* Context, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FName MainPinLabel, const FText& NodeTitle)
+{
+	check(Context);
+	check(Settings);
+
+	TArray<FPCGUtilsDynMeshReadInput> Result;
+	if (!Settings->UsesBoundSelectorInput())
+	{
+		for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(MainPinLabel))
+		{
+			Result.Emplace_GetRef().Tagged = Input;
+		}
+		return Result;
+	}
+
+	const TArray<FPCGTaggedData> SelectorInputs =
+		Context->InputData.GetInputsByPin(PCGUtilsDynMeshProcessConstants::BoundSelectorInputPin);
+	for (int32 SelectorIndex = 0; SelectorIndex < SelectorInputs.Num(); ++SelectorIndex)
+	{
+		const FPCGTaggedData& SelectorInput = SelectorInputs[SelectorIndex];
+		const UPCGUtilsDynMeshSelectionFactoryData* Selector = Cast<UPCGUtilsDynMeshSelectionFactoryData>(SelectorInput.Data);
+		if (!Selector)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BoundInputNotSelector",
+				"{0}: input {1} on pin 'Bound Selector' is not a DynMesh Selector."), NodeTitle, FText::AsNumber(SelectorIndex)), Context);
+			continue;
+		}
+
+		const TArray<const UPCGData*> Targets = PCGUtilsDynMeshBoundSelectors::GetBoundTargets(Selector);
+		if (Targets.IsEmpty())
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BoundInputNotBound",
+				"{0}: Selector {1} on pin 'Bound Selector' is not bound to a mesh, so there is no mesh to read. Bind it with "
+				"Select | Bind, or turn Use Bound Selector off and wire the mesh and the Selector separately."),
+				NodeTitle, FText::AsNumber(SelectorIndex)), Context);
+			continue;
+		}
+
+		for (const UPCGData* Target : Targets)
+		{
+			if (!Cast<UPCGDynamicMeshData>(Target))
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BoundInputIsBuilder",
+					"{0}: Selector {1} on pin 'Bound Selector' is bound to {2}, which has no mesh until it is built. Build it with "
+					"DynMesh | From Builder and bind the Selector to the result."),
+					NodeTitle, FText::AsNumber(SelectorIndex), FText::FromString(PCGUtilsDynMeshBoundSelectors::DescribeTarget(Target))), Context);
+				continue;
+			}
+			FPCGUtilsDynMeshReadInput& Input = Result.Emplace_GetRef();
+			Input.Tagged = SelectorInput;
+			Input.Tagged.Data = Target;
+			Input.Tagged.Pin = MainPinLabel;
+			Input.BoundSelector = Selector;
+			Input.bFromBoundSelector = true;
+		}
+	}
+	return Result;
+}
+
+FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveReadInput(
+	const FPCGUtilsDynMeshReadInput& Input, const UPCGUtilsDynMeshProcessBaseSettings* Settings, FPCGContext* Context)
+{
+	check(Settings);
+	check(Context);
+	if (!Input.bFromBoundSelector)
+	{
+		return ResolveInput(Input.Tagged.Data, Settings, Context);
+	}
+
+	TArray<TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData>> InlineSelectors;
+	if (!Settings->CreateInlineSelectors(Context, InlineSelectors))
+	{
+		return FPCGUtilsDynMeshResolvedInput();
+	}
+	return ResolveInput(Input.Tagged.Data, Input.BoundSelector, Settings->CaptureSelectionPolicy(), Context, InlineSelectors);
 }
 
 bool FPCGUtilsDynMeshProcessFunctions::BuildOutputSelection(

@@ -71,6 +71,9 @@ class PCGKITCHENDYNMESH_API UPCGDynMeshBuilderFromDynMeshSettings : public UPCGP
 	GENERATED_BODY()
 
 public:
+	/** The input already is a mesh: nothing to put out as a DynMesh here. */
+	virtual bool OffersDynMeshOutput() const override { return false; }
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("BuilderFromDynMesh"); }
 	virtual FText GetDefaultNodeTitle() const override;

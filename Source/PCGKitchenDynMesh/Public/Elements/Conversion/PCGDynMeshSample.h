@@ -28,8 +28,11 @@ public:
 	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
 	virtual bool SupportsResultCache() const override { return false; }
 
-	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
-	virtual bool SupportsParallelInputs() const override { return false; }
+	/** Own executor: it samples every input in parallel itself. True so the node shows Disable Parallel, which that loop honours. */
+	virtual bool SupportsParallelInputs() const override { return true; }
+
+	/** Reads the mesh and emits points, so it can take the mesh and the selection from one bound Selector. */
+	virtual bool OffersBoundSelectorInput() const override { return true; }
 
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMesh|Sample"); }

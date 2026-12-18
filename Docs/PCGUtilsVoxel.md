@@ -189,8 +189,7 @@ first cell's values. A test checks it.
 | 1 | `Voxel \| Fill Gaps` | Fills thin gaps (what a closing fills) and, optionally, enclosed cavities; Out is In with the cells added, Gaps has only them (section 4l). |
 | 1 | `Voxel \| Extrude` | Grows each cell along Direction × Amount (whole cells, rounded up), or with a negative Amount removes it and the cells beyond; separate runs per axis or a box; added cells numbered by step (section 4k). |
 | 1 | `Voxel \| Match Rules` | Rule tiles: ordered rules (open faces, thin) that may turn to fit; turns each cell's point and writes a mesh index for a collection downstream (section 4j). |
-| 1 | `Voxel \| Pattern` | One authored pattern (probes, boxes with mesh index and mesh turn, turns, joining) for Apply Patterns; presets Top Edge, Upright Corner, Inside Corner Fill (section 4p). |
-| 1 | `Voxel \| Apply Patterns` | Runs the connected patterns in order: each claims cells as oriented chunks (or adds cells), one point per chunk with a mesh index; span stays in grid axes (section 4p). |
+| 1 | `Voxel \| Select \| Numeric Compare`, `Bool Compare` | A Voxel Selector that selects cells by a point attribute of the voxel set it is used on, such as the ones Cell Properties writes (section 4p.1). |
 | 1 | `Voxel \| Expand` | Turns chunks back into one point per cell (section 1.2). |
 | 1 | `Voxel \| Pack Points` | Packs loose points into the empty cells against one or more voxel bodies (or into a grid's own cells), fully or part way: points move in order along paths through empty space, part-way points block later ones, and the routes can be output (section 4). |
 | 1 | `Voxel \| Cell Properties` | Writes per-cell attributes: open sides, surrounded, inside corners, neighbourhood, depth, column, components and shape (protrusions, thickness, gaps, cavities) (section 4b). Replaces the planned `Voxel \| Neighbors`. |
@@ -1381,133 +1380,45 @@ preview with meshes in the asset editor.
 2. Edge and corner neighbours in the Faces pattern (inner corners).
 3. Attribute-compare rules (surface area, chunk volume, Depth, Component Size).
 
-## 4p. Voxel | Pattern and Voxel | Apply Patterns
+## 4p. Voxel Selectors
 
-Built 2026-11-20 from the designer's sketches and the Sol handoff (`VoxelPatternFactory_UE58`). One small set of
-right-angle wedge meshes (`/PCGKitchen/Assets/Meshes`) scales to any chunk, so shaped edges and corners come down to
-two decisions per place: which cells form a chunk, and how the mesh is turned in it. A pattern authors both. Fitting
-the mesh to the chunk stays downstream (a PCGEx mesh collection read by `MeshIndex`, fitted to the point's bounds).
+`Voxel | Pattern` and `Voxel | Apply Patterns` are not in this release (removed 2026-12-17): they are experimental
+and live on the `experimental/voxel-patterns` branch. A graph that still has them shows missing nodes.
 
-Match Rules (4j) answers "which mesh fits this one cell" from its six faces. Patterns answer "which group of cells
-becomes which chunks": they look further than the faces, make chunks bigger than a cell, run in order, and can add
-cells. Match Rules is unchanged.
-
-### 4p.1 A pattern
-
-`FPCGVoxelPattern`, a plain struct (inline on a `Voxel | Pattern` node, or in a `UPCGVoxelPatternAsset`). Everything
-is written in the pattern's own frame, which is also the frame of the mesh it places.
-
-| Part | Meaning |
-|---|---|
-| `Name`, `Debug Color` | For reading graphs and errors; the colour goes on the points the pattern makes. |
-| `Operation` | **Claim** (default): the boxes take filled cells. **Add**: the boxes are new cells in empty space. |
-| `Probes` | Cells around the origin that must be `Filled`, `Empty`, `Unclaimed` or `Solid Face` (with a `Face` side). Read only. Cells not listed do not matter. Each probe: `Offset`, `State`, and `Count` + `Step` to cover a row of cells with one probe (Count 3, Step -X: three cells running toward -X from Offset). |
-| `Boxes` | The chunks made where the pattern fits, all or none. Each: `First`, `Span`, `Mesh Index`, `Mesh Forward` (+Y of the mesh) and `Mesh Up` (+Z of the mesh), and `Open Sides` (the sides the mesh cuts away), in the pattern's frame. |
-| `Turns` | Exact / About Up (4) / About Up + Flip (8) / Any (24), as Match Rules. Probes and boxes turn together. |
-| `Join Along`, `Max Joined Span` | Pattern axes along which neighbouring fits (same turn, same box, end to end) join into one longer chunk. Uses the shared chunking (`PCGVoxelChunking::JoinAlong`). |
-| `Probes See Added Cells` | Off: probes read the input set only. On: cells added by earlier patterns count as filled. |
-
-Rules that hold everywhere:
-
-- **The origin cell (0,0,0) is always a filled cell.** A pattern is tried at every filled cell (Z, then Y, then X),
-  under each of its turns in fixed order (as drawn first).
-- **Claiming does not empty a cell.** A claimed cell cannot be claimed again, but every probe still reads it as
-  filled. So a 2 x 2 corner taken first leaves no fake holes for the 1 x 1 pattern after it.
-- **Unclaimed asks for plain wall** (added 2026-11-20, after the first barrier test made corners against other
-  patterns' chunks, on lone blocks and on wall ends). An `Unclaimed` probe needs a cell of the set that no *earlier*
-  pattern claimed; added cells never count. Cells the same pattern takes do count, so two fits of one pattern never
-  block each other and the visiting order does not change the result. "How much room does a corner need" is the
-  `Count` of its Unclaimed probes: N on one wall, M on the other.
-- **A chunk is solid on its back and air on its cut sides** (added 2026-11-21 from the designer's sketch: a fill
-  behind a 2 x 2 corner was wrongly refused because the bend cell was claimed). Each box lists its `Open Sides`. A
-  `Solid Face` probe names one side of the probed cell (`Face`) and passes on a plain cell, or on a cell of an
-  earlier pattern's chunk that does not list that side as open. Diagonal cells are not looked at unless a probe is
-  put there. As with Unclaimed, a pattern's own chunks read as plain to it.
-- **Exact boxes.** A box is its authored size or the pattern does not fit. Longer chunks come only from Join Along.
-- **All or nothing.** Several boxes in one pattern are one layout; a fit takes every box or none.
-- **Added cells appear after their pattern has finished**, so the order cells are visited in never changes what an
-  Add pattern sees.
-- An added chunk copies the point of the cell its pattern started on (metadata kept), with whole-cell bounds.
-
-### 4p.2 Mesh convention
-
-Measured from the meshes on 2026-11-20 (each a 200 unit cell, pivot at the centre):
-
-| Mesh | Solid part | Open (cut) sides |
-|---|---|---|
-| `SM_Voxel_Edge` | Wedge along Y; whole faces on -X and -Z | +X and +Z (one slope across the +X / +Z edge) |
-| `SM_Voxel_Corner_Ex_2Sides` | Pyramid on the -Z face, apex at (-X,-Y,+Z) | +X, +Y, +Z (slopes across +X/+Z and +Y/+Z: a hip) |
-| `SM_Voxel_Corner_Ex_3Sides` | Corner tetrahedron at (-X,-Y,-Z) | +X, +Y, +Z (one diagonal face) |
-| `SM_Voxel_Corner_In_2Sides` | Two wedges joined; only the (+X,+Y,+Z) corner missing | +Z (a valley) |
-| `SM_Voxel_Corner_In_3Sides` | Cube minus the (+X,+Y,+Z) corner | only the +X+Y+Z diagonal |
-| `SM_Voxel_Corner_Int_Out` | Upright half cube on the +X+Y side, top corner cut | -X, -Y upright diagonal; use not confirmed |
-
-So the convention the presets use: **a mesh's cut sides face +X (then +Y), and +Z.** A pattern written as drawn for
-the Edge mesh has `Empty` probes on (1,0,0) and (0,0,1). To use the same mesh another way round inside a pattern, set
-the box's `Mesh Forward` / `Mesh Up`: the upright corner stands the Edge mesh on end with Mesh Forward -Z, Mesh Up +Y
-(its +X stays +X, its +Z points along +Y).
-
-### 4p.3 The nodes
-
-`Voxel | Pattern`: one optional input pin, `Selector` (below); `Pattern Source` Inline or Asset; `Order` (lower runs
-first; ties run in connection order); `Selector Scope`. Output pin `Pattern` (its own data type, so the pin takes
-nothing else). Palette presets:
-
-| Entry | Pattern |
-|---|---|
-| `Voxel \| Pattern` | Blank: one single-cell box, no probes. |
-| `Voxel \| Pattern Top Edge` | +X and +Z open, About Up, joined along Y: one long edge per wall top. |
-| `Voxel \| Pattern Upright Corner` | The origin is the corner cell; +X and +Y open; Edge mesh on end; joined along Z. Two `Unclaimed` probes, (-1,0,0) stepping -X and (0,-1,0) stepping -Y, Count 1: both walls must run on from the corner as plain cells. `Presets::UprightCorner(Size, WallCells)` in C++ makes the Size x Size version. |
-| `Voxel \| Pattern Upright Corner 2 x 2` | The same with a 2 x 2 x 1 box behind the corner cell, four Empty probes, and four Unclaimed wall probes (each wall, both rows of the corner's width). |
-| `Voxel \| Pattern Inside Corner Fill` | Add. The origin is the cell in the bend, diagonal to the empty corner; (1,0,0) `Solid Face` +Y and (0,1,0) `Solid Face` +X (the sides facing the fill), (1,1,0) empty, the bend cell free; adds (1,1,0); Edge mesh on end; joined along Z. |
-| `Voxel \| Pattern Top Outside Corner` | Chamfer set, on the shape. Claim. +X, +Y and +Z empty; mesh index 1; Order 0. |
-| `Voxel \| Pattern Top Inside Corner` | Chamfer set, on the shape. Claim. (1,0,0) and (0,1,0) filled, (1,1,0) and (0,0,1) empty; mesh index 2; Order 0. |
-| `Voxel \| Pattern Skirt Inside Corner` | Chamfer set, around the shape. Add. (1,0,0) and (0,1,0) filled, (0,0,1) empty; adds (1,1,0); mesh index 2; Order 0. |
-| `Voxel \| Pattern Skirt Edge` | Chamfer set, around the shape. Add. (0,0,1) empty; adds (1,0,0), the empty cell beside a top wall cell; mesh index 0; joined along Y; Order 1. |
-| `Voxel \| Pattern Skirt Outside Corner` | Chamfer set, around the shape. Add. (1,0,0), (0,1,0) and (0,0,1) empty; adds (1,1,0); mesh index 1; Order 2. |
-
-**The chamfer set** (added 2026-11-24 from the designer's sketch in the vault note `Excalidraw/Voxel Pattern Updates`):
-a slope all the way round a shape, with its corners, from three meshes used as authored.
-
-| Mesh index | Mesh | Where |
-|---|---|---|
-| 0 | `SM_Voxel_Edge` | Straight runs. |
-| 1 | `SM_Voxel_Corner_Ex_3Sides` (one flat cut), or `SM_Voxel_Corner_Ex_2Sides` for a hip | Outside corners. |
-| 2 | `SM_Voxel_Corner_In_2Sides` (a valley) | Inside corners. |
-
-It is used one of two ways, each three patterns on one Apply Patterns node. The presets carry their `Order`, so
-they work as placed:
-
-- **On the shape** (Claim: the top layer of cells becomes the slope): Top Inside Corner and Top Outside Corner
-  (Order 0), then Top Edge (Order 1 since 2026-11-24; a Top Edge node placed before that has Order 0).
-- **Around the shape** (Add: a ring of new cells beside it, the shape untouched): Skirt Inside Corner (0), Skirt
-  Edge (1), Skirt Outside Corner (2). The order is the rule: an edge takes any empty cell beside a wall, so the valley
-  must claim the bend first, and a corner only gets the diagonal cells no edge wanted.
-
-Each skirt pattern has an `Empty` probe at (0,0,1), above its origin cell, so the skirt goes round the top layer of
-the shape only (2026-11-30; before that a shape several cells tall got a slope at every level). For a slope the full
-height of a taller shape, set Scale Z to that height. Remove the probe to get a slope at every level again.
-
-The wall probes are what stop a corner being made on a lone block, on the end of a wall, or beside a chunk an earlier
-pattern made. Raise their `Count` to ask for more wall; delete them to get the old behaviour (any outside corner).
-The preset boxes set `Open Sides`: Top Edge +X and +Z; the upright corners and the fill +X and +Y.
-Nodes placed before 2026-11-21 keep their old probes and no Open Sides: place the presets again or set them by hand.
-
-**Where a pattern is applied** (added 2026-11-21, reworked 2026-11-22). The `Selector` pin of `Voxel | Pattern`
-takes **Voxel Selectors**, the voxel domain's own selector type (light tan pin, `UPCGVoxelSelectorData` in
-`Selectors/PCGVoxelSelector.h`). Nothing connected: the pattern is applied everywhere, as before. A voxel selector
-is prepared against the grid and then answers for single cells, filled or empty (an Add pattern asks about the
-empty cells it would fill). They are made by a `Selector | ...` node followed by `Selector | To Voxel`, which the
-editor inserts when a Selector wire is dropped on the pin (`Docs/PCGUtilsSelectors.md`).
+**Voxel Selectors** are the voxel domain's own selector type (light tan pin, `UPCGVoxelSelectorData` in
+`Selectors/PCGVoxelSelector.h`). A voxel selector is prepared against one grid and then answers for single cells,
+filled or empty. Nothing connected to a Selector pin means every cell. They are made by a `Selector | ...` node
+followed by `Selector | To Voxel`, which the editor inserts when a Selector wire is dropped on the pin
+(`Docs/PCGUtilsSelectors.md`), or by a `Voxel | Select | ...` node.
 
 - Several selectors on the one pin: a cell is selected when **any of them** selects it. Each selector's Invert is
   applied first.
-- `Selector Scope` says what must be selected. **Cells** (default): every cell the pattern takes or adds. **Origin**:
-  only the cell the pattern starts on; its boxes may reach outside the selection. **Both**: the origin cell and every
-  cell taken or added. Cells and Both differ when the origin cell is not in a box, as in an Add pattern.
-- **Selectors never change what probes read.** An unselected cell still counts as filled, and a cell an earlier
-  pattern claimed there is still claimed. Selectors only say where this pattern may start and which cells it may take.
-- Selectors belong to the pattern, so two patterns on one Apply Patterns node can have different selections.
+
+### 4p.1 Voxel | Select | Numeric Compare and Bool Compare (added 2026-12-17)
+
+One node, two palette entries (`Mode`). It selects cells by a point attribute of **the voxel set the selector is
+used on**: the attribute is read from the points of the voxel node the selector is wired into, when that node runs.
+So the attributes `Voxel | Cell Properties` writes (`OpenSideCount`, `IsSurrounded`, `Depth`, ...) filter cells
+directly, with no other plugin. No input pins; output pin `Selector` (Voxel Selector).
+
+| Setting | Meaning |
+|---|---|
+| `Mode` | **Numeric**: the attribute is a number compared with `Value`. **Bool**: the attribute is true or false. Set by the palette entry. |
+| `Attribute` | Required. The point attribute or point property to test. Numeric: any number type. Bool: a Boolean, or a number (true when not 0). Default `OpenSideCount` (Numeric entry) or `IsSurrounded` (Bool entry). |
+| `Comparison`, `Value` | Numeric only. Attribute value on the left, `Value` on the right: Equal, Not Equal, Greater or Equal, Less or Equal, Greater, Less, Nearly Equal, Nearly Not Equal. |
+| `Tolerance` | Nearly Equal / Nearly Not Equal only: how far from `Value` still counts as equal. |
+| `Is` | Bool only. Select the cells whose attribute is true (default) or false. |
+| `Select Empty Cells` | Advanced. The answer for an empty cell, which has no point and so no value. Off by default. |
+| `Invert` | Selects every cell the test does not. |
+
+- Every cell of a chunk has its point's value.
+- Errors, each naming the node and the attribute: the voxel set does not have the attribute; the attribute is neither
+  a number nor a Boolean; the attribute does not have one value per point (or a single value); the grid was not read
+  from point data.
+- `FPCGVoxelGrid::SourcePoints` (set by `FPCGVoxelGrid::Build`) is how the selector reaches the points.
+- Tests: `PCGUtils.Selectors.VoxelCompare.*`.
+
+### 4p.2 Selector nodes on a voxel pin
 
 `Selector | In Bounds` (module `PCGUtilsSelectors`, palette category `PCGUtils|Selectors`): input pin
 `Bounds` (points, required), output pin `Selector` (a Selector, which belongs to no domain). Dropped on a Voxel
@@ -1538,121 +1449,9 @@ against that input's grid and gives one bit per `Grid.Cells` entry, or leaves th
 connected (meaning every cell, so the node's old path runs unchanged). A selector that cannot be prepared is an error
 naming its position on the pin and its type, and that input emits nothing. Today `Voxel | Extrude` (the cells that
 extrude, 4k), `Voxel | Compress` (the cells that may be compressed, 1.2) and `Voxel | Offset Surface` (the cells that
-are offset, 4i) opt in. `Voxel | Pattern` keeps its own Selector pin: it is a pattern node, not a voxel process, and
-its selectors are stored on the pattern and prepared by Apply Patterns. Tests: `PCGUtils.Voxel.SelectorPin.*`.
+are offset, 4i) opt in. Tests: `PCGUtils.Voxel.SelectorPin.*`.
 
 Voxel Selector pins draw with the selector pin icon (the DynMesh Selector icon), registered in `PCGUtilsEditor.cpp`.
-
-`Voxel | Apply Patterns`: pins `In` (voxel sets), `Patterns`; outputs `Out`, `Unmatched`.
-
-- Out: In, mutated. One point per chunk, at the chunk centre, rotation = grid rotation x the mesh turn, **scale 1**,
-  bounds covering the chunk in the turned frame (surface offsets of claimed cells are kept, turned with it).
-  `VoxelSpan` stays in **grid axes** however the point is turned.
-- `Unmatched`: **Pin** (default; cells no pattern took, unturned, an untouched input chunk stays a chunk, a chunk
-  that lost cells gives the rest one by one) / **Keep** (after the chunks in Out, Mesh Index -1) / **Drop**.
-- `Set Point Color` (default on): the pattern's Debug Color goes to `$Color`.
-- Attributes, every name a setting: `MeshIndex` (int32, required), `PatternIndex` (int32, on by default: position in
-  run order), `PatternName` (Name), `PatternColor` (Vector4), `IsAdded` (Boolean); the last three off by default.
-- Validation, each its own error naming the pattern and the box or probe: no boxes; a span below 1 or above 256;
-  negative mesh index; Mesh Forward and Mesh Up on one axis; overlapping boxes; an Add box on the origin; an Empty
-  probe on the origin; a probe Count below 1 or above 256; a probe that contradicts another probe or a box; empty or clashing attribute names.
-
-Out is for spawning: a turned multi-cell point is not a clean voxel set for other Voxel nodes (they ignore point
-rotation when reading bounds). Unmatched is a clean voxel set.
-
-### 4p.4 The golf barrier and the centre patch
-
-The barrier (Voxel Grid 2), three patterns on one Apply Patterns node:
-
-1. Order 0, `Pattern Upright Corner 2 x 2`: outside corners that have a full 2 x 2 behind them.
-2. Order 1, Upright Corner 1 x 1: the outside corners left over that still have plain wall on both sides, so none
-   lands against a 2 x 2 chunk. **Square ends on thin extrusions** come from the same two wall probes: a wall end one
-   cell thick has one wall missing, so it stays square. Delete the two probes to chamfer the ends too. That is the
-   one switch between the two Pass 1 pictures. A wall end two cells thick does have two real 1 x 1 corners (each has
-   one cell of wall both ways); set the wall probes' Count to 2 to leave those square as well.
-3. Order 2, Inside Corner Fill: adds the corner cells of Pass 2 wherever both walls show a whole side to the fill,
-   so also behind a 2 x 2 corner chunk, and never against a chunk's cut side.
-
-Unmatched carries the straight barrier cells for the default mesh.
-
-**Keeping open entrances square.** Where the barrier stops for a course entrance, the wall ends beside it can get
-corners. To leave them square:
-
-1. Make one point per entrance, with bounds that cover the entrance and the wall ends beside it.
-2. Feed the points to `Selector | In Bounds` with **Invert on**: it selects every cell not at an entrance.
-3. Connect its `Selector` output to the `Selector` pin of the corner patterns (the `Selector | To Voxel` node is
-   inserted on the first wire; connect the others from that node's output) (the 2 x 2 and the 1 x 1 Upright Corner,
-   and the Inside Corner Fill if it should stay out too). One selector node can feed all of them.
-
-Leave `Selector Scope` on Cells so a corner never reaches into an entrance. Use `Containment` Any Part to also keep
-out cells the bounds only touch, or `Expand` to widen every entrance by the same amount. Patterns with nothing on
-their Selector pin still run at the entrances.
-
-The centre patch (Voxel Grid 1) turned out not to be a pattern job as first set up (designer, 2026-11-20): a flat
-one-cell-thick patch has no +X / +Z corner to find, so it is either built separately or extruded down first to make a
-real corner, with the lower cells removed afterwards. Drawn by hand it still works: a pattern with Turns Exact, no probes, and the boxes drawn by hand: three
-3 x 1 x 1 boxes for three ramp strips, or any other layout, each box with its own Mesh Forward / Mesh Up, which is
-how the hip and ridge layouts in the sketches are made from the one Edge mesh.
-
-Order matters at corners: a corner cell also fits an edge pattern (as drawn first), so put corner patterns before
-edge patterns.
-
-### 4p.5 Pattern settings as attributes (experiment, 2026-11-24)
-
-A pattern on a wire is an attribute set as well as a pattern: `UPCGUtilsFactoryData` now derives from
-`UPCGParamData`, and the pattern's pin type derives from the attribute set type. So a pattern wire can pass through
-ordinary attribute nodes (Add Attribute, attribute maths, Copy Attributes) between `Voxel | Pattern` and
-`Voxel | Apply Patterns`, and the settings carried as `@Data` attributes can be changed there without rebuilding the
-pattern. Attribute nodes edit a duplicate; `UPCGVoxelPatternData::DuplicateData` keeps the duplicate a pattern.
-
-| `@Data` attribute | Type | Meaning |
-|---|---|---|
-| `Order` | Integer32 (Integer64, Float, Double also read, as a whole number) | When the pattern runs: lower first. |
-| `Scale` | Vector (one number also read, as the same scale on every axis) | How many cells each cell of the pattern stands for, per pattern axis: whole numbers from 1 to 256. |
-
-Both names are settings on both nodes (`Settings` > `Attributes` on both `Voxel | Pattern` and
-`Voxel | Apply Patterns`) and must match. Both are optional: None, or an attribute the pattern does not have, leaves
-what was set on the `Voxel | Pattern` node. A bad value is an error naming the pattern, the attribute and the axis.
-
-**Scale** (`PCGVoxelPatterns::Scaled`). Every cell of the pattern's frame becomes a block: a box of span S covers
-S x Scale cells, and a probe on one cell asks the same of every cell of that cell's block. The origin cell becomes
-the block from (0,0,0) to Scale - 1, whose other cells must be filled unless a box or probe already covers them. So
-the one-cell Upright Corner at Scale 2, 2, 1 makes the chunks of the hand-written 2 x 2 corner, and it asks for two
-cells of wall where the hand-written one asks for one. An Add pattern scales the same way: Skirt Edge at 2, 1, 1
-wants a wall two cells thick and adds a slope two cells deep. `Max Joined Span` stays in cells.
-
-Other factory families (selectors, builders, painters, GC) inherit the new base but are not opted in: their pin
-types do not derive from the attribute set type, so nothing reaches them through an attribute node.
-
-Not seen in the editor yet. To check there: whether an attribute node's output pin keeps the Voxel Pattern type (a
-node with a fixed Attribute Set output needs a filter before the Patterns pin), and that a plain attribute set
-wired to Patterns is refused with the existing "takes only the output of Voxel | Pattern nodes" error.
-
-### 4p.6 Not built yet
-
-1. **The rest of selective application.** Voxel selectors on `Voxel | Pattern` are built (4p.3), fed by point
-   selectors (`PCGUtilsSelectors.md`). Next: the PCGEx filter selector in `PCGUtilsPCGExInterop` (any PCGEx point
-   filter as a point selector), then more point selectors (by distance, inside a mesh). All reach patterns through
-   the same seam: `PCGVoxelPatterns::FLimits` has `CanStart(pattern, origin cell)` and `CanEdit(pattern, cell)`,
-   and neither changes what probes read.
-2. Attribute equality when joining (today a joined chunk takes its first cell's values, as Compress `Listed` with
-   nothing listed), and equal surface offsets.
-3. A slice-grid editor for probes and boxes, and a text form.
-4. Face patterns (`SM_Voxel_Plane_Inset`): a box that makes a point per open face rather than per chunk.
-5. Mirrored turns.
-6. Choosing which way a corner faces when two turns fit (a wall end three wide): today, Turns Exact and one pattern
-   per direction. The designer expects this to wait for the editor layer (item 3).
-7. From the designer's note `Excalidraw/Voxel Pattern Updates` (2026-11-24), now that a pattern is an attribute set:
-   - **Per-mesh attributes forwarded to the points.** An optional attribute set pin on `Voxel | Pattern`, one entry
-     per mesh index the pattern writes, kept in the pattern's Elements domain and copied by Apply Patterns onto each
-     chunk's point (a mesh path, a material, anything). One pattern could then place several meshes without a
-     collection lookup downstream.
-   - **Named tile types and corner styles.** Edge, flat-cut corner, hip corner, valley as an enum with fixed
-     orientations, so "use this corner style" is one setting, and the style says what the piece shows its
-     neighbours (today `Open Sides` is per whole side; the flat cut and the hip both list +X, +Y, +Z but meet the
-     cell below them differently). A way to break the constraint on purpose is wanted too.
-   - More settings as attributes (Join Along, Max Joined Span, Debug Color, a mesh index offset) once Order and
-     Scale have been tried.
 
 ## 4d. Shared voxel grid (design, not built)
 

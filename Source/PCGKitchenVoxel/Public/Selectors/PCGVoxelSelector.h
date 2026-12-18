@@ -14,7 +14,7 @@ struct FPCGContext;
 struct FPCGVoxelGrid;
 
 /*
- * Voxel selectors: which cells of a grid something may touch (the Selector pin of Voxel | Pattern, and of the voxel
+ * Voxel selectors: which cells of a grid something may touch (the Selector pin of the voxel
  * processes that opt in through UPCGVoxelSettingsBase::UsesVoxelSelector). The voxel domain's
  * own selector type, as DynMesh has DynMesh Selectors and GC has GC Selections. See Docs/PCGUtilsSelectors.md.
  *
@@ -35,7 +35,7 @@ struct FPCGVoxelSelectorDataTypeInfo : public FPCGDataTypeInfo
 
 namespace PCGVoxelSelectorPins
 {
-	/** The output of every node that makes a voxel selector, and the selector input of Voxel | Pattern. */
+	/** The output of every node that makes a voxel selector. */
 	inline const FName SelectorLabel = TEXT("Selector");
 }
 

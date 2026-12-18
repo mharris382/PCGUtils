@@ -143,6 +143,16 @@ Wiring DynMesh data onto a Builder-only pin (Builder | Refit, DynMesh | Copy Bui
 way is `DynMesh | From Builder`, which turns a Builder into a DynMesh as authored, and most DynMesh
 nodes take a Builder directly.
 
+### Output DynMesh and the `DynMesh | <Shape>` entries (2026-12-17)
+
+Every shape node (Box, Sphere, Capsule, Cylinder, Star, Cone, Torus, Rectangle, Rounded Rectangle, Disc, Linear
+Stairs, Curved Stairs) has an `Output DynMesh` setting and two palette entries: `Builder | Box` (off) and
+`DynMesh | Box` (on). On: the output pin is DynMesh data and the node puts the shape out as authored, exactly what
+`DynMesh | From Builder` would make of the Builder; `Space` (Actor Local or World) says where its origin is. The
+Fitting settings do not apply with no seed to fit to, so they are hidden and ignored. Off: the node is the Builder it
+always was. `Builder | Static Mesh` and `Builder | From DynMesh` do not offer it (`DynMesh | From Static Mesh` and
+the mesh itself already are the DynMesh).
+
 ### `DynMesh | Copy Builders` and its Builder output (2026-12-14)
 
 `DynMesh | Realize Builders` was renamed `DynMesh | Copy Builders` on 2026-12-14. Saved graphs are unaffected (the

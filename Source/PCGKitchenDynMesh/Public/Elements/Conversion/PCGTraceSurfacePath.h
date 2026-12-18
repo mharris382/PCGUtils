@@ -51,8 +51,11 @@ public:
 	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
 	virtual bool SupportsResultCache() const override { return false; }
 
-	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
-	virtual bool SupportsParallelInputs() const override { return false; }
+	/** Own executor: it traces every seed in parallel itself. True so the node shows Disable Parallel, which that loop honours. */
+	virtual bool SupportsParallelInputs() const override { return true; }
+
+	/** Reads the mesh and emits paths, so it can take the mesh and the selection from one bound Selector. */
+	virtual bool OffersBoundSelectorInput() const override { return true; }
 
 	/** Tracing runs across triangles, so any incoming vertex/edge selection converts to its incident faces. */
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override

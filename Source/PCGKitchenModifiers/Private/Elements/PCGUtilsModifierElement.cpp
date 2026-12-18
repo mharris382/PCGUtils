@@ -22,38 +22,6 @@
 
 namespace PCGUtilsModifierElement
 {
-	/** A frame at the mesh's bounds centre, with the mesh's own axes. */
-	FTransform BoundsCentreFrame(const UPCGDynamicMeshData* MeshData)
-	{
-		const UDynamicMesh* MeshObject = MeshData ? MeshData->GetDynamicMesh() : nullptr;
-		const UE::Geometry::FDynamicMesh3* Mesh = MeshObject ? MeshObject->GetMeshPtr() : nullptr;
-		return Mesh && Mesh->VertexCount() > 0 ? FTransform(FVector(Mesh->GetBounds().Center())) : FTransform::Identity;
-	}
-
-	/** Modifier space to the mesh's coordinates, for a mesh input. The same frames DynMesh | Mirror and Array use. */
-	FTransform ResolveMeshFrame(const FPCGUtilsDynMeshProcessInvocation& Invocation, EPCGUtilsDynMeshTransformSpace Space)
-	{
-		switch (Space)
-		{
-		case EPCGUtilsDynMeshTransformSpace::World:
-			return PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(Invocation.Context, Invocation.MeshData, true).Inverse();
-
-		case EPCGUtilsDynMeshTransformSpace::BuilderLocal:
-			if (Invocation.bHasBuilderFrame)
-			{
-				return Invocation.BuilderFrame;
-			}
-			[[fallthrough]];
-
-		case EPCGUtilsDynMeshTransformSpace::DynMeshLocal:
-			return BoundsCentreFrame(Invocation.MeshData);
-
-		case EPCGUtilsDynMeshTransformSpace::ActorLocal:
-		default:
-			return FTransform::Identity;
-		}
-	}
-
 	/** Modifier space to world, for point and spline inputs. */
 	FTransform ResolveWorldFrame(FPCGContext* Context, EPCGUtilsDynMeshTransformSpace Space)
 	{
@@ -243,7 +211,7 @@ bool FPCGUtilsModifierElement::ExecuteInternal(FPCGContext* Context) const
 bool FPCGUtilsModifierMeshOperation::Execute(const FPCGUtilsDynMeshProcessInvocation& Invocation, FPCGUtilsDynMeshProcessOutcome& OutOutcome) const
 {
 	// Measured before the region is extracted, so DynMesh Local is the whole mesh's centre.
-	const FTransform Frame = PCGUtilsModifierElement::ResolveMeshFrame(Invocation, Space);
+	const FTransform Frame = Invocation.ResolveSpaceFrame(Space);
 
 	FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(Invocation, EPCGUtilsMeshTargetPreparation::Region);
 	if (!Handle.IsValid())
@@ -264,7 +232,7 @@ bool FPCGUtilsModifierMeshOperation::Execute(const FPCGUtilsDynMeshProcessInvoca
 			// when it reports none.
 			ModifierContext.ReferenceFrame = Invocation.bHasReferenceBuilderFrame
 				? Invocation.ReferenceBuilderFrame
-				: PCGUtilsModifierElement::BoundsCentreFrame(Invocation.ReferenceMeshData);
+				: PCGUtilsDynMeshSpaceHelpers::BoundsCentreFrame(Invocation.ReferenceMeshData);
 		}
 		else if (Reference.FrameInActorSpace.IsSet())
 		{
@@ -377,7 +345,7 @@ FPCGUtilsModifierElementReference UPCGUtilsMirrorModifierElementSettings::Resolv
 	}
 	if (const UPCGDynamicMeshData* Mesh = Cast<UPCGDynamicMeshData>(Reference))
 	{
-		Result.FrameInActorSpace = PCGUtilsModifierElement::BoundsCentreFrame(Mesh);
+		Result.FrameInActorSpace = PCGUtilsDynMeshSpaceHelpers::BoundsCentreFrame(Mesh);
 		return Result;
 	}
 	if (const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Reference))
@@ -393,7 +361,7 @@ FPCGUtilsModifierElementReference UPCGUtilsMirrorModifierElementSettings::Resolv
 			if (PCGUtilsDynMeshBuilderRealization::BuildAuthored(InContext, *Builder, EPCGUtilsDynMeshBuilderSpace::ActorLocal,
 				LOCTEXT("MirrorObjectNodeName", "Modifier | Mirror (Mirror Object)"), Authored))
 			{
-				Result.FrameInActorSpace = Authored.bHasBuilderFrame ? Authored.BuilderFrame : PCGUtilsModifierElement::BoundsCentreFrame(Authored.MeshData);
+				Result.FrameInActorSpace = Authored.bHasBuilderFrame ? Authored.BuilderFrame : PCGUtilsDynMeshSpaceHelpers::BoundsCentreFrame(Authored.MeshData);
 			}
 		}
 		return Result;

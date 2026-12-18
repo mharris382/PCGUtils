@@ -5,7 +5,6 @@
 #if WITH_EDITOR
 #include "PCGModule.h"
 #include "Data/Registry/PCGDataTypeRegistry.h"
-#include "Elements/PCGVoxelPattern.h"
 #include "Misc/CoreDelegates.h"
 #include "Selectors/PCGVoxelSelector.h"
 #endif
@@ -46,15 +45,7 @@ void FPCGUtilsVoxelModule::RegisterPinColors()
 		return;
 	}
 
-	// A warm chocolate brown: next to the orange of the Voxel | node titles, and unlike any point or param pin.
-	static const FLinearColor PatternPinColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("A8612CFF")));
-
-	FPCGModule::GetMutableDataTypeRegistry().RegisterPinColorFunction(
-		FPCGVoxelPatternDataTypeInfo::AsId(),
-		[](const FPCGDataTypeIdentifier&) { return PatternPinColor; });
-
-	// A light tan: the same warm family as the pattern brown it plugs into, but much lighter, so the two pins of
-	// a Voxel | Pattern node are never mistaken for each other.
+	// A light tan, in the warm family of the Voxel | node titles.
 	static const FLinearColor SelectorPinColor = FLinearColor::FromSRGBColor(FColor::FromHex(TEXT("D2B48CFF")));
 
 	FPCGModule::GetMutableDataTypeRegistry().RegisterPinColorFunction(
@@ -80,7 +71,6 @@ void FPCGUtilsVoxelModule::OnPreExit()
 		return;
 	}
 
-	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGVoxelPatternDataTypeInfo::AsId());
 	FPCGModule::GetMutableDataTypeRegistry().UnregisterPinColorFunction(FPCGVoxelSelectorDataTypeInfo::AsId());
 	bPinColorsRegistered = false;
 }

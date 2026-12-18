@@ -34,7 +34,7 @@ protected:
 
 /**
  * Voxel | Select | AND, Voxel | Select | OR, Voxel | Select | NOT: combines Voxel Selectors. AND and OR take any
- * number on the Selectors pin, NOT exactly one. The output plugs into any Voxel Selector pin (Voxel | Pattern,
+ * number on the Selectors pin, NOT exactly one. The output plugs into any Voxel Selector pin (
  * Extrude, Compress, Offset Surface).
  *
  * Several Voxel Selectors wired straight onto a voxel node's Selector pin already mean "any of them" (OR), so AND and

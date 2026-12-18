@@ -5,6 +5,7 @@
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGSplineData.h"
 #include "DynamicMesh/DynamicMesh3.h"
+#include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "DynamicMesh/MeshNormals.h"
 #include "DynamicMeshEditor.h"
 #include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
@@ -16,7 +17,10 @@ namespace PCGUtilsArrayModifier
 {
 	/** Hard cap so a mistyped Length or a tiny step cannot allocate millions of copies. */
 	constexpr int32 MaxCopies = 4096;
-	constexpr double ZeroStep = 1e-6;
+	/** A step shorter than this cannot be fitted into a length: the count would be meaningless. */
+	constexpr double ShortestFitStep = UE_KINDA_SMALL_NUMBER;
+	/** Slack, as a fraction of one step, so a Length that is a whole number of steps keeps its last copy. */
+	constexpr double FitSlackSteps = 1.0e-4;
 
 	FMatrix RotationScaleMatrix(const FRotator& Rotation, const FVector& Scale)
 	{
@@ -71,14 +75,14 @@ int32 UPCGUtilsArrayModifier::ComputeCount(const FVector& BoundsSize, const FPCG
 	int32 Result = Count;
 	if (Mode != EPCGUtilsArrayMode::Circle && FitType == EPCGUtilsArrayFit::FitLength)
 	{
-		// Blender: the step length is the translation of the whole offset matrix.
+		// Copies sit one step apart, so the spacing is how far a single step moves the copy's origin.
 		FVector StepTranslation = GetStepTranslation(BoundsSize);
 		if (Mode == EPCGUtilsArrayMode::Transform)
 		{
 			StepTranslation += ObjectOffset;
 		}
 		const double Distance = StepTranslation.Size();
-		if (Distance <= ZeroStep)
+		if (Distance <= ShortestFitStep)
 		{
 			if (Context)
 			{
@@ -88,7 +92,9 @@ int32 UPCGUtilsArrayModifier::ComputeCount(const FVector& BoundsSize, const FPCG
 		}
 		else
 		{
-			Result = FMath::FloorToInt32((Length + UE_KINDA_SMALL_NUMBER) / Distance) + 1;
+			// The original, plus one copy for every whole step that fits inside Length.
+			const int32 WholeSteps = FMath::FloorToInt32(Length / Distance + FitSlackSteps);
+			Result = FMath::Max(WholeSteps, 0) + 1;
 		}
 	}
 
@@ -134,14 +140,13 @@ TArray<FMatrix> UPCGUtilsArrayModifier::ComputeCopyMatrices(const FVector& Bound
 		}
 	case EPCGUtilsArrayMode::Transform:
 		{
-			// Blender: offset = T(D) * Step (column vectors), copy c = offset^c. In row vectors: Step then T(D).
-			const FMatrix Step = RotationScaleMatrix(RotationStep, ScaleStep) * FTranslationMatrix(ObjectOffset);
-			const FMatrix Offset = Step * FTranslationMatrix(GetStepTranslation(BoundsSize));
-			FMatrix Current = FMatrix::Identity;
+			// One step: turn and scale about the origin, then move by the object offset and the step translation.
+			// Every copy is the copy before it with one more step applied, so the copies spiral or grow.
+			const FMatrix OneStep = RotationScaleMatrix(RotationStep, ScaleStep)
+				* FTranslationMatrix(ObjectOffset + GetStepTranslation(BoundsSize));
 			for (int32 Copy = 0; Copy < NumCopies; ++Copy)
 			{
-				Matrices.Add(Current);
-				Current = Current * Offset;
+				Matrices.Add(Copy == 0 ? FMatrix::Identity : Matrices.Last() * OneStep);
 			}
 			break;
 		}
@@ -365,11 +370,7 @@ void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context,
 	// The mesh's bounds in modifier space, as Blender measures the object's local bounds.
 	const FMatrix MeshToModifier = Context.ModifierToWorld.ToInverseMatrixWithScale();
 	const FMatrix ModifierToMesh = Context.ModifierToWorld.ToMatrixWithScale();
-	FBox Bounds(ForceInit);
-	for (const int32 VertexID : Mesh.VertexIndicesItr())
-	{
-		Bounds += MeshToModifier.TransformPosition(FVector(Mesh.GetVertex(VertexID)));
-	}
+	const FBox Bounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, Context.ModifierToWorld);
 	const FVector BoundsSize = Bounds.GetSize();
 	const FVector Centre = Bounds.GetCenter();
 

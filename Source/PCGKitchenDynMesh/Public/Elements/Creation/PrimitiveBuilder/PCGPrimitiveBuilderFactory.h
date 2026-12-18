@@ -59,14 +59,51 @@ public:
 	{
 		return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::DynMeshCreation);
 	}
+	/** Two palette entries per shape: Builder | <Shape> and DynMesh | <Shape> (Output DynMesh on). */
+	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return OffersDynMeshOutput(); }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
+	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 #endif
 
 public:
+	virtual void PostInitProperties() override;
+
+	/**
+	 * Whether this node can put out a DynMesh itself (Output DynMesh). True for every shape node; false for a node
+	 * whose input already is a mesh.
+	 */
+	virtual bool OffersDynMeshOutput() const { return true; }
+
+	/** True when this node puts out DynMesh data rather than a Builder. */
+	bool OutputsDynMesh() const { return bOutputDynMesh && OffersDynMeshOutput(); }
+
+	/**
+	 * Off (default): the node puts out a Builder, to place on points with DynMesh | Copy Builders or to use in a
+	 * Builder chain. On: the node puts out the shape as DynMesh data, as authored (what DynMesh | From Builder would
+	 * make of it); the Fitting settings do not apply and are hidden. Set by the DynMesh | <Shape> palette entries.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
+		meta = (DisplayName = "Output DynMesh", EditCondition = "bShowOutputDynMesh", EditConditionHides, HideEditConditionToggle))
+	bool bOutputDynMesh = false;
+
+	/**
+	 * Output DynMesh only. Actor Local (default): the shape's origin is the PCG actor's origin. World: the shape's
+	 * origin is the world origin.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
+		meta = (PCG_Overridable, DisplayName = "Space", EditCondition = "bOutputDynMesh && bShowOutputDynMesh", EditConditionHides))
+	EPCGUtilsDynMeshBuilderSpace DynMeshSpace = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
+
+	/** OffersDynMeshOutput, for the edit conditions. Set in PostInitProperties; never saved. */
+	UPROPERTY(Transient)
+	bool bShowOutputDynMesh = true;
+
 	/** Puts back the Scale To Fit default (Uniform) that nodes saved before it became None relied on. */
 	virtual void Serialize(FArchive& Ar) override;
 
 	/** How this primitive fits, aligns, pads, and offsets into each seed's bounds. Scale To Fit is off by default. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (ShowOnlyInnerProperties, PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", meta = (ShowOnlyInnerProperties, PCG_Overridable, EditCondition = "!bOutputDynMesh", EditConditionHides))
 	FPCGUtilsFittingDetails Fitting;
 
 	virtual FName GetMainOutputPin() const override;
@@ -82,4 +119,24 @@ protected:
 		PURE_VIRTUAL(UPCGPrimitiveBuilderProviderSettingsBase::CreatePrimitiveSettings, return nullptr;);
 
 	virtual const FPCGDataTypeBaseId& GetFactoryTypeId() const override;
+	virtual TArray<FPCGPinProperties> OutputPinProperties() const override;
+	virtual FPCGElementPtr CreateElement() const override;
+
+#if WITH_EDITOR
+	using Super::GetChangeTypeForProperty;
+	virtual EPCGChangeType GetChangeTypeForProperty(const FName& InPropertyName) const override;
+
+	/** The title for the current output: BuilderTitle ("Builder | Box") as it is, or "DynMesh | Box" with Output DynMesh on. */
+	FText MakeShapeTitle(const FText& BuilderTitle) const;
+#endif
+};
+
+/** Runs a shape node with Output DynMesh on: builds the shape once, as authored, and puts it out as DynMesh data. */
+class PCGKITCHENDYNMESH_API FPCGPrimitiveBuilderDynMeshElement final : public IPCGElement
+{
+public:
+	virtual bool CanExecuteOnlyOnMainThread(FPCGContext* Context) const override;
+
+protected:
+	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 };

@@ -335,6 +335,7 @@ TArray<FPCGPinProperties> UPCGDynMeshSampleSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
 	Pins[0] = FPCGUtilsMeshTargetFunctions::MakeMeshInputPinProperties(SampleInputPin, true, true);
+	ApplyBoundSelectorInputPin(Pins, SampleInputPin);
 	Pins[0].SetRequiredPin();
 	return Pins;
 }
@@ -360,13 +361,32 @@ bool FPCGDynMeshSampleElement::ExecuteInternal(FPCGContext* Context) const
 	const UPCGDynMeshSampleSettings* Settings = Context->GetInputSettings<UPCGDynMeshSampleSettings>();
 	check(Settings);
 
-	for (const FPCGTaggedData& Input : Context->InputData.GetInputsByPin(SampleInputPin))
+	/** One input, from resolve to output. Sampling (the costly middle) runs for every input in parallel. */
+	struct FSampleWork
 	{
+		FPCGTaggedData Input;
+		const UPCGDynamicMeshData* SourceData = nullptr;
+		const FDynamicMesh3* SourceMesh = nullptr;
+		bool bHasSelection = false;
+		TArray<int32> SelectedTriangles;
+		TUniquePtr<FDynamicSubmesh3> Submesh;
+		FDynamicMesh3 VoxelizedMesh;
+		TArray<FSampledPoint> SampledPoints;
+	};
+	TArray<FSampleWork> Works;
+
+	const TArray<FPCGUtilsDynMeshReadInput> ReadInputs = FPCGUtilsDynMeshProcessFunctions::GatherReadInputs(
+		Context, Settings, SampleInputPin, LOCTEXT("NodeTitleForErrors", "Sample DynMesh"));
+
+	// Stage 1, serial: resolve each input (PCG data, Selector evaluation).
+	for (const FPCGUtilsDynMeshReadInput& ReadInput : ReadInputs)
+	{
+		const FPCGTaggedData& Input = ReadInput.Tagged;
 		// Resolve the source DynMesh and, for a Selection input, the triangle set to restrict sampling to -
 		// reusing the same Selection/DynMesh resolution used throughout PCGUtilsDynMesh (see
 		// PCGUtilsDynMeshProcessBase) rather than duplicating it here.
 		const FPCGUtilsDynMeshResolvedInput ResolvedInput =
-			FPCGUtilsDynMeshProcessFunctions::ResolveInput(Input.Data, Settings, Context);
+			FPCGUtilsDynMeshProcessFunctions::ResolveReadInput(ReadInput, Settings, Context);
 		if (!ResolvedInput.IsValid())
 		{
 			continue;
@@ -382,66 +402,77 @@ bool FPCGDynMeshSampleElement::ExecuteInternal(FPCGContext* Context) const
 			continue;
 		}
 
-		// Extracting a submesh remaps triangle ids, so FDynamicSubmesh3's base<->submesh triangle map is kept
-		// alive for the duration of sampling and used to translate ids back to the original source mesh (see
-		// section on triangle-id preservation). Full-mesh sampling instead reads SourceMesh directly with no
-		// copy at all, since nothing here needs to mutate it.
-		TUniquePtr<FDynamicSubmesh3> Submesh;
-		FDynamicMesh3 VoxelizedMesh;
-		const FDynamicMesh3* WorkingMesh = SourceMesh;
-		TFunction<int32(int32)> RemapTriangleId = &IdentityRemap;
-
+		FSampleWork& NewWork = Works.Emplace_GetRef();
+		NewWork.Input = Input;
+		NewWork.SourceData = SourceData;
+		NewWork.SourceMesh = SourceMesh;
 		if (SelectionData)
 		{
 			FGeometryScriptMeshSelection GeoSelection;
 			GeoSelection.SetSelection(SelectionData->GetSelection());
+			GeoSelection.ConvertToMeshIndexArray(*SourceMesh, NewWork.SelectedTriangles, EGeometryScriptIndexType::Triangle);
+			NewWork.bHasSelection = true;
+		}
+	}
 
-			TArray<int32> SelectedTriangles;
-			GeoSelection.ConvertToMeshIndexArray(*SourceMesh, SelectedTriangles, EGeometryScriptIndexType::Triangle);
+	// Stage 2, parallel: region extraction, voxelizing and sampling only read the source mesh and write their own
+	// input's result. Objects are allocated through PCGUtilsAsyncObjects, as the parallel helper requires.
+	const int32 ContextSeed = Context->GetSeed();
+	PCGUtilsParallelInputs::ForEach(Context, Works.Num(), (Settings->AllowsParallelInputs() && PCGUtilsParallelInputs::IsEnabledGlobally()),
+		[&Works, Settings, Context, ContextSeed](int32 WorkIndex)
+	{
+		FSampleWork& Work = Works[WorkIndex];
+		// An explicit empty selection means no work: the input still gets an (empty) output below.
+		if (Work.bHasSelection && Work.SelectedTriangles.IsEmpty())
+		{
+			return;
+		}
 
-			if (SelectedTriangles.IsEmpty())
-			{
-				UPCGPointArrayData* EmptyOutput = PCGUtilsAsyncObjects::NewObject<UPCGPointArrayData>(Context);
-				EmptyOutput->SetNumPoints(0);
-				if (Settings->bCopyDataAttributes)
-				{
-					InheritDataDomain(EmptyOutput, SourceData, Input.Data);
-				}
-				FPCGTaggedData& EmptyResult = Context->OutputData.TaggedData.Emplace_GetRef(Input);
-				EmptyResult.Data = EmptyOutput;
-				continue;
-			}
-
-			Submesh = MakeUnique<FDynamicSubmesh3>(SourceMesh, SelectedTriangles);
-			WorkingMesh = &Submesh->GetSubmesh();
-			RemapTriangleId = [SubmeshPtr = Submesh.Get()](int32 SubTriangleID) { return SubmeshPtr->MapTriangleToBaseMesh(SubTriangleID); };
+		// Extracting a submesh remaps triangle ids, so FDynamicSubmesh3's base<->submesh triangle map is kept
+		// alive for the duration of sampling and used to translate ids back to the original source mesh (see
+		// section on triangle-id preservation). Full-mesh sampling instead reads SourceMesh directly with no
+		// copy at all, since nothing here needs to mutate it.
+		const FDynamicMesh3* WorkingMesh = Work.SourceMesh;
+		TFunction<int32(int32)> RemapTriangleId = &IdentityRemap;
+		if (Work.bHasSelection)
+		{
+			Work.Submesh = MakeUnique<FDynamicSubmesh3>(Work.SourceMesh, Work.SelectedTriangles);
+			WorkingMesh = &Work.Submesh->GetSubmesh();
+			RemapTriangleId = [SubmeshPtr = Work.Submesh.Get()](int32 SubTriangleID) { return SubmeshPtr->MapTriangleToBaseMesh(SubTriangleID); };
 		}
 
 		if (Settings->bVoxelize)
 		{
-			VoxelizedMesh = *WorkingMesh;
-			ApplyVoxelize(Settings, VoxelizedMesh, Context);
-			WorkingMesh = &VoxelizedMesh;
+			Work.VoxelizedMesh = *WorkingMesh;
+			ApplyVoxelize(Settings, Work.VoxelizedMesh, Context);
+			WorkingMesh = &Work.VoxelizedMesh;
 			// Voxelization fully regenerates topology - there is no meaningful source triangle to map back to.
 			RemapTriangleId = IdentityRemap;
 		}
 
-		TArray<FSampledPoint> SampledPoints;
 		switch (Settings->SamplingMethod)
 		{
 		case EPCGMeshSamplingMethod::OnePointPerVertex:
-			SampleOnePointPerVertex(*WorkingMesh, Settings, SampledPoints);
+			SampleOnePointPerVertex(*WorkingMesh, Settings, Work.SampledPoints);
 			break;
 		case EPCGMeshSamplingMethod::OnePointPerTriangle:
-			SampleOnePointPerTriangle(*WorkingMesh, Settings, RemapTriangleId, SampledPoints);
+			SampleOnePointPerTriangle(*WorkingMesh, Settings, RemapTriangleId, Work.SampledPoints);
 			break;
 		case EPCGMeshSamplingMethod::PoissonSampling:
-			SamplePoisson(*WorkingMesh, Settings, Context->GetSeed(), RemapTriangleId, SampledPoints);
+			SamplePoisson(*WorkingMesh, Settings, ContextSeed, RemapTriangleId, Work.SampledPoints);
 			break;
 		default:
 			checkNoEntry();
-			continue;
+			break;
 		}
+	});
+
+	// Stage 3, serial: one output per input, in input order.
+	for (FSampleWork& Work : Works)
+	{
+		const FPCGTaggedData& Input = Work.Input;
+		const UPCGDynamicMeshData* SourceData = Work.SourceData;
+		const TArray<FSampledPoint>& SampledPoints = Work.SampledPoints;
 
 		// World-space conversion is a deliberate final pass over already-sampled local-space points, kept
 		// separate from the sampling stage above per bConvertWorldToLocal's contract.

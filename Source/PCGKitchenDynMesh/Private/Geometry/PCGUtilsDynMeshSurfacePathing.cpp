@@ -159,6 +159,16 @@ namespace PCGUtilsDynMeshSurfacePathing
 			Anchors[Index].Position = Position;
 		}
 
+		// Which anchors wait on each triangle, so a poke only revisits the anchors it made stale. Without this every
+		// poke scanned every later anchor, which is quadratic once one router serves all the paths on a mesh.
+		TMultiMap<int32, int32> WaitingOnTriangle;
+		WaitingOnTriangle.Reserve(Pending.Num());
+		for (int32 Index = 0; Index < Pending.Num(); ++Index)
+		{
+			if (Pending[Index].bLive) { WaitingOnTriangle.Add(Pending[Index].TriangleID, Index); }
+		}
+		TArray<int32> Stale;
+
 		for (int32 Index = 0; Index < Pending.Num(); ++Index)
 		{
 			FPending& Anchor = Pending[Index];
@@ -197,10 +207,13 @@ namespace PCGUtilsDynMeshSurfacePathing
 			// waiting on that triangle now holds a stale (triangle, barycentric) pair even though its ID may
 			// still be a valid triangle. Re-resolve those against the three sub-triangles by closest point.
 			const FIndex3i Candidates(PokedTriangleID, PokeInfo.NewTriangles.A, PokeInfo.NewTriangles.B);
-			for (int32 Other = Index + 1; Other < Pending.Num(); ++Other)
+			Stale.Reset();
+			WaitingOnTriangle.MultiFind(PokedTriangleID, Stale);
+			WaitingOnTriangle.Remove(PokedTriangleID);
+			for (const int32 Other : Stale)
 			{
 				FPending& Later = Pending[Other];
-				if (!Later.bLive || Later.TriangleID != PokedTriangleID)
+				if (Other <= Index || !Later.bLive || Later.TriangleID != PokedTriangleID)
 				{
 					continue;
 				}
@@ -236,6 +249,7 @@ namespace PCGUtilsDynMeshSurfacePathing
 				}
 				Later.TriangleID = BestTriangleID;
 				Later.Bary = SanitizeBarycentric(BestBary);
+				WaitingOnTriangle.Add(BestTriangleID, Other);
 			}
 		}
 

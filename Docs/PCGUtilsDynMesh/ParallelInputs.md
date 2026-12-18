@@ -92,8 +92,8 @@ Notes:
 | Separate Islands | Island search plus one submesh per island | Heavier since the Intersecting mode (self-intersection tree). |
 | Separate Selection | Splitting per input | |
 | Selection source base (6 nodes: Mesh Occlusion, Self Occlusion, Edge Direction, Sharp Edge Filter, Select Triangles, Selection From Spline) | Evaluating the factory per input | Occlusion is raycast-heavy. The Distance, Bounds and Inside Mesh factories read the actor transform, so they need the prefetch too. |
-| Trace Surface Path, Route Path on DynMesh | Per mesh, every path | Resolve the actor transform in the serial pass; it already happens at the top of the loop. |
-| Sample | Sampling per input | |
+| Trace Surface Path, Route Path on DynMesh | Per mesh, every path | **Done 2026-12-17.** Route: one working mesh per mesh input, then every segment of every path on its own worker. Trace: every seed on its own worker. Output is assembled serially in input order. |
+| Sample | Sampling per input | **Done 2026-12-17.** Inputs resolve serially, sample in parallel, emit serially. |
 | Path to Mesh, Loft Paths | Triangulation per path | |
 | From Static Mesh (execute phase) | Conversion per (mesh, LOD) | Loading stays in `PrepareData`. All LODs multiplies the work. |
 | From Points | One append per point data | |
@@ -159,9 +159,11 @@ whether it ran in parallel can tell.
   Unmigrated nodes (no process operation, `ProcessMesh` instead) always run serially.
 - **Opt-outs:**
   - Node-level, `SupportsParallelInputs() == false`: the nodes with their own executor (Selection to Paths,
-    Sample, Route Path, Trace Surface Path, Apply Points By Vertex ID, the operand base and so Boolean, Project
+    Apply Points By Vertex ID, the operand base and so Boolean, Project
     Points, Separate Islands, Separate Selection) and Properties (runs through `ProcessMesh`). For the own-executor
     nodes this only hides the row, since their loop never reaches the base; Stage 2 removes those opt-outs.
+    Sample, Route Path and Trace Surface Path left this list on 2026-12-17: their own executors run in parallel and
+    honour Disable Parallel and `pcgutils.ParallelInputs`.
   - Operation-level: Paint Vertex Color returns `LODPlan.PrimaryOfInput.IsEmpty()`, so Paint LODs From Highest
     Detail stays serial.
 - **Behaviour change in the emit pass:** when building the full-mesh selection output fails, the half-made output

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsInputShorthands.h"
 #include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 
@@ -15,6 +16,14 @@ namespace PCGRoutePathOnDynMeshConstants
 	inline const FName PathInputPin = TEXT("Path");
 	inline const FName PathsOutputPin = TEXT("Paths");
 }
+
+/** What Route Path does with the guide path. */
+UENUM(BlueprintType)
+enum class EPCGUtilsDynMeshRouteMode : uint8
+{
+	OnMesh UMETA(DisplayName="On Mesh", ToolTip="Every guide point is projected onto the mesh and the whole path follows the surface."),
+	AroundMesh UMETA(DisplayName="Around Mesh", ToolTip="The path is only changed where it would pass through the mesh: those stretches follow the surface from where the path goes in to where it comes out. The rest of the path is left as drawn.")
+};
 
 /**
  * Turns a sparse guide path into a dense path that follows a DynMesh surface.
@@ -30,6 +39,12 @@ namespace PCGRoutePathOnDynMeshConstants
  *
  * A DynMesh Selection (or a connected Selector) restricts routing to the selected triangle region, which is how
  * a vine is kept to one wall of a larger mesh.
+ *
+ * Mode Around Mesh (palette entry DynMesh | Route Path Around) keeps the guide path as drawn and reroutes only the
+ * stretches that pass through the mesh, over its surface.
+ *
+ * Every surface path of a node run is solved in parallel: one working copy of each mesh serves all the guide paths
+ * routed across it.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
 	meta=(Keywords="geodesic path route surface vine cable crack shortest DynMesh mesh"))
@@ -41,8 +56,11 @@ public:
 	/** This node's element runs its own loop over the inputs, not the process base's, so it has no Cache Result. */
 	virtual bool SupportsResultCache() const override { return false; }
 
-	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
-	virtual bool SupportsParallelInputs() const override { return false; }
+	/** Own executor: it solves every segment of every path in parallel itself. True so the node shows Disable Parallel, which that loop honours. */
+	virtual bool SupportsParallelInputs() const override { return true; }
+
+	/** Reads the mesh and emits paths, so it can take the mesh and the selection from one bound Selector. */
+	virtual bool OffersBoundSelectorInput() const override { return true; }
 
 	/** Routing runs across triangles, so any incoming vertex/edge selection converts to its incident faces. */
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
@@ -58,9 +76,47 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	/** Guide points and the routed path are world space; the mesh is in the target actor's space. */
 	virtual bool UsesLocalSpaceConversion() const override { return true; }
+	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
+	virtual EPCGChangeType GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const override;
 #endif
+	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 
 	virtual void PostLoad() override;
+
+	/**
+	 * On Mesh: every guide point is projected onto the mesh and the whole path follows the surface. Around Mesh: the
+	 * path is left as drawn except where it would pass through the mesh. There it follows the surface from the point
+	 * it goes in to the point it comes out; a guide point inside the mesh moves to the closest surface point. Inside
+	 * is decided by winding number, so Around Mesh expects a closed mesh; on an open mesh the answer near the opening
+	 * is a best guess. A stretch whose ends lie on separate pieces of the mesh is left straight, with a warning.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsDynMeshRouteMode Mode = EPCGUtilsDynMeshRouteMode::OnMesh;
+
+	/**
+	 * Moves every routed point this far along the surface normal sampled under it, in mesh-local units: positive lifts
+	 * the path off the surface (a cable that should not sink into the wall), negative pushes it in. Points Around Mesh
+	 * left in open space are not moved. @Data mode reads a number from each guide path (default attribute NormalOffset);
+	 * required in that mode.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	FPCGUtilsInputShorthandDouble NormalOffset = FPCGUtilsInputShorthandDouble(0.0, TEXT("NormalOffset"));
+
+	/**
+	 * Around Mesh: write a Bool point attribute that is true on every point this node put on the surface because the
+	 * guide path was inside the mesh there (the points where the path goes in and comes out, and everything between),
+	 * and false on the points left as drawn. Optional, off by default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshRouteMode::AroundMesh", EditConditionHides))
+	bool bOutputIsInside = false;
+
+	/** Name of the Is Inside point attribute (Bool). Written only when Output Is Inside is on. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshRouteMode::AroundMesh && bOutputIsInside", EditConditionHides))
+	FName IsInsideAttributeName = TEXT("IsInside");
 
 	/**
 	 * Farthest a guide point may sit from the mesh and still be accepted as an anchor, in mesh-local units.

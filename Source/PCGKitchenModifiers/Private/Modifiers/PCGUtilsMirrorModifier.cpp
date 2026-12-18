@@ -5,6 +5,7 @@
 #include "Curve/GeneralPolygon2.h"
 #include "Curve/PolygonIntersectionUtils.h"
 #include "Data/PCGBasePointData.h"
+#include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Data/PCGSplineData.h"
 #include "Data/PCGSplineStruct.h"
 #include "DynamicMesh/DynamicMesh3.h"
@@ -529,9 +530,7 @@ void UPCGUtilsMirrorModifier::ModifyMesh(const FPCGUtilsModifierContext& Context
 	{
 		// The plane in the mesh's coordinates. A scaled frame keeps an axis plane an axis plane; a negative scale flips it.
 		const FVector Origin = Context.ModifierToWorld.TransformPosition(Plane.GetLocation());
-		const FVector FrameScale = Context.ModifierToWorld.GetScale3D();
-		const FVector Signs(FrameScale.X < 0.0 ? -1.0 : 1.0, FrameScale.Y < 0.0 ? -1.0 : 1.0, FrameScale.Z < 0.0 ? -1.0 : 1.0);
-		FVector Normal = Context.ModifierToWorld.GetRotation().RotateVector(PlaneNormal(Plane, Axis) * Signs).GetSafeNormal();
+		FVector Normal = PCGUtilsDynMeshSpaceHelpers::AxisNormalOutOfFrame(Context.ModifierToWorld, PlaneNormal(Plane, Axis));
 		if (Normal.IsNearlyZero())
 		{
 			continue;

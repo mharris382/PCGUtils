@@ -19,54 +19,11 @@
 
 namespace
 {
-	FTransform ResolveMirrorSpaceFrame(
-		const FPCGUtilsDynMeshProcessInvocation& Invocation,
-		EPCGUtilsDynMeshTransformSpace Space)
-	{
-		switch (Space)
-		{
-		case EPCGUtilsDynMeshTransformSpace::World:
-			return PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
-				Invocation.Context, Invocation.MeshData, true).Inverse();
-
-		case EPCGUtilsDynMeshTransformSpace::BuilderLocal:
-			if (Invocation.bHasBuilderFrame)
-			{
-				return Invocation.BuilderFrame;
-			}
-			[[fallthrough]];
-
-		case EPCGUtilsDynMeshTransformSpace::DynMeshLocal:
-		{
-			const UDynamicMesh* MeshObject = Invocation.MeshData ? Invocation.MeshData->GetDynamicMesh() : nullptr;
-			const UE::Geometry::FDynamicMesh3* Mesh = MeshObject ? MeshObject->GetMeshPtr() : nullptr;
-			return Mesh && Mesh->VertexCount() > 0
-				? FTransform(FVector(Mesh->GetBounds().Center()))
-				: FTransform::Identity;
-		}
-
-		case EPCGUtilsDynMeshTransformSpace::ActorLocal:
-		default:
-			return FTransform::Identity;
-		}
-	}
-
 	/** Bounds of Mesh's vertices carried into Space coordinates (SpaceFrame maps Space to mesh coordinates). */
 	FBox MirrorBoundsInSpace(const UDynamicMesh* MeshObject, const FTransform& SpaceFrame)
 	{
-		FBox Bounds(ForceInit);
 		const UE::Geometry::FDynamicMesh3* Mesh = MeshObject ? MeshObject->GetMeshPtr() : nullptr;
-		if (!Mesh)
-		{
-			return Bounds;
-		}
-		const bool bIdentity = SpaceFrame.Equals(FTransform::Identity, 0.0);
-		for (const int32 VertexID : Mesh->VertexIndicesItr())
-		{
-			const FVector Position(Mesh->GetVertex(VertexID));
-			Bounds += bIdentity ? Position : SpaceFrame.InverseTransformPosition(Position);
-		}
-		return Bounds;
+		return Mesh ? PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(*Mesh, SpaceFrame) : FBox(ForceInit);
 	}
 
 	/** Bounds of world-or-mesh positions carried into a frame's coordinates (Frame maps frame to mesh coordinates). */
@@ -103,9 +60,7 @@ namespace
 	FTransform MirrorPlaneOutOfFrame(const FTransform& Frame, const FTransform& PlaneInFrame)
 	{
 		const FVector Origin = Frame.TransformPosition(PlaneInFrame.GetLocation());
-		const FVector Scale = Frame.GetScale3D();
-		const FVector Signs(Scale.X < 0.0 ? -1.0 : 1.0, Scale.Y < 0.0 ? -1.0 : 1.0, Scale.Z < 0.0 ? -1.0 : 1.0);
-		const FVector Normal = Frame.GetRotation().RotateVector(PlaneInFrame.GetUnitAxis(EAxis::Z) * Signs).GetSafeNormal();
+		const FVector Normal = PCGUtilsDynMeshSpaceHelpers::AxisNormalOutOfFrame(Frame, PlaneInFrame.GetUnitAxis(EAxis::Z));
 		return FTransform(FRotationMatrix::MakeFromZ(Normal).ToQuat(), Origin);
 	}
 
@@ -454,7 +409,7 @@ bool FPCGUtilsDynMeshMirrorOperation::Execute(
 	}
 
 	// Measured before the region is extracted, so Whole Mesh sees every triangle.
-	const FTransform SpaceFrame = ResolveMirrorSpaceFrame(Invocation, Space);
+	const FTransform SpaceFrame = Invocation.ResolveSpaceFrame(Space);
 	// Something on the Mirror Object pin: that object is the space, for a typed plane and for a bounds plane.
 	const bool bObject = ReferenceKind != EReferenceKind::None;
 	FTransform ObjectPlane = FTransform::Identity;

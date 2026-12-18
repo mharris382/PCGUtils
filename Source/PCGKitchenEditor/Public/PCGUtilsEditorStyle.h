@@ -34,10 +34,6 @@ public:
 	static const FName GCSelectionFactoryOutputPinIcon;
 
 	// PCGUtilsVoxel. One glyph for both directions.
-	static const FName VoxelPatternInputPinIcon;
-	static const FName VoxelPatternOutputPinIcon;
-	static const FName VoxelPatternsInputPinIcon;
-	static const FName VoxelPatternsOutputPinIcon;
 
 	/**
 	 * Compact-node icons (the node body glyph of a node that ShouldDrawNodeCompact). The PCG editor resolves these in

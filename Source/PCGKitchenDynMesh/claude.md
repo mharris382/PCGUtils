@@ -23,8 +23,8 @@ unrelated Geometry Script wrappers. Every design and review must preserve these 
 1. Make DynMesh data PCG-native and graph-friendly, including consistent handling of PCG world space versus
    DynMesh local space.
 2. Expose Geometry Script's capabilities comprehensively through PCG.
-3. Port useful procedural operations from Blender when Geometry Script has no equivalent. Follow the original
-   open-source algorithm and license obligations rather than guessing at equivalent behavior.
+3. Offer useful procedural operations Blender has when Geometry Script has no equivalent, written from their
+   documented behaviour (the manual). Blender's source is GPL: never translate or copy it into this plugin.
 4. Make practically every operation selection-aware unless partial application is semantically invalid.
 
 The fourth point is a default requirement, not an optional enhancement. A process node should consume either

@@ -162,6 +162,7 @@ The nodes that bridge the two representations:
 | **Sample DynMesh** | Surface → points, matching the vanilla Mesh Sampler's sampling modes and metadata conventions, but scoped by a selection or Selector. |
 | **DynMesh Selection To Points** | The vertices a selection touches → points. |
 | **DynMesh Selection To Paths** | Selection boundaries → path data. |
+| **DynMesh \| From Bound Selector** | A bound Selector → the DynMesh it is bound to. Sample, Selection To Paths, Route Path and Trace Surface Path can also read a bound Selector directly (*Use Bound Selector*). |
 | **Select from Vertex IDs** | Points carrying vertex IDs → Selector. Switch its ID Mode to Triangle IDs (alias: *Selection From Triangle IDs*) to read triangle IDs instead, producing a triangle-native selection. |
 | **Select in Bounds** | Point bounds → Selector. |
 | **DynMesh \| Apply Points By Vertex ID** | Points → vertex positions, normals, vertex colors (whole or per-channel) and UV channels, matched by a vertex ID attribute. (The legacy order-matched *Apply Points To Dynamic Mesh* node is deprecated and hidden from the palette; existing graphs keep working.) |
@@ -177,7 +178,9 @@ A **Builder** is a recipe for geometry rather than geometry itself — a plan th
 Eleven Builder nodes cover the Geometry Script primitives (Box, Sphere, Capsule, Cylinder, Cone, Torus,
 Rectangle, Rounded Rectangle, Disc, Linear Stairs, Curved Stairs). `Builder | Star` adds a star prism with a fanned
 cap, and `Builder | Static Mesh` makes any Static Mesh asset (at a chosen LOD, materials kept) a Builder like the
-others, fitted by the asset's own bounds. Each exposes its parameters as normal
+others, fitted by the asset's own bounds. Every shape node is also listed as `DynMesh | <Shape>` (`DynMesh | Box`,
+`DynMesh | Sphere`, ...): the same node with **Output DynMesh** on, which puts the shape out as DynMesh data with no
+Builder step. Each exposes its parameters as normal
 overrideable PCG properties, plus a shared **Fitting** block that decides how the shape is sized and placed
 against a seed point's own bounds:
 
@@ -575,6 +578,7 @@ form.
 - **Voxel | Match Rules** is rule tiles for voxels: ordered rules (which faces are open, thin) that may turn to fit, written in the mesh's frame; each matched cell's point is turned to fit and gets a mesh index for a mesh collection to pick by. Rules are plain structs (inline, graph parameters, a shareable data asset) with a one-line text form.
 - **Voxel | Offset Surface** moves a voxel set's surface by any number of cells: whole layers are added or removed (Delete, or Push so the surface keeps its values), the fraction moves each cell's open faces (its bounds), and inside corners are carved by splitting those cells into boxes.
 - **Voxel | Shift Seams** slides the interior seams between boxes so they become uneven while filling exactly the same space (outer shape unchanged); chain it after Compress Random.
+- **Voxel | Select | Numeric Compare** / **Bool Compare** select cells by a point attribute of the voxel set they are used on, so Cell Properties output filters cells directly.
 - **Voxel | Cell Properties** writes per-cell attributes: open sides (bitmask, count, direction vectors), surrounded, inside corners (concave edges and corners),
   and optionally neighbour count, depth from the surface, cells above, sky visibility, connected components and cell
   index.

@@ -15,6 +15,7 @@ class UPCGDynamicMeshData;
 class UPCGPointArrayData;
 class UPCGUtilsDynMeshProcessBaseSettings;
 struct FPCGContext;
+struct FPCGUtilsDynMeshReadInput;
 
 /**
  * The PCG-facing half of the DynMesh surface-pathing feature, shared by Route Path On DynMesh and
@@ -72,6 +73,13 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 	 */
 	PCGKITCHENDYNMESH_API FResolvedSurface ResolveSurface(
 		const UPCGData* InputData,
+		const UPCGUtilsDynMeshProcessBaseSettings* Settings,
+		FPCGContext* Context,
+		const FText& NodeTitle);
+
+	/** As above for an input gathered with FPCGUtilsDynMeshProcessFunctions::GatherReadInputs (mesh pin or Bound Selector pin). */
+	PCGKITCHENDYNMESH_API FResolvedSurface ResolveSurface(
+		const FPCGUtilsDynMeshReadInput& Input,
 		const UPCGUtilsDynMeshProcessBaseSettings* Settings,
 		FPCGContext* Context,
 		const FText& NodeTitle);
@@ -144,6 +152,19 @@ namespace PCGUtilsDynMeshSurfacePathCommon
 
 		/** Steepness assigned to every generated point. */
 		float PointSteepness = 1.0f;
+
+		/**
+		 * Moves every surface point this far along the surface normal sampled under it, in mesh-local units. Positive is
+		 * off the surface, negative into it. The frame is unchanged. Points listed as off the surface are not moved.
+		 */
+		double NormalOffset = 0.0;
+
+		/**
+		 * Optional, index-aligned with the positions: false marks a point that is not on the surface (a guide point a
+		 * route left in open space). Such a point takes no surface frame and no Normal Offset: with a source it keeps
+		 * its guide point's rotation and scale, without one it gets the path tangent and world up. Empty: all on it.
+		 */
+		TConstArrayView<bool> OnSurface;
 
 		/**
 		 * What input path this output is a mutation of, and where each output point's values come from in it.

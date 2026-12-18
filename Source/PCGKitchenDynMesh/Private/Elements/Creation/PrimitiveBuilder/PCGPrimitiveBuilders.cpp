@@ -33,7 +33,7 @@ namespace
 
 #if WITH_EDITOR
 #define PCG_DEFINE_BUILDER_TEXT(ClassName, Title, Tooltip) \
-	FText ClassName::GetDefaultNodeTitle() const { return LOCTEXT(#ClassName "_Title", Title); } \
+	FText ClassName::GetDefaultNodeTitle() const { return MakeShapeTitle(LOCTEXT(#ClassName "_Title", Title)); } \
 	FText ClassName::GetNodeTooltipText() const { return LOCTEXT(#ClassName "_Tooltip", Tooltip); }
 
 PCG_DEFINE_BUILDER_TEXT(UPCGBoxBuilderSettings, "Builder | Box",

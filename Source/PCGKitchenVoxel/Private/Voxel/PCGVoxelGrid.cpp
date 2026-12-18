@@ -137,6 +137,7 @@ bool FPCGVoxelGrid::Build(FPCGContext* Context, const UPCGBasePointData* Points,
 		PCGLog::LogErrorOnGraph(PCGVoxel::FormatError(NodeTitle, InputIndex, LOCTEXT("NotPoints", "the input is not point data.")), Context);
 		return false;
 	}
+	OutGrid.SourcePoints = Points;
 	if (!ReadFrame(Context, Points, Settings, NodeTitle, InputIndex, OutGrid.VoxelSize, OutGrid.GridToWorld))
 	{
 		return false;

@@ -33,41 +33,6 @@ namespace
 			: FTransform::Identity;
 	}
 
-	FTransform ResolveArraySpaceFrame(
-		const FPCGUtilsDynMeshProcessInvocation& Invocation,
-		EPCGUtilsDynMeshTransformSpace Space,
-		const UE::Geometry::FDynamicMesh3& Mesh)
-	{
-		switch (Space)
-		{
-		case EPCGUtilsDynMeshTransformSpace::World:
-			return ResolveArrayActorTransform(Invocation).Inverse();
-		case EPCGUtilsDynMeshTransformSpace::BuilderLocal:
-			if (Invocation.bHasBuilderFrame)
-			{
-				return Invocation.BuilderFrame;
-			}
-			[[fallthrough]];
-		case EPCGUtilsDynMeshTransformSpace::DynMeshLocal:
-			return Mesh.VertexCount() > 0
-				? FTransform(FVector(Mesh.GetBounds().Center()))
-				: FTransform::Identity;
-		case EPCGUtilsDynMeshTransformSpace::ActorLocal:
-		default:
-			return FTransform::Identity;
-		}
-	}
-
-	FBox ComputeBoundsInFrame(const UE::Geometry::FDynamicMesh3& Mesh, const FTransform& Frame)
-	{
-		FBox Bounds(ForceInit);
-		for (const int32 VertexID : Mesh.VertexIndicesItr())
-		{
-			Bounds += Frame.InverseTransformPosition(FVector(Mesh.GetVertex(VertexID)));
-		}
-		return Bounds;
-	}
-
 	FTransform TranslationInFrame(const FVector& Translation, const FTransform& Frame)
 	{
 		return Frame.Inverse() * FTransform(Translation) * Frame;
@@ -217,7 +182,7 @@ namespace
 		{
 			Current->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh)
 			{
-				const FBox Previous = bStepFollowsSize ? ComputeBoundsInFrame(Mesh, ArrayFrame) : FBox(ForceInit);
+				const FBox Previous = bStepFollowsSize ? PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, ArrayFrame) : FBox(ForceInit);
 				PCGUtilsDynMeshInlineTransforms::Apply(Mesh, Target, Operation.CopyTransform, Frames, 1.0, &OutNote);
 				if (bMirrors)
 				{
@@ -227,7 +192,7 @@ namespace
 				FVector Move = StepMesh;
 				if (bStepFollowsSize)
 				{
-					const FBox Placed = ComputeBoundsInFrame(Mesh, ArrayFrame);
+					const FBox Placed = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, ArrayFrame);
 					FVector MoveInFrame = Operation.ConstantOffset;
 					for (int32 Axis = 0; Axis < 3; ++Axis)
 					{
@@ -261,7 +226,7 @@ namespace
 	{
 		const FTransform ActorTransform = ResolveArrayActorTransform(Invocation);
 		const FTransform BoundsFrame = Operation.Bounds.WorldTransform.GetRelativeTransform(ActorTransform);
-		const FBox SourceInBounds = ComputeBoundsInFrame(SourceMesh, BoundsFrame);
+		const FBox SourceInBounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(SourceMesh, BoundsFrame);
 		const FVector SourceSize = SourceInBounds.GetSize();
 		const FVector TargetSize = Operation.Bounds.LocalMax - Operation.Bounds.LocalMin;
 		const TCHAR* AxisNames[] = {TEXT("X"), TEXT("Y"), TEXT("Z")};
@@ -698,8 +663,8 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 
 	UDynamicMesh* TemplateMesh = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Invocation.Context);
 	TemplateMesh->SetMesh(*SourceMesh);
-	const FTransform ArrayFrame = ResolveArraySpaceFrame(Invocation, Space, *SourceMesh);
-	const FBox ArrayBounds = ComputeBoundsInFrame(*SourceMesh, ArrayFrame);
+	const FTransform ArrayFrame = Invocation.ResolveSpaceFrame(Space, SourceMesh);
+	const FBox ArrayBounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(*SourceMesh, ArrayFrame);
 	// The legacy step: Relative Offset and Constant Offset, both in Space.
 	const FVector Step = ConstantOffset + RelativeOffset * ArrayBounds.GetSize();
 	const FVector Offset = ArrayMaskedOffset(CopyTransform);

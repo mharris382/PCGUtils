@@ -22,6 +22,9 @@ public:
 	/** Own executor: its loop does not go through the process base, so the parallel path does not apply (yet: ParallelInputs.md Stage 2). */
 	virtual bool SupportsParallelInputs() const override { return false; }
 
+	/** Reads the mesh and emits paths, so it can take the mesh and the selection from one bound Selector. */
+	virtual bool OffersBoundSelectorInput() const override { return true; }
+
 	virtual bool RequiresSelection() const override { return true; }
 	virtual bool GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const override
 	{
@@ -36,7 +39,12 @@ public:
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
 	/** The mesh is in the target actor's space; the paths it emits are world space. */
 	virtual bool UsesLocalSpaceConversion() const override { return true; }
+	/** Two palette entries: the node as it is, and one with Use Bound Selector on (found when dragging from a bound Selector). */
+	virtual TArray<FPCGPreConfiguredSettingsInfo> GetPreconfiguredInfo() const override;
+	virtual bool OnlyExposePreconfiguredSettings() const override { return true; }
+	virtual bool GroupPreconfiguredSettings() const override { return false; }
 #endif
+	virtual void ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo) override;
 
 	virtual void PostLoad() override;
 
