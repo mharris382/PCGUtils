@@ -45,6 +45,14 @@ void UPCGDynMeshConstantSelectionFactoryData::AddToCrc(FArchiveCrc32& Ar, bool b
 	}
 }
 
+UPCGDynMeshConstantSelectionFactoryProviderSettings::UPCGDynMeshConstantSelectionFactoryProviderSettings()
+{
+#if WITH_EDITORONLY_DATA
+	// Selector | All and Selector | None replace it in the palette.
+	bExposeToLibrary = false;
+#endif
+}
+
 #if WITH_EDITOR
 FText UPCGDynMeshConstantSelectionFactoryProviderSettings::GetUndecoratedNodeTitle() const
 {

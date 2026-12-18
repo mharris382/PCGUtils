@@ -19,7 +19,7 @@ public:
 	UPCGGetPCGSplineDataSettings();
 
 #if WITH_EDITOR
-	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGUtils|GetPCGSplineData")); }
+	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGKitchen|GetPCGSplineData")); }
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 #endif

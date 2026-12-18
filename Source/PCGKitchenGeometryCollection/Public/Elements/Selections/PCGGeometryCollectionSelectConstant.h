@@ -36,13 +36,17 @@ protected:
  * unconfigured default.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Fracture|Selections|Constants",
-	meta=(Keywords="Geometry Collection GC Select Constant Always Pass Fail True False All None"))
+	meta=(Keywords="Geometry Collection GC Select Constant Always Pass Fail True False All None",
+		DeprecatedNode, DeprecationMessage="Use Selector | All or Selector | None (any domain)."))
 class PCGKITCHENGEOMETRYCOLLECTION_API UPCGGeometryCollectionSelectConstantSettings
 	: public UPCGUtilsGeometryCollectionSelectionFactoryProviderSettings
 {
 	GENERATED_BODY()
 
 public:
+	/** Hidden from the palette since 2026-12-17: Selector | All and Selector | None do this for every domain. Saved nodes still load and run. */
+	UPCGGeometryCollectionSelectConstantSettings();
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("GCSelectConstant"); }
 	virtual FText GetUndecoratedNodeTitle() const override;

@@ -8,7 +8,7 @@ wetness, season or a world tint, so the graph and the materials stay in step.
 Get MPC Values (Wetness -> Wet) -> Attribute Noise / Density Filter / any node that reads @Data or a param
 ```
 
-The node has no inputs. It lives in the `PCGUtils|Params` palette category.
+The node has no inputs. It lives in the `PCGKitchen|Params` palette category.
 
 ## Settings
 

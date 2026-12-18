@@ -41,13 +41,17 @@ protected:
  * default.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections|Constants",
-	meta=(Keywords="DynMesh Select Constant Always Pass Fail True False All None"))
+	meta=(Keywords="DynMesh Select Constant Always Pass Fail True False All None",
+		DeprecatedNode, DeprecationMessage="Use Selector | All or Selector | None (any domain)."))
 class PCGKITCHENDYNMESH_API UPCGDynMeshConstantSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {
 	GENERATED_BODY()
 
 public:
+	/** Hidden from the palette since 2026-12-17: Selector | All and Selector | None do this for every domain. Saved nodes still load and run. */
+	UPCGDynMeshConstantSelectionFactoryProviderSettings();
+
 #if WITH_EDITOR
 	virtual FName GetDefaultNodeName() const override { return TEXT("DynMeshConstantSelectionFactory"); }
 	virtual FText GetUndecoratedNodeTitle() const override;

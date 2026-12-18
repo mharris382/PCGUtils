@@ -549,7 +549,7 @@ What it means on each domain's pins, once converted, given how each combines sel
 | DynMesh | an element must pass **every** selector (Realize Selection; a process takes one selector) | every vertex, edge or triangle; beside others it changes nothing | nothing; beside others nothing is left. A process given it gets an empty selection |
 | GC | selections are **joined** (`EvaluateAndUnion`) | every piece (never a cluster), including pieces with no valid bounds | nothing; beside others it adds nothing |
 
-The older `DynMesh | Selection | Constants | Always Pass / Always Fail` node does the same for DynMesh alone.
+The older `DynMesh | Selection | Constants | Always Pass / Always Fail` node did the same for DynMesh alone; it is hidden from the palette since 2026-12-17 and saved nodes still load.
 
 Tests: `PCGUtils.Selectors.Constant.Voxel` (alone and beside In Bounds, any cell, through the node onto Voxel |
 Extrude's Selector pin, the two palette entries), `.DynMesh`, `.GC`.

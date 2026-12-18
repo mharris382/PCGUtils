@@ -1,6 +1,6 @@
 # Path | Neighbor Attributes
 
-Under **PCGUtils > Paths**. Copies attribute values from neighboring points along each input path onto every point: the next point (Offset `+1`), the previous one (`-1`), or any offset. The output is the input with attributes added; every other attribute, `@Data`, tag and point property is kept.
+Under **PCGKitchen > Paths**. Copies attribute values from neighboring points along each input path onto every point: the next point (Offset `+1`), the previous one (`-1`), or any offset. The output is the input with attributes added; every other attribute, `@Data`, tag and point property is kept.
 
 ## Settings
 

@@ -54,6 +54,14 @@ void UPCGGeometryCollectionSelectConstantFactoryData::AddToCrc(FArchiveCrc32& Ar
 	Ar << bLocalAlwaysPass;
 }
 
+UPCGGeometryCollectionSelectConstantSettings::UPCGGeometryCollectionSelectConstantSettings()
+{
+#if WITH_EDITORONLY_DATA
+	// Selector | All and Selector | None replace it in the palette.
+	bExposeToLibrary = false;
+#endif
+}
+
 #if WITH_EDITOR
 FText UPCGGeometryCollectionSelectConstantSettings::GetUndecoratedNodeTitle() const
 {

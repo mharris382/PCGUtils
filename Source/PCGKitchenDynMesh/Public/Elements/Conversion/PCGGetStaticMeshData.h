@@ -101,7 +101,7 @@ public:
 	UPCGGetStaticMeshDataSettings();
 
 #if WITH_EDITOR
-	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGUtils|GetStaticMeshData")); }
+	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGKitchen|GetStaticMeshData")); }
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }

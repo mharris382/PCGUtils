@@ -16,11 +16,11 @@ enum class EPCGUtilsBakeFolderMode : uint8
 {
 	/**
 	 * A folder beside the level the actor is in, as Modeling Mode saves the meshes it creates: {level's folder}/_Generated.
-	 * The folder's name is Project Settings > PCGUtils > Local Generated Folder Name. An unsaved level has no folder, so
+	 * The folder's name is Project Settings > PCGKitchen > Local Generated Folder Name. An unsaved level has no folder, so
 	 * the Global Folder is used for it.
 	 */
 	LocalFolder,
-	/** Baked Asset Save Path, or Project Settings > PCGUtils > Default Asset Save Path when that is empty. */
+	/** Baked Asset Save Path, or Project Settings > PCGKitchen > Default Asset Save Path when that is empty. */
 	GlobalFolder
 };
 
@@ -36,7 +36,7 @@ struct PCGKITCHEN_API FPCGUtilsBakeSettings
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PCG|Bake")
 	EPCGUtilsBakeFolderMode SaveFolderMode = EPCGUtilsBakeFolderMode::LocalFolder;
 
-	/** Global Folder only: output path for baked static mesh and data assets. Empty uses Project Settings > PCGUtils > Default Asset Save Path. */
+	/** Global Folder only: output path for baked static mesh and data assets. Empty uses Project Settings > PCGKitchen > Default Asset Save Path. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "PCG|Bake", meta = (ContentDir, EditCondition = "SaveFolderMode == EPCGUtilsBakeFolderMode::GlobalFolder"))
 	FDirectoryPath BakedAssetSavePath;
 

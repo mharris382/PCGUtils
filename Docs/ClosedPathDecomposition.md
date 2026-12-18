@@ -1,6 +1,6 @@
 # Closed path decomposition
 
-**Path | Decompose Closed**, under **PCGUtils > Paths**, accepts ordered point paths and emits one `UPCGPointArrayData` per inferred surface patch. Each dataset is independent. Consecutive points form straight edges; the last connects to the first. Do not duplicate the first point at the end.
+**Path | Decompose Closed**, under **PCGKitchen > Paths**, accepts ordered point paths and emits one `UPCGPointArrayData` per inferred surface patch. Each dataset is independent. Consecutive points form straight edges; the last connects to the first. Do not duplicate the first point at the end.
 
 Input requires a **Data-domain bool `IsClosed=true`**, compatible with PCGExtendedToolkit path data. `Closed Attribute Name` exposes this required contract and defaults to `IsClosed` (enter the bare name). Output retains it even if metadata inheritance is disabled. Legacy point datasets are also accepted; output is always PointArrayData. PCGEx is not a plugin dependency.
 

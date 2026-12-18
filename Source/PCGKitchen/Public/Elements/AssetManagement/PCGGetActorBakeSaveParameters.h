@@ -128,7 +128,7 @@ public:
 	/**
 	 * Used when Check Actor Bake Settings is off, or the actor has no BakeSettings. Save Folder Mode picks a
 	 * _Generated folder beside the level (Local Folder, the default, as Modeling Mode saves its meshes) or one
-	 * project folder (Global Folder: Baked Asset Save Path, else Project Settings > PCGUtils > Default Asset Save
+	 * project folder (Global Folder: Baked Asset Save Path, else Project Settings > PCGKitchen > Default Asset Save
 	 * Path). Group Label, when set, starts the name. Baked Asset Save Name, when set (by an override pin), is the
 	 * base name as it is; otherwise Base Name below is used. The bake graphs are not used by this node.
 	 */

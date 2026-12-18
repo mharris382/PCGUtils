@@ -48,12 +48,12 @@ Bake Settings carry **Save Folder Mode**:
 
 - **Local Folder** (default): a folder beside the level the actor is in, `{level folder}/_Generated`, the way
   Modeling Mode saves the meshes it creates. A level at `/Game/Maps/Island/L_Island` bakes to
-  `/Game/Maps/Island/_Generated`. The folder name is Project Settings > PCGUtils > Local Generated Folder Name.
+  `/Game/Maps/Island/_Generated`. The folder name is Project Settings > PCGKitchen > Local Generated Folder Name.
   A level that has not been saved yet has no folder: the Global Folder is used instead, with a warning.
-- **Global Folder**: `Baked Asset Save Path`; empty uses Project Settings > PCGUtils > Default Asset Save Path
+- **Global Folder**: `Baked Asset Save Path`; empty uses Project Settings > PCGKitchen > Default Asset Save Path
   (`/Game/_Generated` out of the box).
 
-Project Settings > PCGUtils > Default Bake Folder Mode sets what a new PCG Actor starts with. Bake Settings saved
+Project Settings > PCGKitchen > Default Bake Folder Mode sets what a new PCG Actor starts with. Bake Settings saved
 before this change load as Global Folder, so existing bakes stay where they are.
 
 Only this node (and `FPCGUtilsBakeSettings::ResolveSaveFolder` in C++) follows Save Folder Mode. A graph that

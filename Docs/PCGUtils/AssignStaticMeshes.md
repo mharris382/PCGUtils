@@ -11,7 +11,7 @@ DynMesh (@Data.Label = Green) -> DynMesh | Save Static Mesh -> Meshes  \
 Get Actor Data (component references) -> add a Label attribute -> Targets /
 ```
 
-It lives in the `PCGUtils|Params` palette category.
+It lives in the `PCGKitchen|Params` palette category.
 
 ## Pins
 

@@ -58,7 +58,7 @@ bool FPCGUtilsBakeSettings::ResolveSaveFolder(const AActor* LevelActor, FString&
 		{
 			*OutNote = !LevelActor ? LOCTEXT("LocalNoActor", "Save Folder Mode is Local Folder but there is no actor to take a level from; the Global Folder is used.")
 				: !bSavedLevel ? FText::Format(LOCTEXT("LocalUnsavedLevel", "Save Folder Mode is Local Folder but the level '{0}' has not been saved, so it has no folder; the Global Folder is used. Save the level to bake beside it."), FText::FromString(LevelPackage))
-				: LOCTEXT("LocalNoFolderName", "Save Folder Mode is Local Folder but Project Settings > PCGUtils > Local Generated Folder Name is empty; the Global Folder is used.");
+				: LOCTEXT("LocalNoFolderName", "Save Folder Mode is Local Folder but Project Settings > PCGKitchen > Local Generated Folder Name is empty; the Global Folder is used.");
 		}
 	}
 	OutFolder = NormalizeBakeFolder(BakedAssetSavePath.Path);
@@ -70,7 +70,7 @@ bool FPCGUtilsBakeSettings::ResolveSaveFolder(const AActor* LevelActor, FString&
 	{
 		if (OutNote)
 		{
-			*OutNote = LOCTEXT("NoGlobalFolder", "Baked Asset Save Path is empty and Project Settings > PCGUtils > Default Asset Save Path is empty; expected a long package folder such as /Game/Baked.");
+			*OutNote = LOCTEXT("NoGlobalFolder", "Baked Asset Save Path is empty and Project Settings > PCGKitchen > Default Asset Save Path is empty; expected a long package folder such as /Game/Baked.");
 		}
 		return false;
 	}

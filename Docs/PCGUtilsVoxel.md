@@ -1420,7 +1420,7 @@ directly, with no other plugin. No input pins; output pin `Selector` (Voxel Sele
 
 ### 4p.2 Selector nodes on a voxel pin
 
-`Selector | In Bounds` (module `PCGUtilsSelectors`, palette category `PCGUtils|Selectors`): input pin
+`Selector | In Bounds` (module `PCGUtilsSelectors`, palette category `PCGKitchen|Selectors`): input pin
 `Bounds` (points, required), output pin `Selector` (a Selector, which belongs to no domain). Dropped on a Voxel
 Selector pin, `Selector | To Voxel` is inserted between them (changed 2026-12-03: there is no Domain setting and no
 `(Voxel)` palette entry any more). It selects the cells lying in the bounds of any point on the Bounds pin, each

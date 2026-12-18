@@ -6,7 +6,7 @@ user parameter. `Apply On Object` cannot do this, because user parameters are no
 component; they live in its parameter store.
 
 Module: `Source/PCGUtilsNiagara` (Runtime, PreDefault). Depends on Niagara and NiagaraCore; nothing else in
-PCGUtils depends on it. Palette category `PCGUtils|Niagara`.
+PCGUtils depends on it. Palette category `PCGKitchen|Niagara`.
 
 ## Pins
 

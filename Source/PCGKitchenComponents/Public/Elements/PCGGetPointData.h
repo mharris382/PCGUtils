@@ -16,7 +16,7 @@ public:
 	UPCGGetPointDataSettings();
 
 #if WITH_EDITOR
-	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGUtils|GetPointData")); }
+	virtual FName GetDefaultNodeName() const override { return FName(TEXT("PCGKitchen|GetPointData")); }
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 #endif

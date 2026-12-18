@@ -33,7 +33,7 @@ This guide assumes:
 - You have a closed, watertight Static Mesh to test with. A cube, rock, pillar, or thick wall is ideal.
 
 After enabling plugins, restart the editor. In a PCG graph, fracture nodes appear under the
-`PCGUtils | GC` categories. Searching for `GC` shows the whole Geometry Collection family; searching for
+`PCGKitchen | GC` categories. Searching for `GC` shows the whole Geometry Collection family; searching for
 `Fracture` narrows the list to fracture operations and the executor.
 
 Avoid starting with a thin card, an open plane, or a visibly broken mesh. The fracture backend cuts a solid

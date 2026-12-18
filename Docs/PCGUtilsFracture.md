@@ -45,7 +45,7 @@ DynMesh To GC ------------------------+
 
 ## Nodes
 
-The palette is split under `PCGUtils | GC` into `Selection`, `Fracture`, `Edit`, `Conversion`, and `Dataflow`
+The palette is split under `PCGKitchen | GC` into `Selection`, `Fracture`, `Edit`, `Conversion`, and `Dataflow`
 subcategories. Titles retain the `GC | ` search prefix, so searching `GC` returns the whole module and
 `GC Select` returns only bone-selection elements.
 
@@ -93,10 +93,10 @@ Plus the selector family, which builds a `Selection` without ever touching the c
 | **GC \| Select \| By Size** | *(none)* | `Selection` |
 
 In the palette the selectors that start a selection (By Size, Random, With Exterior / Interior, By Mesh Predicate,
-Bones From Points, AND / OR / NOT) sit under `PCGUtils > GC > Selection`. The ones about the cluster hierarchy
+Bones From Points, AND / OR / NOT) sit under `PCGKitchen > GC > Selection`. The ones about the cluster hierarchy
 (Pieces, Clusters, Root Bones, Bones At Level, Parent, Children, Siblings, Ancestors, Descendants, To Pieces,
 To Clusters, To Level, Same Level, Contact) sit one level down, under `Selection > Hierarchy`. All Bones, No Bones
-and Invert are no longer offered there: use `GC | Selection | Constants | Always Pass` / `Always Fail` and
+and Invert are no longer offered there: use `Selector | All` / `Selector | None` (the older `GC | Selection | Constants | Always Pass` / `Always Fail` node is hidden since 2026-12-17) and
 `GC | Select | NOT`. Nodes already placed keep working.
 
 `GC`, `Fracture` and `Selection` pins all use the fracture-domain colour `#2F7FA3`; the icon distinguishes the
