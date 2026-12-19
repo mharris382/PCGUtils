@@ -147,7 +147,8 @@ A scalar result is the value; a colour result gives Channel when the Painter mar
   evaluator, so nothing is shared between inputs. Painter `CreateOperation` / `Initialize` / `Prepare` already run
   from parallel workers in Paint Vertex Color.
 - The resolved data holds a raw pointer to the Painter (node input data, alive for the execution). That is why a
-  Painter source refuses Builders: a deferred Builder chain would run the operation later, from another context.
+  Painter source reads a Builder as its mesh at once and gives a DynMesh: a deferred Builder chain would run the
+  operation later, from another context.
   A Vertex Color source keeps whatever Builder support the node had.
 
 ### Adopting it in a node
@@ -312,8 +313,7 @@ offset = (value - Center) x Apply(Magnitude, vertex scale)  along the vertex nor
 - A vertex the Painter gives no value (a colour result without the channel) is not moved; one warning gives the count.
 - Only the moved (selected) vertices are evaluated, on the unmoved mesh, once each.
 - Errors, one each: no Painter connected, more than one input on the pin, the data is not a Painter, Per Axis with
-  Source Painter. Builders are refused: "Displace with Source Painter reads the Painter on the node's Painter pin, and
-  a Painter needs a realized mesh. Realize the Builder first."
+  Source Painter. A Builder is read as its mesh and comes out as a DynMesh.
 
 ## Tests
 

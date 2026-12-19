@@ -25,7 +25,7 @@ enum class EPCGUtilsDynMeshUVPivot : uint8
  * Translation, Rotation and Scale are input shorthands: a constant, or one value per input from its @Data.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV transform move translate offset rotate scale tile tiling selection selector"))
+	meta=(Keywords="DynMesh mesh UV transform move translate offset rotate scale tile tiling selection selector uvs"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshTransformUVsSettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()

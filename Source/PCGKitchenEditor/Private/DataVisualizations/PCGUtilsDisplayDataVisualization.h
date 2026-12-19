@@ -48,7 +48,7 @@ public:
 		}
 		const IPCGDataVisualization* MeshVisualization = FPCGModule::GetConstPCGDataVisualizationRegistry().GetDataVisualization(UPCGDynamicMeshData::StaticClass());
 		if (!MeshVisualization || MeshVisualization == this) { return; }
-		TStrongObjectPtr<UPCGDynamicMeshData> DisplayData(PCGUtilsDataDisplay::MakeDisplayData(Display->DisplayMesh));
+		TStrongObjectPtr<UPCGDynamicMeshData> DisplayData(PCGUtilsDataDisplay::MakeDisplayData(*Display));
 		MeshVisualization->ExecuteDebugDisplay(Context, SettingsInterface, DisplayData.Get(), TargetActor);
 	}
 
@@ -107,7 +107,7 @@ public:
 
 			if (!Display->bHasMesh) { return; }
 			// No wireframe overlay: the viewport's Mesh Edges show flag draws plain edges (see MakePreviewComponent).
-			UDynamicMeshComponent* Component = PCGUtilsDataDisplay::MakePreviewComponent(Display->DisplayMesh);
+			UDynamicMeshComponent* Component = PCGUtilsDataDisplay::MakePreviewComponent(*Display);
 			InOutParams.ManagedResources.Add(Component);
 			if (GEditor && GEditor->PreviewPlatform.GetEffectivePreviewFeatureLevel() <= ERHIFeatureLevel::ES3_1)
 			{

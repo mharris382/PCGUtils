@@ -74,6 +74,13 @@ public:
 	}
 
 	/**
+	 * With a required selection domain: true when the operation takes triangles or vertices, whichever the selection is
+	 * about, and the required domain is only for a Selector that does not say. See
+	 * FPCGUtilsDynMeshProcessSelectionPolicy::bUseSelectionOwnDomain.
+	 */
+	virtual bool UsesSelectionOwnDomain() const { return false; }
+
+	/**
 	 * Override for operations that cannot run without a selection. A materialized Selection input or a connected
 	 * Selector satisfies the requirement; a bare DynMesh without a Selector produces a graph warning and is skipped.
 	 */
@@ -169,8 +176,7 @@ public:
 	 * Vertex Scale). The base then:
 	 *   - adds the optional Painter pin last (after the Selector) while the modifier's Source is Painter;
 	 *   - reports a structural change when the modifier's Source changes (the pin comes and goes);
-	 *   - refuses Builder inputs while the modifier is on with a Painter source (AcceptsBuilderInputs, and the default
-	 *     GetBuilderInputRejectionReason);
+	 *   - does not pass Builders on while the modifier is on with a Painter source (AcceptsBuilderInputs);
 	 *   - resolves the modifier once per execution on the game thread, into the operation's VertexScale
 	 *     (CreateResolvedProcessOperation), failing the node with the modifier's own error when it is misconfigured.
 	 * The operation then calls FPCGUtilsDynMeshProcessOperation::EvaluateVertexScale for the vertices it moves, and
@@ -182,7 +188,7 @@ public:
 	/** True when the node opted in and its modifier's Source is Painter (the pin exists whether or not Enabled is on). */
 	bool HasVertexScalePainterPin() const;
 
-	/** True when the node opted in and its modifier is on with a Painter source: Builders are refused. */
+	/** True when the node opted in and its modifier is on with a Painter source: a Builder is read as its mesh. */
 	bool UsesVertexScalePainter() const;
 
 	/**
@@ -198,13 +204,6 @@ public:
 	 */
 	virtual const class UPCGUtilsDynMeshBuilderFactoryData* GetDeferredReferenceBuilder(FPCGContext* InContext) const { return nullptr; }
 
-	/**
-	 * Why a Builder on the main input is refused when SupportsDeferredBuilderProcessing() is false for this
-	 * configuration (an @Data-driven setting, say). Empty uses a generic message. Reported as a graph error per
-	 * refused input, so a Builder is never dropped silently. The default gives the Vertex Scale Painter reason when that
-	 * is what refuses Builders; an override that has its own reasons calls Super where that reason should rank.
-	 */
-	virtual FText GetBuilderInputRejectionReason() const;
 
 	/**
 	 * Called once, while this node executes, before it wraps any Builder input in a deferred decorator. Add every piece
@@ -416,7 +415,7 @@ public:
 	 * Read the mesh and the selection from one bound (gold) Selector instead of a mesh pin and a Selector pin. A bound
 	 * Selector carries the mesh it was bound to, so a node that only reads the mesh needs nothing else: the Mesh and
 	 * Selector pins are replaced by one Bound Selector pin. Every mesh the Selector is bound to is one input, in order,
-	 * with the Selector's tags. A Selector bound to a Builder is an error: build it first (DynMesh | From Builder).
+	 * with the Selector's tags. A Selector bound to a Builder is an error: build it first (Builder | To DynMesh).
 	 * Only on nodes that read a mesh and emit something else; a node that changes a mesh always takes the mesh itself.
 	 * Not overridable: it changes the node's pins.
 	 */
@@ -633,6 +632,13 @@ public:
 	virtual void GetDependenciesCrc(const FPCGGetDependenciesCrcParams& InParams, FPCGCrc& OutCrc) const override;
 
 protected:
+	/**
+	 * A node that cannot pass a Builder on (AcceptsBuilderInputs is false) reads it as the DynMesh it is: every Builder on
+	 * the main pin is replaced by its mesh at its own size, exactly as Builder | To DynMesh makes it, before the node
+	 * runs. The node then puts out DynMesh data.
+	 */
+	virtual bool PrepareDataInternal(FPCGContext* Context) const override;
+
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 
 	/** Emits the Selected output once the node's own outputs are in place, whichever executor produced them. */

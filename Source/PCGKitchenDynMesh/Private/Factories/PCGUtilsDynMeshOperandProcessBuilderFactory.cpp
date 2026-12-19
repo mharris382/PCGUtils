@@ -3,8 +3,10 @@
 #include "Factories/PCGUtilsDynMeshOperandProcessBuilderFactory.h"
 
 #include "Data/PCGDynamicMeshData.h"
+#include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 #include "Serialization/ArchiveCrc32.h"
+#include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshOperandProcessBuilder"
@@ -25,8 +27,8 @@ namespace
 					"A deferred DynMesh operand process is missing a child Builder or its operation."), Context);
 				return false;
 			}
-			Primary = Source->PrimaryBuilder->CreateOperation(Context);
-			Operand = Source->OperandBuilder->CreateOperation(Context);
+			Primary = CreateChildOperation(*Source->PrimaryBuilder);
+			Operand = CreateChildOperation(*Source->OperandBuilder);
 			return Primary.IsValid() && Operand.IsValid();
 		}
 
@@ -34,8 +36,32 @@ namespace
 			FPCGUtilsDynMeshBuildResult& OutResult) const override
 		{
 			FPCGUtilsDynMeshBuildResult A, B;
-			if (!Primary->Build(BuildContext, A) || !A.IsValid() ||
-				!Operand->Build(BuildContext, B) || !B.IsValid())
+			if (!Primary->Build(BuildContext, A) || !A.IsValid())
+			{
+				return false;
+			}
+
+			// The primary, as it is, is the frame the operand is fitted to.
+			const FTransform Frame = BuildContext.GetFittingTransform();
+			// Every operand of a sequence fits the same primary, not what the earlier operands made of it.
+			FBox FrameBounds = Source->bContinuesFold ? A.OperandFrameBounds : FBox(ForceInit);
+			if (!FrameBounds.IsValid)
+			{
+				const UE::Geometry::FDynamicMesh3& PrimaryMesh = A.MeshData->GetDynamicMesh()->GetMeshRef();
+				for (const int32 VertexID : PrimaryMesh.VertexIndicesItr())
+				{
+					FrameBounds += Frame.InverseTransformPosition(FVector(PrimaryMesh.GetVertex(VertexID)));
+				}
+			}
+			FPCGUtilsDynMeshBuildContext OperandContext = BuildContext;
+			OperandContext.bHasFittingTarget = true;
+			OperandContext.FittingTransform = Frame;
+			// An empty primary has no box; the operand then fits what the primary itself was given.
+			OperandContext.FittingBounds = FrameBounds.IsValid ? FrameBounds : BuildContext.GetFittingBounds();
+			// With no seed the operand is a finished mesh that is placed. On a seed it is evaluated the way this one is:
+			// placed, or (Rerun Builder Chain) rebuilt with its first shape fitted to the primary.
+			const FPCGUtilsDynMeshBuilderOperation* OperandOperation = BuildContext.IsAuthored() ? GetPlacedOperand() : Operand.Get();
+			if (!OperandOperation || !OperandOperation->Build(OperandContext, B) || !B.IsValid())
 			{
 				// A failed evaluation is not a missing input. Do not hide malformed Builder expressions.
 				return false;
@@ -79,13 +105,31 @@ namespace
 			OutResult = A;
 			OutResult.SetMeshData(Invocation.MeshData);
 			OutResult.ClearSelection();
+			OutResult.OperandFrameBounds = FrameBounds;
 			OutResult.MoveBuilderFrame(Outcome.GeometryTransform);
 			return true;
 		}
 
 	private:
+		/** The operand as a finished mesh placed by its own fitting. Made the first time it is needed. */
+		const FPCGUtilsDynMeshBuilderOperation* GetPlacedOperand() const
+		{
+			if (PlacesChildren())
+			{
+				return Operand.Get();
+			}
+			if (!bTriedToPlaceOperand)
+			{
+				bTriedToPlaceOperand = true;
+				PlacedOperand = Source->OperandBuilder->CreatePlacementOperation(Context);
+			}
+			return PlacedOperand.Get();
+		}
+
 		TObjectPtr<const UPCGUtilsDynMeshOperandProcessBuilderFactoryData> Source;
 		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Primary, Operand;
+		mutable TSharedPtr<FPCGUtilsDynMeshBuilderOperation> PlacedOperand;
+		mutable bool bTriedToPlaceOperand = false;
 	};
 }
 

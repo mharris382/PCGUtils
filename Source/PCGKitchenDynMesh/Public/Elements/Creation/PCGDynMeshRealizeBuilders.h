@@ -49,7 +49,7 @@ enum class EPCGUtilsDynMeshRealizeBuildersMode : uint8
 	SeedPoints UMETA(DisplayName="Seed Points"),
 
 	/**
-	 * Hidden since 2026-12-16: DynMesh | From Builder does this with only the settings that apply. Kept so saved nodes
+	 * Hidden since 2026-12-16: Builder | To DynMesh does this with only the settings that apply. Kept so saved nodes
 	 * load and run unchanged.
 	 * No Seeds pin. Each Builder becomes a DynMesh as authored, like Blender's Realize Instances: its leaves keep their
 	 * authored size (Scale To Fit, Justification, Padding and Orientation do not apply), its origin sits where Space says.
@@ -101,7 +101,7 @@ enum class EPCGUtilsDynMeshSeedScaleHandling : uint8
  * lived behind a disabled legacy-mode checkbox on a node that did not even declare a DynMesh settings type.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh Builder Builders Build copy realize materialize evaluate create primitive instance shape seeds compound"))
+	meta=(Keywords="DynMesh Builder Builders Build copy realize materialize evaluate create primitive instance shape seeds compound transformed materials append with"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshRealizeBuildersSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()
@@ -148,7 +148,7 @@ public:
 
 	/**
 	 * Builder output only: how each output Builder is fitted into a seed when it is used later, exactly as the Fitting
-	 * of Builder | From DynMesh. The shape's own bounds are the bounding box of its copies. Copied with No Seeds it
+	 * of DynMesh | To Builder. The shape's own bounds are the bounding box of its copies. Copied with No Seeds it
 	 * comes out where this node made it, whatever this says.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Fitting",
@@ -174,7 +174,16 @@ public:
 		meta=(PCG_Overridable, EditCondition="Mode == EPCGUtilsDynMeshRealizeBuildersMode::SeedPoints", EditConditionHides))
 	EPCGUtilsDynMeshSeedScaleHandling SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ApplyToBounds;
 
-	/** Nodes saved before Seed Scale existed load as Scale Mesh, which is what they did. */
+	/**
+	 * Off on new nodes, and shown only while it is on. On: the whole Builder chain runs again for every seed, with the first
+	 * shape fitted before the nodes after it run, so a bevel keeps its width. Off: each Builder is one finished mesh that is
+	 * fitted as a whole. Nodes saved before 2026-12-18 load with this on and keep their result; untick it to switch.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Rerun Builder Chain (Legacy)", EditCondition="bRerunBuilderChain", EditConditionHides, HideEditConditionToggle))
+	bool bRerunBuilderChain = false;
+
+	/** Nodes saved before Seed Scale existed load as Scale Mesh, and older ones with Rerun Builder Chain on: what they did. */
 	virtual void Serialize(FArchive& Ar) override;
 
 	/**
@@ -234,13 +243,18 @@ namespace PCGUtilsDynMeshBuilderRealization
 		TFunction<bool(const FPCGUtilsDynMeshBuildContext& /*SeedContext*/,
 			const UPCGUtilsDynMeshBuilderFactoryData& /*Builder*/)>;
 
+	/**
+	 * bRerunBuilderChain: true runs each Builder's chain for every seed (CreateOperation); false places its finished mesh
+	 * (CreatePlacementOperation), which is what new Copy Builders nodes do.
+	 */
 	PCGKITCHENDYNMESH_API bool Realize(
 		FPCGContext* Context,
 		bool bConvertSeedsToLocalSpace,
 		EPCGUtilsDynMeshBuilderOutputMode OutputMode,
 		const FText& NodeNameForMessages,
 		const FSeedBuilderFilter& SeedBuilderFilter = nullptr,
-		EPCGUtilsDynMeshSeedScaleHandling SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh);
+		EPCGUtilsDynMeshSeedScaleHandling SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh,
+		bool bRerunBuilderChain = true);
 
 	/**
 	 * No Seeds mode: reads the Builders pin off Context and writes each Builder, realised as authored in Space, to the

@@ -49,6 +49,18 @@ namespace PCGUtilsDataDomain
 		}
 	}
 
+	void InheritDataAttributes(const UPCGData* Source, UPCGData* Output, TConstArrayView<FName> Excluded)
+	{
+		if (!Source || Source == Output)
+		{
+			return;
+		}
+		if (FPCGMetadataDomain* OutputDomain = GetMutableDataDomain(Output))
+		{
+			CopyDataAttributes(Source, *OutputDomain, Excluded);
+		}
+	}
+
 	int32 CopyElementAttributes(const UPCGData* Source, FName DomainName, int32 ElementIndex, FPCGMetadataDomain& OutDomain)
 	{
 		const UPCGMetadata* SourceMetadata = Source ? Source->ConstMetadata() : nullptr;

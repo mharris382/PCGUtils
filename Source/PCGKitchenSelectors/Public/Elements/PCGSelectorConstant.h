@@ -26,7 +26,7 @@ enum class EPCGUtilsSelectorConstant : uint8
  * points.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select All None Everything Nothing Constant Null Pass Fail Toggle Switch On Off"))
+	meta=(Keywords="Selector Select All None Everything Nothing Constant Null Pass Fail Toggle Switch On Off selection create mesh"))
 class PCGKITCHENSELECTORS_API UPCGSelectorConstantSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()

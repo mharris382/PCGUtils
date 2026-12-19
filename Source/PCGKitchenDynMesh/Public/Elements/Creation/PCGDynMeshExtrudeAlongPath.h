@@ -112,7 +112,7 @@ enum class EPCGUtilsDynMeshExtrudeAlongPathCornerMode : uint8
  * Creation node: it has no DynMesh input, so there is no selection to honour and no Selector pin.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh|Creation",
-	meta = (Keywords = "DynMesh mesh curve to mesh sweep extrude spline splines path paths profile tube pipe rail wall stretch bend builder static create",
+	meta = (Keywords = "DynMesh mesh curve to mesh sweep extrude spline splines path paths profile tube pipe rail wall stretch bend builder static create polyline simple swept polygon append",
 		PCGUtilsDoc = "PCGUtilsDynMesh/ExtrudeAlongPath.md"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshExtrudeAlongPathSettings : public UPCGUtilsDynMeshSettingsBase
 {
@@ -391,6 +391,15 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced", AdvancedDisplay, meta = (PCG_Overridable))
 	bool bSuppressWarnings = false;
+
+	/**
+	 * Off on new nodes, and shown only while it is on. On: the whole Builder chain runs again for every segment, with the first
+	 * shape fitted before the nodes after it run, so a bevel keeps its width. Off: each Builder is one finished mesh that is
+	 * fitted as a whole. Nodes saved before 2026-12-18 load with this on and keep their result; untick it to switch.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Deprecated",
+		meta=(DisplayName="Rerun Builder Chain (Legacy)", EditCondition="bRerunBuilderChain", EditConditionHides, HideEditConditionToggle))
+	bool bRerunBuilderChain = false;
 
 	/** The two @Data attributes the mesh identity is kept in. They are not copied from the path. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Advanced", AdvancedDisplay,

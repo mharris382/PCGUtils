@@ -102,4 +102,35 @@ namespace PCGUtilsDynMeshAttributeHelpers
 			}
 		});
 	}
+
+	void ModifyVertexColor(
+		const FDynamicMesh3& Mesh,
+		FDynamicMeshColorOverlay& Overlay,
+		int32 VertexID,
+		TFunctionRef<void(FVector4f& InOutColor)> Modify)
+	{
+		TArray<int32, TInlineAllocator<16>> Visited;
+		Mesh.EnumerateVertexTriangles(VertexID, [&](const int32 TriangleID)
+		{
+			if (!Overlay.IsSetTriangle(TriangleID))
+			{
+				return;
+			}
+
+			const FIndex3i Vertices = Mesh.GetTriangle(TriangleID);
+			const FIndex3i Elements = Overlay.GetTriangle(TriangleID);
+			for (int32 Corner = 0; Corner < 3; ++Corner)
+			{
+				const int32 ElementID = Elements[Corner];
+				if (Vertices[Corner] != VertexID || !Overlay.IsElement(ElementID) || Visited.Contains(ElementID))
+				{
+					continue;
+				}
+				Visited.Add(ElementID);
+				FVector4f Color = Overlay.GetElement(ElementID);
+				Modify(Color);
+				Overlay.SetElement(ElementID, Color);
+			}
+		});
+	}
 }

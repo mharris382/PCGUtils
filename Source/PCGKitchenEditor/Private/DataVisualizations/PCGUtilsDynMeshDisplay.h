@@ -38,9 +38,9 @@ namespace PCGUtilsDynMeshDisplay
 
 	/**
 	 * Builds Builder once for display, as the Builder Preview project setting says (UPCGUtilsDynMeshSettings):
-	 * Fitted To Preview Seed (default) builds it for one unrotated seed at the origin with Builder Preview Seed Size as
-	 * its bounds, exactly as Copy Builders does with Convert To Local Space off; As Authored builds it with no
-	 * seed, exactly as Copy Builders in No Seeds mode, Actor Local, does. Keeps the active selection Copy Builders
+	 * As Authored (default) is the Builder's finished mesh at its own size, exactly as Copy Builders in No Seeds mode,
+	 * Actor Local, makes it; Fitted To Preview Seed places it on one unrotated seed at the origin with Builder Preview
+	 * Seed Size as its bounds, exactly as Copy Builders does with Convert To Local Space off. Keeps the active selection Copy Builders
 	 * drops. Never crashes on a broken Builder: a failure comes back as bBuilt false with the reason in Messages.
 	 */
 	PCGKITCHENEDITOR_API FBuilderPreview BuildBuilderPreview(const UPCGUtilsDynMeshBuilderFactoryData* Builder);
@@ -83,7 +83,7 @@ namespace PCGUtilsDynMeshDisplay
 	 */
 	PCGKITCHENEDITOR_API UPCGParamData* MakeTable(const FDisplay& Display);
 
-	/** The display mesh as DynMesh data with the vertex-colour material, for the engine's DynMesh debug display. */
+	/** The display mesh as DynMesh data (vertex-colour material, or a Builder's own materials), for the engine's DynMesh debug display. */
 	PCGKITCHENEDITOR_API UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display);
 
 	/** The material that shows the display mesh's vertex colours. */

@@ -6,9 +6,10 @@
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "DynamicMesh/DynamicMesh3.h"
-#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
+#include "FrameTypes.h"
+#include "Geometry/PCGUtilsDynMeshMirrorOp.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -37,36 +38,18 @@ namespace
 		return Bounds;
 	}
 
-	TArray<FVector> MirrorMeshPositions(const UPCGDynamicMeshData* Data)
-	{
-		TArray<FVector> Positions;
-		const UE::Geometry::FDynamicMesh3* Mesh = Data && Data->GetDynamicMesh() ? Data->GetDynamicMesh()->GetMeshPtr() : nullptr;
-		if (Mesh)
-		{
-			Positions.Reserve(Mesh->VertexCount());
-			for (const int32 VertexID : Mesh->VertexIndicesItr())
-			{
-				Positions.Add(FVector(Mesh->GetVertex(VertexID)));
-			}
-		}
-		return Positions;
-	}
-
 	/**
 	 * A Bounds plane (its normal is a frame axis, +-X/Y/Z) carried out of the frame. By inverse transpose an axis normal
 	 * stays that axis, rotated, with its sign flipped by a negative scale on it; a zero scale (a flat frame) still
-	 * leaves the axis as the plane's normal, which is the limit of the squashed box, so no case is degenerate.
+	 * leaves the axis as the plane's normal, which is the limit of the squashed box, so no case is degenerate. The
+	 * plane's X follows the frame too, so Mirror Across X and Y stay on the frame's other two axes.
 	 */
 	FTransform MirrorPlaneOutOfFrame(const FTransform& Frame, const FTransform& PlaneInFrame)
 	{
 		const FVector Origin = Frame.TransformPosition(PlaneInFrame.GetLocation());
 		const FVector Normal = PCGUtilsDynMeshSpaceHelpers::AxisNormalOutOfFrame(Frame, PlaneInFrame.GetUnitAxis(EAxis::Z));
-		return FTransform(FRotationMatrix::MakeFromZ(Normal).ToQuat(), Origin);
-	}
-
-	FText MirrorDataClassName(const UPCGData* Data)
-	{
-		return Data ? FText::FromString(Data->GetClass()->GetName()) : LOCTEXT("NullData", "null data");
+		const FVector AlongX = Frame.GetRotation().RotateVector(PlaneInFrame.GetUnitAxis(EAxis::X));
+		return FTransform(FRotationMatrix::MakeFromZX(Normal, AlongX).ToQuat(), Origin);
 	}
 }
 
@@ -89,17 +72,9 @@ FTransform FPCGUtilsDynMeshMirrorOperation::ComputeBoundsPlane(const FBox& Space
 	FVector Origin = FVector::ZeroVector;
 	if (SpaceBounds.IsValid)
 	{
+		// The anchor rule is shared with DynMesh | Plane Slice.
 		Origin = SpaceBounds.GetCenter();
-		const double Min = SpaceBounds.Min[Axis];
-		const double Max = SpaceBounds.Max[Axis];
-		switch (PlaneAnchor)
-		{
-		case EPCGUtilsJustifyFrom::Min: Origin[Axis] = Min; break;
-		case EPCGUtilsJustifyFrom::Max: Origin[Axis] = Max; break;
-		case EPCGUtilsJustifyFrom::Pivot: Origin[Axis] = 0.0; break;
-		case EPCGUtilsJustifyFrom::Custom: Origin[Axis] = FMath::Lerp(Min, Max, PlaneAnchorValue); break;
-		default: Origin[Axis] = 0.5 * (Min + Max); break;
-		}
+		Origin[Axis] = PCGUtilsDynMeshSpaceHelpers::BoundsAnchorCoordinate(SpaceBounds, Axis, PlaneAnchor, PlaneAnchorValue);
 	}
 	Origin += Normal * PlaneOffset;
 	return FTransform(FRotationMatrix::MakeFromZ(Normal).ToQuat(), Origin);
@@ -119,7 +94,10 @@ FText UPCGDynMeshMirrorSettings::GetNodeTooltipText() const
 		"axis, a Min/Center/Max/Pivot/Custom anchor and an offset), so it follows the geometry as it changes size. Connect "
 		"one DynMesh, point or Builder to Mirror Object to mirror about that object instead: its frame becomes the space "
 		"and its bounds place the plane (Blender's Mirror Object: mirror this part about that part). Selection inputs "
-		"mirror only the selected triangle region; Builder inputs defer the operation until realization.");
+		"mirror only the selected triangle region; Builder inputs defer the operation until realization. Mirror Across X "
+		"and Y add planes on the mirror plane's other two axes, and Auto Cut Side keeps whichever side holds the mesh. "
+		"This is the Mirror for meshes in a graph, with an override pin on every setting; Modifier | Mirror is the same "
+		"operation as a stackable modifier, which also mirrors points and paths.");
 }
 #endif
 
@@ -127,73 +105,28 @@ TArray<FPCGPinProperties> UPCGDynMeshMirrorSettings::InputPinProperties() const
 {
 	// Main input and Selector stay where they were; the optional reference is appended (pins match by label).
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
-	FPCGDataTypeIdentifier ReferenceTypes(EPCGDataType::DynamicMesh);
-	ReferenceTypes |= FPCGDataTypeIdentifier(EPCGDataType::Point);
-	ReferenceTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
-	Pins.Emplace(PCGDynMeshMirrorConstants::MirrorObjectPin, ReferenceTypes, /*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
-		LOCTEXT("MirrorObjectTooltip",
-			"Optional. When connected, the mesh is mirrored about this object: its frame is the space the plane is in and its "
-			"bounds place a Bounds Relative plane. One DynMesh, one single-point point data or one Builder for DynMesh inputs; "
-			"one Builder for Builder inputs."));
+	Pins.Add(FPCGUtilsDynMeshMirrorObject::MakePin(LOCTEXT("MirrorObjectTooltip",
+		"Optional. When connected, the mesh is mirrored about this object: its frame is the space the plane is in and its "
+		"bounds place a Bounds Relative plane. One DynMesh, one single-point point data or one Builder for DynMesh inputs; "
+		"one Builder for Builder inputs.")));
 	return Pins;
 }
 
 bool UPCGDynMeshMirrorSettings::ValidateMirrorObject(FPCGContext* InContext, FText& OutError) const
 {
-	const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGDynMeshMirrorConstants::MirrorObjectPin);
-	if (References.IsEmpty())
+	FText Reason;
+	if (FPCGUtilsDynMeshMirrorObject::Validate(InContext, GetMainInputPinLabel(), LOCTEXT("NodeTitleForMessages", "DynMesh | Mirror"),
+		/*bBuilderInputsNeedBuilder=*/true, Reason))
 	{
-		// Nothing connected: the mesh is mirrored about itself.
 		return true;
 	}
-	if (References.Num() != 1)
-	{
-		OutError = FText::Format(LOCTEXT("MirrorObjectCount",
-			"DynMesh | Mirror: the Mirror Object pin has {0} data; it takes exactly 1. The input was left unchanged."),
-			FText::AsNumber(References.Num()));
-		return false;
-	}
-	const UPCGData* Reference = References[0].Data;
-	const bool bBuilderReference = Reference && Reference->IsA<UPCGUtilsDynMeshBuilderFactoryData>();
-	const UPCGBasePointData* PointReference = Cast<UPCGBasePointData>(Reference);
-	const bool bMeshReference = Reference && Reference->IsA<UPCGDynamicMeshData>();
-	if (!bBuilderReference && !PointReference && !bMeshReference)
-	{
-		OutError = FText::Format(LOCTEXT("MirrorObjectType",
-			"DynMesh | Mirror: the Mirror Object pin has {0}; it takes a DynMesh, a point data or a Builder. The input was left unchanged."),
-			MirrorDataClassName(Reference));
-		return false;
-	}
-	if (PointReference && PointReference->GetNumPoints() != 1)
-	{
-		OutError = FText::Format(LOCTEXT("MirrorObjectPointCount",
-			"DynMesh | Mirror: the Mirror Object pin's point data has {0} points; it takes exactly 1. The input was left unchanged."),
-			FText::AsNumber(PointReference->GetNumPoints()));
-		return false;
-	}
-	const TArray<FPCGTaggedData> Inputs = InContext->InputData.GetInputsByPin(GetMainInputPinLabel());
-	for (int32 Index = 0; Index < Inputs.Num(); ++Index)
-	{
-		const bool bBuilderInput = Inputs[Index].Data && Inputs[Index].Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>();
-		if (bBuilderInput && !bBuilderReference)
-		{
-			OutError = FText::Format(LOCTEXT("BuilderNeedsBuilderReference",
-				"DynMesh | Mirror: input {0} is a Builder, so the Mirror Object pin must hold a Builder; it has {1}. The input was left unchanged."),
-				FText::AsNumber(Index), MirrorDataClassName(Reference));
-			return false;
-		}
-	}
-	return true;
+	OutError = FText::Format(LOCTEXT("MirrorObjectInvalid", "{0} The input was left unchanged."), Reason);
+	return false;
 }
 
 const UPCGUtilsDynMeshBuilderFactoryData* UPCGDynMeshMirrorSettings::GetDeferredReferenceBuilder(FPCGContext* InContext) const
 {
-	if (!InContext)
-	{
-		return nullptr;
-	}
-	const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGDynMeshMirrorConstants::MirrorObjectPin);
-	return References.Num() == 1 ? Cast<UPCGUtilsDynMeshBuilderFactoryData>(References[0].Data) : nullptr;
+	return FPCGUtilsDynMeshMirrorObject::GetDeferredBuilder(InContext);
 }
 
 bool FPCGDynMeshMirrorElement::ExecuteInternal(FPCGContext* Context) const
@@ -235,45 +168,12 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshMirrorSettings::Cr
 	Operation->PlaneOffset = PlaneOffset;
 	Operation->BoundsSource = BoundsSource;
 	Operation->Options = Options;
-	if (InContext)
-	{
-		// Captured by value while this node runs; ValidateMirrorObject has already checked count and type.
-		const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGDynMeshMirrorConstants::MirrorObjectPin);
-		const UPCGData* Reference = References.Num() == 1 ? References[0].Data.Get() : nullptr;
-		if (const UPCGDynamicMeshData* MeshReference = Cast<UPCGDynamicMeshData>(Reference))
-		{
-			Operation->ReferenceKind = FPCGUtilsDynMeshMirrorOperation::EReferenceKind::Mesh;
-			Operation->ReferenceVertices = MakeShared<const TArray<FVector>>(MirrorMeshPositions(MeshReference));
-		}
-		else if (const UPCGBasePointData* PointReference = Cast<UPCGBasePointData>(Reference))
-		{
-			if (PointReference->GetNumPoints() == 1)
-			{
-				Operation->ReferenceKind = FPCGUtilsDynMeshMirrorOperation::EReferenceKind::Point;
-				Operation->ReferencePointTransform = PointReference->GetConstTransformValueRange()[0];
-				Operation->ReferencePointBounds = FBox(PointReference->GetConstBoundsMinValueRange()[0], PointReference->GetConstBoundsMaxValueRange()[0]);
-			}
-		}
-		else if (const UPCGUtilsDynMeshBuilderFactoryData* BuilderReference = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Reference))
-		{
-			Operation->ReferenceKind = FPCGUtilsDynMeshMirrorOperation::EReferenceKind::Builder;
-			// A Builder input realises the reference for its own seed. A DynMesh input has no seed, so the reference is
-			// realised once here, as authored in the actor's local space, which is the space DynMesh data is in.
-			const bool bAnyMeshInput = InContext->InputData.GetInputsByPin(GetMainInputPinLabel()).ContainsByPredicate(
-				[](const FPCGTaggedData& Input) { return Input.Data && !Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>(); });
-			if (bAnyMeshInput)
-			{
-				FPCGUtilsDynMeshBuildResult Authored;
-				if (PCGUtilsDynMeshBuilderRealization::BuildAuthored(InContext, *BuilderReference,
-					EPCGUtilsDynMeshBuilderSpace::ActorLocal, LOCTEXT("MirrorObjectNodeName", "DynMesh | Mirror (Mirror Object)"), Authored))
-				{
-					Operation->ReferenceVertices = MakeShared<const TArray<FVector>>(MirrorMeshPositions(Authored.MeshData));
-					Operation->bHasReferenceFrame = Authored.bHasBuilderFrame;
-					Operation->ReferenceFrame = Authored.BuilderFrame;
-				}
-			}
-		}
-	}
+	Operation->bMirrorAcrossX = bMirrorAcrossX;
+	Operation->bMirrorAcrossY = bMirrorAcrossY;
+	Operation->bMirrorAcrossZ = bMirrorAcrossZ;
+	Operation->bAutoCutSide = bAutoCutSide;
+	// Captured by value while this node runs; ValidateMirrorObject has already checked count and type.
+	Operation->Capture(InContext, GetMainInputPinLabel(), LOCTEXT("MirrorObjectNodeName", "DynMesh | Mirror (Mirror Object)"));
 	return Operation;
 }
 
@@ -326,7 +226,8 @@ bool FPCGUtilsDynMeshMirrorOperation::ComputeMirrorObjectPlane(
 				Invocation.Context);
 			return false;
 		}
-		OutPlane = FTransform(FRotationMatrix::MakeFromZ(Normal).ToQuat(), Origin);
+		// X is carried too, so Mirror Across X and Y stay on the point's own axes.
+		OutPlane = FTransform(FRotationMatrix::MakeFromZX(Normal, Actor.GetRotation().UnrotateVector(WorldPlane.GetUnitAxis(EAxis::X))).ToQuat(), Origin);
 		return true;
 	}
 	case EReferenceKind::Builder:
@@ -338,7 +239,7 @@ bool FPCGUtilsDynMeshMirrorOperation::ComputeMirrorObjectPlane(
 		FTransform ObjectFrame = FTransform::Identity;
 		if (Invocation.ReferenceMeshData)
 		{
-			SeedPositions = MirrorMeshPositions(Invocation.ReferenceMeshData);
+			SeedPositions = MeshPositions(Invocation.ReferenceMeshData);
 			Positions = &SeedPositions;
 			bHasFrame = Invocation.bHasReferenceBuilderFrame;
 			ObjectFrame = Invocation.ReferenceBuilderFrame;
@@ -439,8 +340,25 @@ bool FPCGUtilsDynMeshMirrorOperation::Execute(
 				? WholeBounds : MirrorBoundsInSpace(Handle.GetTargetMesh(), SpaceFrame));
 		}
 		const FTransform EffectivePlane = bObject ? ObjectPlane : PlaneInSpace * SpaceFrame;
-		UGeometryScriptLibrary_MeshBooleanFunctions::ApplyMeshMirror(
-			Handle.GetTargetMesh(), EffectivePlane, Options);
+		// The planes are the frame's axes exactly as the engine's ApplyMeshMirror reads its Z, and the shared Mirror op
+		// (PCGUtilsDynMeshMirrorOp) cuts and mirrors with the engine's steps and tolerance, so Z alone gives its result.
+		const UE::Geometry::FFrame3d PlaneFrame(EffectivePlane);
+		TArray<FPCGUtilsDynMeshMirrorPlane, TInlineAllocator<3>> Planes;
+		if (bMirrorAcrossX) { Planes.Add(FPCGUtilsDynMeshMirrorPlane{FVector(PlaneFrame.Origin), FVector(PlaneFrame.X())}); }
+		if (bMirrorAcrossY) { Planes.Add(FPCGUtilsDynMeshMirrorPlane{FVector(PlaneFrame.Origin), FVector(PlaneFrame.Y())}); }
+		if (bMirrorAcrossZ) { Planes.Add(FPCGUtilsDynMeshMirrorPlane{FVector(PlaneFrame.Origin), FVector(PlaneFrame.Z())}); }
+		FPCGUtilsDynMeshMirrorOptions MirrorOptions;
+		MirrorOptions.bApplyPlaneCut = Options.bApplyPlaneCut;
+		MirrorOptions.bWeldAlongPlane = Options.bWeldAlongPlane;
+		MirrorOptions.CutSide = bAutoCutSide ? EPCGUtilsDynMeshMirrorCutSide::BoundsCentre
+			: (Options.bFlipCutSide ? EPCGUtilsDynMeshMirrorCutSide::TowardNormal : EPCGUtilsDynMeshMirrorCutSide::AwayFromNormal);
+		if (UDynamicMesh* TargetMesh = Handle.GetTargetMesh(); TargetMesh && !Planes.IsEmpty())
+		{
+			TargetMesh->EditMesh([&Planes, &MirrorOptions](UE::Geometry::FDynamicMesh3& Mesh)
+			{
+				PCGUtilsDynMeshMirrorOp::Apply(Mesh, Planes, MirrorOptions);
+			}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
+		}
 	}
 
 	if (!FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle))

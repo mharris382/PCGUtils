@@ -17,7 +17,7 @@
  * override pins keep the labels they had. Assets saved before FPCGUtilsCustomVersion::InputShorthands are
  * migrated in PostLoad.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector inset faces"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector inset faces outset apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshInsetSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -120,7 +120,6 @@ public:
 
 	/** A Builder carries no @Data until realized, so @Data-driven Distance only runs on realized meshes; a Vertex Scale Painter is refused by the base. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return Distance.IsConstant() && Super::SupportsDeferredBuilderProcessing(); }
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to per-vertex Distance: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }

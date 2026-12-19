@@ -1,4 +1,5 @@
 #include "Elements/Deform/PCGDynMeshActorSpaceTransform.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
@@ -53,10 +54,10 @@ FText UPCGDynMeshActorSpaceTransformSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshActorSpaceTransformSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ToWorldAlias, LOCTEXT("ToWorldAlias", "DynMesh | To World"), LOCTEXT("ToWorldAliasTooltip", "Transforms a Dynamic Mesh from actor-local space to world space.")},
 		{ToLocalAlias, LOCTEXT("ToLocalAlias", "DynMesh | To Local"), LOCTEXT("ToLocalAliasTooltip", "Transforms a Dynamic Mesh from world space to actor-local space.")}
-	};
+	});
 }
 
 void UPCGDynMeshActorSpaceTransformSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

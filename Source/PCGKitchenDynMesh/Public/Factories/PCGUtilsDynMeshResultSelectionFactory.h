@@ -28,6 +28,10 @@ struct FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo : public FPCGUtilsDynMe
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGKITCHENDYNMESH_API);
+
+	/** A bound Selector knows its mesh, so it converts to points: DynMesh | Bound Selector To Points goes in front of a Point pin. */
+	PCGKITCHENDYNMESH_API virtual bool SupportsConversionTo(const FPCGDataTypeIdentifier& ThisType, const FPCGDataTypeIdentifier& OutputType,
+		TSubclassOf<UPCGSettings>* OptionalOutConversionSettings = nullptr, FText* OptionalOutCompatibilityMessage = nullptr) const override;
 };
 
 /**
@@ -110,6 +114,13 @@ namespace PCGUtilsDynMeshBoundSelectors
 
 	/** The rule inside a UPCGDynMeshBoundSelectionFactoryData; any other Selector is returned as it is. */
 	PCGKITCHENDYNMESH_API const UPCGUtilsDynMeshSelectionFactoryData* Unwrap(const UPCGUtilsDynMeshSelectionFactoryData* Selector);
+
+	/**
+	 * The element type a Selector is about: its fixed Selection Domain, else what its rule is defined on (triangles for By
+	 * Normal, edges for By Face Angle). AND / OR / NOT take it from their inputs, triangles first. Unset for a rule that
+	 * tests any element type directly (In Bounds, By Distance).
+	 */
+	PCGKITCHENDYNMESH_API TOptional<UE::Geometry::EGeometryElementType> GetOwnElementType(const UPCGUtilsDynMeshSelectionFactoryData* Selector);
 
 	/** "DynMesh 1234 (12 triangles)", "Builder (Box -> Extrude)": a target as the error messages and Summary name it. */
 	PCGKITCHENDYNMESH_API FString DescribeTarget(const UPCGData* Target);

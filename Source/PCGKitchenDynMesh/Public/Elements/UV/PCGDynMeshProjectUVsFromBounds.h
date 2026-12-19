@@ -42,7 +42,7 @@ enum class EPCGUtilsDynMeshProjectionBounds : uint8
  * DynMesh | Project UVs projects from points instead, with a scale in UV units per cm.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV project projection planar box bounds world texture render target mapping selection selector"))
+	meta=(Keywords="DynMesh mesh UV project projection planar box bounds world texture render target mapping selection selector set uvs from"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshProjectUVsFromBoundsSettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -113,7 +113,6 @@ public:
 
 	/** All Inputs needs every mesh at once, which a Builder chain does not have. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return BoundsSource != EPCGUtilsDynMeshProjectionBounds::AllInputs; }
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

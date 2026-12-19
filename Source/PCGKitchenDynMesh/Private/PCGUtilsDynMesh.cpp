@@ -24,7 +24,7 @@
 
 namespace
 {
-	/** DynMesh data dropped on a Builder pin inserts Builder | From DynMesh. */
+	/** DynMesh data dropped on a Builder pin inserts DynMesh | To Builder. */
 	FPCGUtilsConversionHandle GDynMeshToBuilderConversion = 0;
 }
 

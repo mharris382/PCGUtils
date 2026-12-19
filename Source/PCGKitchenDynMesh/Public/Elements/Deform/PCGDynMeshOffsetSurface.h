@@ -83,7 +83,7 @@ enum class EPCGUtilsDynMeshOffsetUnmovedFaces : uint8
  * Also takes a Geometry Collection, and then runs on each piece: see Docs/PCGUtilsDynMesh/PieceInputs.md.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh selection selector offset surface grow shrink inset outset shell thicken thin fatten erode dilate normal normals push Geometry Collection GC piece pieces bones fracture brick bricks wall rock"))
+	meta=(Keywords="DynMesh mesh selection selector offset surface grow shrink inset outset shell thicken thin fatten erode dilate normal normals push Geometry Collection GC piece pieces bones fracture brick bricks wall rock faces apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshOffsetSurfaceSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -228,7 +228,6 @@ public:
 
 	/** Only vertices move, so a Builder's active selection survives; a Builder has no @Data, so only with constants. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return Amount.IsConstant() && AmountScale.IsConstant(); }
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

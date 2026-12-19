@@ -162,6 +162,7 @@ The nodes that bridge the two representations:
 | **Sample DynMesh** | Surface → points, matching the vanilla Mesh Sampler's sampling modes and metadata conventions, but scoped by a selection or Selector. |
 | **DynMesh Selection To Points** | The vertices a selection touches → points. |
 | **DynMesh Selection To Paths** | Selection boundaries → path data. |
+| **DynMesh \| Bound Selector To Points** | What a bound Selector selects → one point per triangle, edge or vertex, whichever the Selector is about. Inserted by itself when a bound Selector is wired onto a Point pin. |
 | **DynMesh \| From Bound Selector** | A bound Selector → the DynMesh it is bound to. Sample, Selection To Paths, Route Path and Trace Surface Path can also read a bound Selector directly (*Use Bound Selector*). |
 | **Select from Vertex IDs** | Points carrying vertex IDs → Selector. Switch its ID Mode to Triangle IDs (alias: *Selection From Triangle IDs*) to read triangle IDs instead, producing a triangle-native selection. |
 | **Select in Bounds** | Point bounds → Selector. |
@@ -173,7 +174,8 @@ middle of that pipeline.
 
 ### Builders
 
-A **Builder** is a recipe for geometry rather than geometry itself — a plan that has not been executed yet.
+A **Builder** is a mesh with fitting settings: it has its own size, and it knows how to scale and align itself to
+whatever you place it on.
 
 Eleven Builder nodes cover the Geometry Script primitives (Box, Sphere, Capsule, Cylinder, Cone, Torus,
 Rectangle, Rounded Rectangle, Disc, Linear Stairs, Curved Stairs). `Builder | Star` adds a star prism with a fanned
@@ -190,37 +192,28 @@ against a seed point's own bounds:
   inset, is what makes a window frame a boolean subtract away)
 - **Local Transform** — an offset/rotation/scale pre-transform on the primitive itself
 
-Builders become genuinely useful because processing nodes understand them. Feed a Builder into a supporting
-operation and it does not run: it wraps itself around the recipe and hands back a *larger* Builder. Nothing is
-evaluated until a materializer realizes the whole expression against seed points.
+A Builder plugs into any DynMesh node. Extrude, Bevel, Boolean, Transform, Set Material and most others change its
+mesh and hand back a Builder, still carrying the same fitting. A node that only reads a mesh, or needs a value from the
+mesh's attributes, takes the Builder's mesh at its own size and continues as DynMesh. `Builder | To DynMesh` does that
+explicitly and drops the fitting.
 
 ```
 Box Builder ─┐
-             ├─▶ Transform ─▶ Boolean Subtract ─▶ Set PolyGroup ─┐
-Box Builder ─┘  (still a Builder the whole way)                  │
-                                                    PCG Points ──┴─▶ Create Primitive ─▶ Dynamic Mesh
+             ├─▶ Boolean Subtract ─▶ Set Material ─┐
+Box Builder ─┘      (still a Builder)              │
+                                      PCG Points ──┴─▶ Copy Builders ─▶ DynMesh
 ```
 
-`Create Primitive` is the materializer. Several Builders can feed it at once to compose one compound shape per
-seed, and its output mode controls the split: one mesh per seed, one mesh for everything, one per Builder, or
-one per Builder per seed.
-
-Builder support is opt-in per operation, and currently covers the families where deferral is meaningful:
-
-| Supports Builders | Does not |
-|---|---|
-| Topology — Extrude, Inset, Bevel, Boolean, Delete Selection, Remesh, Simplify, Decimate, Merge by Distance | Painter consumers (Builder integration is deferred by design) |
-| Deform — Smooth, Warp, Transform, Deform Along Spline | Conversion and query nodes |
-| Attributes — Set Material, Set Vertex Colors, Set/Clear PolyGroup, Project UVs | Write DynMesh LODs |
-
-Builders also carry their own rigid frame and an internal active selection, so a topology result flows to the
-next operation in the chain without an extra Selector wire.
+`DynMesh | Copy Builders` places Builders on points, and `DynMesh | Extrude Along Path` places one on every segment of a
+path. The finished mesh is fitted as a whole. Several Builders can feed Copy Builders at once to compose one shape per
+seed, and its output mode controls the split: one mesh per seed, one mesh for everything, one per Builder, or one per
+Builder per seed. `Builder | Refit` changes only the fitting settings you tick, such as the Z alignment.
 
 ### World space and local space
 
 PCG authors points, splines and bounds in world space; Dynamic Mesh geometry in this module is target-actor
 local. Nodes that combine the two handle the conversion themselves through shared space helpers — point-bounds
-selectors, spline selectors, Create Primitive seeds, painter brush centres and fracture site points all compare
+selectors, spline selectors, Copy Builders seeds, painter brush centres and fracture site points all compare
 correctly without you wiring transform maths into the graph.
 
 That said, this is honest rather than magical. Unreal's `UPCGDynamicMeshData` carries no record of which space
@@ -232,7 +225,7 @@ that take directions or distances work in the coordinate space of the mesh they 
 
 A representative sample rather than a full node list — see *Examples and documentation* below.
 
-**Creation** — `Create Primitive`, the primitive `Builder | …` nodes (the eleven Geometry Script shapes, Star, and
+**Creation** — `Copy Builders`, the primitive `Builder | …` nodes (the eleven Geometry Script shapes, Star, and
 Static Mesh), `SplineMesh To DynMesh` (deforms a
 static mesh along every segment of a PCG spline), `Extrude Along Path` (Blender-style curve to mesh: sweeps a
 profile with mitred corners, or stretches and welds a Static Mesh or Builder over every path segment), `Get Spline Mesh Data` (extracts already-authored Spline Mesh
@@ -241,16 +234,20 @@ Component geometry from actors in the level).
 **Topology** — `DynMesh Boolean` (full Geometry Script boolean set, N:N / N:1 / 1:N broadcasting, sequential
 operands, optional per-operand PolyGroup tagging, and a mode that splits the result into separate A-derived and
 B-derived outputs), `Extrude DynMesh Faces`, `Inset DynMesh Faces`, `Bevel DynMesh Edges`, `Delete DynMesh
-Selection`, `Separate DynMesh Selection`, `Remesh DynMesh` (uniform and adaptive), `Simplify DynMesh` (the full
-Geometry Script simplification library, including Planar), `Decimate` (Blender's Collapse, Un-Subdivide and
-Planar modes, with delimits and selections), `Separate Islands` (one DynMesh per connected island), and
-`Merge by Distance`.
+Selection`, `Separate DynMesh Selection`, `Remesh DynMesh` (uniform and adaptive), `Simplify` (the full
+Geometry Script simplification library, plus Blender's Decimate modes: ratio, Un-Subdivide and Planar with an angle limit
+and delimits; also in the palette as `Decimate`), `Separate Islands` (one DynMesh per connected island), `Plane Slice` (Geometry Script's plane slice, like
+Blender's Bisect: one plane, evenly spaced planes fitted to the bounds, or a plane per point; keep both sides, open a
+gap, cap the cut, or keep one side), and
+`Merge by Distance`, and the hull nodes `Convex Hull`, `Swept Hull`, `Convex Decomposition` and `Oriented Box`
+(Geometry Script's containment functions, for proxies, blockouts and collision prep).
 
 **Deform** — `Smooth DynMesh`, `Warp DynMesh` (bend, twist, flare/squish), `Transform DynMesh`, `Deform DynMesh
 Along Spline`, `ToWorld` / `ToLocal`.
 
 **Attributes** — `Set DynMesh Material`, `Set DynMesh Vertex Colors`, `Set DynMesh PolyGroup`, `Clear DynMesh
-PolyGroups`, `Project DynMesh UVs`.
+PolyGroups`, the PolyGroup generators (`PolyGroups From Angle Threshold`, `PolyGroups From Polygon Detection`,
+`UV Islands To PolyGroups`, `Connected Islands To PolyGroups`, `Copy PolyGroups Layer`), `Project DynMesh UVs`.
 
 **Selection** — the Selector and Selection families described above, plus `Build DynMesh Selection` to
 materialize a Selector against a mesh.

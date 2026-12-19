@@ -44,6 +44,9 @@ class PCGKITCHENDYNMESH_API UPCGDynMeshRefitBuilderData : public UPCGUtilsDynMes
 	/** Moves the result from its own Builder frame onto the fitting frame before fitting (the pre-2026-12-11 Refit). */
 	UPROPERTY() bool bAlignToTargetFrame = true;
 
+	/** The source's fitting with only the overridden settings replaced. None for Retarget and the legacy Refit options. */
+	virtual bool GetCarriedFitting(FPCGUtilsFittingDetails &OutFitting) const override;
+
   protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperationInternal() const override;
 	virtual void AddToCrc(FArchiveCrc32 &Ar, bool bFullDataCrc) const override;
@@ -72,38 +75,43 @@ class PCGKITCHENDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDy
 	virtual FText GetNodeTooltipText() const override
 	{
 		return NSLOCTEXT("BuilderRefit", "Tip",
-		                 "Changes only the ticked fitting settings of the completed Builder, fitted as one object. It "
-		                 "fits to the Builder connected to Target, or to the seed when nothing is connected. With "
-		                 "nothing ticked the Builder is unchanged. Whole-object operation; active selections travel with "
-		                 "the geometry.");
+		                 "Changes only the ticked fitting settings of the completed Builder, fitted as one object to "
+		                 "whatever it is placed on. With nothing ticked the Builder is unchanged. For example, tick only "
+		                 "Justify Z to move a flipped column base to the top. Whole-object operation; active selections "
+		                 "travel with the geometry.");
 	}
 #endif
 
 	/**
-	 * Not a setting any more (2026-12-12), not shown and not overridable. The target is whatever is connected to the
-	 * Target pin, measured in that Builder's own frame; with nothing connected it is the seed's bounds (or the target
-	 * a Builder | Retarget around this node set). Only a node saved as Target Builder (Incoming Axes) still reads
-	 * this, and keeps measuring along the incoming axes.
+	 * Not a setting any more (2026-12-12), not shown and not overridable. A Refit fits to the seed's bounds (or the
+	 * target a Builder | Retarget around this node set). Only a node saved with a Builder on the old Target pin as
+	 * Target Builder (Incoming Axes) still reads this, and keeps measuring along the incoming axes.
 	 */
 	UPROPERTY()
 	EPCGUtilsRefitTarget TargetMode = EPCGUtilsRefitTarget::Seed;
 
 	/**
-	 * Off (default): the result keeps its rotation, and the ticked settings act along the target's axes. On: the result
-	 * is first moved from its own Builder frame onto the target's frame (turned to the target's axes, its pivot at the
-	 * target's origin), then the ticked settings apply. Refit nodes saved before 2026-12-11 load with this on, which is
-	 * what they always did.
+	 * Removed from new nodes (2026-12-18), and shown only while it is on. The result is first turned and moved from its
+	 * own Builder frame onto the frame it is placed on, then the ticked settings apply. Refit nodes saved before
+	 * 2026-12-11 load with this on, which is what they always did. Untick it to keep the result's rotation.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",
-	          meta = (PCG_Overridable))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deprecated",
+	          meta = (DisplayName = "Align To Target Frame (Legacy)", EditCondition = "bAlignToTargetFrame", EditConditionHides, HideEditConditionToggle))
 	bool bAlignToTargetFrame = false;
+
+	/**
+	 * Refit has no Target pin since 2026-12-18. A node loaded with a Builder connected to it keeps the pin and keeps
+	 * fitting to that Builder; disconnect it and reload to lose the pin. Never set on Retarget, which always has Target.
+	 */
+	UPROPERTY()
+	bool bLegacyTargetPin = false;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting",
 	          meta = (PCG_Overridable, InlineEditConditionToggle))
 	bool bOverrideScaleToFit = false;
 
 	/**
-	 * Ticked: replaces how the finished result is scaled to the target. Unticked: the result keeps the size its source
+	 * Ticked: replaces how the finished result is scaled to what it is placed on. Unticked: the result keeps the size its source
 	 * built. In Individual mode an axis set to None is not overridden and keeps the source's size on that axis; Uniform
 	 * rescales all three axes. An axis scaled here whose alignment is not overridden scales about the result's own
 	 * pivot. Values wired to these settings' override pins apply only while the tick is on.
@@ -117,8 +125,8 @@ class PCGKITCHENDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDy
 	bool bOverrideJustification = false;
 	
 	/**
-	 * On Refit each axis tick means override. A ticked axis moves the finished result so its From point lands on the
-	 * target's To point. An unticked axis leaves the result where its source put it on that axis.
+	 * On Refit each axis tick means override. A ticked axis moves the finished result so its From point lands on the To
+	 * point of what it is placed on. An unticked axis leaves the result where its source put it on that axis.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Fitting", 
 		meta = (PCG_Overridable, EditCondition = "bOverrideJustification"))
@@ -213,12 +221,18 @@ class PCGKITCHENDYNMESH_API UPCGDynMeshRefitBuilderSettings : public UPCGUtilsDy
 	/** The first refit of CreateFactoriesBase: the whole result when one Builder is connected. */
 	virtual UPCGUtilsDynMeshFactoryData *CreateFactory(FPCGContext *Context,
 	                                                   UPCGUtilsDynMeshFactoryData *Existing = nullptr) const override;
-	/** One refit per Builder on the Builder pin. Target holds one Builder for all of them, or one per Builder, in order. */
+	/**
+	 * One refit per Builder on the Builder pin. Target (Retarget, and old Refit nodes) holds one Builder for all of
+	 * them, or one per Builder, in order.
+	 */
 	virtual void CreateFactoriesBase(FPCGContext *Context, TArray<UPCGUtilsFactoryData *> &OutFactories) const override;
 
   protected:
 #if WITH_EDITOR
-	/** Moves edges on the old "Fitting/Justification/..." override pins to the pins those settings have now. */
+	/**
+	 * Moves edges on the old "Fitting/Justification/..." override pins to the pins those settings have now, and keeps
+	 * the Target pin of a Refit that has something connected to it.
+	 */
 	virtual void ApplyDeprecationBeforeUpdatePins(UPCGNode *InOutNode, TArray<TObjectPtr<UPCGPin>> &InputPins,
 	                                              TArray<TObjectPtr<UPCGPin>> &OutputPins) override;
 #endif

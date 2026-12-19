@@ -68,7 +68,7 @@ protected:
 };
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Select Self Raycast Mesh Occlusion Selection Selector DynMesh"))
+	meta=(Keywords="Select Self Raycast Mesh Occlusion Selection Selector DynMesh hidden triangles outside from"))
 class PCGKITCHENDYNMESH_API UPCGSelectSelfOcclusionSettings : public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {
 	GENERATED_BODY()

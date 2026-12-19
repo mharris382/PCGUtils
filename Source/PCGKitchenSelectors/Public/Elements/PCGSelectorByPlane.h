@@ -19,7 +19,7 @@ namespace PCGSelectorByPlanePins
  * and triangles shown as their vertices, so the test is exact and the angle can be read.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select Plane Planar Intersect Intersection Slice Cut Between Slab Angle Edge Edges Loop Ring DynMesh"))
+	meta=(Keywords="Selector Select Plane Planar Intersect Intersection Slice Cut Between Slab Angle Edge Edges Loop Ring DynMesh elements with"))
 class PCGKITCHENSELECTORS_API UPCGSelectorByPlaneSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()

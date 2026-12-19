@@ -8,6 +8,8 @@
 #include "Data/PCGUtilsDynMeshIdentity.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "DynamicMesh/DynamicMeshAttributeSet.h"
+#include "Elements/Conversion/PCGDynMeshBoundSelectorToPoints.h"
+#include "Factories/PCGUtilsDynMeshDomainSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshBuilderFactory.h"
 #include "Factories/PCGUtilsDynMeshProcessBuilderFactory.h"
 #include "Helpers/PCGSettingsHelpers.h"
@@ -24,6 +26,17 @@
 #define LOCTEXT_NAMESPACE "PCGUtilsDynMeshResultSelectionFactory"
 
 PCG_DEFINE_TYPE_INFO(FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo, UPCGDynMeshResultSelectionFactoryData)
+
+bool FPCGUtilsDynMeshBoundSelectionFactoryDataTypeInfo::SupportsConversionTo(const FPCGDataTypeIdentifier& ThisType,
+	const FPCGDataTypeIdentifier& OutputType, TSubclassOf<UPCGSettings>* OptionalOutConversionSettings, FText* OptionalOutCompatibilityMessage) const
+{
+	if (OutputType.IsSameType(EPCGDataType::Point))
+	{
+		if (OptionalOutConversionSettings) { *OptionalOutConversionSettings = UPCGDynMeshBoundSelectorToPointsSettings::StaticClass(); }
+		return true;
+	}
+	return Super::SupportsConversionTo(ThisType, OutputType, OptionalOutConversionSettings, OptionalOutCompatibilityMessage);
+}
 
 bool UPCGDynMeshBoundSelectionFactoryData::SupportsDomain(const FPCGUtilsDynMeshSelectionDomain& Domain) const
 {
@@ -77,6 +90,43 @@ namespace PCGUtilsDynMeshBoundSelectors
 			return Target;
 		}
 		return nullptr;
+	}
+
+	TOptional<UE::Geometry::EGeometryElementType> GetOwnElementType(const UPCGUtilsDynMeshSelectionFactoryData* Selector)
+	{
+		using UE::Geometry::EGeometryElementType;
+		const UPCGUtilsDynMeshSelectionFactoryData* Rule = Unwrap(Selector);
+		if (!Rule) { return {}; }
+
+		EGeometryElementType Fixed;
+		if (Rule->GetFixedElementType(Fixed)) { return Fixed; }
+		if (const UPCGDynMeshRegionLayerSelectionFactoryData* Region = Cast<UPCGDynMeshRegionLayerSelectionFactoryData>(Rule))
+		{
+			return Region->GetNaturalElementType();
+		}
+		if (const UPCGUtilsDynMeshDomainSelectionFactoryData* Domain = Cast<UPCGUtilsDynMeshDomainSelectionFactoryData>(Rule))
+		{
+			return Domain->GetNativeElementType();
+		}
+		if (const UPCGUtilsDynMeshLiteralSelectionFactoryData* Literal = Cast<UPCGUtilsDynMeshLiteralSelectionFactoryData>(Rule))
+		{
+			if (Literal->SelectionData) { return Literal->SelectionData->GetSelection().ElementType; }
+			return {};
+		}
+
+		TArray<const UPCGUtilsDynMeshSelectionFactoryData*> Children;
+		Rule->GetChildSelectors(Children);
+		TOptional<EGeometryElementType> Result;
+		bool bAnyUnset = Children.IsEmpty();
+		for (const UPCGUtilsDynMeshSelectionFactoryData* Child : Children)
+		{
+			const TOptional<EGeometryElementType> Type = GetOwnElementType(Child);
+			if (!Type) { bAnyUnset = true; }
+			else if (*Type == EGeometryElementType::Face) { return Type; }
+			else if (!Result) { Result = Type; }
+			else if (*Result != *Type) { Result = EGeometryElementType::Vertex; }
+		}
+		return bAnyUnset ? TOptional<EGeometryElementType>() : Result;
 	}
 
 	TArray<const UPCGData*> GetBoundTargets(const UPCGUtilsDynMeshSelectionFactoryData* Selector)

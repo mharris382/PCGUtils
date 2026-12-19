@@ -52,9 +52,12 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category="Graph Editor", meta=(DisplayName="Show Concrete DynMesh Output Pin Types"))
 	bool bShowConcreteOutputPinTypes = true;
 
-	/** What the Builder preview builds when Builder data is inspected or debugged in the graph editor. */
+	/**
+	 * What the Builder preview builds when Builder data is inspected or debugged in the graph editor. As Authored (the
+	 * default) shows every Builder at its own size; fitting only happens when a Builder is placed on something.
+	 */
 	UPROPERTY(Config, EditAnywhere, Category="Graph Editor", meta=(DisplayName="Builder Preview"))
-	EPCGUtilsDynMeshBuilderPreviewMode BuilderPreviewMode = EPCGUtilsDynMeshBuilderPreviewMode::PreviewSeed;
+	EPCGUtilsDynMeshBuilderPreviewMode BuilderPreviewMode = EPCGUtilsDynMeshBuilderPreviewMode::AsAuthored;
 
 	/**
 	 * Size of the preview seed's bounds in cm, centred on the origin. Set it to the size of the seeds the graph is

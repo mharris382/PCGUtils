@@ -450,7 +450,8 @@ namespace PCGUtilsDynMeshSimplifyPrivate
 bool PCGUtilsDynMeshSimplify::ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
 	bool bSuppressAutoCompact, const TSet<int32>* SelectedTriangles)
 {
-	if (!Mesh)
+	if (!Mesh || Parameters.Mode == EPCGDynMeshSimplifyMode::Ratio || Parameters.Mode == EPCGDynMeshSimplifyMode::UnSubdivide
+		|| Parameters.Mode == EPCGDynMeshSimplifyMode::PlanarAngle)
 	{
 		return false;
 	}
@@ -485,6 +486,9 @@ FText PCGUtilsDynMeshSimplify::ModeText(EPCGDynMeshSimplifyMode Mode)
 	case EPCGDynMeshSimplifyMode::Tolerance: return LOCTEXT("Tolerance", "Tolerance");
 	case EPCGDynMeshSimplifyMode::EdgeLength: return LOCTEXT("EdgeLength", "Edge Length");
 	case EPCGDynMeshSimplifyMode::ClusterEdgeLength: return LOCTEXT("Cluster", "Cluster Edge Length");
+	case EPCGDynMeshSimplifyMode::Ratio: return LOCTEXT("Ratio", "Ratio");
+	case EPCGDynMeshSimplifyMode::UnSubdivide: return LOCTEXT("UnSubdivide", "Un-Subdivide");
+	case EPCGDynMeshSimplifyMode::PlanarAngle: return LOCTEXT("PlanarAngle", "Planar (Angle Limit)");
 	default: return FText::GetEmpty();
 	}
 }

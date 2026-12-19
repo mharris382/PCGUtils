@@ -71,7 +71,7 @@ namespace PCGDynMeshSeparateIslands
  * through selected triangles only. The rest of the mesh is emitted whole on Unselected.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh separate split islands loose parts connected components pieces explode"))
+	meta=(Keywords="DynMesh mesh separate split islands loose parts connected components pieces explode vertex overlap by"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSeparateIslandsSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

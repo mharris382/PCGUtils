@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "DynMesh/PCGDynMeshChangeElement.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGDynamicMeshSelectionData.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
@@ -113,14 +114,14 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshChangeElementSettings::GetPreco
 {
 	using namespace PCGDynMeshChangeElementConstants;
 	const FText Hints = LOCTEXT("PresetHints", "change element domain convert type select selector DynMesh");
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{PresetVertices, LOCTEXT("PresetVertices", "Select | Change Element ➔ ●"),
 			LOCTEXT("PresetVerticesTooltip", "The selection as vertices."), Hints},
 		{PresetEdges, LOCTEXT("PresetEdges", "Select | Change Element ➔ △"),
 			LOCTEXT("PresetEdgesTooltip", "The selection as edges."), Hints},
 		{PresetTriangles, LOCTEXT("PresetTriangles", "Select | Change Element ➔ ▲"),
 			LOCTEXT("PresetTrianglesTooltip", "The selection as triangles."), Hints}
-	};
+	});
 }
 
 void UPCGDynMeshChangeElementSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
@@ -201,11 +202,11 @@ FText UPCGDynMeshChangeElementToBonesSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshChangeElementToBonesSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{PCGGeometryCollectionSelectionFromDynMeshConstants::PreconfiguredAny, LOCTEXT("PresetBones", "GC | Select | Change Element ➔🦴"),
 			LOCTEXT("PresetBonesTooltip", "The selection as GC bones: the pieces it selects anything on."),
 			LOCTEXT("PresetBonesHints", "change element domain convert bone bones piece pieces GC geometry collection from mesh")}
-	};
+	});
 }
 
 void UPCGDynMeshChangeElementToBonesSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

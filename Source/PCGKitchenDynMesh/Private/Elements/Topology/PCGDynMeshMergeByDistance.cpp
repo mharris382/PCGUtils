@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Topology/PCGDynMeshMergeByDistance.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGBasePointData.h"
 #include "Data/PCGDynamicMeshData.h"
@@ -62,7 +63,7 @@ FText UPCGDynMeshMergeByDistanceSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshMergeByDistanceSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{static_cast<int32>(EPCGDynMeshMergeMode::ByDistance), PCGDynMeshMergePrivate::MergeModeTitle(EPCGDynMeshMergeMode::ByDistance),
 			LOCTEXT("ByDistanceTip", "Welds vertices closer than a distance.")},
 		{static_cast<int32>(EPCGDynMeshMergeMode::AtFirst), PCGDynMeshMergePrivate::MergeModeTitle(EPCGDynMeshMergeMode::AtFirst),
@@ -71,7 +72,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshMergeByDistanceSettings::GetPre
 			LOCTEXT("AtLastTip", "Welds each group of vertices (one point data per group, on the Groups pin) into one vertex at the group's last vertex.")},
 		{static_cast<int32>(EPCGDynMeshMergeMode::AtCenter), PCGDynMeshMergePrivate::MergeModeTitle(EPCGDynMeshMergeMode::AtCenter),
 			LOCTEXT("AtCenterTip", "Welds each group of vertices (one point data per group, on the Groups pin) into one vertex at the group's average position.")},
-	};
+	});
 }
 
 EPCGChangeType UPCGDynMeshMergeByDistanceSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const
@@ -93,13 +94,6 @@ void UPCGDynMeshMergeByDistanceSettings::ApplyPreconfiguredSettings(const FPCGPr
 	{
 		Mode = static_cast<EPCGDynMeshMergeMode>(Index);
 	}
-}
-
-FText UPCGDynMeshMergeByDistanceSettings::GetBuilderInputRejectionReason() const
-{
-	return Mode == EPCGDynMeshMergeMode::ByDistance ? FText::GetEmpty() : LOCTEXT("BuilderRejected",
-		"Merge at First / Last / Center matches the Groups pin to meshes by their @Data mesh ID, which a Builder does "
-		"not have. Realize the Builder first.");
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshMergeByDistanceSettings::InputPinProperties() const

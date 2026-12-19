@@ -29,7 +29,7 @@ enum class EPCGUtilsDynMeshAutoUVMethod : uint8
  * For a lightmap channel, set UV Layer to 1 and follow with Pack UV Islands if the margin needs control.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV auto unwrap generate lightmap patch builder xatlas conformal spectral exponential map selection selector"))
+	meta=(Keywords="DynMesh mesh UV auto unwrap generate lightmap patch builder xatlas conformal spectral exponential map selection selector recompute uvs"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshAutoUVSettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()

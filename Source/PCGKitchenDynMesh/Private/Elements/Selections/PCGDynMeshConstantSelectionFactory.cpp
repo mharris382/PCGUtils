@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGDynMeshConstantSelectionFactory.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "PCGContext.h"
@@ -70,12 +71,12 @@ FText UPCGDynMeshConstantSelectionFactoryProviderSettings::GetNodeTooltipText() 
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshConstantSelectionFactoryProviderSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAlwaysPass,
 			LOCTEXT("AlwaysPassTitle", "DynMesh | Selection | Constants | Always Pass")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAlwaysFail,
 			LOCTEXT("AlwaysFailTitle", "DynMesh | Selection | Constants | Always Fail")),
-	};
+	});
 }
 
 void UPCGDynMeshConstantSelectionFactoryProviderSettings::ApplyPreconfiguredSettings(

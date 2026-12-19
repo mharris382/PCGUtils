@@ -132,7 +132,7 @@ A leaf Builder whose shape is a Static Mesh asset. Settings: `Static Mesh` (soft
 Source: `Elements/Creation/PrimitiveBuilder/PCGStaticMeshPrimitive.*`. Coverage:
 `PCGUtils.DynMesh.Builder.StaticMesh.*` (5 tests).
 
-### `Builder | From DynMesh` (2026-12-14)
+### `DynMesh | To Builder` (2026-12-14)
 
 DynMesh data as a Builder, one per input, each keeping its input's tags. It is a leaf like `Builder | Static Mesh`: the
 shape is the mesh as it came in (a copy made when the node runs), its frame is the mesh's own origin and axes, its
@@ -140,7 +140,7 @@ bounds are the mesh's bounding box, and the Fitting block places it in each seed
 mesh back where it was, with its materials. A mesh with no triangles is an error naming the input.
 
 Wiring DynMesh data onto a Builder-only pin (Builder | Refit, DynMesh | Copy Builders) inserts this node. The other
-way is `DynMesh | From Builder`, which turns a Builder into a DynMesh as authored, and most DynMesh
+way is `Builder | To DynMesh`, which turns a Builder into a DynMesh as authored, and most DynMesh
 nodes take a Builder directly.
 
 ### Output DynMesh and the `DynMesh | <Shape>` entries (2026-12-17)
@@ -148,9 +148,9 @@ nodes take a Builder directly.
 Every shape node (Box, Sphere, Capsule, Cylinder, Star, Cone, Torus, Rectangle, Rounded Rectangle, Disc, Linear
 Stairs, Curved Stairs) has an `Output DynMesh` setting and two palette entries: `Builder | Box` (off) and
 `DynMesh | Box` (on). On: the output pin is DynMesh data and the node puts the shape out as authored, exactly what
-`DynMesh | From Builder` would make of the Builder; `Space` (Actor Local or World) says where its origin is. The
+`Builder | To DynMesh` would make of the Builder; `Space` (Actor Local or World) says where its origin is. The
 Fitting settings do not apply with no seed to fit to, so they are hidden and ignored. Off: the node is the Builder it
-always was. `Builder | Static Mesh` and `Builder | From DynMesh` do not offer it (`DynMesh | From Static Mesh` and
+always was. `Builder | Static Mesh` and `DynMesh | To Builder` do not offer it (`DynMesh | From Static Mesh` and
 the mesh itself already are the DynMesh).
 
 ### `DynMesh | Copy Builders` and its Builder output (2026-12-14)
@@ -164,7 +164,7 @@ instead of one DynMesh, each holding its copies as one shape. Output Mode still 
 So a simple Builder can be copied onto the points of a shape generator, and the result copied again onto other seeds
 or fed into Refit, Merge, Boolean and the rest.
 
-The output Builder behaves like `Builder | From DynMesh`: its frame is the space the copies were made in, its bounds
+The output Builder behaves like `DynMesh | To Builder`: its frame is the space the copies were made in, its bounds
 are their bounding box, and the node's **Fitting** block (shown for Builder output) places it in a seed. Copied with No
 Seeds it comes out where it was made. The copies are made when this node runs and the Builder carries the finished
 mesh, so the cost is paid here once, not each time the Builder is used. An output with no triangles gives no Builder

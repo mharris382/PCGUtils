@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "GC/PCGGeometryCollectionSelectionHierarchy.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
 #include "GeometryCollection/Facades/CollectionTransformSelectionFacade.h"
@@ -347,7 +348,7 @@ FString UPCGGeometryCollectionSelectionHierarchySettings::GetAdditionalTitleInfo
 TArray<FPCGPreConfiguredSettingsInfo>
 UPCGGeometryCollectionSelectionHierarchySettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredParent, OperationTitle(EOperation::Parent)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredChildren, OperationTitle(EOperation::Children)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredSiblings, OperationTitle(EOperation::Siblings)),
@@ -359,7 +360,7 @@ UPCGGeometryCollectionSelectionHierarchySettings::GetPreconfiguredInfo() const
 		FPCGPreConfiguredSettingsInfo(PreconfiguredToLevel, OperationTitle(EOperation::ToLevel)),
 		// Invert is not offered: GC | Select | NOT is the same operation. Its index still applies, so nodes already
 		// placed keep working.
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectionHierarchySettings::ApplyPreconfiguredSettings(

@@ -1,4 +1,5 @@
 #include "Elements/PCGUtilsCaptureRestorePointProperty.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGBasePointData.h"
 #include "Points/PCGUtilsPointArray.h"
@@ -428,7 +429,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsCaptureRestorePointPropertySettin
 		Infos.Emplace(Index++, FText::Format(LOCTEXT("RestoreAlias", "Restore {0}"), Name),
 			FText::Format(LOCTEXT("RestoreAliasTip", "Writes each point's {0} back from the attribute Capture {0} stored, and deletes the attribute."), Name));
 	}
-	return Infos;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Infos);
 }
 
 void UPCGUtilsCaptureRestorePointPropertySettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& Info)
@@ -486,7 +487,7 @@ bool FPCGUtilsCaptureRestorePointPropertyElement::ExecuteInternal(FPCGContext* C
 		UPCGBasePointData* OutputPoints = PCGUtilsPointArray::DuplicateAsPointArray(Context, InputPoints);
 		check(OutputPoints);
 		// Materialize inherited metadata so restore can remove temporary attributes from the output.
-		OutputPoints->Flatten();
+		PCGUtilsPointArray::FlattenPoints(OutputPoints);
 		UPCGMetadata* Metadata = OutputPoints->MutableMetadata();
 
 		if (bCapture)

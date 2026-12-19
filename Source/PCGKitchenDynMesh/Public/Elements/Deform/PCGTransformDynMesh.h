@@ -113,7 +113,7 @@ public:
  * preserved rather than cleared. Connecting a DynMesh Builder to the input makes this node defer: it emits a
  * Builder describing the transform instead of touching any geometry.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Deform", meta=(Keywords="DynMesh mesh selection selector transform move offset rotate scale pivot orientation"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Deform", meta=(Keywords="DynMesh mesh selection selector transform move offset rotate scale pivot orientation translate inverse location"))
 class PCGKITCHENDYNMESH_API UPCGTransformDynMeshSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -261,7 +261,6 @@ public:
 	{
 		return !UsesVertexScalePainter() && Offset.IsConstant() && Rotation.IsConstant() && Scale.IsConstant();
 	}
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to a per-vertex blend weight: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }

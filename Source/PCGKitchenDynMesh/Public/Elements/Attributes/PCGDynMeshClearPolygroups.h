@@ -16,7 +16,7 @@
  * their groups. With no selection the whole layer is cleared. Works in the Triangle (face) selection domain.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh selection selector polygroup poly group clear reset remove"))
+	meta=(Keywords="DynMesh mesh selection selector polygroup poly group clear reset remove polygroups"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshClearPolygroupsSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

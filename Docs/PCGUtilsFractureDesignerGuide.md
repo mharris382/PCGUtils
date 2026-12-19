@@ -7,7 +7,7 @@ The shortest useful version is:
 
 ```text
 Mesh To Dynamic Mesh Element
-    -> GC | From DynMesh
+    -> DynMesh | To GC
     -> GC | Fracture
     -> GC | To DynMesh
     -> Spawn Dynamic Mesh
@@ -47,7 +47,7 @@ fracture graphs:
 | Data | What it means | Typical node |
 |---|---|---|
 | `DynMesh` | Editable mesh geometry | `Mesh To Dynamic Mesh Element` |
-| `GC` | A transient Geometry Collection containing bones and pieces | `GC | From DynMesh` |
+| `GC` | A transient Geometry Collection containing bones and pieces | `DynMesh | To GC` |
 | `Fracture` | Instructions describing how to cut a GC | `Fracture | Uniform Voronoi` |
 | `Selection` | A reusable description of which GC bones to affect | `GC | Select | Pieces` |
 
@@ -79,7 +79,7 @@ if the source is too dense.
 
 ### 3. Convert the mesh to a Geometry Collection
 
-Add **GC | From DynMesh** and connect the Dynamic Mesh output from the previous node to its `DynMesh` input.
+Add **DynMesh | To GC** and connect the Dynamic Mesh output from the previous node to its `DynMesh` input.
 
 Leave these defaults unchanged:
 
@@ -116,7 +116,7 @@ Add **GC | Fracture**.
 
 Connect:
 
-- `GC | From DynMesh.GC` to `GC | Fracture.GC`.
+- `DynMesh | To GC.GC` to `GC | Fracture.GC`.
 - `Fracture | Uniform Voronoi.Fracture` to `GC | Fracture.Fracture`.
 
 Leave `Selection` unconnected. An unconnected Selection pin means the operation targets the available geometry
@@ -144,8 +144,8 @@ pipeline in several ways:
 
 | Source | Graph entry | When to use it |
 |---|---|---|
-| Static or Skeletal Mesh asset | `Mesh To Dynamic Mesh Element` -> `GC | From DynMesh` | Fracturing a content asset without preparing a GC first |
-| Existing DynMesh graph | Connect directly to `GC | From DynMesh` | Fracturing geometry already generated or modified in PCGUtilsDynMesh |
+| Static or Skeletal Mesh asset | `Mesh To Dynamic Mesh Element` -> `DynMesh | To GC` | Fracturing a content asset without preparing a GC first |
+| Existing DynMesh graph | Connect directly to `DynMesh | To GC` | Fracturing geometry already generated or modified in PCGUtilsDynMesh |
 | Geometry Collection asset | `GC | From Asset` | Starting from an authored collection or adding another fracture level |
 | Placed Geometry Collection component | `GC | Get GC Data` | Reading selected actors or components from the current level |
 

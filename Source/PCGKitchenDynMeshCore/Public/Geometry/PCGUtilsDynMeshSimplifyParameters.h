@@ -18,7 +18,10 @@ enum class EPCGDynMeshSimplifyMode : uint8
 	VertexCount UMETA(DisplayName="Vertex Count"),
 	Tolerance,
 	EdgeLength UMETA(DisplayName="Edge Length"),
-	ClusterEdgeLength UMETA(DisplayName="Cluster Edge Length")
+	ClusterEdgeLength UMETA(DisplayName="Cluster Edge Length"),
+	Ratio UMETA(DisplayName="Ratio (Collapse)", ToolTip="Edge collapse to a fraction of the triangles, keeping the overall shape."),
+	UnSubdivide UMETA(DisplayName="Un-Subdivide", ToolTip="Reverses grid subdivision: each pass merges every 2x2 block of quads into one quad."),
+	PlanarAngle UMETA(DisplayName="Planar (Angle Limit)", ToolTip="Merges faces that are flat within an angle limit, with borders to keep (materials, PolyGroups, UV and normal seams), then retriangulates them.")
 };
 
 /**
@@ -30,7 +33,7 @@ struct PCGKITCHENDYNMESHCORE_API FPCGDynMeshSimplifyParameters
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify", meta=(InvalidEnumValues="Ratio,UnSubdivide,PlanarAngle"))
 	EPCGDynMeshSimplifyMode Mode = EPCGDynMeshSimplifyMode::TriangleCount;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Simplify",
@@ -90,7 +93,8 @@ namespace PCGUtilsDynMeshSimplify
 	 * cut out, rebuilt with its border vertices kept, and joined back edge by edge. Cluster Edge Length also keeps any
 	 * open edges of the mesh itself that the selection touches.
 	 *
-	 * Returns false, with Mesh unchanged, when a rebuilt selection did not fit its border.
+	 * Returns false, with Mesh unchanged, when a rebuilt selection did not fit its border, and for the Decimate modes
+	 * (Ratio, Un-Subdivide, Planar (Angle Limit)), which only the DynMesh | Simplify node runs.
 	 */
 	PCGKITCHENDYNMESHCORE_API bool ApplySimplify(UDynamicMesh* Mesh, const FPCGDynMeshSimplifyParameters& Parameters,
 		bool bSuppressAutoCompact = false, const TSet<int32>* SelectedTriangles = nullptr);

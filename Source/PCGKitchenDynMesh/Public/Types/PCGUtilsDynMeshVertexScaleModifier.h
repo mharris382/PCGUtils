@@ -209,9 +209,6 @@ namespace PCGUtilsDynMeshVertexScale
 	PCGKITCHENDYNMESH_API bool IsPinChange(const FPropertyChangedEvent& Event, FName ModifierMember);
 #endif
 
-	/** Builder rejection reason while a Painter is used. Feed GetBuilderInputRejectionReason. */
-	PCGKITCHENDYNMESH_API FText GetBuilderRejectionReason();
-
 	/**
 	 * Game thread, once per node execution (CreateProcessOperation). Validates Modifier (each invariant on its own),
 	 * loads the external curve, reads the Painter pin. Returns false after logging on the graph. A disabled modifier

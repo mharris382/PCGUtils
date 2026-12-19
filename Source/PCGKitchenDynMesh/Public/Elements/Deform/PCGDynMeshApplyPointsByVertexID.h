@@ -102,7 +102,7 @@ struct FPCGDynMeshApplyPointsUVChannelMapping
  * that Vertex-domain selection are applied - the Selection and the point set's Vertex IDs intersect.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
-	meta = (Keywords = "DynMesh mesh selection selector apply points vertex id attribute Builder"))
+	meta = (Keywords = "DynMesh mesh selection selector apply points vertex id attribute Builder positions normals list colors set all per from update"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshApplyPointsByVertexIDSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

@@ -28,7 +28,7 @@ enum class EPCGUtilsStaticMeshBrushSource : uint8
  * Combined meshes carry the Combined Tag, meaning they are already one self-unioned solid.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh static brush actor get data cached combined combiner union decimate simplify"))
+	meta=(Keywords="DynMesh mesh static brush actor get data cached combined combiner union decimate simplify copy component from"))
 class PCGKITCHENCOMPONENTS_API UPCGGetStaticMeshBrushDataSettings : public UPCGDataFromActorSettings
 {
 	GENERATED_BODY()

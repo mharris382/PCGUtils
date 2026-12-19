@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsFittingDetails.h"
 
 namespace UE::Geometry { class FDynamicMesh3; }
 
@@ -59,5 +60,12 @@ namespace PCGUtilsDynMeshSpaceHelpers
 	 * a negative scale on it; a zero scale still leaves the axis, so no case is degenerate. Unit length.
 	 */
 	PCGKITCHENDYNMESHCORE_API FVector AxisNormalOutOfFrame(const FTransform& Frame, const FVector& AxisNormalInFrame);
+
+	/**
+	 * Where a Bounds Relative plane crosses Bounds along Axis (0, 1 or 2): Min, Center and Max are those faces of the
+	 * box, Pivot is 0 (the origin of the frame the box is measured in), Custom is CustomValue along the box (0 min, 1 max).
+	 * An invalid (empty) box gives 0. The one anchor rule of DynMesh | Mirror and DynMesh | Plane Slice (2026-12-18).
+	 */
+	PCGKITCHENDYNMESHCORE_API double BoundsAnchorCoordinate(const FBox& Bounds, int32 Axis, EPCGUtilsJustifyFrom Anchor, double CustomValue);
 
 }

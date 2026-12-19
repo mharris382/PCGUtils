@@ -32,6 +32,12 @@ public:
 	UPROPERTY()
 	FPCGUtilsFittingDetails Fitting;
 
+	virtual bool GetCarriedFitting(FPCGUtilsFittingDetails& OutFitting) const override
+	{
+		OutFitting = Fitting;
+		return true;
+	}
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperationInternal() const override;
 	virtual void AddToCrc(FArchiveCrc32& Ar, bool bFullDataCrc) const override;
@@ -80,7 +86,7 @@ public:
 
 	/**
 	 * Off (default): the node puts out a Builder, to place on points with DynMesh | Copy Builders or to use in a
-	 * Builder chain. On: the node puts out the shape as DynMesh data, as authored (what DynMesh | From Builder would
+	 * Builder chain. On: the node puts out the shape as DynMesh data, as authored (what Builder | To DynMesh would
 	 * make of it); the Fitting settings do not apply and are hidden. Set by the DynMesh | <Shape> palette entries.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings",

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Elements/Deform/PCGTransformDynMesh.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
+#include "Elements/Topology/PCGUtilsDynMeshMirrorObject.h"
 #include "Geometry/PCGUtilsDynMeshProperties.h"
 #include "Modifiers/PCGUtilsArrayModifier.h"
 #include "Modifiers/PCGUtilsMirrorModifier.h"
@@ -13,11 +14,8 @@
 #include "UObject/StrongObjectPtr.h"
 #include "PCGUtilsModifierElement.generated.h"
 
-namespace PCGUtilsModifierElementConstants
-{
-	/** Modifier | Mirror: the optional object whose frame the mirror planes are in. */
-	inline const FName MirrorObjectPin = TEXT("Mirror Object");
-}
+// Modifier | Mirror's Mirror Object pin is PCGDynMeshMirrorConstants::MirrorObjectPin (PCGUtilsDynMeshMirrorObject.h):
+// one constant and one set of checks, shared with DynMesh | Mirror (2026-12-18).
 
 /**
  * The frame a Modifier node hands its modifiers as FPCGUtilsModifierContext::ReferenceFrame (Modifier | Mirror's Mirror
@@ -125,7 +123,7 @@ public:
  * repeated transform, or round a circle. The settings are the Array modifier's own, the ones a component's stack shows.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Modifiers",
-	meta=(Keywords="DynMesh mesh builder points spline path array duplicate repeat copies line circle radial modifier"))
+	meta=(Keywords="DynMesh mesh builder points spline path array duplicate repeat copies line circle radial modifier repeated materials append with"))
 class PCGKITCHENMODIFIERS_API UPCGUtilsArrayModifierElementSettings : public UPCGUtilsModifierElementSettings
 {
 	GENERATED_BODY()
@@ -152,7 +150,7 @@ public:
  * to mirror about that object's frame instead of Space.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Modifiers",
-	meta=(Keywords="DynMesh mesh builder points spline path mirror symmetry reflect modifier"))
+	meta=(Keywords="DynMesh mesh builder points spline path mirror symmetry reflect modifier apply"))
 class PCGKITCHENMODIFIERS_API UPCGUtilsMirrorModifierElementSettings : public UPCGUtilsModifierElementSettings
 {
 	GENERATED_BODY()

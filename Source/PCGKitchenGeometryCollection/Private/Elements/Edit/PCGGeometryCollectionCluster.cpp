@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Edit/PCGGeometryCollectionCluster.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGGeometryCollectionData.h"
 #include "Data/PCGUtilsGeometryCollectionBones.h"
@@ -206,7 +207,7 @@ FString UPCGGeometryCollectionClusterSettings::GetAdditionalTitleInformation() c
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionClusterSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(0, LOCTEXT("AutoTitle", "GC | Auto Cluster")),
 		FPCGPreConfiguredSettingsInfo(1, LOCTEXT("ClusterTitle", "GC | Cluster")),
 		FPCGPreConfiguredSettingsInfo(2, LOCTEXT("MergeTitle", "GC | Merge Clusters")),
@@ -214,7 +215,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionClusterSettings::Get
 		FPCGPreConfiguredSettingsInfo(4, LOCTEXT("FlattenTitle", "GC | Flatten")),
 		FPCGPreConfiguredSettingsInfo(5, LOCTEXT("UnclusterTitle", "GC | Uncluster")),
 		FPCGPreConfiguredSettingsInfo(6, LOCTEXT("MoveUpTitle", "GC | Move Up A Level")),
-	};
+	});
 }
 
 void UPCGGeometryCollectionClusterSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

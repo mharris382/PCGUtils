@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectBones.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGGeometryCollectionData.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
@@ -189,7 +190,7 @@ FString UPCGGeometryCollectionSelectBonesSettings::GetAdditionalTitleInformation
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectBonesSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredPieces, LOCTEXT("PiecesTitle", "GC | Select | Pieces")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredClusters, LOCTEXT("ClustersTitle", "GC | Select | Clusters")),
 		// All Bones and No Bones are not offered: GC | Selection | Constants | Always Pass / Always Fail are the
@@ -197,7 +198,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectBonesSettings:
 		FPCGPreConfiguredSettingsInfo(PreconfiguredRoot, LOCTEXT("RootTitle", "GC | Select | Root Bones")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAtLevel, LOCTEXT("LevelTitle", "GC | Select | Bones At Level")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredGrout, LOCTEXT("GroutTitle", "GC | Select | Grout")),
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectBonesSettings::ApplyPreconfiguredSettings(

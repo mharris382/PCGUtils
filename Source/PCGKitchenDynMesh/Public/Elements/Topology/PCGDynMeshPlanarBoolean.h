@@ -108,7 +108,6 @@ public:
 
 	/** A Builder has no @Data until realized: Builders work only while every shorthand this node reads is Constant. */
 	virtual bool SupportsDeferredBuilderProcessing() const override;
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Planar booleans the areas two surfaces cover on one plane; Projected cuts A along B's outline seen along a direction. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category=Settings, meta=(PCG_Overridable))

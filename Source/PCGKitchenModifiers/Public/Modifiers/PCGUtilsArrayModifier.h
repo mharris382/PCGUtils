@@ -32,6 +32,10 @@ enum class EPCGUtilsArrayFit : uint8
  * becomes several paths. All offsets are in the component's own frame.
  *
  * Step translation D = Relative Offset x the input's bounds size + Constant Offset, as in Blender.
+ *
+ * This is the stackable form, for a component's modifier stack and the Modifier nodes; DynMesh | Array is the same
+ * operation for meshes in a graph, with override pins and point, spline and bounds placements. Both append their
+ * copies through PCGUtilsDynMeshArrayOp, and the copy maths here is that file's too.
  */
 UCLASS(BlueprintType, meta=(DisplayName="Array"))
 class PCGKITCHENMODIFIERS_API UPCGUtilsArrayModifier : public UPCGUtilsComponentModifier
@@ -55,6 +59,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Array", meta=(ClampMin="0", Units="cm",
 		EditCondition="Mode != EPCGUtilsArrayMode::Circle && FitType == EPCGUtilsArrayFit::FitLength", EditConditionHides))
 	double Length = 500.0;
+
+	/**
+	 * The most copies made, the original included. A Count or a fitted Length that asks for more is cut to this many, with a
+	 * warning, so a mistyped Length or a tiny step cannot make millions of copies.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, AdvancedDisplay, Category="Array", meta=(ClampMin="1"))
+	int32 MaxCopies = 4096;
 
 	/** Add a step proportional to the input's size (its bounds, per axis). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Offset", meta=(InlineEditConditionToggle))
@@ -117,7 +128,8 @@ public:
 
 	/**
 	 * Optional. int32 attribute holding the copy number, original = 0. Markers: one value per point (elements domain).
-	 * Paths: on each path's @Data, since every copy is its own path.
+	 * Paths: on each path's @Data, since every copy is its own path. Meshes: a PolyGroup layer of this name, one value
+	 * per triangle; when a Selection or Selector narrows a Modifier node to a region, the mesh must already have the layer.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Output", meta=(EditCondition="bWriteCopyIndex"))
 	FName CopyIndexAttributeName = TEXT("ArrayIndex");
@@ -136,11 +148,12 @@ public:
 	virtual void ModifyPoints(const FPCGUtilsModifierContext& Context, const UPCGBasePointData* In, TArray<UPCGBasePointData*>& Out) const override;
 	virtual void ModifyPath(const FPCGUtilsModifierContext& Context, const UPCGSplineData* In, TArray<UPCGSplineData*>& Out) const override;
 	/**
-	 * Appends the copies to the mesh. Transform and Circle use the copy matrices as they are. Line turns and scales
-	 * each copy about its own bounds centre, and its Relative Offset follows the copies' size: with a Scale Step, each
-	 * copy's bounds corner (Min for a positive offset, Max for a negative one) lands Relative Offset x the previous
-	 * copy's size from the previous copy's corner, so (0, 0, 1) keeps shrinking copies end to end. Merge welds open
-	 * edges of neighbouring copies within Merge Distance. The copy index is not written on a mesh.
+	 * Appends the copies to the mesh, through the shared Array op (PCGUtilsDynMeshArrayOp::AppendCopies). Transform and
+	 * Circle use the copy matrices as they are. Line turns and scales each copy about its own bounds centre, and its
+	 * Relative Offset follows the copies' size: with a Scale Step, each copy's bounds corner (Min for a positive offset,
+	 * Max for a negative one) lands Relative Offset x the previous copy's size from the previous copy's corner, so
+	 * (0, 0, 1) keeps shrinking copies end to end. Merge welds open edges of neighbouring copies within Merge Distance.
+	 * Write Copy Index writes the copy number to a PolyGroup layer. Normals are carried through each copy's matrix.
 	 */
 	virtual void ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const override;
 

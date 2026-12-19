@@ -53,7 +53,7 @@ namespace PCGUtilsDynMeshUVProject
 
 /** Execution-local projector cache shared by every target mesh in one node execution. */
 /** Projects planar UVs from one or more projector points. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV", meta=(Keywords="DynMesh mesh selection selector UV project texture"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV", meta=(Keywords="DynMesh mesh selection selector UV project texture planar projection box set uvs from"))
 class PCGKITCHENDYNMESH_API UPCGDynamicMeshUVProjectSettings
 	: public UPCGDynamicMeshUVProcessBaseSettings
 {

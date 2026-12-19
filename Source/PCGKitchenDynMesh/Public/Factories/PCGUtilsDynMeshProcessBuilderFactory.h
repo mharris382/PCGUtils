@@ -43,12 +43,10 @@ enum class EPCGUtilsDynMeshBuilderSelectionHandoff : uint8
  *
  * ARCHITECTURE NOTES for future maintainers:
  *
- * - `Operation` is a native immutable object rather than a UObject. That is safe here because the operation
- *   holds only value types and soft references: it captures no live `FPCGContext*` (which would be stale by
- *   evaluation time) and no hard `UObject*` (which would be invisible to GC through a non-UPROPERTY member).
- *   Factory data declares `CanBeSerialized() == false`, so nothing ever tries to persist it either. An
- *   operation that genuinely needs to hold engine objects must instead park them on a UPROPERTY here, or on a
- *   UObject config snapshot referenced by one.
+ * - `Operation` is a native immutable object rather than a UObject. It captures no live `FPCGContext*` (which would
+ *   be stale by evaluation time), and the engine objects it holds (which GC cannot see in a native object) are the
+ *   ones it reports in GatherReferencedObjects, kept alive by OperationObjects here. Factory data declares
+ *   `CanBeSerialized() == false`, so nothing ever tries to persist it either.
  * - Evaluation must not read the *materializer's* settings. Everything the decorator needs - Policy,
  *   Operation, Selector - was captured while the authoring node executed.
  */
@@ -83,6 +81,10 @@ public:
 	/** The reusable geometry algorithm, fully configured by the authoring node. */
 	TSharedPtr<const FPCGUtilsDynMeshProcessOperation> Operation;
 
+	/** The engine objects Operation holds (Set Material's materials), kept alive with this Builder. */
+	UPROPERTY()
+	TArray<TObjectPtr<const UObject>> OperationObjects;
+
 	/** The authoring node's generic selection behaviour, captured so it is never rediscovered from a context. */
 	FPCGUtilsDynMeshProcessSelectionPolicy Policy;
 
@@ -96,6 +98,12 @@ public:
 	/** Node title of the authoring process, used only to make deferred-evaluation errors identifiable. */
 	UPROPERTY()
 	FName ProcessLabel;
+
+	/** The child's: the operation changes its mesh, not how it is placed. None with a reference Builder to line up with. */
+	virtual bool GetCarriedFitting(FPCGUtilsFittingDetails& OutFitting) const override
+	{
+		return ChildBuilder && !ReferenceBuilder && ChildBuilder->GetCarriedFitting(OutFitting);
+	}
 
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperationInternal() const override;

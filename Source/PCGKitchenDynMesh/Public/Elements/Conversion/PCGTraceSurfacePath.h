@@ -42,7 +42,7 @@ enum class EPCGUtilsDynMeshTraceDirectionAxis : uint8
  * then acts as a boundary the trace terminates on.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="geodesic trace surface path crack vine streak straight DynMesh mesh"))
+	meta=(Keywords="geodesic trace surface path crack vine streak straight DynMesh mesh create"))
 class PCGKITCHENDYNMESH_API UPCGTraceSurfacePathSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

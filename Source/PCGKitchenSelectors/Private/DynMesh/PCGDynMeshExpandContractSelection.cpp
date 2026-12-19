@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "DynMesh/PCGDynMeshExpandContractSelection.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Adjacency/PCGUtilsAdjacency.h"
@@ -519,7 +520,7 @@ UPCGDynMeshExpandContractSelectionSettings::GetPreconfiguredInfo() const
 		LOCTEXT("ExpandDisplayName", "Select | Expand"), 0, 1);
 	Presets.Append(MakeRepresentationPresets(
 		LOCTEXT("ContractDisplayName", "Select | Contract"), 2, 3));
-	return Presets;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Presets);
 }
 
 void UPCGDynMeshExpandContractSelectionSettings::ApplyPreconfiguredSettings(

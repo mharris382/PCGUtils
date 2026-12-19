@@ -16,7 +16,7 @@
  * around a hole selects that hole. The new fill triangles are the result selection.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh fill holes hole cap close boundary loop open edges patch watertight"))
+	meta=(Keywords="DynMesh mesh fill holes hole cap close boundary loop open edges patch watertight all"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshFillHolesSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
 {
 	GENERATED_BODY()

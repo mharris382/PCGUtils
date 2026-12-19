@@ -70,7 +70,7 @@ enum class EPCGUtilsDynMeshSubdivideNormals : uint8
  * everywhere and decorate Builders.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh subdivide subdivision tessellate tessellation smooth catmull clark loop pn triangles opensubdiv subd selective uniform split densify",
+	meta=(Keywords="DynMesh mesh subdivide subdivision tessellate tessellation smooth catmull clark loop pn triangles opensubdiv subd selective uniform split densify polygroup apply",
 		PCGUtilsDoc="PCGUtilsDynMesh/Subdivide.md"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSubdivideSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
 {

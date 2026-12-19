@@ -290,85 +290,52 @@ UPCGUtilsMirrorModifierElementSettings::UPCGUtilsMirrorModifierElementSettings()
 TArray<FPCGPinProperties> UPCGUtilsMirrorModifierElementSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();
-	Pins.Emplace(PCGUtilsModifierElementConstants::MirrorObjectPin, FPCGDataTypeIdentifier(EPCGDataType::Point),
-		/*bAllowMultipleConnections=*/false, /*bAllowMultipleData=*/false,
-		LOCTEXT("MirrorObjectTooltip",
-			"Optional: one point, one DynMesh or one Builder. When connected it is always used: Mirror Plane is relative to "
-			"this object's frame instead of Space, as Blender's Mirror Object. A point gives its transform, a DynMesh its "
-			"bounds centre, a Builder its own origin and axes (for a Builder input, as realised for the same seed). One "
-			"object serves every input."));
-	Pins.Last().AllowedTypes |= GetProcessDataTypes();
+	Pins.Add(FPCGUtilsDynMeshMirrorObject::MakePin(LOCTEXT("MirrorObjectTooltip",
+		"Optional: one point, one DynMesh or one Builder. When connected it is always used: Mirror Plane is relative to "
+		"this object's frame instead of Space, as Blender's Mirror Object. A point gives its transform, a DynMesh its "
+		"bounds centre, a Builder its own origin and axes (for a Builder input, as realised for the same seed). One "
+		"object serves every input.")));
 	return Pins;
 }
 
 const UPCGUtilsDynMeshBuilderFactoryData* UPCGUtilsMirrorModifierElementSettings::GetDeferredReferenceBuilder(FPCGContext* InContext) const
 {
-	if (!InContext)
-	{
-		return nullptr;
-	}
-	const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGUtilsModifierElementConstants::MirrorObjectPin);
-	return References.Num() == 1 ? Cast<UPCGUtilsDynMeshBuilderFactoryData>(References[0].Data) : nullptr;
+	return FPCGUtilsDynMeshMirrorObject::GetDeferredBuilder(InContext);
 }
 
 FPCGUtilsModifierElementReference UPCGUtilsMirrorModifierElementSettings::ResolveReference(FPCGContext* InContext) const
 {
+	// The pin is checked and read by the code DynMesh | Mirror uses. Here a bad pin is ignored, not fatal, and a Builder
+	// input does not need a Builder on it: with any other object the one frame serves every input.
 	FPCGUtilsModifierElementReference Result;
-	if (!InContext)
+	FText Reason;
+	if (!FPCGUtilsDynMeshMirrorObject::Validate(InContext, GetMainInputPinLabel(), LOCTEXT("MirrorTitleForMessages", "Modifier | Mirror"),
+		/*bBuilderInputsNeedBuilder=*/false, Reason))
 	{
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MirrorObjectIgnored", "{0} The pin was ignored."), Reason), InContext);
 		return Result;
 	}
-	const TArray<FPCGTaggedData> References = InContext->InputData.GetInputsByPin(PCGUtilsModifierElementConstants::MirrorObjectPin);
-	if (References.IsEmpty())
+	FPCGUtilsDynMeshMirrorObject Object;
+	Object.Capture(InContext, GetMainInputPinLabel(), LOCTEXT("MirrorObjectNodeName", "Modifier | Mirror (Mirror Object)"));
+	switch (Object.ReferenceKind)
 	{
-		return Result;
-	}
-	if (References.Num() != 1)
-	{
-		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MirrorObjectCount",
-			"Modifier | Mirror: the Mirror Object pin has {0} data; it takes exactly 1. The pin was ignored."),
-			FText::AsNumber(References.Num())), InContext);
-		return Result;
-	}
-	const UPCGData* Reference = References[0].Data;
-	if (const UPCGBasePointData* Points = Cast<UPCGBasePointData>(Reference))
-	{
-		if (Points->GetNumPoints() != 1)
-		{
-			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MirrorObjectPointCount",
-				"Modifier | Mirror: the Mirror Object pin's point data has {0} points; it takes exactly 1. The pin was ignored."),
-				FText::AsNumber(Points->GetNumPoints())), InContext);
-			return Result;
-		}
-		Result.FrameInWorld = Points->GetConstTransformValueRange()[0];
-		return Result;
-	}
-	if (const UPCGDynamicMeshData* Mesh = Cast<UPCGDynamicMeshData>(Reference))
-	{
-		Result.FrameInActorSpace = PCGUtilsDynMeshSpaceHelpers::BoundsCentreFrame(Mesh);
-		return Result;
-	}
-	if (const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Reference))
-	{
+	case FPCGUtilsDynMeshMirrorObject::EReferenceKind::Point:
+		Result.FrameInWorld = Object.ReferencePointTransform;
+		break;
+	case FPCGUtilsDynMeshMirrorObject::EReferenceKind::Mesh:
+		Result.FrameInActorSpace = Object.GetVerticesCentreFrame();
+		break;
+	case FPCGUtilsDynMeshMirrorObject::EReferenceKind::Builder:
 		Result.bIsBuilder = true;
-		// A Builder input realises the reference for its own seed. Anything else has no seed, so the reference is
-		// realised once here, as authored in the actor's local space, which is the space DynMesh data is in.
-		const bool bAnyOtherInput = InContext->InputData.GetInputsByPin(GetMainInputPinLabel()).ContainsByPredicate(
-			[](const FPCGTaggedData& Input) { return Input.Data && !Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>(); });
-		if (bAnyOtherInput)
+		// Realised as authored only when an input that is not a Builder needs it.
+		if (Object.ReferenceVertices)
 		{
-			FPCGUtilsDynMeshBuildResult Authored;
-			if (PCGUtilsDynMeshBuilderRealization::BuildAuthored(InContext, *Builder, EPCGUtilsDynMeshBuilderSpace::ActorLocal,
-				LOCTEXT("MirrorObjectNodeName", "Modifier | Mirror (Mirror Object)"), Authored))
-			{
-				Result.FrameInActorSpace = Authored.bHasBuilderFrame ? Authored.BuilderFrame : PCGUtilsDynMeshSpaceHelpers::BoundsCentreFrame(Authored.MeshData);
-			}
+			Result.FrameInActorSpace = Object.bHasReferenceFrame ? Object.ReferenceFrame : Object.GetVerticesCentreFrame();
 		}
-		return Result;
+		break;
+	default:
+		break;
 	}
-	PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("MirrorObjectType",
-		"Modifier | Mirror: the Mirror Object pin has {0}; it takes one point, one DynMesh or one Builder. The pin was ignored."),
-		FText::FromString(GetNameSafe(Reference ? Reference->GetClass() : nullptr))), InContext);
 	return Result;
 }
 
@@ -391,7 +358,9 @@ FText UPCGUtilsArrayModifierElementSettings::GetNodeTooltipText() const
 	return LOCTEXT("ArrayTooltip",
 		"Blender's Array modifier: copies in a line, by a repeated transform, or round a circle. Works on DynMeshes and "
 		"Builders (the Selector pin narrows it to a region), on points, and on splines, with the same settings an Array "
-		"modifier on a component has. Builder inputs defer the operation until realization.");
+		"modifier on a component has. Builder inputs defer the operation until realization. This is the stackable form "
+		"of Array, the same modifier a component's stack holds; DynMesh | Array is the same mesh operation with an "
+		"override pin on every setting and point, spline and bounds placements.");
 }
 
 FText UPCGUtilsMirrorModifierElementSettings::GetDefaultNodeTitle() const
@@ -404,8 +373,10 @@ FText UPCGUtilsMirrorModifierElementSettings::GetNodeTooltipText() const
 	return LOCTEXT("MirrorTooltip",
 		"Blender's Mirror modifier: a reflected copy across the enabled planes. Works on DynMeshes and Builders (the "
 		"Selector pin narrows it to a region), on points, and on splines, with the same settings a Mirror modifier on a "
-		"component has. Connect one point to Mirror Object to mirror about that point's frame. Builder inputs defer the "
-		"operation until realization.");
+		"component has. Connect one point, DynMesh or Builder to Mirror Object to mirror about that object's frame. "
+		"Builder inputs defer the operation until realization. This is the stackable form of Mirror, the same modifier "
+		"a component's stack holds; DynMesh | Mirror is the same mesh operation with an override pin on every setting "
+		"and bounds-relative planes.");
 }
 
 FText UPCGUtilsModifierStackElementSettings::GetDefaultNodeTitle() const

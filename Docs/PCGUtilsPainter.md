@@ -155,8 +155,12 @@ The Painter providers:
   Two options measure from the mesh instead of from typed numbers:
   - **Origin Mode = Bounds Relative**: Origin Alignment picks, per axis, a point of the mesh's bounding box (the
     same alignment controls as Planar Cut's Bounds Relative mode; defaults are centered X/Y, bottom Z). Origin then
-    becomes an offset from that point. An axis whose alignment is off stays at 0.
-  - **Distances Relative To Bounds**: Start and End become multiples of the *span*, the distance a ray from the
+    becomes an offset from that point. Choosing it in the panel also turns Distances Relative To Bounds on, and
+    choosing Absolute turns it off (2026-12-18); either can be changed afterwards. An axis whose alignment is off stays at 0.
+  - **Distances Relative To Bounds**: shows **Start Distance Relative** (0) and **End Distance Relative** (1), or **Inner
+    Radius Relative** (0) and **Radius Relative** (1), in place of the distances in cm, which keep their own values
+    (2026-12-18; a node saved before with this on has its values and wires moved to the relative settings). Start and End
+    are then multiples of the *span*, the distance a ray from the
     origin along Axis travels before it leaves the bounding box through the far side. Origin at the bottom and
     Axis up gives 0 = bottom and 1 = top, the usual ground gradient, with no Bounds From Mesh or math nodes. The
     span is measured from the origin, so an origin below the box spans to the top, and one in the middle spans half.
@@ -337,7 +341,6 @@ the Painter and the setting (the Builder is skipped):
 | **Painter \| Constant** with `Value` (or `Color`) set to an attribute | reads the mesh's `@Data` | a constant |
 | **Painter \| Blur** with `Radius` set to an attribute | reads the mesh's `@Data` | a constant |
 | **Painter \| From Points** (was By Vertex ID) | pairs its point datasets with the paint node's inputs in order | realise first |
-| **Paint LODs From Highest Detail** on the paint node | groups the node's inputs by their `@Data` | realise first |
 
 Composites (Painter Math, Combine Painters, Selection Painter Switch, Blur's source) are refused when any Painter
 inside them is. Everything else works deferred: Axis Gradient, Bounds Brush, Distance, Random Value by Mesh Island,
@@ -346,7 +349,8 @@ Constant and Blur with constants, and the composites. A Painter says whether it 
 override it. Implementation: the node overrides the process base's `GatherDeferredBuilderDependencies`, which hands the
 Painter to each deferred decorator as a data dependency, so `PCGUtilsDynMesh` still knows nothing about Painters.
 
-Not done: a Painter used as a per-vertex amount (Extrude and Displace `Amount From Painter`) still refuses Builders.
+With **Paint LODs From Highest Detail** on, or a Painter used as a per-vertex amount (Extrude, Displace), the node reads
+a Builder as its mesh and gives a DynMesh.
 
 ### Painter | From Points: vertex IDs, PolyGroup IDs, nearest point and matching by Mesh ID
 
@@ -430,9 +434,27 @@ Points' world-space brush centers against world-space mesh samples without mixin
 `Mesh Is Actor Local` only when incoming mesh coordinates are already world space.
 
 Color writes use shared seam-aware overlay helpers. A newly required overlay is initialized seamlessly; for an
-existing split overlay, the base color is read from an attached element and the evaluated result is written to
-every color element associated with that geometric vertex. This deliberately makes a vertex's Painter result
-consistent across color seams.
+existing split overlay, the evaluated result is written to every color element of that geometric vertex, so a written
+channel has one value per vertex. With an existing base color, each element keeps its own value in the channels that
+are not written, so their hard color seams survive.
+
+**Hard and soft borders (2026-12-18).** `Painter | From Selection` and `Painter | Selection Switch` paint a face Selector
+(By Normal, Boolean's `InB Faces`, In Bounds) per triangle: exactly the triangles that inspecting the Selector shows, with
+a hard border. Paint Vertex Color splits the color elements along that border; the mesh itself is not split. Combine, Blend
+and Math keep the border. `Paint Per` changes it: `Vertices (Soft Border)` paints every vertex of the selected faces, so
+the color fades across the unselected faces next to them, and `From Selector` (the default) uses vertices only for a
+Selector that is about vertices or edges. Saved nodes get the hard border too; before, such a Selector was tested per
+vertex, which faded and could miss faces.
+
+Paint Vertex Color has the same `Paint Per` setting for its own Selector pin and DynMesh Selection input. They pick what is
+written, so a Selector there gives the same border as that Selector through `Painter | From Selection`, and the triangles
+outside it keep the colors they had. Saved nodes get the hard border; set `Vertices (Soft Border)` for the old fade. With
+Output Selection Data on, the node hands on the triangles it painted (vertices for a vertex Selector).
+
+A soft border remains where only one value per vertex is possible: `Painter | Blur`, process amounts, `Point | Paint`, a
+Static Mesh away from its render seams (its vertices are fixed), and the lower LODs of a Static Mesh or of Paint LODs From
+Highest Detail (they are copied per vertex). Coverage: `PCGUtils.DynMesh.Painter.FromSelectionHardBorder`,
+`PCGUtils.DynMesh.Painter.FromBoundSelector`, `PCGUtils.DynMesh.Painter.SelectorPinHardBorder`.
 
 The point round-trip pattern is:
 

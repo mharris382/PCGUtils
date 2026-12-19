@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Creation/PCGDynMeshRevolve.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Algo/Reverse.h"
 #include "CompositionOps/CurveSweepOp.h"
@@ -330,12 +331,12 @@ FText UPCGDynMeshRevolveSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshRevolveSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{PCGDynMeshRevolveConstants::PathAlias, LOCTEXT("PathAlias", "DynMesh | Revolve Path"),
 			LOCTEXT("PathAliasTooltip", "Revolves paths (point data in path order) around an axis into DynMeshes, like a lathe.")},
 		{PCGDynMeshRevolveConstants::SplineAlias, LOCTEXT("SplineAlias", "DynMesh | Revolve Spline"),
 			LOCTEXT("SplineAliasTooltip", "Revolves splines around an axis into DynMeshes, like a lathe.")}
-	};
+	});
 }
 
 void UPCGDynMeshRevolveSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

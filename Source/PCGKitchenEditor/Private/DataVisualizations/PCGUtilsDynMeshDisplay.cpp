@@ -431,23 +431,6 @@ namespace PCGUtilsDynMeshDisplay
 			return Name;
 		}
 
-		/**
-		 * The element type a bound rule is drawn in: its fixed Selection Domain, else a single-domain rule's own type
-		 * (edges for By Face Angle), else triangles. The Summary lists the counts for all three either way.
-		 */
-		EGeometryElementType GetDisplayElementType(const UPCGUtilsDynMeshSelectionFactoryData* Selector)
-		{
-			const UPCGUtilsDynMeshSelectionFactoryData* Rule = PCGUtilsDynMeshBoundSelectors::Unwrap(Selector);
-			EGeometryElementType Type;
-			if (Rule && Rule->GetFixedElementType(Type)) { return Type; }
-			if (const UPCGUtilsDynMeshDomainSelectionFactoryData* Domain = Cast<UPCGUtilsDynMeshDomainSelectionFactoryData>(Rule))
-			{
-				Type = Domain->GetNativeElementType();
-				if (Type == EGeometryElementType::Vertex || Type == EGeometryElementType::Edge) { return Type; }
-			}
-			return EGeometryElementType::Face;
-		}
-
 		void BuildSelectionDisplay(FDisplay& Display, const UPCGDynamicMeshSelectionData* SelectionData)
 		{
 			Display.Kind = TEXT("DynMesh Selection");
@@ -492,14 +475,21 @@ namespace PCGUtilsDynMeshDisplay
 			}
 			const FDynamicMesh3& Mesh = Preview.MeshData->GetDynamicMesh()->GetMeshRef();
 			const FGeometrySelection* Selection = Preview.SelectionData ? &Preview.SelectionData->GetSelection() : nullptr;
+			// Counts and lists the active selection; what is drawn is the Builder's own mesh with its own materials.
 			AddMesh(Display, Mesh, Selection, 0);
+			Display.DisplayMesh = Mesh;
+			Display.bOwnMaterials = true;
+			for (UMaterialInterface* Material : Preview.MeshData->GetMaterials())
+			{
+				Display.Materials.Emplace(Material);
+			}
 			Display.AddSummary(TEXT("Status"), TEXT("Built"));
 			Display.AddSummary(TEXT("Mesh Vertices"), FString::FromInt(Mesh.VertexCount()));
 			Display.AddSummary(TEXT("Mesh Triangles"), FString::FromInt(Mesh.TriangleCount()));
 			if (Selection)
 			{
 				Display.AddSummary(TEXT("Active Selection"), FString::Printf(TEXT("%d %s"), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower()));
-				Display.StatusLine = FString::Printf(TEXT("Builder preview (%s): %d triangles, active selection %d %s (orange)."),
+				Display.StatusLine = FString::Printf(TEXT("Builder preview (%s): %d triangles, active selection %d %s."),
 					*DescribeBuilderPreview(), Mesh.TriangleCount(), CountSelected(Display, Selection->ElementType), *ElementTypeName(Selection->ElementType).ToLower());
 			}
 			else
@@ -637,7 +627,8 @@ namespace PCGUtilsDynMeshDisplay
 			Display.Kind = TEXT("DynMesh Selector (Bound)");
 			const UPCGUtilsDynMeshSelectionFactoryData* Rule = PCGUtilsDynMeshBoundSelectors::Unwrap(Bound);
 			const TArray<const UPCGData*> Targets = PCGUtilsDynMeshBoundSelectors::GetBoundTargets(Bound);
-			const EGeometryElementType ShownType = GetDisplayElementType(Bound);
+			// The type the rule is about (edges for By Face Angle), else triangles. The Summary lists all three counts.
+			const EGeometryElementType ShownType = PCGUtilsDynMeshBoundSelectors::GetOwnElementType(Bound).Get(EGeometryElementType::Face);
 			Display.AddSummary(TEXT("Kind"), Display.Kind);
 			Display.AddSummary(TEXT("Bound By"), Bound->BoundBy.IsEmpty() ? FString(TEXT("Bind")) : Bound->BoundBy);
 			Display.AddSummary(TEXT("Bound To"), Truncate(PCGUtilsDynMeshBoundSelectors::DescribeTargets(Targets)));
@@ -733,7 +724,7 @@ namespace PCGUtilsDynMeshDisplay
 		FPCGContext Context;
 		bool bBuilt = false;
 		FPCGUtilsDynMeshBuildResult Result;
-		if (const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Builder->CreateOperation(&Context))
+		if (const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Builder->CreatePlacementOperation(&Context))
 		{
 			bBuilt = Operation->Build(MakeBuilderPreviewContext(&Context), Result) && Result.IsValid();
 		}
@@ -818,7 +809,7 @@ namespace PCGUtilsDynMeshDisplay
 
 	UMaterialInterface* GetDisplayMaterial() { return PCGUtilsDataDisplay::GetDisplayMaterial(); }
 
-	UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display) { return PCGUtilsDataDisplay::MakeDisplayData(Display.DisplayMesh); }
+	UPCGDynamicMeshData* MakeDisplayData(const FDisplay& Display) { return PCGUtilsDataDisplay::MakeDisplayData(static_cast<const PCGUtilsDataDisplay::FDisplayBase&>(Display)); }
 
 	FString DescribeClass(const UClass* Class)
 	{

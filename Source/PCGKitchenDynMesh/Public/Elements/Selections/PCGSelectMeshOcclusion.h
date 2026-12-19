@@ -67,7 +67,7 @@ protected:
  * such as Select | By Normal makes a good pruning pass first.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="DynMesh Select occlusion occluded occluder raycast ray trace shadow cover sheltered exposed visible other mesh"))
+	meta=(Keywords="DynMesh Select occlusion occluded occluder raycast ray trace shadow cover sheltered exposed visible other mesh determine"))
 class PCGKITCHENDYNMESH_API UPCGSelectMeshOcclusionSettings : public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {
 	GENERATED_BODY()

@@ -5,6 +5,7 @@
 
 #include "Elements/Painters/PCGUtilsPainterConstantOperation.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
+#include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
 #include "Factories/PCGUtilsDynMeshSelectionFactory.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
@@ -84,35 +85,39 @@ namespace
 				return false;
 			}
 
-			// Evaluate the Value Selection once, in the vertex domain, over the COMPLETE canonical mesh. The
-			// DynMesh Selector infrastructure converts any native selector domain (vertex/edge/face) and any
-			// composite Selection Logic to vertices here.
-			FPCGUtilsDynMeshSelectionDomain Domain;
-			Domain.ElementType = EGeometryElementType::Vertex;
-			Domain.TopologyType = EGeometryTopologyType::Triangle;
-			const FPCGUtilsDynMeshSelectionEvaluationContext SelectionContext(
-				InPainterContext.MeshData, *InPainterContext.Mesh, Domain);
+			// The Value Selection is evaluated over the COMPLETE canonical mesh, in the element type the Selector is
+			// about. A face rule asked for vertices directly tests something else (By Normal: averaged vertex normals)
+			// and misses faces, so its vertices are always taken from its faces.
+			const FDynamicMesh3& Mesh = *InPainterContext.Mesh;
+			const EGeometryElementType OwnType = PCGUtilsDynMeshBoundSelectors::GetOwnElementType(Factory->Selector)
+				.Get(EGeometryElementType::Face);
+			const bool bIsFaceRule = PCGUtilsDynMeshBoundSelectors::GetOwnElementType(Factory->Selector).IsSet()
+				&& OwnType == EGeometryElementType::Face;
+			bPerTriangle = Factory->Element == EPCGUtilsPainterSelectionElement::Triangles
+				|| (Factory->Element == EPCGUtilsPainterSelectionElement::FromSelector && OwnType == EGeometryElementType::Face);
 
-			FGeometrySelection VertexSelection;
-			if (!PCGUtilsDynMeshSelectionFactories::EvaluateFactory(
-				Factory->Selector, SelectionContext, Context, VertexSelection))
+			if ((bPerTriangle || bIsFaceRule)
+				&& !Select(InPainterContext, EGeometryElementType::Face, Mesh.MaxTriangleID(), SelectedTriangles))
 			{
-				PCGLog::LogErrorOnGraph(FText::Format(
-					LOCTEXT("SelectorEvalFailed", "Selection Painter Switch could not evaluate its Selector '{0}' in the vertex domain."),
-					FText::FromString(Factory->Selector->GetClass()->GetName())), Context);
 				return false;
 			}
-
-			SelectedVertices.Init(false, InPainterContext.Mesh->MaxVertexID());
-			for (const uint64 Encoded : VertexSelection.Selection)
+			if (!bIsFaceRule)
 			{
-				const int32 VertexID = static_cast<int32>(FGeoSelectionID(Encoded).GeometryID);
-				if (SelectedVertices.IsValidIndex(VertexID))
-				{
-					SelectedVertices[VertexID] = true;
-				}
+				return Select(InPainterContext, EGeometryElementType::Vertex, Mesh.MaxVertexID(), SelectedVertices);
+			}
+			SelectedVertices.Init(false, Mesh.MaxVertexID());
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr())
+			{
+				if (!SelectedTriangles[TriangleID]) { continue; }
+				const FIndex3i Corners = Mesh.GetTriangle(TriangleID);
+				for (int32 Corner = 0; Corner < 3; ++Corner) { SelectedVertices[Corners[Corner]] = true; }
 			}
 			return true;
+		}
+
+		virtual bool UsesTriangles() const override
+		{
+			return bPerTriangle || SelectedBranch->UsesTriangles() || UnselectedBranch->UsesTriangles();
 		}
 
 		virtual EPCGUtilsDynMeshPainterValueType GetOutputType() const override
@@ -126,13 +131,40 @@ namespace
 		virtual FPCGUtilsDynMeshPainterValue Evaluate(
 			const FPCGUtilsDynMeshPainterSample& Sample) const override
 		{
-			const bool bSelected =
-				SelectedVertices.IsValidIndex(Sample.VertexID) && SelectedVertices[Sample.VertexID];
+			const bool bSelected = bPerTriangle && Sample.TriangleID != INDEX_NONE
+				? SelectedTriangles.IsValidIndex(Sample.TriangleID) && SelectedTriangles[Sample.TriangleID]
+				: SelectedVertices.IsValidIndex(Sample.VertexID) && SelectedVertices[Sample.VertexID];
 			// Only the active branch is evaluated — no evaluate-both-and-lerp.
 			return bSelected ? SelectedBranch->Evaluate(Sample) : UnselectedBranch->Evaluate(Sample);
 		}
 
 	private:
+		bool Select(const FPCGUtilsDynMeshPainterEvaluationContext& InPainterContext,
+			UE::Geometry::EGeometryElementType ElementType, int32 NumIDs, TBitArray<>& OutSelected) const
+		{
+			using namespace UE::Geometry;
+			FPCGUtilsDynMeshSelectionDomain Domain;
+			Domain.ElementType = ElementType;
+			Domain.TopologyType = EGeometryTopologyType::Triangle;
+			const FPCGUtilsDynMeshSelectionEvaluationContext SelectionContext(InPainterContext.MeshData, *InPainterContext.Mesh, Domain);
+			FGeometrySelection Selection;
+			if (!PCGUtilsDynMeshSelectionFactories::EvaluateFactory(Factory->Selector, SelectionContext, Context, Selection))
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("SelectorEvalFailed", "Selection Painter Switch could not evaluate its Selector '{0}' in the {1} domain."),
+					FText::FromString(Factory->Selector->GetClass()->GetName()),
+					ElementType == EGeometryElementType::Face ? LOCTEXT("TriangleDomain", "triangle") : LOCTEXT("VertexDomain", "vertex")), Context);
+				return false;
+			}
+			OutSelected.Init(false, NumIDs);
+			for (const uint64 Encoded : Selection.Selection)
+			{
+				const int32 ID = static_cast<int32>(FGeoSelectionID(Encoded).GeometryID);
+				if (OutSelected.IsValidIndex(ID)) { OutSelected[ID] = true; }
+			}
+			return true;
+		}
+
 		TSharedPtr<FPCGUtilsDynMeshPainterOperation> MakeBranchOperation(
 			EPCGUtilsPainterBranchSource Source, float Constant,
 			const UPCGUtilsDynMeshPainterFactoryData* BranchPainter, const FText& BranchName)
@@ -155,6 +187,8 @@ namespace
 		TSharedPtr<FPCGUtilsDynMeshPainterOperation> SelectedBranch;
 		TSharedPtr<FPCGUtilsDynMeshPainterOperation> UnselectedBranch;
 		TBitArray<> SelectedVertices;
+		TBitArray<> SelectedTriangles;
+		bool bPerTriangle = false;
 	};
 }
 
@@ -178,6 +212,8 @@ void UPCGDynMeshSelectionPainterSwitchFactoryData::AddToCrc(FArchiveCrc32& Ar, b
 	float UnselConst = UnselectedConstant;
 	uint32 SelPainterCrc = SelectedPainter ? SelectedPainter->GetOrComputeCrc(true).GetValue() : 0;
 	uint32 UnselPainterCrc = UnselectedPainter ? UnselectedPainter->GetOrComputeCrc(true).GetValue() : 0;
+	uint8 ElementValue = static_cast<uint8>(Element);
+	Ar << ElementValue;
 	Ar << SelectorCrc << SelSource << UnselSource << SelConst << UnselConst << SelPainterCrc << UnselPainterCrc;
 }
 
@@ -243,6 +279,7 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshSelectionPainterSwitchProviderSettingsBa
 
 	Factory->Priority = Priority;
 	Factory->Selector = Selectors[0];
+	Factory->Element = PaintPer;
 	Factory->SelectedPainter = SelectedPainter;
 	Factory->UnselectedPainter = UnselectedPainter;
 	ConfigureBranches(*Factory);
@@ -276,7 +313,7 @@ FText UPCGDynMeshSelectionToPainterProviderSettings::GetDefaultNodeTitle() const
 FText UPCGDynMeshSelectionToPainterProviderSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("SelToPainterTooltip",
-		"Converts a DynMesh selection into a scalar mask Painter: selected vertices return Selected Value (default 1), the rest return Unselected Value (default 0). This is Selection Painter Switch with both branches fixed to constants.");
+		"Converts a DynMesh selection into a scalar mask Painter: what the Selector selects returns Selected Value (default 1), the rest returns Unselected Value (default 0). Selected triangles are painted with a hard border; set Paint Per to Vertices for a border that fades. This is Selection Painter Switch with both branches fixed to constants.");
 }
 #endif
 
@@ -300,7 +337,7 @@ FText UPCGDynMeshSelectionPainterSwitchProviderSettings::GetDefaultNodeTitle() c
 FText UPCGDynMeshSelectionPainterSwitchProviderSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("SwitchTooltip",
-		"Binary Painter multiplexer driven by a DynMesh Selector. Each vertex takes the Selected branch or the Unselected branch; each branch is an independent constant or Painter. Only the chosen branch is evaluated per vertex. The Selector classifies the whole canonical mesh and is independent of the outer paint Write Selection.");
+		"Binary Painter multiplexer driven by a DynMesh Selector. Selected triangles take the Selected branch and the rest the Unselected branch, with a hard border (set Paint Per to Vertices for one that fades); each branch is an independent constant or Painter. Only the chosen branch is evaluated. The Selector classifies the whole canonical mesh and is independent of the outer paint Write Selection.");
 }
 #endif
 

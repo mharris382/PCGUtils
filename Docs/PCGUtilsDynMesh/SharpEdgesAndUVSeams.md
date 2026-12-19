@@ -71,6 +71,33 @@ Both give the cylinder's look: 0 of the vertical edges sharp, every rim edge sha
 checks each one as a realised node and as a Builder chain, and checks that the two agree
 (`PCGUtils.DynMesh.EdgeSeams.DiscExtrudeShadesLikeCylinder`).
 
+## Normals target (2026-12-18)
+
+`Target` **Normals** turns the node into Geometry Script's normals functions, chosen by `Normals Mode`. The palette
+has one entry per mode: `DynMesh | Recompute Normals`, `Flip Normals`, `Auto Repair Normals`, `Set Per Vertex
+Normals`, `Set Per Face Normals`, `Compute Split Normals` and `Discard Tangents`. `Operation`, `UV Channel` and
+`Angle Threshold` are not read by this target.
+
+- **Recompute** (Recompute Normals): new values for the normals the mesh has; its sharp edges stay. `Calculate
+  Options` weights each face by its corner angle and/or area. A mesh with no normals gets per-vertex normals. With a
+  Selection or Selector it is Recompute Normals For Mesh Selection: a vertex or edge selection recomputes the normals
+  at those vertices, a face selection those of the faces.
+- **Flip** (Flip Normals): reverses the triangles and negates their normals. With a Selection or Selector only the
+  selected triangles (Flip Triangle Selection Normals). `Flip Triangle Orientation` and `Flip Normal Direction`
+  choose either half; both are on by default.
+- **Auto Repair** (Auto Repair Normals): makes each connected part consistently oriented, then facing outward.
+- **Per Vertex** (Set Mesh To Per Vertex Normals): one smooth normal per vertex, no sharp edges.
+- **Per Face** (Set Mesh To Facet Normals): every triangle flat shaded.
+- **Compute Split** (Compute Split Normals): rebuilds the sharp edges from `Split Options` (edges whose faces meet at
+  more than `Opening Angle Deg`, and/or the borders of the PolyGroups in `Group Layer`), then recomputes with
+  `Calculate Options`. The difference from Set Sharp Edges with an Angle Threshold: this replaces every sharp edge
+  the mesh had; Set Sharp Edges only adds to them.
+- **Discard Tangents** (Discard Tangents): removes the tangent overlays. `DynMesh | Compute Tangents` makes them.
+
+Auto Repair, Per Vertex, Per Face, Compute Split and Discard Tangents always process the whole mesh. Given a Selection
+or Selector they warn and ignore it. An Opening Angle Deg outside 0 to 180, or an extended Group Layer the mesh does
+not have, is an error naming the value, and the input is not emitted. Coverage: `PCGUtils.DynMesh.NormalsModes`.
+
 ## Pins and outputs
 
 `In` (DynMesh, DynMesh Selection or Builder), then `Selector` (optional). `Out` is the input, mutated: attributes,

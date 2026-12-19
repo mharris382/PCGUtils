@@ -17,7 +17,7 @@ namespace PCGDynMeshBuilderFromDynMeshConstants
 }
 
 /**
- * The options object behind Builder | From DynMesh: the role UPCGCreatePrimitiveStaticMeshSettings plays for a Static
+ * The options object behind DynMesh | To Builder: the role UPCGCreatePrimitiveStaticMeshSettings plays for a Static
  * Mesh asset. It holds a copy of the DynMesh data's mesh, made when the Builder node runs, and appends a copy at the
  * placement transform. The copy is never changed, so realising it later on any thread only reads it.
  *
@@ -58,7 +58,7 @@ namespace PCGUtilsDynMeshSourceBuilder
 }
 
 /**
- * Builder | From DynMesh: DynMesh data as a Builder, one per input. A leaf like the primitive Builders, whose shape is
+ * DynMesh | To Builder: DynMesh data as a Builder, one per input. A leaf like the primitive Builders, whose shape is
  * the mesh as it came in: its natural frame is the mesh's own origin and axes and its natural bounds the mesh's
  * bounding box, so the Fitting block places it in each seed exactly as it places a Static Mesh. Realised with no
  * seeds (DynMesh | Copy Builders, No Seeds) it gives the mesh back where it was. Inserted when DynMesh data is

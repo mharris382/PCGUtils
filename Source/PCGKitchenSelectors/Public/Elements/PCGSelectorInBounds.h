@@ -19,7 +19,7 @@ namespace PCGSelectorInBoundsPins
  * inserted, and that node says how the domain's elements are shown to this selector as points.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select Bounds Box Inside"))
+	meta=(Keywords="Selector Select Bounds Box Inside elements bvh mesh with"))
 class PCGKITCHENSELECTORS_API UPCGSelectorInBoundsSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()

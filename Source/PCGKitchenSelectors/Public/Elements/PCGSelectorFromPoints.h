@@ -22,7 +22,7 @@ namespace PCGSelectorFromPointsPins
  * elements by the ID attribute those nodes wrote, and falls back to position when the points carry none.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select From Points Point IDs Vertex Triangle Bone Cell Index ID Nearest Closest Filter Mask DynMesh GC Voxel"))
+	meta=(Keywords="Selector Select From Points Point IDs Vertex Triangle Bone Cell Index ID Nearest Closest Filter Mask DynMesh GC Voxel convert array to mesh selection"))
 class PCGKITCHENSELECTORS_API UPCGSelectorFromPointsSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()

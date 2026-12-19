@@ -74,7 +74,7 @@ UPCGPrimitiveBuilderFactoryData* PCGUtilsDynMeshSourceBuilder::Make(
 #if WITH_EDITOR
 FText UPCGDynMeshBuilderFromDynMeshSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("Title", "Builder | From DynMesh");
+	return LOCTEXT("Title", "DynMesh | To Builder");
 }
 
 FText UPCGDynMeshBuilderFromDynMeshSettings::GetNodeTooltipText() const
@@ -107,7 +107,7 @@ UPCGCreatePrimitiveSettingsBase* UPCGDynMeshBuilderFromDynMeshSettings::MakePrim
 	const UDynamicMesh* Source = Data ? Data->GetDynamicMesh() : nullptr;
 	if (!Source || !Source->GetMeshPtr())
 	{
-		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoMesh", "Builder | From DynMesh: DynMesh input {0} holds no mesh."),
+		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NoMesh", "DynMesh | To Builder: DynMesh input {0} holds no mesh."),
 			FText::AsNumber(InputIndex)), InContext);
 		return nullptr;
 	}
@@ -115,7 +115,7 @@ UPCGCreatePrimitiveSettingsBase* UPCGDynMeshBuilderFromDynMeshSettings::MakePrim
 	if (SourceMesh.TriangleCount() == 0)
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("EmptyMesh",
-			"Builder | From DynMesh: DynMesh input {0} has 0 triangles; a Builder needs at least 1."), FText::AsNumber(InputIndex)), InContext);
+			"DynMesh | To Builder: DynMesh input {0} has 0 triangles; a Builder needs at least 1."), FText::AsNumber(InputIndex)), InContext);
 		return nullptr;
 	}
 
@@ -130,7 +130,7 @@ UPCGCreatePrimitiveSettingsBase* UPCGDynMeshBuilderFromDynMeshSettings::MakePrim
 		if (Open > 0)
 		{
 			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("NotClosed",
-				"Builder | From DynMesh: DynMesh input {0} is not closed: {1} boundary edges. A union or other boolean with it may give poor results; it is used as it is."),
+				"DynMesh | To Builder: DynMesh input {0} is not closed: {1} boundary edges. A union or other boolean with it may give poor results; it is used as it is."),
 				FText::AsNumber(InputIndex), FText::AsNumber(Open)), InContext);
 		}
 	}
@@ -156,7 +156,7 @@ void UPCGDynMeshBuilderFromDynMeshSettings::CreateFactoriesBase(FPCGContext* InC
 		if (!Data)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("NotDynMesh",
-				"Builder | From DynMesh: DynMesh input {0} is {1}; the DynMesh pin takes DynMesh data only."), FText::AsNumber(Index),
+				"DynMesh | To Builder: DynMesh input {0} is {1}; the DynMesh pin takes DynMesh data only."), FText::AsNumber(Index),
 				FText::FromString(Inputs[Index].Data ? Inputs[Index].Data->GetClass()->GetName() : FString(TEXT("empty")))), InContext);
 			return;
 		}

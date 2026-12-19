@@ -16,7 +16,7 @@
  * in the Triangle (face) selection domain, declared through `GetRequiredSelectionDomain()`.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh selection selector polygroup poly group set assign id"))
+	meta=(Keywords="DynMesh mesh selection selector polygroup poly group set assign id extended layers named enable polygroups num add find by for"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSetPolygroupSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

@@ -128,18 +128,34 @@ namespace PCGDynMeshPaintVertexColorPrivate
 		return Selection ? Selection->GetSourceMeshData() : Cast<const UPCGDynamicMeshData>(Data);
 	}
 
-	TSet<int32> GetSelectedVertices(const UPCGDynamicMeshSelectionData* SelectionData)
+	/** The resolved selection as what is written: its vertices, and its triangles when the border is hard. */
+	struct FPaintScope
 	{
 		TSet<int32> Vertices;
-		if (SelectionData)
+		TSet<int32> Triangles;
+		bool bHasSelection = false;
+		bool bHardBorder = false;
+
+		/** SelectionData holds triangles or vertices (UsesSelectionOwnDomain). */
+		FPaintScope(const UPCGDynamicMeshSelectionData* SelectionData, const UE::Geometry::FDynamicMesh3& Mesh,
+			EPCGUtilsPainterSelectionElement PaintPer)
 		{
+			using namespace UE::Geometry;
+			if (!SelectionData) { return; }
+			bHasSelection = true;
+			const bool bTriangles = SelectionData->GetSelection().ElementType == EGeometryElementType::Face;
+			bHardBorder = bTriangles && PaintPer != EPCGUtilsPainterSelectionElement::Vertices;
 			for (const uint64 EncodedID : SelectionData->GetSelection().Selection)
 			{
-				Vertices.Add(static_cast<int32>(UE::Geometry::FGeoSelectionID(EncodedID).GeometryID));
+				const int32 ID = static_cast<int32>(FGeoSelectionID(EncodedID).GeometryID);
+				if (!bTriangles) { Vertices.Add(ID); continue; }
+				if (!Mesh.IsTriangle(ID)) { continue; }
+				if (bHardBorder) { Triangles.Add(ID); }
+				const FIndex3i Corners = Mesh.GetTriangle(ID);
+				for (int32 Corner = 0; Corner < 3; ++Corner) { Vertices.Add(Corners[Corner]); }
 			}
 		}
-		return Vertices;
-	}
+	};
 }
 
 using namespace PCGDynMeshPaintVertexColorPrivate;
@@ -153,6 +169,7 @@ FText UPCGDynMeshPaintVertexColorSettings::GetDefaultNodeTitle() const
 FText UPCGDynMeshPaintVertexColorSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip", "Evaluates one Painter while traversing the DynMesh once. Scalar values broadcast to every enabled write channel; color values contribute their matching enabled channels. "
+		"With a Selector or a Selection only what it selects is painted, with a hard border (Paint Per). "
 		"With Paint LODs From Highest Detail, LODs of one mesh are painted once, on the most detailed, and the rest receive a copy.");
 }
 #endif
@@ -160,7 +177,9 @@ FText UPCGDynMeshPaintVertexColorSettings::GetNodeTooltipText() const
 bool UPCGDynMeshPaintVertexColorSettings::GetRequiredSelectionDomain(
 	UE::Geometry::EGeometryElementType& OutElementType) const
 {
-	OutElementType = UE::Geometry::EGeometryElementType::Vertex;
+	// With UsesSelectionOwnDomain this is only for a Selector that does not say what it is about.
+	OutElementType = PaintPer == EPCGUtilsPainterSelectionElement::Vertices
+		? UE::Geometry::EGeometryElementType::Vertex : UE::Geometry::EGeometryElementType::Face;
 	return true;
 }
 
@@ -178,15 +197,6 @@ FPCGDataTypeIdentifier UPCGDynMeshPaintVertexColorSettings::GetCurrentPinTypesID
 	return Super::GetCurrentPinTypesID(InPin);
 }
 
-FText UPCGDynMeshPaintVertexColorSettings::GetBuilderInputRejectionReason() const
-{
-	return bPaintLODsFromHighest
-		? LOCTEXT("LODBuilders", "Paint Vertex Color: Paint LODs From Highest Detail is on, and it groups this node's inputs by their @Data "
-			"before painting, which a Builder does not have until it is realised. Realise the Builders "
-			"first (DynMesh | From Builder), or turn Paint LODs From Highest Detail off.")
-		: FText::GetEmpty();
-}
-
 bool UPCGDynMeshPaintVertexColorSettings::GatherDeferredBuilderDependencies(
 	FPCGContext* InContext, TArray<const UPCGData*>& OutDependencies) const
 {
@@ -199,7 +209,7 @@ bool UPCGDynMeshPaintVertexColorSettings::GatherDeferredBuilderDependencies(
 	if (!Painter->CanEvaluateDeferred(Reason))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("PainterNotDeferred",
-			"Paint Vertex Color: the Builder input was skipped. {0} Realise the Builders first (DynMesh | From Builder), then paint."),
+			"Paint Vertex Color: the Builder input was skipped. {0} Realise the Builders first (Builder | To DynMesh), then paint."),
 			Reason), InContext);
 		return false;
 	}
@@ -239,6 +249,7 @@ UPCGDynMeshPaintVertexColorSettings::CreateProcessOperation(FPCGContext* InConte
 	Operation->BaseColorMode = BaseColorMode;
 	Operation->ConstantBaseColor = ConstantBaseColor;
 	Operation->WriteChannels = WriteChannels;
+	Operation->PaintPer = PaintPer;
 	Operation->bMeshIsActorLocal = bMeshIsActorLocal;
 	Operation->bKeepIslandsTogether = bKeepIslandsTogether;
 
@@ -338,7 +349,7 @@ bool FPCGUtilsDynMeshPaintVertexColorOperation::PaintInPlace(
 	// every other Painter consumer.
 	FPCGUtilsPainterDynMeshTarget Target(MeshData, LocalToWorld, InputIndex, InputCount);
 
-	const TSet<int32> SelectedVertices = GetSelectedVertices(SelectionData);
+	const FPaintScope Scope(SelectionData, *Target.GetCanonicalMesh(), PaintPer);
 
 	FPCGUtilsPainterGraphEvaluation Evaluation;
 	Evaluation.Painter = Painter;
@@ -346,7 +357,8 @@ bool FPCGUtilsDynMeshPaintVertexColorOperation::PaintInPlace(
 	Evaluation.BaseColorSource = GetBaseColorSource(BaseColorMode);
 	Evaluation.ConstantBaseColor =
 		FVector4f(ConstantBaseColor.R, ConstantBaseColor.G, ConstantBaseColor.B, ConstantBaseColor.A);
-	Evaluation.SelectedVertexIDs = SelectionData ? &SelectedVertices : nullptr;
+	Evaluation.SelectedVertexIDs = Scope.bHasSelection ? &Scope.Vertices : nullptr;
+	Evaluation.SelectedTriangleIDs = Scope.bHardBorder ? &Scope.Triangles : nullptr;
 
 	if (!PCGUtilsPainter::EvaluatePainterGraphOntoTarget(Target, Evaluation, Context))
 	{
@@ -474,13 +486,14 @@ bool FPCGUtilsDynMeshPaintVertexColorOperation::Execute(
 		return false;
 	}
 
-	const TSet<int32> SelectedVertices = GetSelectedVertices(Invocation.SelectionData);
+	// Copied per vertex, as every lower LOD is: no hard border here.
+	const FPaintScope Scope(Invocation.SelectionData, *Mesh, PaintPer);
 	PCGUtilsPainterLODTransfer::FTransferOptions Options;
 	Options.Channels = GetWriteChannels(WriteChannels);
 	Options.BaseColorSource = GetBaseColorSource(BaseColorMode);
 	Options.ConstantBaseColor = FVector4f(ConstantBaseColor.R, ConstantBaseColor.G, ConstantBaseColor.B, ConstantBaseColor.A);
 	Options.bKeepIslandsTogether = bKeepIslandsTogether;
-	Options.SelectedVertexIDs = Invocation.SelectionData ? &SelectedVertices : nullptr;
+	Options.SelectedVertexIDs = Scope.bHasSelection ? &Scope.Vertices : nullptr;
 
 	PCGUtilsPainterLODTransfer::FTransferResult Result;
 	if (!PCGUtilsPainterLODTransfer::TransferPaint(*Painted, *Mesh, Options, Result))

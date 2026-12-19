@@ -52,7 +52,7 @@ protected:
  * boundary edges by default. Edge native; vertex and face consumers get the converted result.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="DynMesh PolyGroup Polygroup Edges Quad Quads Border Borders Diagonal Modeling Outline Region Boundary"))
+	meta=(Keywords="DynMesh PolyGroup Polygroup Edges Quad Quads Border Borders Diagonal Modeling Outline Region Boundary select"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPolyGroupEdgesSelectionSettings : public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {
 	GENERATED_BODY()

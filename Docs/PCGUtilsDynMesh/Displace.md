@@ -43,7 +43,7 @@ Ordered by role: mutated data, required dependency, optional.
 
 | Pin | Type | Notes |
 |---|---|---|
-| `In` | DynMesh, DynMesh Selection | The meshes to move. With a selection only selected vertices move. Builders are refused (see Limits). |
+| `In` | DynMesh, DynMesh Selection | The meshes to move. With a selection only selected vertices move. A Builder is read as its mesh in Texture and Painter mode (see Limits). |
 | `Painter` (Source Painter) | Painter | Required, and only while Source is Painter, in this place (no Texture pin then). One Painter giving each moved vertex its displacement value, in place of the texture sample. See [Source Painter](#source-painter). |
 | `Texture` | Texture 2D / render target data | Only when Source is Texture and Texture Source is Texture Pin. One texture for every mesh, or exactly one per mesh paired by index. Any other count is an error giving both counts. |
 | `Selector` | Selector | Optional, from the process base. Evaluated in the vertex domain. |
@@ -135,8 +135,8 @@ this node does not (UV 0..1 covers the image on both axes).
 
 **Other limits.**
 
-- Builders are refused in Texture mode (the base logs that they must be realized first): the Texture pin pairs
-  textures with realized inputs by index, which a Builder chain has no notion of. Randomize accepts them.
+- In Texture mode a Builder is read as its mesh at its own size and comes out as a DynMesh: the Texture pin pairs
+  textures with meshes by index, which a Builder chain has no notion of. Randomize gives a Builder back.
 - No adaptive tessellation (Geometry Script's `TessellationOptions`): displacement only moves existing vertices,
   so detail is limited by the mesh's resolution. Subdivide or remesh first.
 - One CPU copy of each texture per execution; a 4K RGBA texture is 256 MB as `FLinearColor`. Prefer modest heightmaps.
@@ -210,7 +210,7 @@ offset = direction x amount x AxisScale
 - Vertex Scale may use Vertex Color. An enabled Vertex Scale with Source Painter is an error naming the clash (one
   Painter pin carries the displacement value).
 - Errors, one each: no Painter connected; more than one input on the pin; the data is not a Painter; Direction Mode
-  Per Axis. Builders are refused with their own reason.
+  Per Axis. A Builder is read as its mesh and comes out as a DynMesh.
 - The title stays DynMesh | Displace, with the subtitle `Painter`. No palette entry of its own: switch Source on a
   Displace node.
 

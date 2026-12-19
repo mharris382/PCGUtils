@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Metadata/PCGMetadataStepOpElement.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "PCGPin.h"
 #include "Elements/Metadata/PCGMetadataElementCommon.h"
@@ -251,7 +252,7 @@ FText UPCGMetadataStepOpSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGMetadataStepOpSettings::GetPreconfiguredInfo() const
 {
-	return FPCGPreConfiguredSettingsInfo::PopulateFromEnum<EPCGMetadataStepOperation>();
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, FPCGPreConfiguredSettingsInfo::PopulateFromEnum<EPCGMetadataStepOperation>());
 }
 #endif // WITH_EDITOR
 

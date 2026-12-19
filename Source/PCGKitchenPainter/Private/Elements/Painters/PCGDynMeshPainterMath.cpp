@@ -63,6 +63,11 @@ namespace
 				? EPCGUtilsDynMeshPainterValueType::Color : EPCGUtilsDynMeshPainterValueType::Scalar;
 		}
 
+		virtual bool UsesTriangles() const override
+		{
+			return A->UsesTriangles() || B->UsesTriangles() || (Mask && Mask->UsesTriangles());
+		}
+
 		virtual FPCGUtilsDynMeshPainterValue Evaluate(
 			const FPCGUtilsDynMeshPainterSample& Sample) const override
 		{

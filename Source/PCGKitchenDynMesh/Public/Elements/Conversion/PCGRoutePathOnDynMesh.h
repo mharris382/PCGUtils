@@ -47,7 +47,7 @@ enum class EPCGUtilsDynMeshRouteMode : uint8
  * routed across it.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="geodesic path route surface vine cable crack shortest DynMesh mesh"))
+	meta=(Keywords="geodesic path route surface vine cable crack shortest DynMesh mesh vertex point inside get is"))
 class PCGKITCHENDYNMESH_API UPCGRoutePathOnDynMeshSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

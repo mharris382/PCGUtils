@@ -31,7 +31,7 @@ class UMaterialInterface;
  * point data's into one DynMesh.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
-	meta = (Keywords = "DynMesh mesh static skeletal asset to from convert load list batch multiple"))
+	meta = (Keywords = "DynMesh mesh static skeletal asset to from convert load list batch multiple copy section materials available lods type check has get num of with"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshFromStaticMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()

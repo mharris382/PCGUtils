@@ -50,6 +50,13 @@ struct PCGKITCHENPAINTER_API FPCGUtilsPainterTarget
 	 */
 	virtual bool IsNativeDynMeshTarget() const { return false; }
 
+	/**
+	 * Whether a colour element may be split into several, so one vertex can hold different colours in different triangles.
+	 * False for a target whose elements stand for something fixed (a Static Mesh's render vertices): there a hard border
+	 * shows only where the target already has a seam.
+	 */
+	virtual bool CanSplitColorElements() const { return true; }
+
 	/** Canonical-mesh-local -> world. Identity when the caller wants purely local evaluation. */
 	virtual FTransform GetLocalToWorld() const { return FTransform::Identity; }
 
@@ -94,6 +101,13 @@ struct PCGKITCHENPAINTER_API FPCGUtilsPainterGraphEvaluation
 
 	/** When non-null, only these canonical vertex IDs are evaluated and written (selection-scoped). */
 	const TSet<int32>* SelectedVertexIDs = nullptr;
+
+	/**
+	 * When non-null, only the corners of these canonical triangles are written. The other triangles keep their own colors,
+	 * colour elements are split along the border, and nothing fades across it. Where the target cannot split an element
+	 * both sides share, that element is written. Combines with SelectedVertexIDs.
+	 */
+	const TSet<int32>* SelectedTriangleIDs = nullptr;
 };
 
 namespace PCGUtilsPainter
@@ -118,8 +132,11 @@ namespace PCGUtilsPainter
 
 	/**
 	 * Evaluates a complete Painter graph once over the canonical mesh of `Target` and writes the resolved
-	 * colors into its primary color overlay, seam-consistently (every color element attached to a geometric
-	 * vertex receives that vertex's result). Does not Commit — the caller decides when to write back.
+	 * colors into its primary color overlay. Every color element attached to a geometric vertex receives that
+	 * vertex's result in the written channels; with an existing base, each element keeps its own value in the other
+	 * channels, so their seams survive. A Painter that UsesTriangles (From Selection with a face region) is evaluated per
+	 * triangle corner, and colour elements are split where the corners differ, so its border is hard. `SelectedTriangleIDs`
+	 * does the same for the border of what is written. Does not Commit — the caller decides when to write back.
 	 *
 	 * @return false (already logged) when the Painter could not initialize against this target, e.g. a
 	 *         Dynamic Mesh-only Painter targeting a non-DynMesh canonical representation.

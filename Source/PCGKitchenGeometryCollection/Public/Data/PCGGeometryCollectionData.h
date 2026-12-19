@@ -22,7 +22,7 @@ struct FPCGGeometryCollectionDataTypeInfo : public FPCGDataTypeInfo
 
 	PCG_DECLARE_TYPE_INFO(PCGKITCHENGEOMETRYCOLLECTION_API);
 
-	/** DynMesh (and, through Copy Builders, a Builder) dropped on a GC pin gets GC | From DynMesh inserted (2026-12-10). */
+	/** DynMesh (and, through Copy Builders, a Builder) dropped on a GC pin gets DynMesh | To GC inserted (2026-12-10). */
 	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGKITCHENGEOMETRYCOLLECTION_API);
 
 	/**

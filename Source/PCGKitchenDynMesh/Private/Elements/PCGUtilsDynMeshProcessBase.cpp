@@ -1,5 +1,7 @@
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 
+#include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
+
 #include "Data/PCGUtilsDynMeshData.h"
 
 #include "Geometry/PCGUtilsDynMeshContentHash.h"
@@ -226,6 +228,7 @@ FPCGUtilsDynMeshProcessSelectionPolicy UPCGUtilsDynMeshProcessBaseSettings::Capt
 	FPCGUtilsDynMeshProcessSelectionPolicy Policy;
 	Policy.bRequiresSelection = RequiresSelection();
 	Policy.bRequiresSpecificDomain = GetRequiredSelectionDomain(Policy.RequiredDomain);
+	Policy.bUseSelectionOwnDomain = Policy.bRequiresSpecificDomain && UsesSelectionOwnDomain();
 	Policy.bAllowPartialDomainInclusion = AllowPartialSelectionDomainInclusion();
 	Policy.SelectorEvaluationDomain = SelectionFactoryEvaluationDomain;
 	return Policy;
@@ -364,7 +367,9 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetProcessDataTypes(
 
 TArray<FPCGPinProperties> UPCGUtilsDynMeshProcessBaseSettings::InputPinProperties() const
 {
+	// Every node takes Builders: one that cannot pass a Builder on reads its mesh (PrepareDataInternal).
 	FPCGDataTypeIdentifier InputTypes = GetProcessDataTypes();
+	InputTypes |= FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId());
 
 	TArray<FPCGPinProperties> Pins;
 	Pins.Emplace_GetRef(GetMainInputPinLabel(), MoveTemp(InputTypes), true, true).SetRequiredPin();
@@ -411,11 +416,6 @@ bool UPCGUtilsDynMeshProcessBaseSettings::UsesVertexScalePainter() const
 {
 	const FPCGUtilsDynMeshVertexScaleModifier* VertexScaleModifier = GetVertexScaleModifier();
 	return VertexScaleModifier && PCGUtilsDynMeshVertexScale::UsesPainter(*VertexScaleModifier);
-}
-
-FText UPCGUtilsDynMeshProcessBaseSettings::GetBuilderInputRejectionReason() const
-{
-	return UsesVertexScalePainter() ? PCGUtilsDynMeshVertexScale::GetBuilderRejectionReason() : FText::GetEmpty();
 }
 
 TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGUtilsDynMeshProcessBaseSettings::CreateResolvedProcessOperation(FPCGContext* InContext) const
@@ -547,6 +547,15 @@ FPCGDataTypeIdentifier UPCGUtilsDynMeshProcessBaseSettings::GetCurrentPinTypesID
 	// the type the immediate executor emits.
 	if (!InPin || !InPin->IsOutputPin() || (!AcceptsBuilderInputs() && !bShowConcrete))
 	{
+		if (InPin && InPin->IsOutputPin())
+		{
+			// A Builder on a node that reads its mesh does not come out as a Builder.
+			const FPCGDataTypeIdentifier Connected = GetTypeUnionIDOfIncidentEdges(GetMainInputPinLabel());
+			if (Connected.IsValid() && Connected.Intersects(FPCGDataTypeIdentifier(FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId())))
+			{
+				return InPin->Properties.AllowedTypes;
+			}
+		}
 		return Super::GetCurrentPinTypesID(InPin);
 	}
 	if (InPin->Properties.Label != GetMainOutputPinLabel())
@@ -698,9 +707,22 @@ FPCGUtilsDynMeshResolvedInput FPCGUtilsDynMeshProcessFunctions::ResolveInput(
 		return Result;
 	}
 
+	UE::Geometry::EGeometryElementType RequiredElementType = Policy.RequiredDomain;
+	if (Policy.bUseSelectionOwnDomain)
+	{
+		TOptional<UE::Geometry::EGeometryElementType> OwnType;
+		if (Selector) { OwnType = PCGUtilsDynMeshBoundSelectors::GetOwnElementType(Selector); }
+		else if (InputSelection) { OwnType = InputSelection->GetSelection().ElementType; }
+		if (OwnType)
+		{
+			RequiredElementType = *OwnType == UE::Geometry::EGeometryElementType::Face
+				? UE::Geometry::EGeometryElementType::Face : UE::Geometry::EGeometryElementType::Vertex;
+		}
+	}
+
 	// Inline Selectors use the pin Selector's domain, also when they are the only selection.
 	const UE::Geometry::EGeometryElementType EffectiveElementType = Policy.bRequiresSpecificDomain
-		? Policy.RequiredDomain
+		? RequiredElementType
 		: ((Selector || !InputSelection)
 			? PCGUtilsDynMeshProcess::ToGeometryElementType(Policy.SelectorEvaluationDomain)
 			: InputSelection->GetSelection().ElementType);
@@ -868,7 +890,7 @@ TArray<FPCGUtilsDynMeshReadInput> FPCGUtilsDynMeshProcessFunctions::GatherReadIn
 			{
 				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BoundInputIsBuilder",
 					"{0}: Selector {1} on pin 'Bound Selector' is bound to {2}, which has no mesh until it is built. Build it with "
-					"DynMesh | From Builder and bind the Selector to the result."),
+					"Builder | To DynMesh and bind the Selector to the result."),
 					NodeTitle, FText::AsNumber(SelectorIndex), FText::FromString(PCGUtilsDynMeshBoundSelectors::DescribeTarget(Target))), Context);
 				continue;
 			}
@@ -964,6 +986,12 @@ UPCGUtilsDynMeshProcessBuilderFactoryData* FPCGUtilsDynMeshProcessBaseElement::C
 	Decorator->ReferenceBuilder = ReferenceBuilder;
 	Decorator->Selector = Selector;
 	Decorator->Operation = Operation;
+	TArray<const UObject*> OperationObjects;
+	Operation->GatherReferencedObjects(OperationObjects);
+	for (const UObject* Object : OperationObjects)
+	{
+		if (Object) { Decorator->OperationObjects.Add(Object); }
+	}
 	Decorator->Policy = Settings->CaptureSelectionPolicy();
 	// The next node of the chain gets what it would get from this node on a realised mesh (see the enum).
 	Decorator->SelectionHandoff = Settings->bLegacyBuilderSelectionHandoff ? EPCGUtilsDynMeshBuilderSelectionHandoff::Legacy
@@ -1218,6 +1246,38 @@ namespace PCGUtilsDynMeshProcessResultCache
 	}
 }
 
+bool FPCGUtilsDynMeshProcessBaseElement::PrepareDataInternal(FPCGContext* Context) const
+{
+	check(Context);
+	const UPCGUtilsDynMeshProcessBaseSettings* Settings = Context->GetInputSettings<UPCGUtilsDynMeshProcessBaseSettings>();
+	if (Settings && !Settings->AcceptsBuilderInputs())
+	{
+		const FName MainPin = Settings->GetMainInputPinLabel();
+		for (int32 Index = Context->InputData.TaggedData.Num() - 1; Index >= 0; --Index)
+		{
+			FPCGTaggedData& Input = Context->InputData.TaggedData[Index];
+			const UPCGUtilsDynMeshBuilderFactoryData* Builder =
+				Input.Pin == MainPin ? Cast<UPCGUtilsDynMeshBuilderFactoryData>(Input.Data) : nullptr;
+			if (!Builder)
+			{
+				continue;
+			}
+			FPCGUtilsDynMeshBuildResult Result;
+			if (PCGUtilsDynMeshBuilderRealization::BuildAuthored(
+				Context, *Builder, EPCGUtilsDynMeshBuilderSpace::ActorLocal, FText::FromName(Settings->GetClass()->GetFName()), Result))
+			{
+				Input.Data = Result.GetProcessInputData();
+			}
+			else
+			{
+				// The Builder logged why; it contributes nothing.
+				Context->InputData.TaggedData.RemoveAt(Index);
+			}
+		}
+	}
+	return IPCGDynamicMeshBaseElement::PrepareDataInternal(Context);
+}
+
 bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) const
 {
 	check(Context);
@@ -1351,13 +1411,6 @@ bool FPCGUtilsDynMeshProcessBaseElement::ExecuteInternal(FPCGContext* Context) c
 	{
 		if (Input.Data && Input.Data->IsA<UPCGUtilsDynMeshBuilderFactoryData>())
 		{
-			if (!Settings->AcceptsBuilderInputs())
-			{
-				const FText Reason = Settings->GetBuilderInputRejectionReason();
-				PCGLog::LogErrorOnGraph(Reason.IsEmpty()
-					? LOCTEXT("BuilderRejected", "A Builder input was skipped: this node does not accept Builders in its current configuration. Realize the Builder first.")
-					: FText::Format(LOCTEXT("BuilderRejectedReason", "A Builder input was skipped: {0}"), Reason), Context);
-			}
 			continue;
 		}
 		const int32 InvocationInputIndex = ConcreteInputIndex++;

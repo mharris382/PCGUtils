@@ -7,6 +7,28 @@
 
 #include "PCGUtilsSettingsBase.generated.h"
 
+#if WITH_EDITOR
+/**
+ * Palette search for preset entries (2026-12-18).
+ *
+ * The PCG editor gives a settings class's own palette entry the class Keywords metadata, but an entry made from
+ * GetPreconfiguredInfo gets only that preset's SearchHints. A class that exposes only presets would otherwise have
+ * Keywords nobody can search by. Every GetPreconfiguredInfo override in the plugin returns its presets through
+ * WithClassKeywords, so the Keywords string is written once, on the UCLASS, and reaches every entry.
+ */
+namespace PCGUtilsPaletteSearch
+{
+	/** The Keywords metadata of the class itself, as the PCG editor reads it for the class entry. Empty when there is none. */
+	PCGKITCHENCORE_API FString GetClassKeywords(const UClass* SettingsClass);
+
+	/**
+	 * Returns Presets with the Keywords of Settings' class put in front of each preset's own SearchHints.
+	 * A preset's own hints are kept. Pass `this` from GetPreconfiguredInfo.
+	 */
+	PCGKITCHENCORE_API TArray<FPCGPreConfiguredSettingsInfo> WithClassKeywords(const UPCGSettings* Settings, TArray<FPCGPreConfiguredSettingsInfo> Presets);
+}
+#endif
+
 /**
  * Common parent of PCGUtils node settings, whatever data the node works on.
  *

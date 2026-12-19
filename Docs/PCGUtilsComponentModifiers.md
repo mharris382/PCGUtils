@@ -57,15 +57,32 @@ axes (for a Builder input, realised for the same seed; for other inputs, as auth
 - *Array.* Transform and Circle apply the copy matrices as they are. Line turns and scales each copy about its
   own bounds centre, and Relative Offset follows the copies' size: with a Scale Step, each copy's corner lands
   Relative Offset x the previous copy's size from the previous copy's corner, so (0, 0, 1) with Scale Step 0.8
-  keeps the copies end to end. Merge welds open edges of neighbouring copies within Merge Distance. The copy
-  index attribute is not written on a mesh.
+  keeps the copies end to end. Merge welds open edges of neighbouring copies within Merge Distance. Write Copy
+  Index writes the copy number to a PolyGroup layer named by the copy index attribute name (2026-12-18; when a
+  Selection or Selector narrows the node to a region, the mesh must already have a layer of that name). Normals
+  are carried through each copy's matrix.
 - *Mirror.* Mirrors across each enabled plane in turn. Clip cuts the mesh at the plane first and keeps the side
-  its bounds centre is on. Merge welds the halves along the plane. Fuse, Union Tolerance and the mirror side
-  attribute are for paths and markers and are not used on a mesh.
+  Clip Side names (Auto, the default: the side its bounds centre is on). Merge welds the halves along the plane.
+  Fuse, Union Tolerance and the mirror side attribute are for paths and markers and are not used on a mesh.
 
-**Not in the Modifier nodes yet.** DynMesh | Array's Points, Spline and Fit Bounds modes, and DynMesh | Mirror's
-Bounds Relative plane placement, have no counterpart on the modifiers. Until they do, those two nodes stay in the
-palette beside the Modifier nodes.
+**One implementation with the DynMesh nodes (2026-12-18).** The modifiers hold no mesh code of their own.
+`UPCGUtilsArrayModifier::ModifyMesh` works out its copy matrices and calls `PCGUtilsDynMeshArrayOp::AppendCopies`;
+`UPCGUtilsMirrorModifier::ModifyMesh` works out its planes and calls `PCGUtilsDynMeshMirrorOp::Apply`. Both live
+in `PCGKitchenDynMeshCore` and are what DynMesh | Array and DynMesh | Mirror call. The point and path code of the
+modifiers takes its copy matrices, Fit Length count and plane reflection from the same two files. The Mirror
+Object pin is declared, checked and read by `FPCGUtilsDynMeshMirrorObject` for both Mirror nodes.
+
+The two pairs are the same operation in two forms. DynMesh | Array and DynMesh | Mirror are for meshes in a graph:
+every setting has an override pin, and they take point, spline and bounds inputs. The modifiers are the stackable
+form, for a component's stack and the Modifier nodes, and also work on points and splines. What only one side has:
+
+| | DynMesh node only | Modifier only |
+| --- | --- | --- |
+| Array | Points, Spline and Fit Bounds modes (they need a pin), Keep Original, Copy Transform's pivot and orientation, override pins | Transform mode (a repeated step about the origin), Rotation Step and Scale Step in Line mode, points and paths |
+| Mirror | Bounds Relative placement, Mirror Object bounds, Whole Mesh bounds source, override pins | Mirror Space (component frames), Fuse and Union for paths, markers, the mirror side attribute |
+
+Both Arrays have Count, Fit Length, Circle, Relative Offset, Merge, the copy index and a Max Copies limit. Both
+Mirrors have up to three planes, the plane cut with a chosen or automatic side, the seam weld and a Mirror Object.
 
 ## Where things live
 
@@ -103,8 +120,9 @@ virtual void ModifyMesh   (const FPCGUtilsModifierContext&, UE::Geometry::FDynam
 ```
 
 `ModifyMesh` changes a mesh in place (the DynMesh, or the selected region of it) and may run on a worker thread
-for several meshes at once, so it must only read the modifier. `FPCGUtilsModifierStack::ApplyToMesh` runs a stack
-on a mesh. No component feeds a mesh through its stack yet; the Modifier nodes are the mesh entry point.
+for several meshes at once, so it must only read the modifier. No component feeds a mesh through its stack; the
+Modifier nodes are the mesh entry point, and they run each modifier's `ModifyMesh` in turn
+(`FPCGUtilsModifierStack::ApplyToMesh`, which nothing called, was removed 2026-12-18).
 
 Each virtual takes one dataset in and gives a list out, because Array and unfused Mirror turn one path into
 several. The stack feeds every output of one modifier into the next. The context carries the component, its
@@ -163,7 +181,11 @@ A zero step leaves one copy, with a warning.
 | **Circle** | Convenience form of Transform. Copies are rotated about Center around Axis by `Total Angle / Count` per copy. At 360 the copies divide the ring evenly, with no duplicate at the seam. | Move: the center. |
 | **Curve** | Count comes from Fit Curve. Copies are spaced `|D|` apart along the referenced curve and aligned to its tangent. This is what Blender gets by stacking Array (Fit Curve) with a Curve modifier. | None. The curve's own spline editor is the handle. |
 
-Optional per-copy attribute: `ArrayIndex` (int32, the copy number *c*, original = 0). Its name is exposed.
+Optional per-copy attribute: `ArrayIndex` (int32, the copy number *c*, original = 0). Its name is exposed. On a
+mesh it is a PolyGroup layer of that name.
+
+**Max Copies** (2026-12-18, advanced, default 4096, the limit that used to be fixed in code): a Count or a fitted
+Length that asks for more is cut to this many, with a warning.
 
 Blender's other options:
 - **Merge** (Distance, First and Last Copies): for markers, points within Distance of a point from the previous
@@ -185,7 +207,9 @@ Blender's other options:
   usually sits at its component's origin, so in Component space it mirrors onto itself. Actor space mirrors it
   across the actor's planes instead. If the frame is missing, the modifier warns and uses the component. The plane
   is resolved into component space before any mirror math runs, and the frame's scale is ignored.
-- **Clip** (paths only, off by default, added 2026-11-30) is Blender's Clip. Path points past a plane are moved onto
+- **Clip Side** (2026-12-18, shown while Clip is on): **Auto** (the default, the behaviour before) keeps the side the
+  input mostly is on; **Positive** and **Negative** name the side by the plane's axis. It applies to paths and meshes.
+- **Clip** (paths and meshes, off by default, added 2026-11-30) is Blender's Clip. A mesh is cut at the plane. Path points past a plane are moved onto
   it, so a half shape doesn't have to be drawn exactly on the plane. The side kept is the side most of the path is
   on (the mean signed distance of its points). Clip runs before Fuse on each plane, so clipped ends always join.
   This is snapping the designer turns on, so it gives no warning.

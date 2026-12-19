@@ -21,7 +21,7 @@ enum class EPCGUtilsDynMeshUVChannelOperation : uint8
  * how many the mesh has. UV Layer is the layer written.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV channel layer set copy clear count lightmap selection selector"))
+	meta=(Keywords="DynMesh mesh UV channel layer set copy clear count lightmap selection selector num sets"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshUVChannelsSettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()

@@ -12,7 +12,7 @@
 
 /** Removes one side of a DynMesh or selected region with an infinite plane. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh Planar Plane Cut Trim Slice Bounds Alignment Padding"))
+	meta=(Keywords="DynMesh Planar Plane Cut Trim Slice Bounds Alignment Padding apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPlanarCutSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

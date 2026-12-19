@@ -65,6 +65,8 @@ struct PCGKITCHENPAINTER_API FPCGUtilsPainterStaticMeshTarget final : public FPC
 	virtual const UPCGDynamicMeshData* GetCanonicalMeshData() const override { return CanonicalProxyData; }
 	virtual bool IsNativeDynMeshTarget() const override { return false; }
 	virtual FTransform GetLocalToWorld() const override { return ComponentToWorld; }
+	/** One colour element per render vertex: that correspondence is what Commit writes back through. */
+	virtual bool CanSplitColorElements() const override { return false; }
 	virtual bool Commit(FPCGContext* Context) override;
 
 	/** Number of LODs whose override colors Commit() actually wrote. */

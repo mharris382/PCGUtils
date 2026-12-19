@@ -43,6 +43,12 @@ public:
 	/** The raw Painter result at VertexID. Only valid after Prepare returned true. */
 	FPCGUtilsDynMeshPainterValue Evaluate(int32 VertexID) const;
 
+	/** The raw Painter result at VertexID's corner of TriangleID. Differs from Evaluate(VertexID) only when UsesTriangles(). */
+	FPCGUtilsDynMeshPainterValue Evaluate(int32 VertexID, int32 TriangleID) const;
+
+	/** Whether the Painter can give one vertex different values in different triangles. Only valid after Prepare. */
+	bool UsesTriangles() const;
+
 	EPCGUtilsDynMeshPainterValueType GetOutputType() const;
 
 private:

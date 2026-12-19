@@ -38,7 +38,7 @@ enum class EPCGDynMeshMergeMode : uint8
  * Out: In, mutated. A DynMesh Selection or Selector limits which vertices may be welded.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh weld remove doubles merge vertices distance first last center collapse group selection selector"))
+	meta=(Keywords="DynMesh mesh weld remove doubles merge vertices distance first last center collapse group selection selector vertex pair edges in selections"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshMergeByDistanceSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -107,7 +107,6 @@ public:
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(FPCGContext*) const override;
 	/** Groups are matched to meshes by their @Data identity, which a Builder does not have until it is realized. */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return Mode == EPCGDynMeshMergeMode::ByDistance; }
-	virtual FText GetBuilderInputRejectionReason() const override;
 	virtual bool HasDynamicPins() const override { return true; }
 
 protected:

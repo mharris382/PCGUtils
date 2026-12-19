@@ -355,16 +355,6 @@ EPCGChangeType UPCGDynMeshInsetSettings::GetChangeTypeForProperty(FPropertyChang
 }
 #endif
 
-FText UPCGDynMeshInsetSettings::GetBuilderInputRejectionReason() const
-{
-	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
-	if (!VertexScaleReason.IsEmpty())
-	{
-		return VertexScaleReason;
-	}
-	return LOCTEXT("BuilderRejected", "Inset Faces reads Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Distance to Constant.");
-}
-
 void UPCGDynMeshInsetSettings::PostLoad()
 {
 	Super::PostLoad();

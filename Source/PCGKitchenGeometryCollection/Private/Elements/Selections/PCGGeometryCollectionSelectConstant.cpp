@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectConstant.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "GeometryCollection/GeometryCollection.h"
 #include "PCGContext.h"
@@ -80,12 +81,12 @@ FText UPCGGeometryCollectionSelectConstantSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectConstantSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAlwaysPass,
 			LOCTEXT("AlwaysPassTitle", "GC | Selection | Constants | Always Pass")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAlwaysFail,
 			LOCTEXT("AlwaysFailTitle", "GC | Selection | Constants | Always Fail")),
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectConstantSettings::ApplyPreconfiguredSettings(

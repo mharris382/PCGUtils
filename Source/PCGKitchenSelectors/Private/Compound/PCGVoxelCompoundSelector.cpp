@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Compound/PCGVoxelCompoundSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -121,7 +122,7 @@ FText UPCGVoxelCompoundSelectorSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelCompoundSelectorSettings::GetPreconfiguredInfo() const
 {
-	return PCGUtilsCompoundSelectors::MakeModePresets(PCGVoxelCompoundSelectorPrivate::PalettePrefix());
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, PCGUtilsCompoundSelectors::MakeModePresets(PCGVoxelCompoundSelectorPrivate::PalettePrefix()));
 }
 
 void UPCGVoxelCompoundSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

@@ -20,6 +20,9 @@ enum class EPCGUtilsDynMeshDecimateMode : uint8
 };
 
 /**
+ * Hidden from the palette since 2026-12-18: DynMesh | Simplify has these modes and runs them through the operation below.
+ * Saved nodes still load and run.
+ *
  * Blender's Decimate modifier for DynMesh: Collapse, Un-Subdivide and Planar. Written from Blender's documented
  * behaviour, not its source. A DynMesh Selection or Selector limits which triangles change.
  *
@@ -28,7 +31,8 @@ enum class EPCGUtilsDynMeshDecimateMode : uint8
  * load their old plain values into the Constant.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh decimate collapse unsubdivide un-subdivide planar dissolve limited reduce triangles blender selection selector"))
+	meta=(Keywords="DynMesh mesh decimate collapse unsubdivide un-subdivide planar dissolve limited reduce triangles blender selection selector",
+		DeprecatedNode, DeprecationMessage="Use DynMesh | Simplify, which has every Decimate mode (palette entry DynMesh | Decimate)."))
 class PCGKITCHENDYNMESH_API UPCGDynMeshDecimateSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -39,6 +43,7 @@ public:
 	virtual bool ChangesMeshTopology() const override { return true; }
 
 public:
+	/** Also takes the class out of the palette (bExposeToLibrary). */
 	UPCGDynMeshDecimateSettings();
 
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
@@ -183,7 +188,6 @@ public:
 
 	/** A Builder carries no @Data until realized, so @Data-driven settings only run on realized meshes. */
 	virtual bool SupportsDeferredBuilderProcessing() const override;
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

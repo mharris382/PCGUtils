@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Creation/PrimitiveBuilder/PCGPrimitiveBuilderFactory.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
@@ -256,7 +257,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGPrimitiveBuilderProviderSettingsBase::
 	Infos.Emplace(1, PCGPrimitiveBuilderTitles::ToDynMeshTitle(BuilderTitle), FText::Format(LOCTEXT("DynMeshEntryTooltip",
 		"{0}\n\nThis entry has Output DynMesh on: the node puts the shape out as DynMesh data, as authored, with no Builder "
 		"step and no Fitting settings. Turn Output DynMesh off on the node to get the Builder."), GetNodeTooltipText()));
-	return Infos;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Infos);
 }
 
 void UPCGPrimitiveBuilderProviderSettingsBase::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
@@ -279,7 +280,7 @@ bool FPCGPrimitiveBuilderDynMeshElement::ExecuteInternal(FPCGContext* Context) c
 	const UPCGPrimitiveBuilderProviderSettingsBase* Settings = Context->GetInputSettings<UPCGPrimitiveBuilderProviderSettingsBase>();
 	check(Settings);
 
-	// The same Builder the node would put out, built once as DynMesh | From Builder builds it.
+	// The same Builder the node would put out, built once as Builder | To DynMesh builds it.
 	const UPCGUtilsDynMeshBuilderFactoryData* Builder = Cast<UPCGUtilsDynMeshBuilderFactoryData>(Settings->CreateFactory(Context));
 	if (!Builder)
 	{

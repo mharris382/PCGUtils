@@ -17,7 +17,7 @@ class UMaterialInterface;
  * GC | Fracture gives that slot to the faces it cuts (through FPCGUtilsGeometryCollectionFaceLayerCarrier), and the new
  * bones inherit it.
  *
- * Stored as a Transform-group attribute, not saved with an asset. GC | To DynMesh and GC | From DynMesh carry it across
+ * Stored as a Transform-group attribute, not saved with an asset. GC | To DynMesh and DynMesh | To GC carry it across
  * a mesh as a material path on @Data, because slot numbers may differ on the other side.
  */
 namespace PCGUtilsGeometryCollectionMaterials

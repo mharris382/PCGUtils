@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGDynMeshSelectionFromPointsFactory.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGBasePointData.h"
@@ -208,7 +209,7 @@ UPCGDynMeshSelectionFromPointsFactoryProviderSettings::GetPreconfiguredInfo() co
 		LOCTEXT("TriangleIDsPresetName", "Select | From Triangle IDs"),
 		PCGDynMeshSelectionFromPointsFactoryConstants::TriangleIDSelectorPreconfiguredIndex,
 		PCGDynMeshSelectionFromPointsFactoryConstants::TriangleIDSelectionPreconfiguredIndex));
-	return Presets;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Presets);
 }
 
 void UPCGDynMeshSelectionFromPointsFactoryProviderSettings::ApplyPreconfiguredSettings(

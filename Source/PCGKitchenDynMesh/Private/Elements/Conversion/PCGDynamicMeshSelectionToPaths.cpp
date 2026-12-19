@@ -1,4 +1,5 @@
 #include "Elements/Conversion/PCGDynamicMeshSelectionToPaths.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGBasePointData.h"
@@ -8,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "GeometryScript/GeometryScriptSelectionTypes.h"
 #include "GeometryScript/MeshSelectionQueryFunctions.h"
+#include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttributeTpl.h"
 #include "Metadata/PCGMetadataDomain.h"
@@ -46,22 +48,6 @@ namespace
 		// PCGEx's Clipper2 paths use !IsPositive(path) for holes. IsPositive includes zero,
 		// so a degenerate projected loop is deliberately not classified as a hole here.
 		return SignedTwiceArea < 0.0;
-	}
-
-	/**
-	 * A boundary path describes the selected mesh, not its vertices, so of the source mesh's metadata only the
-	 * dataset-wide @Data domain carries over. A selection holds no metadata of its own; its source mesh does.
-	 */
-	void InheritDataDomain(UPCGPointArrayData* OutputData, const UPCGDynamicMeshData* MeshData)
-	{
-		const FPCGMetadataDomain* SourceDomain = MeshData && MeshData->ConstMetadata()
-			? MeshData->ConstMetadata()->GetConstMetadataDomain(PCGMetadataDomainID::Data) : nullptr;
-		FPCGMetadataDomain* OutputDomain = OutputData && OutputData->MutableMetadata()
-			? OutputData->MutableMetadata()->GetMetadataDomain(PCGMetadataDomainID::Data) : nullptr;
-		if (SourceDomain && OutputDomain)
-		{
-			OutputDomain->Initialize(FPCGMetadataDomainInitializeParams(SourceDomain));
-		}
 	}
 
 	void SetClosedLoopDataAttribute(UPCGPointArrayData* PointData, FName IsClosedAttributeName)
@@ -110,12 +96,12 @@ FText UPCGDynamicMeshSelectionToPathsSettings::GetDefaultNodeTitle() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynamicMeshSelectionToPathsSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{0, LOCTEXT("Title", "DynMesh | Selection To Paths"),
 			LOCTEXT("SelectionEntryTip", "The boundary loops of a DynMesh Selection, or of a mesh and a Selector, as closed paths.")},
 		{1, LOCTEXT("BoundTitle", "DynMesh | Bound Selector To Paths"),
 			LOCTEXT("BoundEntryTip", "Selection To Paths with Use Bound Selector on: the boundary loops of what a bound Selector selects on the mesh it is bound to.")},
-	};
+	});
 }
 
 FText UPCGDynamicMeshSelectionToPathsSettings::GetNodeTooltipText() const
@@ -262,7 +248,11 @@ bool FPCGDynamicMeshSelectionToPathsElement::ExecuteInternal(FPCGContext* Contex
 			}
 
 			UPCGPointArrayData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGPointArrayData>(Context);
-			InheritDataDomain(OutputData, MeshData);
+			// A boundary path describes the selected mesh, not its vertices, so of the source mesh's metadata only
+			// the dataset-wide @Data domain carries over (a selection holds no metadata of its own; its source mesh
+			// does). Copied value by value: the engine's domain copy refuses @Data that the mesh itself inherited
+			// from upstream data ("Invalid parenting on the domain 'Data'").
+			PCGUtilsDataDomain::InheritDataAttributes(MeshData, OutputData);
 			OutputData->SetNumPoints(OutputPositions.Num(), false);
 			auto Transforms = OutputData->GetTransformValueRange();
 			auto PointColors = OutputData->GetColorValueRange();

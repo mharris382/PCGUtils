@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Conversion/PCGRoutePathOnDynMesh.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Async/ParallelFor.h"
 #include "Data/PCGBasePointData.h"
@@ -168,12 +169,12 @@ FText UPCGRoutePathOnDynMeshSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGRoutePathOnDynMeshSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{static_cast<int32>(EPCGUtilsDynMeshRouteMode::OnMesh), LOCTEXT("NodeTitle", "DynMesh | Route Path"),
 			LOCTEXT("OnMeshTip", "Projects a guide path onto a mesh and joins its points by the shortest paths across the surface.")},
 		{static_cast<int32>(EPCGUtilsDynMeshRouteMode::AroundMesh), LOCTEXT("NodeTitleAround", "DynMesh | Route Path Around"),
 			LOCTEXT("AroundMeshTip", "Leaves a path as drawn except where it would pass through a mesh; there it follows the surface.")},
-	};
+	});
 }
 
 EPCGChangeType UPCGRoutePathOnDynMeshSettings::GetChangeTypeForProperty(FPropertyChangedEvent& PropertyChangedEvent) const

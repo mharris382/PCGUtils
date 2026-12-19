@@ -47,7 +47,7 @@ enum class EPCGUtilsLODAssignmentMode : uint8
  * discrete LOD of an external asset, so there is no partial-mesh semantics. The element therefore builds on the
  * engine DynMesh base rather than UPCGUtilsDynMeshProcessBaseSettings.
  */
-UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh write LOD LODs static"))
+UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh write LOD LODs static asset copy to create new from"))
 class PCGKITCHENDYNMESH_API UPCGWriteDynMeshLODsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()

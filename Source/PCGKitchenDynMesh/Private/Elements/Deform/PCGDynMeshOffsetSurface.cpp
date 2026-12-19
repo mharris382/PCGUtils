@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Deform/PCGDynMeshOffsetSurface.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
@@ -348,12 +349,12 @@ UPCGDynMeshOffsetSurfaceSettings::UPCGDynMeshOffsetSurfaceSettings()
 #if WITH_EDITOR
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshOffsetSurfaceSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ PCGDynMeshOffsetSurfacePrivate::OffsetSurfacePreset, LOCTEXT("PresetLabel", "DynMesh | Offset Surface"),
 			LOCTEXT("PresetTooltip", "Grows or shrinks a DynMesh, or every piece of a Geometry Collection, by moving its surface.") },
 		{ PCGDynMeshOffsetSurfacePrivate::OffsetOriginalSurfacePreset, LOCTEXT("OriginalPresetLabel", "DynMesh | Offset Original Surface"),
 			LOCTEXT("OriginalPresetTooltip", "Moves only the original surface of fractured pieces, and keeps the cut faces in their planes: the fronts of the bricks in a wall.") },
-	};
+	});
 }
 #endif
 
@@ -398,13 +399,6 @@ EPCGChangeType UPCGDynMeshOffsetSurfaceSettings::GetChangeTypeForProperty(FPrope
 	return ChangeType;
 }
 #endif
-
-FText UPCGDynMeshOffsetSurfaceSettings::GetBuilderInputRejectionReason() const
-{
-	return LOCTEXT("BuilderRejected",
-		"Offset Surface reads Amount or Amount Scale from @Data, and a Builder has no @Data until it is realized. "
-		"Realize the Builder first, or set both to Constant.");
-}
 
 FPCGElementPtr UPCGDynMeshOffsetSurfaceSettings::CreateElement() const
 {

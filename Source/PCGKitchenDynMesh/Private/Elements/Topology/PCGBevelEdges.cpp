@@ -130,19 +130,6 @@ EPCGChangeType UPCGBevelEdgesSettings::GetChangeTypeForProperty(FPropertyChanged
 }
 #endif
 
-FText UPCGBevelEdgesSettings::GetBuilderInputRejectionReason() const
-{
-	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
-	if (!VertexScaleReason.IsEmpty()) { return VertexScaleReason; }
-	if (bClampOverlap && !MinimumBevelDistance.IsConstant())
-	{ return LOCTEXT("MinimumBuilderRejected", "Bevel Edges reads Minimum Bevel Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or use a constant minimum distance."); }
-	if (bFilterByEdgeLength && !MinimumEdgeLengthFactor.IsConstant())
-	{ return LOCTEXT("LengthFactorBuilderRejected", "Bevel Edges reads Minimum Length Factor from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or use a constant factor."); }
-	if (bFilterByFaceAngle && FaceAngleComparison.ThresholdInput == EPCGUtilsPointInputValueType::Attribute)
-	{ return LOCTEXT("AngleBuilderRejected", "Bevel Edges reads the Face Normal Comparison threshold from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or use a constant angle threshold."); }
-	return LOCTEXT("BuilderRejected", "Bevel Edges reads Bevel Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Bevel Distance to Constant.");
-}
-
 void UPCGBevelEdgesSettings::Serialize(FArchive& Ar)
 {
 	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);

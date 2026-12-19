@@ -141,10 +141,26 @@ namespace PCGUtilsDataDisplay
 		return Data;
 	}
 
-	UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh)
+	UPCGDynamicMeshData* MakeDisplayData(const FDisplayBase& Display)
+	{
+		if (!Display.bOwnMaterials)
+		{
+			return MakeDisplayData(Display.DisplayMesh);
+		}
+		UPCGDynamicMeshData* Data = NewObject<UPCGDynamicMeshData>(GetTransientPackage(), NAME_None, RF_Transient);
+		TArray<UMaterialInterface*> Materials;
+		for (const TSoftObjectPtr<UMaterialInterface>& Material : Display.Materials)
+		{
+			Materials.Add(Material.LoadSynchronous());
+		}
+		Data->Initialize(UE::Geometry::FDynamicMesh3(Display.DisplayMesh), Materials);
+		return Data;
+	}
+
+	UDynamicMeshComponent* MakePreviewComponent(const FDisplayBase& Display)
 	{
 		UDynamicMeshComponent* Component = NewObject<UDynamicMeshComponent>(GetTransientPackage(), NAME_None, RF_Transient);
-		UPCGDynamicMeshData* DisplayData = MakeDisplayData(Mesh);
+		UPCGDynamicMeshData* DisplayData = MakeDisplayData(Display);
 		DisplayData->InitializeDynamicMeshComponentFromData(Component);
 		// No SetEnableWireframeRenderPass: the viewport's Mesh Edges show flag draws plain edges when the user wants them.
 		Component->SetEnableWireframeRenderPass(false);

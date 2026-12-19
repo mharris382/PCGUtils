@@ -22,7 +22,7 @@
  * part would leave a seam at its edge. A Selector, if connected, is ignored.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh tangent tangents bitangent binormal mikkt normal map lighting seam"))
+	meta=(Keywords="DynMesh mesh tangent tangents bitangent binormal mikkt normal map lighting seam compute"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshComputeTangentsSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

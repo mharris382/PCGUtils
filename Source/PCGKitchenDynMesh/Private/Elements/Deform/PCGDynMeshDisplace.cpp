@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Deform/PCGDynMeshDisplace.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGTextureData.h"
@@ -192,12 +193,12 @@ FText UPCGDynMeshDisplaceSettings::GetDefaultNodeTitle() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshDisplaceSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ DisplaceTexturePreset, LOCTEXT("DisplacePresetLabel", "DynMesh | Displace"),
 			LOCTEXT("DisplacePresetTooltip", "Moves vertices by a texture value, mapped by the mesh UVs or a triplanar or planar projection.") },
 		{ DisplaceRandomPreset, LOCTEXT("RandomizePresetLabel", "DynMesh | Randomize"),
 			LOCTEXT("RandomizePresetTooltip", "Moves each vertex by a random offset between a Min and a Max (like Transform Points): repeatable for a Seed, and vertices at one position move together.") },
-	};
+	});
 }
 
 void UPCGDynMeshDisplaceSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
@@ -263,28 +264,6 @@ bool UPCGDynMeshDisplaceSettings::UsesDataRange() const
 	return DirectionMode == EPCGUtilsDynMeshDisplaceDirection::PerAxis
 		? (!OffsetMin.IsConstant() || !OffsetMax.IsConstant())
 		: (!DistanceMin.IsConstant() || !DistanceMax.IsConstant());
-}
-
-FText UPCGDynMeshDisplaceSettings::GetBuilderInputRejectionReason() const
-{
-	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Texture)
-	{
-		return LOCTEXT("TextureBuilderRejected",
-			"Displace with Source Texture pairs textures with realized meshes by index, which a Builder chain has no notion of. Realize the Builder first, or set Source to Random.");
-	}
-	if (DisplaceSource == EPCGUtilsDynMeshDisplaceSource::Painter)
-	{
-		return LOCTEXT("PainterSourceBuilderRejected",
-			"Displace with Source Painter reads the Painter on the node's Painter pin, and a Painter needs a realized mesh. Realize the Builder first.");
-	}
-	// The Vertex Scale Painter reason, from the base.
-	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
-	if (!VertexScaleReason.IsEmpty())
-	{
-		return VertexScaleReason;
-	}
-	return LOCTEXT("RangeBuilderRejected",
-		"Randomize reads its Min or Max from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set the range to Constant.");
 }
 
 FString UPCGDynMeshDisplaceSettings::GetAdditionalTitleInformation() const

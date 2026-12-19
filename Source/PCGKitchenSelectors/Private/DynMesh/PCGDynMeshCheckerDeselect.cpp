@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "DynMesh/PCGDynMeshCheckerDeselect.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Factories/PCGUtilsDynMeshFactories.h"
@@ -211,7 +212,7 @@ FString UPCGDynMeshCheckerDeselectSettings::GetAdditionalTitleInformation() cons
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshCheckerDeselectSettings::GetPreconfiguredInfo() const
 {
-	return MakeRepresentationPresets(LOCTEXT("DisplayName", "Select | Checker"), 0, 1);
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, MakeRepresentationPresets(LOCTEXT("DisplayName", "Select | Checker"), 0, 1));
 }
 
 void UPCGDynMeshCheckerDeselectSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

@@ -11,11 +11,12 @@
 #include "PCGDynMeshFromBuilder.generated.h"
 
 /**
- * DynMesh | From Builder: turns Builders straight into DynMesh data, as authored. No seed points, so nothing is fitted:
+ * Builder | To DynMesh: turns Builders straight into DynMesh data, as authored. No seed points, so nothing is fitted:
  * Scale To Fit, Justification, Padding and Orientation do not apply, and every leaf keeps its authored size.
  *
- * The same realisation as DynMesh | Copy Builders in No Seeds mode (one shared implementation), with only the settings
- * that mean something without seeds. Copy Builders is for placing Builders on points; this is the plain conversion.
+ * The same realisation as DynMesh | Copy Builders in No Seeds mode (one shared implementation), with no settings: one
+ * DynMesh per Builder, with that Builder's tags, its origin at the actor. Copy Builders is for placing Builders on
+ * points; this is the plain conversion, inserted when a Builder is wired to a DynMesh pin.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
 	meta=(Keywords="DynMesh Builder Builders From Convert Realize realise materialize make mesh as authored no seeds"))
@@ -29,29 +30,34 @@ public:
 	virtual FText GetDefaultNodeTitle() const override;
 	virtual FText GetNodeTooltipText() const override;
 	virtual FLinearColor GetNodeTitleColor() const override { return PCGUtilsDynMeshNodeColor::Title; }
+	virtual bool ShouldDrawNodeCompact() const override { return true; }
+	virtual bool GetCompactNodeIcon(FName& OutCompactNodeIcon) const override
+	{
+		OutCompactNodeIcon = PCGNodeConstants::Icons::CompactNodeConvert;
+		return true;
+	}
 	virtual EPCGSettingsType GetType() const override
 	{
 		return PCGUtilsSettingsCategories::AsSettingsType(PCGUtilsSettingsCategories::EValue::DynMeshCreation);
 	}
 #endif
 
-	/** Empty for the defaults; "World" and/or "Per Builder" otherwise. */
-	virtual FString GetAdditionalTitleInformation() const override;
-
 	/**
-	 * Where the Builder's own origin lands. Actor Local (the default) puts it at the PCG actor's origin, so the mesh
-	 * moves, turns and scales with the actor (its vertices are the Builder's own coordinates). World puts it at the
-	 * world origin, axis-aligned and unscaled.
+	 * Not a setting any more (2026-12-18): not shown and not overridable. The Builder's origin sits at the PCG actor's
+	 * origin. A node saved as World keeps putting it at the world origin.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	UPROPERTY()
 	EPCGUtilsDynMeshBuilderSpace Space = EPCGUtilsDynMeshBuilderSpace::ActorLocal;
 
 	/**
-	 * Off (the default): every Builder on the pin goes into one DynMesh, carrying the union of their tags. On: one
-	 * DynMesh per Builder, each carrying that Builder's tags. A single Builder gives the same mesh either way.
+	 * Not a setting any more (2026-12-18): not shown and not overridable. A node saved before that with it off keeps
+	 * merging its Builders into one DynMesh.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
-	bool bOnePerBuilder = false;
+	UPROPERTY()
+	bool bOnePerBuilder = true;
+
+	/** Nodes saved before FPCGUtilsCustomVersion::FromBuilderOnePerBuilder load with One Per Builder's old default, off. */
+	virtual void Serialize(FArchive& Ar) override;
 
 protected:
 	virtual TArray<FPCGPinProperties> InputPinProperties() const override;

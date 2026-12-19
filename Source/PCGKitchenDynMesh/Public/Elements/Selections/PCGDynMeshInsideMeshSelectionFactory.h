@@ -85,7 +85,7 @@ protected:
  * leaving the volume's own surface out.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="DynMesh Select inclusion inside outside fully overlap overlapping intersect intersects intersection crosses contained enclosed volume winding other mesh"))
+	meta=(Keywords="DynMesh Select inclusion inside outside fully overlap overlapping intersect intersects intersection crosses contained enclosed volume winding other mesh elements"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshInsideMeshSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshSelectionSourceSettings
 {

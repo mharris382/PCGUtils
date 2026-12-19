@@ -5,6 +5,7 @@
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Engine/StaticMesh.h"
+#include "GeometryScript/CollisionFunctions.h"
 #include "Helpers/PCGUtilsDataDomainHelpers.h"
 #include "Metadata/PCGMetadata.h"
 #include "Metadata/PCGMetadataAttribute.h"
@@ -15,6 +16,7 @@
 #include "PCGContext.h"
 #include "PCGParamData.h"
 #include "PCGPin.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -128,7 +130,8 @@ FText UPCGDynMeshSaveStaticMeshSettings::GetNodeTooltipText() const
 		"Saves every DynMesh on In as a Static Mesh asset, in one run: the engine's Save Dynamic Mesh To Asset for many meshes. "
 		"Asset Name and Asset Path are constants or read from each mesh's @Data (Get Asset Save Parameters in Input Data mode writes both). "
 		"A constant Asset Name given more than one mesh gets the mesh's index as a suffix: Name_0, Name_1, ... "
-		"With Save LODs From Attribute, meshes naming the same asset become its LODs, numbered by @Data.LOD. Editor only.");
+		"With Save LODs From Attribute, meshes naming the same asset become its LODs, numbered by @Data.LOD. "
+		"Generate Simple Collision (off by default) also gives each asset simple collision made from its mesh. Editor only.");
 }
 
 TArray<FPCGSettingsOverridableParam> UPCGDynMeshSaveStaticMeshSettings::GatherOverridableParams() const
@@ -438,6 +441,38 @@ bool FPCGDynMeshSaveStaticMeshElement::ExecuteInternal(FPCGContext* Context) con
 						StaticMesh->SetNumSourceModels(Asset.LODs.Num());
 					}
 					StaticMesh->PostEditChange();
+				}
+				if (Settings->bGenerateSimpleCollision)
+				{
+					// After every LOD is written and the asset rebuilt, so the build can't replace the body setup this
+					// fills. Set Static Mesh Collision From Mesh computes the shapes, replaces the body setup's simple
+					// collision, rebuilds its physics meshes and nav collision, and marks the package dirty.
+					const FSaveJob& CollisionSource = Asset.LODs[0];
+					if (!StaticMesh->GetBodySetup())
+					{
+						StaticMesh->CreateBodySetup();
+					}
+					FGeometryScriptCollisionFromMeshOptions CollisionOptions = Settings->CollisionOptions;
+					CollisionOptions.bEmitTransaction = false;
+					FGeometryScriptSetStaticMeshCollisionOptions SetCollisionOptions;
+					SetCollisionOptions.bMarkAsCustomized = Settings->bMarkCollisionAsCustomized;
+					UGeometryScriptLibrary_CollisionFunctions::SetStaticMeshCollisionFromMesh(
+						const_cast<UDynamicMesh*>(CollisionSource.MeshData->GetDynamicMesh()), StaticMesh, CollisionOptions, SetCollisionOptions);
+
+					const UBodySetup* BodySetup = StaticMesh->GetBodySetup();
+					if (!BodySetup)
+					{
+						PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("CollisionNoBodySetup",
+							"DynMesh | Save Static Mesh: input {0}: '{1}' has no body setup, so Generate Simple Collision could not store any shapes. The mesh was saved without them."),
+							FText::AsNumber(CollisionSource.InputIndex), FText::FromString(Object->GetPathName())), Context);
+					}
+					else if (BodySetup->AggGeom.GetElementCount() == 0)
+					{
+						PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("CollisionNoShapes",
+							"DynMesh | Save Static Mesh: input {0}: Generate Simple Collision made no shapes for '{1}' (Method {2}); the asset has no simple collision."),
+							FText::AsNumber(CollisionSource.InputIndex), FText::FromString(Object->GetPathName()),
+							UEnum::GetDisplayValueAsText(Settings->CollisionOptions.Method)), Context);
+					}
 				}
 				SavedAsset = Object;
 				return true;

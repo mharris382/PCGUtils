@@ -29,7 +29,7 @@ protected:
 
 /** Selects faces whose three geometric edges are each shared by more than two faces. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="DynMesh Select Selection Selector Blender Trait Interior Faces Nonmanifold"))
+	meta=(Keywords="DynMesh Select Selection Selector Blender Trait Interior Faces Nonmanifold hidden triangles outside from"))
 class PCGKITCHENDYNMESH_API UPCGSelectInteriorFacesSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {

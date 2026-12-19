@@ -75,7 +75,7 @@ enum class EPCGUtilsDynMeshProjectAlignAxis : uint8
  * connected Selector restricts the surface to the selected triangles.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh project projection raycast ray trace snap points surface sample hit selection"))
+	meta=(Keywords="DynMesh mesh project projection raycast ray trace snap points surface sample hit selection interpolated triangle position barycentric coords uv normal vertex color nearest intersection polygroup ids get all compute find with"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshProjectPointsSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

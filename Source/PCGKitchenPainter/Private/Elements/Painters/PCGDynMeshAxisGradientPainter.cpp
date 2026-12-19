@@ -1,11 +1,14 @@
 // Copyright Max Harris
 
 #include "Elements/Painters/PCGDynMeshAxisGradientPainter.h"
+#include "PCGUtilsCustomVersion.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Details/PCGUtilsInputShorthands.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "PCGContext.h"
+#include "PCGNode.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -432,7 +435,54 @@ UPCGDynMeshAxisGradientPainterProviderSettings::UPCGDynMeshAxisGradientPainterPr
 	OriginAlignment.JustifyZ.To = EPCGUtilsJustifyTo::Min;
 }
 
+void UPCGDynMeshAxisGradientPainterProviderSettings::MoveDistancesToRelative()
+{
+	StartDistanceRelative = StartDistance;
+	EndDistanceRelative = EndDistance;
+	InnerRadiusRelative = InnerRadius;
+	RadiusRelative = Radius;
+	// The cm distances were never used as cm, so a switch back to them starts from the defaults.
+	const UPCGDynMeshAxisGradientPainterProviderSettings* Defaults = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>();
+	StartDistance = Defaults->StartDistance;
+	EndDistance = Defaults->EndDistance;
+	InnerRadius = Defaults->InnerRadius;
+	Radius = Defaults->Radius;
+}
+
+void UPCGDynMeshAxisGradientPainterProviderSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (bDistancesRelativeToBounds && !HasAnyFlags(RF_ClassDefaultObject)
+		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GradientRelativeDistances)
+	{
+		MoveDistancesToRelative();
+	}
+}
+
 #if WITH_EDITOR
+void UPCGDynMeshAxisGradientPainterProviderSettings::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, OriginMode))
+	{
+		bDistancesRelativeToBounds = OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+	}
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+}
+
+void UPCGDynMeshAxisGradientPainterProviderSettings::ApplyDeprecationBeforeUpdatePins(
+	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins)
+{
+	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
+	if (InOutNode && bDistancesRelativeToBounds
+		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GradientRelativeDistances)
+	{
+		InOutNode->RenameInputPin(TEXT("StartDistance"), TEXT("StartDistanceRelative"), /*bInBroadcastUpdate=*/false);
+		InOutNode->RenameInputPin(TEXT("EndDistance"), TEXT("EndDistanceRelative"), /*bInBroadcastUpdate=*/false);
+		InOutNode->RenameInputPin(TEXT("InnerRadius"), TEXT("InnerRadiusRelative"), /*bInBroadcastUpdate=*/false);
+		InOutNode->RenameInputPin(TEXT("Radius"), TEXT("RadiusRelative"), /*bInBroadcastUpdate=*/false);
+	}
+}
+
 namespace PCGUtilsAxisGradientPresets
 {
 	// Palette entries of the one gradient class. Indices are saved in placed nodes' preconfiguration: append only.
@@ -458,14 +508,14 @@ FText UPCGDynMeshAxisGradientPainterProviderSettings::GetDefaultNodeTitle() cons
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshAxisGradientPainterProviderSettings::GetPreconfiguredInfo() const
 {
 	using namespace PCGUtilsAxisGradientPresets;
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ LinearGradientPreset, LOCTEXT("LinearPresetLabel", "Painter | Linear Gradient"),
 			LOCTEXT("LinearPresetTooltip", "A gradient along an axis: 0 at Start Distance, 1 at End Distance.") },
 		{ RadialGradientPreset, LOCTEXT("RadialPresetLabel", "Painter | Radial Gradient"),
 			LOCTEXT("RadialPresetTooltip", "A spherical gradient: 0 at Inner Radius from the origin, 1 at Radius.") },
 		{ CylindricalGradientPreset, LOCTEXT("CylindricalPresetLabel", "Painter | Cylindrical Gradient"),
 			LOCTEXT("CylindricalPresetTooltip", "A cylindrical gradient: 0 at Inner Radius from the line through the origin along Axis, 1 at Radius.") },
-	};
+	});
 }
 
 void UPCGDynMeshAxisGradientPainterProviderSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
@@ -520,7 +570,14 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 {
 	const FText NodeLabel = Shape == EPCGUtilsGradientShape::Radial ? LOCTEXT("RadialLabel", "Painter | Radial Gradient")
 		: Shape == EPCGUtilsGradientShape::Cylindrical ? LOCTEXT("CylindricalLabel", "Painter | Cylindrical Gradient")
-		: LOCTEXT("AxisLabel", "Axis Gradient Painter");
+		: LOCTEXT("AxisLabel", "Painter | Linear Gradient");
+	// Distances Relative To Bounds has its own distances, so neither set has to be retyped when it is switched.
+	const bool bRelative = bDistancesRelativeToBounds;
+	const float UsedStart = bRelative ? StartDistanceRelative : StartDistance;
+	const float UsedEnd = bRelative ? EndDistanceRelative : EndDistance;
+	const float UsedInner = bRelative ? InnerRadiusRelative : InnerRadius;
+	const float UsedRadius = bRelative ? RadiusRelative : Radius;
+	const FText Suffix = bRelative ? LOCTEXT("RelativeSuffix", " Relative") : FText::GetEmpty();
 	if (Shape != EPCGUtilsGradientShape::Radial && Axis.IsNearlyZero())
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
@@ -528,18 +585,18 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 			NodeLabel, FText::FromString(Axis.ToString())), InContext);
 		return nullptr;
 	}
-	if (Shape != EPCGUtilsGradientShape::Linear && !(Radius > InnerRadius))
+	if (Shape != EPCGUtilsGradientShape::Linear && !(UsedRadius > UsedInner))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("RadiusNotAboveInner", "{0}: Radius is {1} and Inner Radius is {2}; Radius must be greater than Inner Radius."),
-			NodeLabel, FText::AsNumber(Radius), FText::AsNumber(InnerRadius)), InContext);
+			LOCTEXT("RadiusNotAboveInner", "{0}: Radius{3} is {1} and Inner Radius{3} is {2}; Radius{3} must be greater than Inner Radius{3}."),
+			NodeLabel, FText::AsNumber(UsedRadius), FText::AsNumber(UsedInner), Suffix), InContext);
 		return nullptr;
 	}
-	if (Shape == EPCGUtilsGradientShape::Linear && FMath::IsNearlyEqual(StartDistance, EndDistance))
+	if (Shape == EPCGUtilsGradientShape::Linear && FMath::IsNearlyEqual(UsedStart, UsedEnd))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("InvalidRange", "Axis Gradient Painter: Start Distance and End Distance are both {0}; expected different values."),
-			FText::AsNumber(StartDistance)), InContext);
+			LOCTEXT("InvalidRange", "{0}: Start Distance{2} and End Distance{2} are both {1}; expected different values."),
+			NodeLabel, FText::AsNumber(UsedStart), Suffix), InContext);
 		return nullptr;
 	}
 
@@ -567,13 +624,13 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 	Factory->Origin = Origin;
 	Factory->Axis = Axis.GetSafeNormal();
 	Factory->Shape = Shape;
-	Factory->Radius = Radius;
-	Factory->InnerRadius = InnerRadius;
+	Factory->Radius = UsedRadius;
+	Factory->InnerRadius = UsedInner;
 	Factory->bDistancesRelativeToBounds = bDistancesRelativeToBounds;
 	Factory->RangeFit = RangeFit;
 	Factory->RangeJustify = RangeJustify;
-	Factory->StartDistance = StartDistance;
-	Factory->EndDistance = EndDistance;
+	Factory->StartDistance = UsedStart;
+	Factory->EndDistance = UsedEnd;
 	Factory->bInvert = bInvert;
 	Factory->CoordinateSpace = CoordinateSpace;
 	Factory->GradientStart = GradientStart;

@@ -49,24 +49,6 @@ namespace
 		TOptional<int32> MaterialId;
 	};
 
-	/** Carries the input's @Data onto the output points: the mesh's first, then a Selection's own on top. */
-	void InheritDataDomain(UPCGPointArrayData* OutputData, const UPCGDynamicMeshData* MeshData, const UPCGData* InputData)
-	{
-		FPCGMetadataDomain* OutputDomain = PCGUtilsDataDomain::GetMutableDataDomain(OutputData);
-		if (!OutputDomain)
-		{
-			return;
-		}
-		if (MeshData)
-		{
-			PCGUtilsDataDomain::CopyDataAttributes(MeshData, *OutputDomain);
-		}
-		if (InputData && InputData != MeshData)
-		{
-			PCGUtilsDataDomain::CopyDataAttributes(InputData, *OutputDomain);
-		}
-	}
-
 	void SetFrame(FSampledPoint& Point, const FVector& Position, const FVector& Normal)
 	{
 		Point.Position = Position;
@@ -541,7 +523,12 @@ bool FPCGDynMeshSampleElement::ExecuteInternal(FPCGContext* Context) const
 
 		if (Settings->bCopyDataAttributes)
 		{
-			InheritDataDomain(OutputData, SourceData, Input.Data);
+			// The input's @Data onto the output points: the mesh's first, then a Selection's own on top.
+			PCGUtilsDataDomain::InheritDataAttributes(SourceData, OutputData);
+			if (Input.Data.Get() != SourceData)
+			{
+				PCGUtilsDataDomain::InheritDataAttributes(Input.Data.Get(), OutputData);
+			}
 		}
 
 		FPCGTaggedData& Output = Context->OutputData.TaggedData.Emplace_GetRef(Input);

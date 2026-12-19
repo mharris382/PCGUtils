@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectionFromDynMesh.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGGeometryCollectionData.h"
@@ -331,7 +332,7 @@ UPCGGeometryCollectionSelectionFromDynMeshSettings::GetPreconfiguredInfo() const
 {
 	// Two entries, because Any and All are different questions rather than two spellings of one - unlike the
 	// Selector/Selection representation split, which was withdrawn from the palette for being exactly that.
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{PCGGeometryCollectionSelectionFromDynMeshConstants::PreconfiguredAny,
 			LOCTEXT("AnyPreset", "GC | Select | By Mesh Predicate (Any)"),
 			LOCTEXT("AnyPresetTooltip", "Selects a piece when at least one eligible element passes."),
@@ -340,7 +341,7 @@ UPCGGeometryCollectionSelectionFromDynMeshSettings::GetPreconfiguredInfo() const
 			LOCTEXT("AllPreset", "GC | Select | By Mesh Predicate (All)"),
 			LOCTEXT("AllPresetTooltip", "Selects a piece only when every eligible element passes."),
 			LOCTEXT("AllPresetHints", "all every entirely whole")}
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectionFromDynMeshSettings::ApplyPreconfiguredSettings(

@@ -192,6 +192,31 @@ struct PCGKITCHENCORE_API FPCGUtilsCustomVersion
 		 */
 		ByPainterThresholdShorthand,
 
+		/**
+		 * Builder | To DynMesh is a plain conversion without settings and gives one DynMesh per Builder (2026-12-18).
+		 * Nodes saved before this keep merging all their Builders into one DynMesh unless they were set not to.
+		 */
+		FromBuilderOnePerBuilder,
+
+		/**
+		 * Copy Builders and Extrude Along Path place a Builder as a finished mesh with fitting settings (2026-12-18).
+		 * Nodes saved before this keep running the whole Builder chain for every seed (Rerun Builder Chain (Legacy)).
+		 */
+		BuildersPlaceFinishedMesh,
+
+		/**
+		 * The gradient painters have separate relative distances (Start / End Distance Relative, Inner Radius / Radius
+		 * Relative), used when Distances Relative To Bounds is on (2026-12-18). Nodes saved before this with it on have
+		 * their distances copied into them.
+		 */
+		GradientRelativeDistances,
+
+		/**
+		 * Select | Triangles, Face Normal: the normal is the one triangles face along; it was the opposite (2026-12-18).
+		 * Nodes saved before this have their Reference Normal negated, so they select the same triangles.
+		 */
+		SelectTrianglesFaceNormal,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectionLogic.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "GeometryCollection/GeometryCollection.h"
 #include "PCGContext.h"
@@ -152,12 +153,12 @@ FText UPCGGeometryCollectionSelectionLogicSettings::GetNodeTooltipText() const
 TArray<FPCGPreConfiguredSettingsInfo>
 UPCGGeometryCollectionSelectionLogicSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredAnd, ModeDisplayName(EMode::And)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredOr, ModeDisplayName(EMode::Or)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredXor, ModeDisplayName(EMode::Xor)),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredSubtract, ModeDisplayName(EMode::Subtract)),
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectionLogicSettings::ApplyPreconfiguredSettings(

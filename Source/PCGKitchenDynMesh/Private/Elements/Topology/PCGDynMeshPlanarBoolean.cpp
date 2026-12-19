@@ -246,11 +246,6 @@ bool UPCGDynMeshPlanarBooleanSettings::SupportsDeferredBuilderProcessing() const
 	return true;
 }
 
-FText UPCGDynMeshPlanarBooleanSettings::GetBuilderInputRejectionReason() const
-{
-	return LOCTEXT("BuilderRejected", "Planar Boolean reads a setting from @Data, and a Builder has no @Data until it is realized. Realize the Builders first, or set that setting to Constant.");
-}
-
 FString UPCGDynMeshPlanarBooleanSettings::GetAdditionalTitleInformation() const
 {
 	if (Space == EPCGDynMeshPlanarBooleanSpace::Coplanar)

@@ -22,8 +22,9 @@ enum class EPCGUtilsPainterBranchSource : uint8
 
 /**
  * Immutable configuration for the binary Painter multiplexer shared by "Selection to Painter" and
- * "Selection Painter Switch": a Value Selection classifies every canonical-mesh vertex, and each vertex returns
- * the Selected branch or the Unselected branch. Only the chosen branch is evaluated per vertex.
+ * "Selection Painter Switch": a Value Selection classifies every canonical-mesh triangle (or vertex, see
+ * Element), and each triangle corner returns the Selected branch or the Unselected branch. Only the chosen branch is
+ * evaluated. A consumer with one value per vertex (a process amount, Blur) gets the vertices of the selection.
  *
  * This "Value Selection" is independent of the outer Paint node's DynMesh "Write Selection": the Value
  * Selection decides *what value* a vertex gets, the Write Selection decides *whether* that vertex is written.
@@ -40,6 +41,9 @@ public:
 	/** The Value Selection predicate. Any DynMesh Selector (including composite Selection Logic) is accepted. */
 	UPROPERTY()
 	TObjectPtr<const UPCGUtilsDynMeshSelectionFactoryData> Selector;
+
+	UPROPERTY()
+	EPCGUtilsPainterSelectionElement Element = EPCGUtilsPainterSelectionElement::FromSelector;
 
 	UPROPERTY()
 	EPCGUtilsPainterBranchSource SelectedSource = EPCGUtilsPainterBranchSource::Constant;
@@ -76,6 +80,10 @@ public:
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;
 
+	/** Whether the selection is painted per triangle, with a hard border, or per vertex, with a soft one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsPainterSelectionElement PaintPer = EPCGUtilsPainterSelectionElement::FromSelector;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
 
@@ -109,11 +117,11 @@ public:
 	virtual FText GetNodeTooltipText() const override;
 #endif
 
-	/** Value returned for vertices the Selector selects. */
+	/** Value returned where the Selector selects. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float SelectedValue = 1.0f;
 
-	/** Value returned for vertices the Selector does not select. */
+	/** Value returned where the Selector does not select. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	float UnselectedValue = 0.0f;
 

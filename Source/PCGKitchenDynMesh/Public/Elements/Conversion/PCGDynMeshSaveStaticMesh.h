@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Details/PCGUtilsInputShorthands.h"
 #include "Elements/PCGDynamicMeshBaseElement.h"
+#include "GeometryScript/CollisionFunctions.h"
 #include "GeometryScript/MeshAssetFunctions.h"
 #include "PCGUtilsSettingsCategories.h"
 
@@ -32,7 +33,7 @@ namespace PCGDynMeshSaveStaticMeshConstants
  * DynMesh Selection is not a mesh asset can be made of.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh",
-	meta = (Keywords = "DynMesh mesh save static asset export bake write batch multiple"))
+	meta = (Keywords = "DynMesh mesh save static asset export bake write batch multiple copy to create new from lods"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSaveStaticMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()
@@ -137,6 +138,32 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|LODs", meta = (PCG_Overridable,
 		EditCondition = "bSaveLODsFromAttribute && bSaveHighQualitySourceFromAttribute"))
 	FName HighQualitySourceAttribute = TEXT("IsHighQualitySource");
+
+	/**
+	 * Off by default (2026-12-18). On: each saved asset gets simple collision generated from its mesh, with Geometry
+	 * Script's Set Static Mesh Collision From Mesh, replacing any simple collision the asset had. The shapes come from the
+	 * mesh written to LOD 0 (the only mesh, without Save LODs From Attribute). Off: the asset's collision is not touched.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Collision", meta = (PCG_Overridable))
+	bool bGenerateSimpleCollision = false;
+
+	/**
+	 * Geometry Script's Collision From Mesh options. Method: Aligned Boxes, Oriented Boxes, Minimal Spheres, Capsules,
+	 * Convex Hulls, Swept Hulls, Min Volume Shapes (the smallest of box, sphere and capsule per part, with the Auto Detect
+	 * switches) or Level Sets; one shape per connected part of the mesh. Convex Hulls reads Simplify Hulls, Convex Hull
+	 * Target Face Count, Max Convex Hulls Per Mesh and the Convex Decomposition values; Swept Hulls reads Swept Hull
+	 * Simplify Tolerance and Swept Hull Axis. Max Shape Count above 0 keeps only that many of the largest shapes. Emit
+	 * Transaction is not used: the node never opens an undo transaction.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Collision", meta = (PCG_Overridable, EditCondition = "bGenerateSimpleCollision", EditConditionHides))
+	FGeometryScriptCollisionFromMeshOptions CollisionOptions;
+
+	/**
+	 * Geometry Script's Set Static Mesh Collision option: marks the asset's collision as customized, so a reimport does
+	 * not regenerate it. Off leaves the asset's customized mark as it was.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings|Collision", meta = (PCG_Overridable, EditCondition = "bGenerateSimpleCollision", EditConditionHides))
+	bool bMarkCollisionAsCustomized = true;
 
 protected:
 	virtual FPCGElementPtr CreateElement() const override;

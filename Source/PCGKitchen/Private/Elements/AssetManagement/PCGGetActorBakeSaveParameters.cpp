@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/AssetManagement/PCGGetActorBakeSaveParameters.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Points/PCGUtilsPointArray.h"
 #include "Data/PCGPointArrayData.h"
 
@@ -388,7 +389,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGGetActorBakeSaveParametersSettings::Ge
 	Infos.Emplace(static_cast<int32>(EPreset::WriteSaveParameters), LOCTEXT("WritePreset", "Param | Write Save Parameters"),
 		LOCTEXT("WritePresetTip", "Adds AssetName, AssetPath and Asset to each input's @Data, any data type, from the actor's BakeSettings or this node's own Bake Settings."),
 		LOCTEXT("WritePresetHints", "BakeMesh GetSaveProperties GetAssetSaveName GetAssetSavePath GetActorBakeSaveParameters"));
-	return Infos;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Infos);
 }
 
 void UPCGGetActorBakeSaveParametersSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& Info)

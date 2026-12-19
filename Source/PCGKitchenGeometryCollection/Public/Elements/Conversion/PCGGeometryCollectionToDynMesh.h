@@ -176,7 +176,7 @@ public:
 
 	/**
 	 * Name of the PolyGroup layer Tag Internal Faces writes (integer per triangle: 1 original surface, 2 cut face).
-	 * Required while Tag Internal Faces is on. GC | From DynMesh reads the default name back as the collection's
+	 * Required while Tag Internal Faces is on. DynMesh | To GC reads the default name back as the collection's
 	 * interior flag. Under any other name it is an ordinary layer: kept through every later cut, but the new
 	 * collection's faces then all count as original surface.
 	 */
@@ -187,14 +187,14 @@ public:
 	// --- Materials ------------------------------------------------------------------------------------
 
 	/**
-	 * Writes the interior material chosen with GC | Set Materials on the mesh's @Data, so GC | From DynMesh can give it
+	 * Writes the interior material chosen with GC | Set Materials on the mesh's @Data, so DynMesh | To GC can give it
 	 * to faces cut after the round trip. Faces keep their materials either way. Nothing is written for a GC that never
 	 * went through GC | Set Materials, nor (with a warning) for Combined output whose pieces have different ones.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials", meta=(PCG_Overridable))
 	bool bKeepInteriorMaterial = true;
 
-	/** Optional @Data attribute (Soft Object Path) Keep Interior Material writes. Must match GC | From DynMesh's. */
+	/** Optional @Data attribute (Soft Object Path) Keep Interior Material writes. Must match DynMesh | To GC's. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Materials",
 		meta=(PCG_Overridable, EditCondition="bKeepInteriorMaterial"))
 	FName InteriorMaterialAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorMaterialAttribute;

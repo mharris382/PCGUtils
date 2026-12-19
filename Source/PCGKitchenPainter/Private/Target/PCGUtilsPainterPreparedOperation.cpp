@@ -56,6 +56,20 @@ FPCGUtilsDynMeshPainterValue FPCGUtilsPainterPreparedOperation::Evaluate(int32 V
 	return Operation->Evaluate(SampleBuilder.MakeSample(VertexID));
 }
 
+FPCGUtilsDynMeshPainterValue FPCGUtilsPainterPreparedOperation::Evaluate(int32 VertexID, int32 TriangleID) const
+{
+	check(Operation);
+	FPCGUtilsDynMeshPainterSample Sample = SampleBuilder.MakeSample(VertexID);
+	Sample.TriangleID = TriangleID;
+	return Operation->Evaluate(Sample);
+}
+
+bool FPCGUtilsPainterPreparedOperation::UsesTriangles() const
+{
+	check(Operation);
+	return Operation->UsesTriangles();
+}
+
 EPCGUtilsDynMeshPainterValueType FPCGUtilsPainterPreparedOperation::GetOutputType() const
 {
 	check(Operation);

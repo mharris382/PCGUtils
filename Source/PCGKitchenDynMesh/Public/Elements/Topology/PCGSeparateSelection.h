@@ -24,7 +24,7 @@ enum class EPCGDynMeshSeparationMode : uint8
  * opposite side deleted via GeometryScript - no region extraction/weld is involved, since the two halves are meant
  * to end up as separate meshes rather than being recombined.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector separate split selection"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector separate split selection sub copy get from"))
 class PCGKITCHENDYNMESH_API UPCGSeparateSelectionSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/PCGVoxelCompress.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGBasePointData.h"
 #include "Helpers/PCGHelpers.h"
@@ -53,12 +54,12 @@ FText UPCGVoxelCompressSettings::GetNodeTooltipText() const
 TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelCompressSettings::GetPreconfiguredInfo() const
 {
 	using namespace PCGVoxelCompressPrivate;
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ CompressPreset, LOCTEXT("CompressPreset", "Voxel | Compress"),
 			LOCTEXT("CompressPresetTooltip", "Merges equal neighbouring cells into as few chunks as it can.") },
 		{ CompressRandomPreset, LOCTEXT("CompressRandomPreset", "Voxel | Compress Random"),
 			LOCTEXT("CompressRandomPresetTooltip", "Merges equal neighbouring cells into boxes of random size: a staggered tiling, for looks.") },
-	};
+	});
 }
 
 void UPCGVoxelCompressSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

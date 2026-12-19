@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGUtilsDynMeshSelectionSource.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
@@ -174,9 +175,9 @@ bool UPCGUtilsDynMeshSelectionSourceSettings::IsNodeTitleDecorationProperty(cons
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsDynMeshSelectionSourceSettings::GetPreconfiguredInfo() const
 {
-	return MakeRepresentationPresets(GetUndecoratedNodeTitle(),
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, MakeRepresentationPresets(GetUndecoratedNodeTitle(),
 		PCGUtilsDynMeshSelectionSourceConstants::SelectorPreconfiguredIndex,
-		PCGUtilsDynMeshSelectionSourceConstants::SelectionPreconfiguredIndex);
+		PCGUtilsDynMeshSelectionSourceConstants::SelectionPreconfiguredIndex));
 }
 
 void UPCGUtilsDynMeshSelectionSourceSettings::ApplyPreconfiguredSettings(

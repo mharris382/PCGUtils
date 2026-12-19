@@ -5,36 +5,37 @@
 #include "Elements/Creation/PCGDynMeshRealizeBuilders.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 
 #define LOCTEXT_NAMESPACE "PCGDynMeshFromBuilder"
 
 #if WITH_EDITOR
 FText UPCGDynMeshFromBuilderSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("NodeTitle", "DynMesh | From Builder");
+	return LOCTEXT("NodeTitle", "Builder | To DynMesh");
 }
 
 FText UPCGDynMeshFromBuilderSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("NodeTooltip",
 		"Turns Builders into DynMesh data as authored: no seed points and no fitting, so every leaf keeps its authored "
-		"size. The Builder's origin sits at the actor (Actor Local) or at the world origin (World). To place Builders "
-		"on points instead, use DynMesh | Copy Builders.");
+		"size. One DynMesh per Builder, with the Builder's origin at the actor. To place Builders on points instead, use "
+		"DynMesh | Copy Builders.");
 }
 #endif
 
-FString UPCGDynMeshFromBuilderSettings::GetAdditionalTitleInformation() const
+void UPCGDynMeshFromBuilderSettings::Serialize(FArchive& Ar)
 {
-	FString Info;
-	if (Space == EPCGUtilsDynMeshBuilderSpace::World)
+	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Before the saved properties are read: a value equal to the old default was not saved, any other overwrites this.
+	// Only for real loads of saved data: duplication and undo carry current values.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::FromBuilderOnePerBuilder)
 	{
-		Info = TEXT("World");
+		bOnePerBuilder = false;
 	}
-	if (bOnePerBuilder)
-	{
-		Info += Info.IsEmpty() ? TEXT("Per Builder") : TEXT(", Per Builder");
-	}
-	return Info;
+	Super::Serialize(Ar);
 }
 
 TArray<FPCGPinProperties> UPCGDynMeshFromBuilderSettings::InputPinProperties() const
@@ -68,7 +69,7 @@ bool FPCGDynMeshFromBuilderElement::ExecuteInternal(FPCGContext* Context) const
 	PCGUtilsDynMeshBuilderRealization::RealizeWithoutSeeds(
 		Context, Settings->Space,
 		Settings->bOnePerBuilder ? EPCGUtilsDynMeshBuilderOutputMode::PerBuilder : EPCGUtilsDynMeshBuilderOutputMode::Single,
-		LOCTEXT("NodeName", "From Builder"));
+		LOCTEXT("NodeName", "Builder | To DynMesh"));
 	return true;
 }
 

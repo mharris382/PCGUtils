@@ -66,7 +66,7 @@ protected:
  * its name (and the Selection Domain glyph when the domain is fixed).
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Grow Shrink Selection Selector DynMesh Select Random"))
+	meta=(Keywords="Grow Shrink Selection Selector DynMesh Select Random contract expand"))
 class PCGKITCHENSELECTORS_API UPCGDynMeshExpandContractSelectionSettings : public UPCGUtilsDynMeshSelectionOperationSettings
 {
 	GENERATED_BODY()

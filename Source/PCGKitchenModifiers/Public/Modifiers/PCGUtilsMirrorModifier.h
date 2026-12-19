@@ -22,6 +22,18 @@ enum class EPCGUtilsMirrorSpace : uint8
 	NamedComponent UMETA(DisplayName="Named Component")
 };
 
+/** Which side of a mirror plane Clip keeps. */
+UENUM(BlueprintType)
+enum class EPCGUtilsMirrorClipSide : uint8
+{
+	/** The side the input mostly is on: the mean of a path's points, the centre of a mesh's bounds. */
+	Auto,
+	/** The side the plane's axis points to. */
+	Positive,
+	/** The side the plane's axis points away from. */
+	Negative
+};
+
 /**
  * Blender's Mirror modifier for PCG components: adds a reflected copy across a plane, per enabled axis, applied
  * X then Y then Z. The plane passes through Mirror Plane's origin with its normal along Mirror Plane's own axis. Mirror Plane is
@@ -30,6 +42,10 @@ enum class EPCGUtilsMirrorSpace : uint8
  * Paths can be fused. Draw half a shape as an OPEN path with its ends on the plane: each end within Merge
  * Distance of the plane is joined to its mirror twin, and when both ends join the result is a closed path even
  * though the component's own path is open. A closed path with Fuse on gives the union of the two shapes.
+ *
+ * This is the stackable form, for a component's modifier stack and the Modifier nodes; DynMesh | Mirror is the same
+ * operation for meshes in a graph, with override pins and bounds-relative planes. Both cut and mirror a mesh through
+ * PCGUtilsDynMeshMirrorOp, and the plane maths here is that file's too.
  */
 UCLASS(BlueprintType, meta=(DisplayName="Mirror"))
 class PCGKITCHENMODIFIERS_API UPCGUtilsMirrorModifier : public UPCGUtilsComponentModifier
@@ -65,12 +81,19 @@ public:
 	FTransform MirrorPlane = FTransform::Identity;
 
 	/**
-	 * Paths only (Blender's Clip). Path points past a mirror plane are moved onto it, so a half shape doesn't have to
-	 * be drawn exactly on the plane. The side kept is the side most of the path is on (the mean distance of its
-	 * points). Runs before Fuse, so clipped ends always join.
+	 * Blender's Clip. Paths: points past a mirror plane are moved onto it, so a half shape doesn't have to be drawn
+	 * exactly on the plane; runs before Fuse, so clipped ends always join. Meshes: the mesh is cut at the plane before it
+	 * is mirrored. Clip Side chooses the side kept. Not used on markers.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror")
 	bool bClip = false;
+
+	/**
+	 * Clip: the side of each plane that is kept. Auto (the default) keeps the side the input mostly is on: the mean
+	 * distance of a path's points, the centre of a mesh's bounds. Positive and Negative name the side by the plane's axis.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mirror", meta=(EditCondition="bClip", EditConditionHides))
+	EPCGUtilsMirrorClipSide ClipSide = EPCGUtilsMirrorClipSide::Auto;
 
 	/**
 	 * Paths only. Open path: join each end within Merge Distance of the plane to its twin; both ends joined gives
@@ -107,9 +130,10 @@ public:
 	virtual void ModifyPoints(const FPCGUtilsModifierContext& Context, const UPCGBasePointData* In, TArray<UPCGBasePointData*>& Out) const override;
 	virtual void ModifyPath(const FPCGUtilsModifierContext& Context, const UPCGSplineData* In, TArray<UPCGSplineData*>& Out) const override;
 	/**
-	 * Mirrors the mesh across each enabled plane, X then Y then Z. Clip cuts the mesh at the plane first, keeping the
-	 * side its bounds centre is on. Merge welds the two halves along the plane. Fuse, Union Tolerance and the mirror
-	 * side attribute are for paths and markers and are not used on a mesh.
+	 * Mirrors the mesh across each enabled plane, X then Y then Z, through the shared Mirror op
+	 * (PCGUtilsDynMeshMirrorOp::Apply). Clip cuts the mesh at the plane first, keeping the side Clip Side names (Auto:
+	 * the side its bounds centre is on). Merge welds the two halves along the plane. Fuse, Union Tolerance and the
+	 * mirror side attribute are for paths and markers and are not used on a mesh.
 	 */
 	virtual void ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const override;
 
@@ -134,8 +158,8 @@ public:
 	/** One plane's normal in modifier space. */
 	static FVector PlaneNormal(const FTransform& Plane, int32 Axis);
 
-	/** Blender's Clip on one plane: points on the side the path mostly isn't on are moved onto the plane. */
-	static void ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path);
+	/** Blender's Clip on one plane: points on the side not kept (Auto: the side the path mostly isn't on) are moved onto the plane. */
+	static void ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path, EPCGUtilsMirrorClipSide Side = EPCGUtilsMirrorClipSide::Auto);
 
 	/** A path reflected by one plane, reversed so it winds the same way as the original. */
 	static FPCGUtilsModifierPath ReflectReversed(const FPCGUtilsModifierPath& Path, const FMatrix& Reflection);

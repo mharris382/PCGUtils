@@ -9,8 +9,7 @@
 #include "Data/PCGSplineData.h"
 #include "Data/PCGSplineStruct.h"
 #include "DynamicMesh/DynamicMesh3.h"
-#include "Operations/MeshMirror.h"
-#include "Operations/MeshPlaneCut.h"
+#include "Geometry/PCGUtilsDynMeshMirrorOp.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/Actor.h"
 #include "Modifiers/PCGUtilsModifierStack.h"
@@ -139,30 +138,34 @@ FTransform UPCGUtilsMirrorModifier::ResolvePlane(const FPCGUtilsModifierContext&
 
 FVector UPCGUtilsMirrorModifier::PlaneNormal(const FTransform& Plane, int32 Axis)
 {
-	const EAxis::Type EngineAxis = Axis == 0 ? EAxis::X : (Axis == 1 ? EAxis::Y : EAxis::Z);
-	return Plane.ToMatrixNoScale().GetUnitAxis(EngineAxis);
+	return PCGUtilsDynMeshMirrorOp::AxisPlaneNormal(Plane, Axis);
 }
 
 double UPCGUtilsMirrorModifier::PlaneDistance(const FTransform& Plane, int32 Axis, const FVector& Point)
 {
-	return FVector::DotProduct(Point - Plane.GetLocation(), PlaneNormal(Plane, Axis));
+	return PCGUtilsDynMeshMirrorOp::AxisPlaneDistance(Plane, Axis, Point);
 }
 
-void UPCGUtilsMirrorModifier::ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path)
+void UPCGUtilsMirrorModifier::ClipToPlane(const FTransform& Plane, int32 Axis, FPCGUtilsModifierPath& Path, EPCGUtilsMirrorClipSide Side)
 {
 	if (Path.Num() == 0)
 	{
 		return;
 	}
-	double Mean = 0.0;
-	for (const FSplinePoint& Point : Path.Points)
+	// The sign of the side kept.
+	double Mean = Side == EPCGUtilsMirrorClipSide::Positive ? 1.0 : -1.0;
+	if (Side == EPCGUtilsMirrorClipSide::Auto)
 	{
-		Mean += PlaneDistance(Plane, Axis, Point.Position);
-	}
-	Mean /= Path.Num();
-	if (FMath::IsNearlyZero(Mean, UE_KINDA_SMALL_NUMBER))
-	{
-		return; // The path is centred on the plane: no side to keep.
+		Mean = 0.0;
+		for (const FSplinePoint& Point : Path.Points)
+		{
+			Mean += PlaneDistance(Plane, Axis, Point.Position);
+		}
+		Mean /= Path.Num();
+		if (FMath::IsNearlyZero(Mean, UE_KINDA_SMALL_NUMBER))
+		{
+			return; // The path is centred on the plane: no side to keep.
+		}
 	}
 	const FVector Normal = PlaneNormal(Plane, Axis);
 	for (FSplinePoint& Point : Path.Points)
@@ -177,11 +180,7 @@ void UPCGUtilsMirrorModifier::ClipToPlane(const FTransform& Plane, int32 Axis, F
 
 FMatrix UPCGUtilsMirrorModifier::GetReflection(const FTransform& Plane, int32 Axis)
 {
-	// Into the plane's frame (no scale: a scaled plane is still a plane), flip the axis, back out.
-	const FMatrix PlaneToModifier = Plane.ToMatrixNoScale();
-	FVector Flip = FVector::OneVector;
-	Flip[Axis] = -1.0;
-	return PlaneToModifier.Inverse() * FScaleMatrix(Flip) * PlaneToModifier;
+	return PCGUtilsDynMeshMirrorOp::AxisPlaneReflection(Plane, Axis);
 }
 
 FPCGUtilsModifierPath UPCGUtilsMirrorModifier::ReflectReversed(const FPCGUtilsModifierPath& Path, const FMatrix& Reflection)
@@ -306,7 +305,7 @@ void UPCGUtilsMirrorModifier::MirrorPathOnce(const FPCGUtilsModifierContext& Con
 	if (bClip)
 	{
 		Clipped = InPath;
-		ClipToPlane(Plane, Axis, Clipped);
+		ClipToPlane(Plane, Axis, Clipped, ClipSide);
 	}
 	const FPCGUtilsModifierPath& Path = bClip ? Clipped : InPath;
 
@@ -523,36 +522,24 @@ void UPCGUtilsMirrorModifier::ModifyMesh(const FPCGUtilsModifierContext& Context
 		return;
 	}
 	const FTransform Plane = ResolvePlane(Context);
-	// The same tolerance Geometry Script's mirror uses for "on the plane".
-	const double PlaneTolerance = FMathf::ZeroTolerance * 10.0;
 
+	// Each enabled plane in the mesh's coordinates. A scaled frame keeps an axis plane an axis plane; a negative scale
+	// flips it. The shared Mirror op cuts and mirrors, with the tolerance Geometry Script's mirror uses.
+	TArray<FPCGUtilsDynMeshMirrorPlane, TInlineAllocator<3>> Planes;
 	for (const int32 Axis : GetActiveAxes())
 	{
-		// The plane in the mesh's coordinates. A scaled frame keeps an axis plane an axis plane; a negative scale flips it.
-		const FVector Origin = Context.ModifierToWorld.TransformPosition(Plane.GetLocation());
-		FVector Normal = PCGUtilsDynMeshSpaceHelpers::AxisNormalOutOfFrame(Context.ModifierToWorld, PlaneNormal(Plane, Axis));
-		if (Normal.IsNearlyZero())
-		{
-			continue;
-		}
-		if (bClip)
-		{
-			// The cut removes the side the normal points to: point it away from the side the mesh mostly is on.
-			const FVector Centre(Mesh.GetBounds().Center());
-			if (FVector::DotProduct(Centre - Origin, Normal) > 0.0)
-			{
-				Normal = -Normal;
-			}
-			FMeshPlaneCut Cutter(&Mesh, FVector3d(Origin), FVector3d(Normal));
-			Cutter.PlaneTolerance = PlaneTolerance;
-			Cutter.Cut();
-		}
-		FMeshMirror Mirrorer(&Mesh, FVector3d(Origin), FVector3d(Normal));
-		Mirrorer.bWeldAlongPlane = bMerge;
-		Mirrorer.bAllowBowtieVertexCreation = false;
-		Mirrorer.PlaneTolerance = PlaneTolerance;
-		Mirrorer.MirrorAndAppend(nullptr);
+		FPCGUtilsDynMeshMirrorPlane& MeshPlane = Planes.AddDefaulted_GetRef();
+		MeshPlane.Origin = Context.ModifierToWorld.TransformPosition(Plane.GetLocation());
+		MeshPlane.Normal = PCGUtilsDynMeshSpaceHelpers::AxisNormalOutOfFrame(Context.ModifierToWorld, PlaneNormal(Plane, Axis));
 	}
+
+	FPCGUtilsDynMeshMirrorOptions Options;
+	Options.bApplyPlaneCut = bClip;
+	Options.bWeldAlongPlane = bMerge;
+	// A cut removes the side the normal points to, so keeping the Positive side is cutting Toward Normal.
+	Options.CutSide = ClipSide == EPCGUtilsMirrorClipSide::Auto ? EPCGUtilsDynMeshMirrorCutSide::BoundsCentre
+		: (ClipSide == EPCGUtilsMirrorClipSide::Positive ? EPCGUtilsDynMeshMirrorCutSide::TowardNormal : EPCGUtilsDynMeshMirrorCutSide::AwayFromNormal);
+	PCGUtilsDynMeshMirrorOp::Apply(Mesh, Planes, Options);
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -34,7 +34,7 @@ enum class EPCGUtilsDynMeshExtrudeDirection : uint8
  * individual settings; their override pins keep the labels they had. (The PostLoad upgrades from the old Options
  * struct and the old Direction Mode enum were removed on 2026-12-03 once no saved asset needed them.)
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector extrude faces normal normals shell thicken fatten"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector extrude faces normal normals shell thicken fatten linear apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshExtrudeSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -151,7 +151,6 @@ public:
 	{
 		return Distance.IsConstant() && Super::SupportsDeferredBuilderProcessing();
 	}
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to per-vertex Distance: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }

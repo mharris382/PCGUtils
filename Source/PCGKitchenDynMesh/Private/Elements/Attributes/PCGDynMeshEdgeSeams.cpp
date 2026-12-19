@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Attributes/PCGDynMeshEdgeSeams.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGDynamicMeshData.h"
 #include "Data/PCGDynamicMeshSelectionData.h"
@@ -9,6 +10,8 @@
 #include "DynamicMesh/DynamicMeshOverlay.h"
 #include "DynamicMesh/MeshNormals.h"
 #include "DynamicMeshEditor.h"
+#include "GeometryScript/GeometryScriptSelectionTypes.h"
+#include "GeometryScript/MeshNormalsFunctions.h"
 #include "PCGContext.h"
 #include "UDynamicMesh.h"
 #include "Utils/PCGLogErrors.h"
@@ -22,6 +25,41 @@ namespace
 	constexpr int32 EdgeSeamsClearSharpAlias = 1;
 	constexpr int32 EdgeSeamsSetUVAlias = 2;
 	constexpr int32 EdgeSeamsClearUVAlias = 3;
+	// Normals target (2026-12-18): index = EdgeSeamsFirstNormalsAlias + the EPCGDynMeshNormalsMode value.
+	constexpr int32 EdgeSeamsFirstNormalsAlias = 4;
+
+#if WITH_EDITOR
+	FText EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode Mode)
+	{
+		switch (Mode)
+		{
+		case EPCGDynMeshNormalsMode::Flip: return LOCTEXT("FlipNormalsTitle", "DynMesh | Flip Normals");
+		case EPCGDynMeshNormalsMode::AutoRepair: return LOCTEXT("AutoRepairNormalsTitle", "DynMesh | Auto Repair Normals");
+		case EPCGDynMeshNormalsMode::PerVertex: return LOCTEXT("PerVertexNormalsTitle", "DynMesh | Set Per Vertex Normals");
+		case EPCGDynMeshNormalsMode::PerFace: return LOCTEXT("PerFaceNormalsTitle", "DynMesh | Set Per Face Normals");
+		case EPCGDynMeshNormalsMode::ComputeSplit: return LOCTEXT("ComputeSplitNormalsTitle", "DynMesh | Compute Split Normals");
+		case EPCGDynMeshNormalsMode::DiscardTangents: return LOCTEXT("DiscardTangentsTitle", "DynMesh | Discard Tangents");
+		case EPCGDynMeshNormalsMode::Recompute:
+		default: return LOCTEXT("RecomputeNormalsTitle", "DynMesh | Recompute Normals");
+		}
+	}
+#endif
+
+	/** The mode's name in messages, without the family prefix. */
+	const TCHAR* EdgeSeamsNormalsModeName(EPCGDynMeshNormalsMode Mode)
+	{
+		switch (Mode)
+		{
+		case EPCGDynMeshNormalsMode::Flip: return TEXT("Flip Normals");
+		case EPCGDynMeshNormalsMode::AutoRepair: return TEXT("Auto Repair Normals");
+		case EPCGDynMeshNormalsMode::PerVertex: return TEXT("Set Per Vertex Normals");
+		case EPCGDynMeshNormalsMode::PerFace: return TEXT("Set Per Face Normals");
+		case EPCGDynMeshNormalsMode::ComputeSplit: return TEXT("Compute Split Normals");
+		case EPCGDynMeshNormalsMode::DiscardTangents: return TEXT("Discard Tangents");
+		case EPCGDynMeshNormalsMode::Recompute:
+		default: return TEXT("Recompute Normals");
+		}
+	}
 }
 
 UPCGDynMeshEdgeSeamsSettings::UPCGDynMeshEdgeSeamsSettings()
@@ -34,6 +72,20 @@ UPCGDynMeshEdgeSeamsSettings::UPCGDynMeshEdgeSeamsSettings()
 #if WITH_EDITOR
 FName UPCGDynMeshEdgeSeamsSettings::GetDefaultNodeName() const
 {
+	if (Target == EPCGDynMeshEdgeSeamTarget::Normals)
+	{
+		switch (NormalsMode)
+		{
+		case EPCGDynMeshNormalsMode::Flip: return TEXT("DynMeshFlipNormals");
+		case EPCGDynMeshNormalsMode::AutoRepair: return TEXT("DynMeshAutoRepairNormals");
+		case EPCGDynMeshNormalsMode::PerVertex: return TEXT("DynMeshSetPerVertexNormals");
+		case EPCGDynMeshNormalsMode::PerFace: return TEXT("DynMeshSetPerFaceNormals");
+		case EPCGDynMeshNormalsMode::ComputeSplit: return TEXT("DynMeshComputeSplitNormals");
+		case EPCGDynMeshNormalsMode::DiscardTangents: return TEXT("DynMeshDiscardTangents");
+		case EPCGDynMeshNormalsMode::Recompute:
+		default: return TEXT("DynMeshRecomputeNormals");
+		}
+	}
 	const bool bSet = Operation == EPCGDynMeshEdgeSeamOperation::Set;
 	return Target == EPCGDynMeshEdgeSeamTarget::SharpEdges
 		? (bSet ? TEXT("DynMeshSetSharpEdges") : TEXT("DynMeshClearSharpEdges"))
@@ -42,6 +94,7 @@ FName UPCGDynMeshEdgeSeamsSettings::GetDefaultNodeName() const
 
 FText UPCGDynMeshEdgeSeamsSettings::GetDefaultNodeTitle() const
 {
+	if (Target == EPCGDynMeshEdgeSeamTarget::Normals) { return EdgeSeamsNormalsModeTitle(NormalsMode); }
 	const bool bSet = Operation == EPCGDynMeshEdgeSeamOperation::Set;
 	return Target == EPCGDynMeshEdgeSeamTarget::SharpEdges
 		? (bSet ? LOCTEXT("SetSharpTitle", "DynMesh | Set Sharp Edges") : LOCTEXT("ClearSharpTitle", "DynMesh | Clear Sharp Edges"))
@@ -59,12 +112,15 @@ FText UPCGDynMeshEdgeSeamsSettings::GetNodeTooltipText() const
 		"of the faces; Clear: only edges between two selected faces, so the region's border keeps its seams); a vertex "
 		"selection as the edges with both ends selected; nothing wired, every edge. Angle Threshold then keeps only edges "
 		"whose faces meet at less than it (Clear) or at least it (Set).\n\n"
-		"Smooth wall on Disc + Extrude: Clear Sharp Edges with Angle Threshold 60 and no Selector.");
+		"Smooth wall on Disc + Extrude: Clear Sharp Edges with Angle Threshold 60 and no Selector.\n\n"
+		"Target Normals runs one of Geometry Script's normals functions instead (Normals Mode): Recompute Normals and Flip "
+		"Normals follow a Selection or Selector; Auto Repair Normals, Set Per Vertex Normals, Set Per Face Normals, Compute "
+		"Split Normals and Discard Tangents always process the whole mesh.");
 }
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshEdgeSeamsSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ EdgeSeamsSetSharpAlias, LOCTEXT("SetSharpAlias", "DynMesh | Set Sharp Edges"),
 			LOCTEXT("SetSharpAliasTooltip", "Splits the normals along edges so the faces shade flat (hard) there.") },
 		{ EdgeSeamsClearSharpAlias, LOCTEXT("ClearSharpAlias", "DynMesh | Clear Sharp Edges"),
@@ -73,13 +129,44 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshEdgeSeamsSettings::GetPreconfig
 			LOCTEXT("SetUVAliasTooltip", "Cuts a UV channel along edges.") },
 		{ EdgeSeamsClearUVAlias, LOCTEXT("ClearUVAlias", "DynMesh | Clear UV Seams"),
 			LOCTEXT("ClearUVAliasTooltip", "Welds a UV channel across edges.") },
-	};
+		// Normals target (2026-12-18). The search hints carry the Geometry Script function names.
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::Recompute), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::Recompute),
+			LOCTEXT("RecomputeNormalsTooltip", "Recomputes the mesh's normals, keeping its sharp edges (Geometry Script's Recompute Normals). With a Selection or Selector, only the selected elements' normals."),
+			LOCTEXT("RecomputeNormalsHints", "DynMesh Recompute Normals For Mesh Selection calculate angle area weighted shading") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::Flip), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::Flip),
+			LOCTEXT("FlipNormalsTooltip", "Reverses the triangles and negates their normals (Geometry Script's Flip Normals). With a Selection or Selector, only the selected triangles."),
+			LOCTEXT("FlipNormalsHints", "DynMesh Flip Normals Triangle Selection reverse orientation winding invert inside out") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::AutoRepair), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::AutoRepair),
+			LOCTEXT("AutoRepairNormalsTooltip", "Makes each connected part consistently oriented and facing outward (Geometry Script's Auto Repair Normals). Whole mesh."),
+			LOCTEXT("AutoRepairNormalsHints", "DynMesh Auto Repair Normals orientation winding consistent outward fix") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::PerVertex), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::PerVertex),
+			LOCTEXT("PerVertexNormalsTooltip", "Gives every vertex one smooth normal, removing all sharp edges (Geometry Script's Set Mesh To Per Vertex Normals). Whole mesh."),
+			LOCTEXT("PerVertexNormalsHints", "DynMesh Set Mesh To Per Vertex Normals Computed smooth shading") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::PerFace), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::PerFace),
+			LOCTEXT("PerFaceNormalsTooltip", "Flat shades every triangle (Geometry Script's Set Mesh To Facet Normals). Whole mesh."),
+			LOCTEXT("PerFaceNormalsHints", "DynMesh Set Mesh To Facet Normals Per Face flat shading faceted") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::ComputeSplit), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::ComputeSplit),
+			LOCTEXT("ComputeSplitNormalsTooltip", "Makes edges sharp by opening angle and/or PolyGroup border, then recomputes the normals (Geometry Script's Compute Split Normals). Whole mesh."),
+			LOCTEXT("ComputeSplitNormalsHints", "DynMesh Compute Split Normals opening angle face group polygroup sharp hard edges auto smooth") },
+		{ EdgeSeamsFirstNormalsAlias + static_cast<int32>(EPCGDynMeshNormalsMode::DiscardTangents), EdgeSeamsNormalsModeTitle(EPCGDynMeshNormalsMode::DiscardTangents),
+			LOCTEXT("DiscardTangentsTooltip", "Removes the mesh's tangents (Geometry Script's Discard Tangents). Whole mesh."),
+			LOCTEXT("DiscardTangentsHints", "DynMesh Discard Tangents remove clear bitangent binormal") },
+	});
 }
 
 void UPCGDynMeshEdgeSeamsSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)
 {
 	Super::ApplyPreconfiguredSettings(PreconfiguredInfo);
 	const int32 Index = PreconfiguredInfo.PreconfiguredIndex;
+	if (Index >= EdgeSeamsFirstNormalsAlias)
+	{
+		Target = EPCGDynMeshEdgeSeamTarget::Normals;
+		NormalsMode = static_cast<EPCGDynMeshNormalsMode>(FMath::Clamp(Index - EdgeSeamsFirstNormalsAlias, 0,
+			static_cast<int32>(EPCGDynMeshNormalsMode::DiscardTangents)));
+		// Recompute and Flip work on faces; a Selector is asked for triangles unless the user picks another domain.
+		SelectionFactoryEvaluationDomain = EPCGUtilsDynMeshSelectionElementType::Triangle;
+		return;
+	}
 	Target = Index == EdgeSeamsSetUVAlias || Index == EdgeSeamsClearUVAlias ? EPCGDynMeshEdgeSeamTarget::UVSeams : EPCGDynMeshEdgeSeamTarget::SharpEdges;
 	Operation = Index == EdgeSeamsClearSharpAlias || Index == EdgeSeamsClearUVAlias ? EPCGDynMeshEdgeSeamOperation::Clear : EPCGDynMeshEdgeSeamOperation::Set;
 }
@@ -98,6 +185,11 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshEdgeSeamsSettings:
 	Result->UVChannel = UVChannel;
 	Result->bUseAngleThreshold = bUseAngleThreshold;
 	Result->AngleThreshold = AngleThreshold;
+	Result->NormalsMode = NormalsMode;
+	Result->CalculateOptions = CalculateOptions;
+	Result->SplitOptions = SplitOptions;
+	Result->bFlipTriangleOrientation = bFlipTriangleOrientation;
+	Result->bFlipNormalDirection = bFlipNormalDirection;
 	return Result;
 }
 
@@ -212,6 +304,10 @@ bool FPCGUtilsDynMeshEdgeSeamsOperation::Execute(
 		PCGLog::LogErrorOnGraph(LOCTEXT("NoMesh", "Edge seams: the input has no mesh."), Invocation.Context);
 		return false;
 	}
+	if (Target == EPCGDynMeshEdgeSeamTarget::Normals)
+	{
+		return ExecuteNormalsMode(Invocation, Dynamic);
+	}
 	if (bUseAngleThreshold && (AngleThreshold < 0.0 || AngleThreshold > 180.0))
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("AngleOutOfRange",
@@ -290,6 +386,125 @@ bool FPCGUtilsDynMeshEdgeSeamsOperation::Execute(
 		FMeshNormals::RecomputeOverlayElementNormals(Mesh, Elements.Array());
 	}, EDynamicMeshChangeType::AttributeEdit, EDynamicMeshAttributeChangeFlags::NormalsTangents | EDynamicMeshAttributeChangeFlags::UVs, false);
 	return bOk;
+}
+
+bool FPCGUtilsDynMeshEdgeSeamsOperation::ExecuteNormalsMode(
+	const FPCGUtilsDynMeshProcessInvocation& Invocation, UDynamicMesh* DynamicMesh) const
+{
+	using namespace UE::Geometry;
+	typedef UGeometryScriptLibrary_MeshNormalsFunctions FNormalsLibrary;
+	const FText ModeName = FText::FromString(EdgeSeamsNormalsModeName(NormalsMode));
+
+	const bool bHasSelection = Invocation.SelectionData != nullptr;
+	const bool bSelectionAware = NormalsMode == EPCGDynMeshNormalsMode::Recompute || NormalsMode == EPCGDynMeshNormalsMode::Flip;
+	if (bHasSelection && !bSelectionAware && Invocation.LogsSharedMessages())
+	{
+		PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("NormalsSelectionIgnored",
+			"{0} (input {1}) always processes the whole mesh; the incoming selection or Selector was ignored. For part of a "
+			"mesh use Set Sharp Edges / Clear Sharp Edges, or Recompute Normals."),
+			ModeName, FText::AsNumber(Invocation.InputIndex)), Invocation.Context);
+	}
+
+	switch (NormalsMode)
+	{
+	case EPCGDynMeshNormalsMode::Recompute:
+	{
+		if (!bHasSelection)
+		{
+			FNormalsLibrary::RecomputeNormals(DynamicMesh, CalculateOptions);
+			return true;
+		}
+		const FDynamicMesh3& Mesh = DynamicMesh->GetMeshRef();
+		if (!Mesh.HasAttributes() || !Mesh.Attributes()->PrimaryNormals())
+		{
+			// Geometry Script's selection overload needs an existing overlay; say so rather than doing nothing silently.
+			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("RecomputeSelectionNoNormals",
+				"Recompute Normals (input {0}): the mesh has no normals overlay, so there are no selected normals to "
+				"recompute. The mesh is passed through unchanged; run it without a selection first."),
+				FText::AsNumber(Invocation.InputIndex)), Invocation.Context);
+			return true;
+		}
+		FGeometryScriptMeshSelection Selection;
+		Selection.SetSelection(Invocation.SelectionData->GetSelection());
+		FNormalsLibrary::RecomputeNormalsForMeshSelection(DynamicMesh, Selection, CalculateOptions);
+		return true;
+	}
+
+	case EPCGDynMeshNormalsMode::Flip:
+	{
+		if (!bHasSelection && bFlipTriangleOrientation && bFlipNormalDirection)
+		{
+			FNormalsLibrary::FlipNormals(DynamicMesh);
+			return true;
+		}
+		FGeometryScriptMeshSelection Selection;
+		if (bHasSelection)
+		{
+			Selection.SetSelection(Invocation.SelectionData->GetSelection());
+		}
+		else
+		{
+			// Flip Triangle Selection Normals does nothing for an empty selection, so the whole mesh is named explicitly.
+			FGeometrySelection All;
+			All.ElementType = EGeometryElementType::Face;
+			All.TopologyType = EGeometryTopologyType::Triangle;
+			const FDynamicMesh3& Mesh = DynamicMesh->GetMeshRef();
+			All.Selection.Reserve(Mesh.TriangleCount());
+			for (const int32 TriangleID : Mesh.TriangleIndicesItr()) { All.Selection.Add(FGeoSelectionID::MeshTriangle(TriangleID).Encoded()); }
+			Selection.SetSelection(MoveTemp(All));
+		}
+		FNormalsLibrary::FlipTriangleSelectionNormals(DynamicMesh, Selection, bFlipTriangleOrientation, bFlipNormalDirection);
+		return true;
+	}
+
+	case EPCGDynMeshNormalsMode::AutoRepair:
+		FNormalsLibrary::AutoRepairNormals(DynamicMesh);
+		return true;
+
+	case EPCGDynMeshNormalsMode::PerVertex:
+		FNormalsLibrary::SetPerVertexNormals(DynamicMesh);
+		return true;
+
+	case EPCGDynMeshNormalsMode::PerFace:
+		FNormalsLibrary::SetPerFaceNormals(DynamicMesh);
+		return true;
+
+	case EPCGDynMeshNormalsMode::ComputeSplit:
+	{
+		if (SplitOptions.bSplitByOpeningAngle && (SplitOptions.OpeningAngleDeg < 0.0f || SplitOptions.OpeningAngleDeg > 180.0f))
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("OpeningAngleOutOfRange",
+				"Compute Split Normals (input {0}): Opening Angle Deg is {1}; it must be between 0 and 180. The input was not "
+				"changed or emitted."),
+				FText::AsNumber(Invocation.InputIndex), FText::AsNumber(SplitOptions.OpeningAngleDeg)), Invocation.Context);
+			return false;
+		}
+		if (SplitOptions.bSplitByFaceGroup && !SplitOptions.GroupLayer.bDefaultLayer)
+		{
+			// Geometry Script returns without touching the mesh when the layer is missing; name it instead.
+			const FDynamicMesh3& Mesh = DynamicMesh->GetMeshRef();
+			const int32 NumLayers = Mesh.HasAttributes() ? Mesh.Attributes()->NumPolygroupLayers() : 0;
+			if (SplitOptions.GroupLayer.ExtendedLayerIndex < 0 || SplitOptions.GroupLayer.ExtendedLayerIndex >= NumLayers)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("SplitGroupLayerMissing",
+					"Compute Split Normals (input {0}): Group Layer > Extended Layer Index is {1}, but the mesh has {2} "
+					"extended PolyGroup layer(s). The input was not changed or emitted."),
+					FText::AsNumber(Invocation.InputIndex), FText::AsNumber(SplitOptions.GroupLayer.ExtendedLayerIndex),
+					FText::AsNumber(NumLayers)), Invocation.Context);
+				return false;
+			}
+		}
+		FNormalsLibrary::ComputeSplitNormals(DynamicMesh, SplitOptions, CalculateOptions);
+		return true;
+	}
+
+	case EPCGDynMeshNormalsMode::DiscardTangents:
+		FNormalsLibrary::DiscardTangents(DynamicMesh);
+		return true;
+
+	default:
+		return true;
+	}
 }
 
 #undef LOCTEXT_NAMESPACE

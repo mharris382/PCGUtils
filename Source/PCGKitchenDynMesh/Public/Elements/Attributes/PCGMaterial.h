@@ -14,7 +14,7 @@
  * material, or to a new slot added at the end if no slot holds it. Every other triangle keeps its slot and every
  * existing material stays in the list, so the node can be run repeatedly to build up surfaces by selection.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector material assign set"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector material assign set ids triangles polygroup clear enable all for"))
 class PCGKITCHENDYNMESH_API UPCGMaterialSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -87,6 +87,12 @@ public:
 	/** Whole-mesh assignment only; see the settings of the same names. */
 	int32 MaterialSlot = 0;
 	bool bAssignToAllTriangles = true;
+
+	virtual void GatherReferencedObjects(TArray<const UObject*>& OutObjects) const override
+	{
+		OutObjects.Add(AssignedMaterial.Get());
+		OutObjects.Add(DefaultMaterial.Get());
+	}
 
 	virtual bool Execute(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,

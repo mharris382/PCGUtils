@@ -104,7 +104,11 @@ namespace PCGUtilsDynMeshSurfacePathing
 	class PCGKITCHENDYNMESH_API FSurfaceRouter
 	{
 	public:
-		/** Copies SourceMesh. The copy is the router's own and is refined as anchors are inserted. */
+		/**
+		 * Copies SourceMesh, without its attributes. The copy is the router's own and is refined as anchors are inserted.
+		 * A vertex shared by several separate triangle fans (a bow-tie) becomes one vertex per fan, because the engine's
+		 * geodesic solver crashes on them; so a route does not cross between parts that only touch at a point.
+		 */
 		explicit FSurfaceRouter(const UE::Geometry::FDynamicMesh3& SourceMesh);
 
 		FSurfaceRouter(const FSurfaceRouter&) = delete;
@@ -121,8 +125,8 @@ namespace PCGUtilsDynMeshSurfacePathing
 		 * every projection passed in one call is resolved against the same pre-insertion triangulation, so
 		 * several anchors landing in one triangle are all placed correctly.
 		 *
-		 * A projection that already coincides with an existing vertex snaps to it instead of poking a
-		 * degenerate sliver triangle.
+		 * A projection that already coincides with an existing vertex snaps to it, and one on an edge splits that edge,
+		 * instead of poking a degenerate sliver triangle.
 		 */
 		TArray<FSurfaceAnchor> InsertAnchors(TConstArrayView<FSurfaceProjection> Projections);
 

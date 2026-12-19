@@ -69,9 +69,42 @@ collapsed faces. Existing unresolved intersections therefore block this extra pa
 coplanar faces, enable Sliver Triangles; use Planar Cleanup when broader removal of redundant flat topology is
 also desired.
 
+## Cleanup steps (2026-12-18)
+
+The **Cleanup** group holds Geometry Script's `MeshRepairFunctions` as optional steps. All are off by default, so a
+saved node behaves as before. The steps that are on run **after** the patch repair and Planar Cleanup, in this
+order, each with the engine function's own options:
+
+| Step | Geometry Script function | Options |
+| --- | --- | --- |
+| Snap Open Boundaries | Snap Mesh Open Boundaries | `Snap Options`: Tolerance, Snap To Edges, Max Iterations |
+| Resolve T-Junctions | Resolve Mesh T-Junctions | `T-Junction Options`: Tolerance |
+| Weld Edges | Weld Mesh Edges | `Weld Options`: Tolerance, Only Unique Pairs |
+| Split Bowties | Split Mesh Bowties | `Mesh Bowties`, `Attribute Bowties` |
+| Repair Degenerate Geometry | Repair Mesh Degenerate Geometry | `Degenerate Options`: Mode, Min Triangle Area, Min Edge Length, Compact On Completion |
+| Remove Small Components | Remove Small Connected Islands | `Small Component Options`: Min Volume, Min Area, Min Triangle Count |
+| Remove Hidden Triangles | Remove Hidden Triangles | `Hidden Triangle Options`: Method, Samples Per Triangle, Shrink Selection, Winding Iso Value, Rays Per Sample, Normal Offset, Compact Result |
+| Remove Unused Vertices | Remove Unused Vertices | none |
+| Compact Mesh | Compact Mesh | none |
+
+The steps always process the **whole mesh**. A Selection or Selector limits the patch repair only; with one
+connected and a step on, the node says so in a warning. They are not conservative like the patch repair: Weld Edges
+joins parts that only touch, Repair Degenerate Geometry may move or remove boundary vertices, and the Remove steps
+delete geometry.
+
+Compaction is done once, at the end, whether it is asked for by Compact Mesh, Compact On Completion or Compact
+Result. **Unresolved** follows the cleaned mesh: triangles a step deleted leave it, and the rest are renumbered with
+the compaction.
+
+Left with their own nodes: filling holes is `DynMesh | Fill Holes` (Fill All Mesh Holes' fill types and more), and
+welding vertices by distance is `DynMesh | Merge by Distance`. Weld Edges here is Geometry Script's edge weld, which
+only joins matching open edges. Select Hidden Triangles From Outside is not exposed.
+
 ## Verification
 
 Native coverage is under `PCGUtils.DynMesh.RepairMesh`: coplanar/folded and 3D crossings, split boundary contact,
 collapsed and long-edged sliver detection, local repair with boundary/overlay retention, selection and planarity
 limits, material protection, optional planar cleanup, selector domain adaptation/cache identity, and the PCG
-Selector-to-Repair Mesh pipeline. Synthetic fixtures do not establish the result on the mesh shown in a screenshot.
+Selector-to-Repair Mesh pipeline. The Cleanup steps are under `PCGUtils.DynMesh.RepairModes`: defaults off, weld of a
+cube of loose triangles to 8 vertices, small island removal and compaction, unused vertices, bowties, a cube hidden
+inside a cube, and Unresolved staying bound to the cleaned mesh. Synthetic fixtures do not establish the result on the mesh shown in a screenshot.

@@ -29,6 +29,18 @@ enum class EPCGUtilsDynMeshPainterValueType : uint8
 	Color
 };
 
+/** Which mesh elements a selection is painted per: what the border between selected and unselected looks like. */
+UENUM()
+enum class EPCGUtilsPainterSelectionElement : uint8
+{
+	FromSelector UMETA(DisplayName="From Selector",
+		ToolTip="Triangles, with a hard border: exactly the triangles inspecting the Selector shows. A Selector that is about vertices or edges (by its rule or its Selection Domain) is painted on the vertices."),
+	Triangles UMETA(DisplayName="Triangles (Hard Border)",
+		ToolTip="Every selected triangle is painted on its own three corners. Nothing fades into the next triangle."),
+	Vertices UMETA(DisplayName="Vertices (Soft Border)",
+		ToolTip="Every vertex of the selection is painted, so the color fades across the unselected triangles next to it.")
+};
+
 enum class EPCGUtilsDynMeshPainterColorChannel : uint8
 {
 	None = 0,
@@ -90,6 +102,8 @@ struct PCGKITCHENPAINTER_API FPCGUtilsDynMeshPainterSample
 	FVector LocalNormal = FVector::UpVector;
 	FVector WorldNormal = FVector::UpVector;
 	int32 VertexID = INDEX_NONE;
+	/** The triangle whose corner is painted, for an operation that UsesTriangles. INDEX_NONE: the vertex as a whole. */
+	int32 TriangleID = INDEX_NONE;
 };
 
 /**
@@ -202,6 +216,14 @@ public:
 
 	/** One-off mesh-wide preparation before any Evaluate(). Default: no-op. Composites must prepare children. */
 	virtual bool Prepare(const FPCGUtilsDynMeshPainterEvaluationContext& InPainterContext) { return true; }
+
+	/**
+	 * True when Evaluate can give different values for one vertex depending on Sample.TriangleID, so a consumer that can
+	 * write a value per triangle corner (the colour overlay) must ask per corner. Valid after Prepare. A composite returns
+	 * true when any child does. Every operation must still answer a sample without a triangle: process amounts, points and
+	 * Blur have one value per vertex.
+	 */
+	virtual bool UsesTriangles() const { return false; }
 
 	virtual EPCGUtilsDynMeshPainterValueType GetOutputType() const = 0;
 	virtual FPCGUtilsDynMeshPainterValue Evaluate(

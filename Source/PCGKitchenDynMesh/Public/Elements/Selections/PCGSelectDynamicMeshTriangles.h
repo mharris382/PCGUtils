@@ -72,6 +72,7 @@ public:
 		meta=(PCG_Overridable, ClampMin="1", ClampMax="3", UIMin="1", UIMax="3", EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::EdgeLength", EditConditionHides))
 	int32 MinimumMatchingEdges = 2;
 
+	/** Direction the selected triangles face, in mesh space. Up selects upward-facing triangles, as Select | By Normal does. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGDynamicMeshTriangleSelectionMode::FaceNormal", EditConditionHides))
 	FVector ReferenceNormal = FVector::UpVector;
@@ -82,6 +83,9 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay, meta=(PCG_Overridable))
 	int32 Priority = 0;
+
+	/** Negates the Reference Normal of a node saved before FPCGUtilsCustomVersion::SelectTrianglesFaceNormal. */
+	virtual void PostLoad() override;
 
 	virtual UPCGUtilsDynMeshFactoryData* CreateFactory(
 		FPCGContext* InContext, UPCGUtilsDynMeshFactoryData* InFactory = nullptr) const override;

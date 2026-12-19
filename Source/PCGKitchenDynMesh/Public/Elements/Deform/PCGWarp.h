@@ -41,7 +41,7 @@ enum class EPCGUtilsWarpControlMode : uint8
  * warp's lower/upper extent along the point's local Z axis) - multiple inputs apply sequentially to the same
  * target mesh before the result is restored once.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector warp deform"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector warp deform bend twist flare apply"))
 class PCGKITCHENDYNMESH_API UPCGWarpSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

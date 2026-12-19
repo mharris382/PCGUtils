@@ -32,7 +32,7 @@ class FText;
  * GC node checks it entry by entry before using the data. A permuted or edited guard is an error naming the bone,
  * the expected id and the found id. A deleted guard cannot be checked; the next publish writes it again.
  *
- * The guard's name is chosen where a lineage starts (the Bone Guard Attribute Name setting of GC | From DynMesh,
+ * The guard's name is chosen where a lineage starts (the Bone Guard Attribute Name setting of DynMesh | To GC,
  * GC | Get GC Data, GC | From Asset and GC | Dataflow Processor; default GC_BoneId), stored on the data
  * (UPCGGeometryCollectionData::GetBoneGuardAttributeName) and carried to every revision. Readers always use the
  * name on the data, never DefaultGuardAttribute.

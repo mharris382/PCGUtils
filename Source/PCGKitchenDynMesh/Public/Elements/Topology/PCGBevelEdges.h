@@ -16,7 +16,7 @@ namespace PCGUtilsDynMeshAmountClamp { struct FResult; }
  * Bevels all edges or the effective edge selection using Geometry Script's underlying bevel operation.
  * Newly created bevel faces form the result selection; the topology base handles result groups and Selectors.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector bevel edge chamfer"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector bevel edge chamfer region polygroup apply"))
 class PCGKITCHENDYNMESH_API UPCGBevelEdgesSettings : public UPCGUtilsDynMeshTopologyProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -158,7 +158,6 @@ public:
 	/** A Builder carries no @Data until realized; distance, enabled minimum and angle thresholds must be constants. */
 	virtual bool SupportsDeferredBuilderProcessing() const override
 	{ return BevelDistance.IsConstant() && (!bClampOverlap || MinimumBevelDistance.IsConstant()) && (!bFilterByEdgeLength || MinimumEdgeLengthFactor.IsConstant()) && (!bFilterByFaceAngle || FaceAngleComparison.ThresholdInput == EPCGUtilsPointInputValueType::Constant) && Super::SupportsDeferredBuilderProcessing(); }
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to per-endpoint Bevel Distance: the base adds the Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }

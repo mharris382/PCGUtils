@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Details/PCGUtilsFittingDetails.h"
 #include "Conversions/PCGUtilsConversionRegistry.h"
 #include "Factories/PCGUtilsDynMeshFactoryData.h"
 #include "Factories/PCGUtilsDynMeshOperation.h"
@@ -53,8 +54,14 @@ struct FPCGUtilsDynMeshBuilderFactoryDataTypeInfo : public FPCGUtilsDynMeshFacto
 	GENERATED_BODY()
 
 	PCG_DECLARE_TYPE_INFO(PCGKITCHENDYNMESH_API);
-	/** DynMesh data dropped on a Builder pin gets Builder | From DynMesh inserted (PCGUtilsConversions). */
+	/** DynMesh data dropped on a Builder pin gets DynMesh | To Builder inserted (PCGUtilsConversions). */
 	PCGUTILS_DECLARE_REGISTERED_CONVERSIONS(PCGKITCHENDYNMESH_API);
+	/**
+	 * A Builder dropped on a DynMesh pin gets Builder | To DynMesh inserted. Asked from this side because the DynMesh
+	 * type is the engine's. The engine never converts into a pin of several types (DynMesh or Selection).
+	 */
+	PCGKITCHENDYNMESH_API virtual bool SupportsConversionTo(const FPCGDataTypeIdentifier& ThisType, const FPCGDataTypeIdentifier& OutputType,
+		TSubclassOf<UPCGSettings>* OptionalOutConversionSettings = nullptr, FText* OptionalOutCompatibilityMessage = nullptr) const override;
 };
 
 /**
@@ -153,6 +160,12 @@ struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshBuildResult
 	bool bHasBuilderFrame = false;
 	FTransform BuilderFrame = FTransform::Identity;
 
+	/**
+	 * Set by a Boolean or Planar Boolean whose InB was fitted to its InA: InA's box, in the frame it was measured in. The
+	 * next InB of the same sequence fits that box too, not the box of the result so far.
+	 */
+	FBox OperandFrameBounds = FBox(ForceInit);
+
 	bool IsValid() const;
 	bool HasSelection() const { return SelectionData != nullptr; }
 
@@ -206,6 +219,28 @@ public:
 	 */
 	TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperation(FPCGContext* InContext) const;
 
+	/**
+	 * The operation that places this Builder: what Copy Builders and Extrude Along Path use (2026-12-18). A Builder is a
+	 * finished mesh that carries fitting settings (GetCarriedFitting): the mesh is built once, at its own size, and each
+	 * Build fits a copy of it. So a bevel or an inset stretches with the fit, as it would on any mesh.
+	 *
+	 * A Boolean or Planar Boolean is one finished mesh with InA's fitting; InB is fitted to InA's box before the cut.
+	 *
+	 * An expression that combines several Builders another way (Merge, a Mirror Object, Retarget) has no single fitting.
+	 * Its children are placed this way, each by its own fitting, and then combined.
+	 *
+	 * CreateOperation() is the other way to evaluate the same expression: it runs the whole chain again for every seed,
+	 * fitting first, so a bevel keeps its width. Nodes saved before this use it (Rerun Builder Chain), and nothing else
+	 * offers it yet.
+	 */
+	TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreatePlacementOperation(FPCGContext* InContext) const;
+
+	/**
+	 * The fitting settings this Builder's finished mesh is placed with: the ones of the shape the chain starts from, with
+	 * whatever a Refit changed. False when there is no single one, because several Builders are combined.
+	 */
+	virtual bool GetCarriedFitting(FPCGUtilsFittingDetails& OutFitting) const { return false; }
+
 protected:
 	virtual TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateOperationInternal() const;
 };
@@ -230,6 +265,21 @@ public:
 	/** Realizes this expression for one seed. Returns false (already logged) when the seed produced nothing. */
 	virtual bool Build(
 		const FPCGUtilsDynMeshBuildContext& BuildContext, FPCGUtilsDynMeshBuildResult& OutResult) const = 0;
+
+protected:
+	friend class UPCGUtilsDynMeshBuilderFactoryData;
+
+	/** For Prepare: the operation for a child Builder, evaluated the way this one is (rerun, or placed as a finished mesh). */
+	TSharedPtr<FPCGUtilsDynMeshBuilderOperation> CreateChildOperation(const UPCGUtilsDynMeshBuilderFactoryData& Child) const
+	{
+		return bPlaceChildren ? Child.CreatePlacementOperation(Context) : Child.CreateOperation(Context);
+	}
+
+	/** Whether child Builders are placed as finished meshes rather than rerun for each seed. */
+	bool PlacesChildren() const { return bPlaceChildren; }
+
+private:
+	bool bPlaceChildren = false;
 };
 
 namespace PCGUtilsDynMeshFactories

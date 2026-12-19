@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGUtilsDynMeshSelectionOperationBase.h"
+#include "PCGUtilsSettingsBase.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
 
 #include "Data/PCGDynamicMeshData.h"
@@ -54,9 +55,9 @@ bool UPCGUtilsDynMeshSelectionOperationSettings::ApplyRepresentationPreset(
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsDynMeshSelectionOperationSettings::GetPreconfiguredInfo() const
 {
-	return MakeRepresentationPresets(GetUndecoratedNodeTitle(),
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, MakeRepresentationPresets(GetUndecoratedNodeTitle(),
 		PCGUtilsDynMeshSelectionOperationConstants::SelectorPreconfiguredIndex,
-		PCGUtilsDynMeshSelectionOperationConstants::SelectionPreconfiguredIndex);
+		PCGUtilsDynMeshSelectionOperationConstants::SelectionPreconfiguredIndex));
 }
 
 void UPCGUtilsDynMeshSelectionOperationSettings::ApplyPreconfiguredSettings(

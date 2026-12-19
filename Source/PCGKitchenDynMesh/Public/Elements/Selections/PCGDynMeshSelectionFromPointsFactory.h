@@ -74,7 +74,7 @@ protected:
  * and run exactly as before; they are not upgraded automatically.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Vertex IDs Triangle IDs Face IDs Point Indices Selection Selector Selection From Triangle IDs DynMesh Select",
+	meta=(Keywords="Vertex IDs Triangle IDs Face IDs Point Indices Selection Selector Selection From Triangle IDs DynMesh Select convert index array list set",
 		DeprecatedNode, DeprecationMessage="Use Select | Vertices From Points or Select | Triangles From Points (Selector | From Points)."))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSelectionFromPointsFactoryProviderSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings

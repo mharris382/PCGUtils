@@ -17,7 +17,7 @@
  * and does not narrow them. Topology nodes such as Simplify can write the free properties themselves, inline.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Query", HideCategories=("Selection Input"),
-	meta=(Keywords="DynMesh mesh properties info inspect stats statistics count triangles vertices edges materials polygroups bounds area volume quality normals data"))
+	meta=(Keywords="DynMesh mesh properties info inspect stats statistics count triangles vertices edges materials polygroups bounds area volume quality normals data max dense bounding box closed open border connected islands vertex uv channels colors ids extended layers sort meshes custom values center by get num has"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPropertiesSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

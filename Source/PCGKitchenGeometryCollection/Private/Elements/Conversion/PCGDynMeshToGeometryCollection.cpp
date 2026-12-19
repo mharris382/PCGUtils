@@ -152,7 +152,7 @@ namespace
 		if (!PCGUtilsInputShorthands::ReadDataDomainValue(InMeshData, Selector, Path, Error))
 		{
 			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InteriorMaterialUnreadable",
-				"GC | From DynMesh (DynMesh input {0}): Interior Material Attribute Name '{1}' could not be read, so later cuts choose the interior material themselves. {2}"),
+				"DynMesh | To GC (DynMesh input {0}): Interior Material Attribute Name '{1}' could not be read, so later cuts choose the interior material themselves. {2}"),
 				FText::AsNumber(InInputIndex), FText::FromName(Settings->InteriorMaterialAttributeName), Error), InContext);
 			return INDEX_NONE;
 		}
@@ -168,7 +168,7 @@ namespace
 		if (!Material)
 		{
 			PCGLog::LogWarningOnGraph(FText::Format(LOCTEXT("InteriorMaterialMissing",
-				"GC | From DynMesh (DynMesh input {0}): the interior material '{1}' (@Data.{2}) is neither in the mesh's material list nor loaded, so later cuts choose the interior material themselves."),
+				"DynMesh | To GC (DynMesh input {0}): the interior material '{1}' (@Data.{2}) is neither in the mesh's material list nor loaded, so later cuts choose the interior material themselves."),
 				FText::AsNumber(InInputIndex), FText::FromString(Path.ToString()), FText::FromName(Settings->InteriorMaterialAttributeName)), InContext);
 			return INDEX_NONE;
 		}
@@ -179,7 +179,7 @@ namespace
 #if WITH_EDITOR
 FText UPCGDynMeshToGeometryCollectionSettings::GetDefaultNodeTitle() const
 {
-	return LOCTEXT("Title", "GC | From DynMesh");
+	return LOCTEXT("Title", "DynMesh | To GC");
 }
 
 FText UPCGDynMeshToGeometryCollectionSettings::GetNodeTooltipText() const
@@ -298,7 +298,7 @@ bool FPCGDynMeshToGeometryCollectionElement::ExecuteInternal(FPCGContext* Contex
 	if (Settings->bKeepInteriorMaterial && Settings->InteriorMaterialAttributeName.IsNone())
 	{
 		PCGLog::LogErrorOnGraph(LOCTEXT("InteriorMaterialNone",
-			"GC | From DynMesh: Keep Interior Material is on but Interior Material Attribute Name is None. Give the attribute a name."), Context);
+			"DynMesh | To GC: Keep Interior Material is on but Interior Material Attribute Name is None. Give the attribute a name."), Context);
 		return true;
 	}
 

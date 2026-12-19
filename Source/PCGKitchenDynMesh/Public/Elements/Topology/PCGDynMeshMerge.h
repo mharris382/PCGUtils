@@ -54,7 +54,7 @@ protected:
  * separate geometry in one mesh (no Boolean, no welding).
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="Merge Append Combine Join Group Builder Builders DynMesh Dynamic Mesh Union"))
+	meta=(Keywords="Merge Append Combine Join Group Builder Builders DynMesh Dynamic Mesh Union materials with"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshMergeSettings : public UPCGUtilsSettingsBase
 {
 	GENERATED_BODY()

@@ -21,7 +21,7 @@
  * connected Selector, is refused with a warning and that input is skipped.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"),
-	meta=(Keywords="DynMesh mesh self union boolean resolve intersections overlap solid merge csg"))
+	meta=(Keywords="DynMesh mesh self union boolean resolve intersections overlap solid merge csg apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSelfUnionSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

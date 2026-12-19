@@ -4,6 +4,7 @@
 
 #include "Algo/Reverse.h"
 #include "DynamicMesh/InfoTypes.h"
+#include "DynamicMeshEditor.h"
 #include "MeshQueries.h"
 #include "Operations/GeodesicPath.h"
 #include "Operations/IntrinsicCorrespondenceUtils.h"
@@ -16,7 +17,10 @@ namespace PCGUtilsDynMeshSurfacePathing
 
 	namespace
 	{
-		/** A barycentric weight this close to 1 means the point is already sitting on that triangle corner. */
+		/**
+		 * A barycentric weight this close to 1 means the point is already sitting on that triangle corner; one this close
+		 * to 0 means it sits on the opposite edge.
+		 */
 		constexpr double VertexSnapTolerance = 1.0e-4;
 
 		bool IsFinite(const FVector3d& V)
@@ -113,6 +117,16 @@ namespace PCGUtilsDynMeshSurfacePathing
 	FSurfaceRouter::FSurfaceRouter(const FDynamicMesh3& SourceMesh)
 		: WorkingMesh(SourceMesh)
 	{
+		// Routing reads positions and connectivity only, so do not refine UVs, normals and colors along with them.
+		WorkingMesh.DiscardAttributes();
+
+		// The engine's geodesic solver does not support bow-tie vertices (several triangle fans meeting in one vertex).
+		// It numbers the edges around a vertex by walking one fan, the edges of the other fans keep order -1, and tracing
+		// a flipped edge that starts there reads triangle -1 and crashes. Give every fan its own vertex. Triangle IDs do
+		// not change, so projections onto the source mesh still hold.
+		FDynamicMeshEditor Editor(&WorkingMesh);
+		FDynamicMeshEditResult SplitResult;
+		Editor.SplitBowties(SplitResult);
 	}
 
 	TArray<FSurfaceAnchor> FSurfaceRouter::InsertAnchors(TConstArrayView<FSurfaceProjection> Projections)
@@ -191,29 +205,78 @@ namespace PCGUtilsDynMeshSurfacePathing
 				}
 			}
 
-			DynamicMeshInfo::FPokeTriangleInfo PokeInfo;
-			const int32 PokedTriangleID = Anchor.TriangleID;
-			if (WorkingMesh.PokeTriangle(PokedTriangleID, Anchor.Bary, PokeInfo) != EMeshResult::Ok
-				|| !WorkingMesh.IsVertex(PokeInfo.NewVertex))
+			// Insert the anchor as a vertex: split the edge it lies on, or poke the triangle it lies inside. Poking at a
+			// point on an edge would leave a zero-area triangle behind, which the geodesic solver cannot unfold.
+			// Both re-use the IDs of the triangles they change (Changed) and add new ones; Candidates is all of them.
+			TArray<int32, TInlineAllocator<2>> Changed;
+			TArray<int32, TInlineAllocator<4>> Candidates;
+			int32 NewVertexID = FDynamicMesh3::InvalidID;
+
+			int32 Smallest = 0;
+			for (int32 Slot = 1; Slot < 3; ++Slot)
+			{
+				if (Anchor.Bary[Slot] < Anchor.Bary[Smallest]) { Smallest = Slot; }
+			}
+			if (Anchor.Bary[Smallest] <= VertexSnapTolerance)
+			{
+				// Triangle edge N joins corners N and N + 1, so the edge opposite corner S is edge S + 1.
+				const int32 CornerA = (Smallest + 1) % 3;
+				const int32 CornerB = (Smallest + 2) % 3;
+				const FIndex3i Triangle = WorkingMesh.GetTriangle(Anchor.TriangleID);
+				const int32 EdgeID = WorkingMesh.GetTriEdge(Anchor.TriangleID, CornerA);
+				const FIndex2i EdgeT = WorkingMesh.GetEdgeT(EdgeID);
+				// SplitEdge measures its parameter from the edge's first vertex.
+				const double WeightB = Anchor.Bary[CornerB] / (Anchor.Bary[CornerA] + Anchor.Bary[CornerB]);
+				const double SplitT = WorkingMesh.GetEdgeV(EdgeID).A == Triangle[CornerA] ? WeightB : 1.0 - WeightB;
+
+				DynamicMeshInfo::FEdgeSplitInfo SplitInfo;
+				if (WorkingMesh.SplitEdge(EdgeID, SplitInfo, SplitT) != EMeshResult::Ok)
+				{
+					continue;
+				}
+				NewVertexID = SplitInfo.NewVertex;
+				Changed.Add(EdgeT.A);
+				Candidates.Add(EdgeT.A);
+				Candidates.Add(SplitInfo.NewTriangles.A);
+				if (EdgeT.B != FDynamicMesh3::InvalidID)
+				{
+					Changed.Add(EdgeT.B);
+					Candidates.Add(EdgeT.B);
+					Candidates.Add(SplitInfo.NewTriangles.B);
+				}
+			}
+			else
+			{
+				DynamicMeshInfo::FPokeTriangleInfo PokeInfo;
+				if (WorkingMesh.PokeTriangle(Anchor.TriangleID, Anchor.Bary, PokeInfo) != EMeshResult::Ok)
+				{
+					continue;
+				}
+				NewVertexID = PokeInfo.NewVertex;
+				Changed.Add(Anchor.TriangleID);
+				Candidates.Append({Anchor.TriangleID, PokeInfo.NewTriangles.A, PokeInfo.NewTriangles.B});
+			}
+			if (!WorkingMesh.IsVertex(NewVertexID))
 			{
 				continue;
 			}
 
-			Anchors[Index].VertexID = PokeInfo.NewVertex;
-			Anchors[Index].Position = WorkingMesh.GetVertex(PokeInfo.NewVertex);
+			Anchors[Index].VertexID = NewVertexID;
+			Anchors[Index].Position = WorkingMesh.GetVertex(NewVertexID);
 			Anchors[Index].bValid = true;
 
-			// PokeTriangle re-uses PokedTriangleID for one of the three sub-triangles, so any anchor still
-			// waiting on that triangle now holds a stale (triangle, barycentric) pair even though its ID may
-			// still be a valid triangle. Re-resolve those against the three sub-triangles by closest point.
-			const FIndex3i Candidates(PokedTriangleID, PokeInfo.NewTriangles.A, PokeInfo.NewTriangles.B);
+			// Any anchor still waiting on a changed triangle now holds a stale (triangle, barycentric) pair even though
+			// its ID may still be a valid triangle. Re-resolve those against the new triangles by closest point.
 			Stale.Reset();
-			WaitingOnTriangle.MultiFind(PokedTriangleID, Stale);
-			WaitingOnTriangle.Remove(PokedTriangleID);
+			for (const int32 ChangedID : Changed)
+			{
+				WaitingOnTriangle.MultiFind(ChangedID, Stale);
+				WaitingOnTriangle.Remove(ChangedID);
+			}
 			for (const int32 Other : Stale)
 			{
 				FPending& Later = Pending[Other];
-				if (Other <= Index || !Later.bLive || Later.TriangleID != PokedTriangleID)
+				if (Other <= Index || !Later.bLive)
 				{
 					continue;
 				}
@@ -222,9 +285,8 @@ namespace PCGUtilsDynMeshSurfacePathing
 				double BestDistanceSqr = TNumericLimits<double>::Max();
 				int32 BestTriangleID = INDEX_NONE;
 				FVector3d BestBary = FVector3d::Zero();
-				for (int32 Slot = 0; Slot < 3; ++Slot)
+				for (const int32 CandidateID : Candidates)
 				{
-					const int32 CandidateID = Candidates[Slot];
 					if (!WorkingMesh.IsTriangle(CandidateID))
 					{
 						continue;

@@ -55,7 +55,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
 	bool bKeepInteriorMaterial = true;
 
-	/** Optional point attribute (Soft Object Path) Keep Interior Material writes. Must match GC | From DynMesh's. */
+	/** Optional point attribute (Soft Object Path) Keep Interior Material writes. Must match DynMesh | To GC's. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
 		meta=(PCG_Overridable, EditCondition="bKeepInteriorMaterial", EditConditionHides))
 	FName InteriorMaterialAttributeName = PCGUtilsGeometryCollectionIdentity::InteriorMaterialAttribute;

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Data/PCGSplineStruct.h"
+#include "Details/PCGUtilsStandardEnums.h"
 #include "Elements/Deform/PCGTransformDynMesh.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
 
@@ -29,7 +30,9 @@ enum class EPCGUtilsDynMeshArrayMode : uint8
 	/** Adds regularly spaced, tangent-oriented copies along one PCG spline. */
 	Spline,
 	/** Adds as many translated copies as fit inside one oriented point bound. */
-	FitBounds
+	FitBounds,
+	/** Count copies turned about an axis through Circle Center, in Space. Count includes the source copy. */
+	Circle
 };
 
 /** A value snapshot of one oriented PCG point bound; safe to retain in a deferred Builder operation. */
@@ -46,9 +49,12 @@ struct FPCGUtilsDynMeshArrayBounds
  *
  * Every added copy preserves mesh overlays, material IDs, PolyGroups, weight layers, and the source material
  * list. Selection input arrays only the selected triangle region and welds the combined result back afterward.
+ *
+ * This is the Array for meshes in a graph, with an override pin on every setting; the Array modifier (Modifier | Array,
+ * or a component's modifier stack) is the stackable form. Both append their copies through PCGUtilsDynMeshArrayOp.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh selection selector array duplicate repeat copies builder modifier points spline curve bounds fit"))
+	meta=(Keywords="DynMesh mesh selection selector array duplicate repeat copies builder modifier points spline curve bounds fit repeated materials append with"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshArraySettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -84,10 +90,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsDynMeshArrayMode Mode = EPCGUtilsDynMeshArrayMode::Count;
 
-	/** Total number of copies in Count mode, including the unchanged source copy. */
+	/** Total number of copies in Count and Circle modes, including the unchanged source copy. Not used in Count mode while Fit Length is on. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
-		meta=(PCG_Overridable, ClampMin="1", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count", EditConditionHides))
+		meta=(PCG_Overridable, ClampMin="1", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count || Mode==EPCGUtilsDynMeshArrayMode::Circle", EditConditionHides))
 	int32 Count = 2;
+
+	/**
+	 * Count mode: make as many copies as fit in Fit Length instead of Count copies (Blender's Fit Length). Off by default.
+	 * The number is the source plus one copy for every whole step that fits, where the step is the first copy's move
+	 * (Relative Offset x the bounds size, plus Copy Transform's Offset and the legacy Constant Offset), measured in Space.
+	 * A step of zero keeps only the source, with a warning. More copies than Max Copies is an error.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count", EditConditionHides))
+	bool bFitLength = false;
+
+	/** Fit Length: the length to fill, measured from the start of the first copy to the start of the last. Zero or more. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings",
+		meta=(PCG_Overridable, ClampMin="0", Units="cm", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Count && bFitLength", EditConditionHides))
+	double FitLength = 500.0;
 
 	/**
 	 * Translation per copy as a component-wise multiple of the bounds size measured in Space, matching Blender Relative
@@ -162,6 +183,49 @@ public:
 		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::FitBounds", EditConditionHides))
 	bool bFitBoundsPerfectly = false;
 
+	/** Circle mode: the point the copies turn about, in Space. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Circle",
+		meta=(PCG_Overridable, Units="cm", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Circle", EditConditionHides))
+	FVector CircleCenter = FVector(-200.0, 0.0, 0.0);
+
+	/** Circle mode: the Space axis the copies turn around. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Circle",
+		meta=(PCG_Overridable, EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Circle", EditConditionHides))
+	EPCGUtilsAxis CircleAxis = EPCGUtilsAxis::Z;
+
+	/**
+	 * Circle mode: the angle the copies span. At 360 (or more) the copies divide the ring evenly with no duplicate at the
+	 * seam; less spreads them from the source to the last copy inclusive.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Circle",
+		meta=(PCG_Overridable, Units="deg", UIMin="-360", UIMax="360", EditCondition="Mode==EPCGUtilsDynMeshArrayMode::Circle", EditConditionHides))
+	double CircleTotalAngle = 360.0;
+
+	/**
+	 * Welds open edges of the result that lie within Merge Distance of each other, so copies that touch become one shell
+	 * (Blender's Merge). Off by default. Every mode.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Merge", meta=(PCG_Overridable))
+	bool bMerge = false;
+
+	/** Merge: how close the vertices of two open edges must be to weld. Zero or more. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Merge",
+		meta=(PCG_Overridable, ClampMin="0", Units="cm", EditCondition="bMerge", EditConditionHides))
+	double MergeDistance = 1.0;
+
+	/** Writes each triangle's copy number to a PolyGroup layer (Copy Index Layer Name). Off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output", meta=(PCG_Overridable))
+	bool bWriteCopyIndex = false;
+
+	/**
+	 * Optional; used while Write Copy Index is on. The name of the PolyGroup layer (int32 per triangle) that receives
+	 * the copy number: 0 for the first copy (the source, where it is kept), then 1, 2, ... in the order the copies are
+	 * made. The layer is added when the mesh has none of that name, with 0 on triangles outside the arrayed region.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Output",
+		meta=(PCG_Overridable, EditCondition="bWriteCopyIndex", EditConditionHides))
+	FName CopyIndexLayerName = TEXT("ArrayIndex");
+
 	/** Safety ceiling for generated copies in every mode. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", AdvancedDisplay,
 		meta=(PCG_Overridable, ClampMin="1"))
@@ -205,6 +269,17 @@ public:
 	bool bUseSplineScale = false;
 	bool bFitBoundsPerfectly = false;
 	int32 MaxCopies = 10000;
+	/** Count mode: as many copies as fit in FitLength instead of Count. */
+	bool bFitLength = false;
+	double FitLength = 500.0;
+	/** Circle mode, all in Space. */
+	FVector CircleCenter = FVector(-200.0, 0.0, 0.0);
+	EPCGUtilsAxis CircleAxis = EPCGUtilsAxis::Z;
+	double CircleTotalAngle = 360.0;
+	bool bMerge = false;
+	double MergeDistance = 1.0;
+	/** None: no copy index is written. */
+	FName CopyIndexLayerName = NAME_None;
 	TArray<FTransform> PointWorldTransforms;
 	FPCGSplineStruct Spline;
 	FPCGUtilsDynMeshArrayBounds Bounds;

@@ -42,7 +42,7 @@ protected:
 };
 
 /** Managed component output for PCGUtils full actor-local DynMeshes. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh spawn component output actor local rotation scale"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh spawn component output actor local rotation scale material list set"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSpawnSettings : public UPCGDynMeshComponentOutputSettings
 {
 	GENERATED_BODY()

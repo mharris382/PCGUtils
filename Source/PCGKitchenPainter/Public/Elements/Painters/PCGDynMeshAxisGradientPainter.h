@@ -161,7 +161,16 @@ public:
 	virtual TArray<FPCGSettingsOverridableParam> GatherOverridableParams() const override;
 	virtual void GetStaticTrackedKeys(FPCGSelectionKeyToSettingsMap& OutKeysToSettings, TArray<TObjectPtr<const UPCGGraph>>& OutVisitedGraphs) const override;
 	virtual bool CanDynamicallyTrackKeys() const override { return true; }
+	/** Choosing an Origin Mode also sets Distances Relative To Bounds to match. */
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
+	/** Wires on the distance pins of a node saved with relative distances move to the relative distance pins. */
+	virtual void ApplyDeprecationBeforeUpdatePins(UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins) override;
 #endif
+
+	/** Copies the distances of a node saved before the relative ones existed. */
+	virtual void PostLoad() override;
+	/** For PostLoad: the typed distances become the relative ones. */
+	void MoveDistancesToRelative();
 
 	UPCGDynMeshAxisGradientPainterProviderSettings();
 
@@ -177,7 +186,11 @@ public:
 	EPCGUtilsDynMeshSpace CoordinateSpace =
 		EPCGUtilsDynMeshSpace::MeshLocal;
 
-	/** Absolute: Origin is a position. Bounds Relative: Origin Alignment places it on the mesh's bounding box. */
+	/**
+	 * Absolute: Origin is a position. Bounds Relative: Origin Alignment places it on the mesh's bounding box. Choosing one
+	 * in the panel also turns Distances Relative To Bounds on (Bounds Relative) or off (Absolute), so the gradient covers
+	 * the mesh at once; change that setting afterwards to mix them.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
 	EPCGUtilsAxisGradientOriginMode OriginMode = EPCGUtilsAxisGradientOriginMode::Absolute;
 
@@ -200,10 +213,10 @@ public:
 	FVector Axis = FVector::UpVector;
 
 	/**
-	 * The distances become multiples of a length of the mesh's bounding box. Linear: Start and End are multiples of the
-	 * span, the distance a ray from the origin along Axis travels before it leaves the box through the far side (origin
+	 * On: the Relative distances (0 to 1) are used instead of the ones in cm. They are multiples of a length of the mesh's
+	 * bounding box. Linear: Start and End Distance Relative are multiples of the span, the distance a ray from the origin along Axis travels before it leaves the box through the far side (origin
 	 * at the bottom with Axis up: 0 = bottom, 1 = top; an origin whose line misses the box measures along the nearest
-	 * parallel line that touches it). Radial and Cylindrical: Inner Radius and Radius are multiples of the largest
+	 * parallel line that touches it). Radial and Cylindrical: Inner Radius Relative and Radius Relative are multiples of the largest
 	 * distance from the origin (Radial) or from the axis line (Cylindrical) to a corner of the box, so 1 reaches the
 	 * farthest corner. Range Fit can pick another length.
 	 */
@@ -231,31 +244,57 @@ public:
 			EditCondition="bDistancesRelativeToBounds && RangeFit != EPCGUtilsScaleToFit::Fill && RangeFit != EPCGUtilsScaleToFit::None", EditConditionHides))
 	EPCGUtilsJustifyTo RangeJustify = EPCGUtilsJustifyTo::Min;
 
-	/** Linear: distance along Axis where the gradient is 0 (a multiple of the span when Distances Relative To Bounds is on). */
+	/** Linear: distance along Axis, in cm from the origin, where the gradient is 0. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear", EditConditionHides))
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear && !bDistancesRelativeToBounds", EditConditionHides))
 	float StartDistance = 0.0f;
 
-	/** Linear: distance along Axis where the gradient is 1 (a multiple of the span when Distances Relative To Bounds is on). */
+	/** Linear: distance along Axis, in cm from the origin, where the gradient is 1. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear", EditConditionHides))
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear && !bDistancesRelativeToBounds", EditConditionHides))
 	float EndDistance = 100.0f;
 
+	/** Linear, Distances Relative To Bounds on: where the gradient is 0, as a fraction of the mesh. 0 is the origin. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear && bDistancesRelativeToBounds", EditConditionHides))
+	float StartDistanceRelative = 0.0f;
+
+	/** Linear, Distances Relative To Bounds on: where the gradient is 1, as a fraction of the mesh. 1 is its far side. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, EditCondition="Shape == EPCGUtilsGradientShape::Linear && bDistancesRelativeToBounds", EditConditionHides))
+	float EndDistanceRelative = 1.0f;
+
 	/**
-	 * Radial and Cylindrical: distance from the origin (or the axis line) at which the gradient is 0. Default 0, the
-	 * centre. A multiple of the fit length when Distances Relative To Bounds is on. Must be less than Radius.
+	 * Radial and Cylindrical: distance in cm from the origin (or the axis line) at which the gradient is 0. Default 0, the
+	 * centre. Must be less than Radius.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear", EditConditionHides))
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear && !bDistancesRelativeToBounds", EditConditionHides))
 	float InnerRadius = 0.0f;
 
 	/**
-	 * Radial and Cylindrical: distance from the origin (or the axis line) at which the gradient reaches 1. A multiple of
-	 * the fit length when Distances Relative To Bounds is on. Must be greater than Inner Radius.
+	 * Radial and Cylindrical: distance in cm from the origin (or the axis line) at which the gradient reaches 1. Must be
+	 * greater than Inner Radius.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
-		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear", EditConditionHides))
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear && !bDistancesRelativeToBounds", EditConditionHides))
 	float Radius = 100.0f;
+
+	/**
+	 * Radial and Cylindrical, Distances Relative To Bounds on: where the gradient is 0, as a fraction of the distance to the
+	 * mesh's farthest corner. Must be less than Radius Relative.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear && bDistancesRelativeToBounds", EditConditionHides))
+	float InnerRadiusRelative = 0.0f;
+
+	/**
+	 * Radial and Cylindrical, Distances Relative To Bounds on: where the gradient reaches 1, as a fraction of the distance to
+	 * the mesh's farthest corner. Must be greater than Inner Radius Relative.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Range",
+		meta=(PCG_Overridable, ClampMin="0", EditCondition="Shape != EPCGUtilsGradientShape::Linear && bDistancesRelativeToBounds", EditConditionHides))
+	float RadiusRelative = 1.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Remap", meta=(PCG_Overridable))
 	float GradientStart = 0.0f;

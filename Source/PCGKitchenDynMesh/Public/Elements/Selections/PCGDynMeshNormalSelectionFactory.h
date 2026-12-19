@@ -49,7 +49,7 @@ protected:
 };
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Normal Direction Selection Selector DynMesh Select"))
+	meta=(Keywords="Normal Direction Selection Selector DynMesh Select elements angle by"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshNormalSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {

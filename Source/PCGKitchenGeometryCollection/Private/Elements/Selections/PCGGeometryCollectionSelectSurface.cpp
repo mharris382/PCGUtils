@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectSurface.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHelpers.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
@@ -95,12 +96,12 @@ FString UPCGGeometryCollectionSelectSurfaceSettings::GetAdditionalTitleInformati
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectSurfaceSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(SurfacePreconfiguredExterior,
 			SurfaceTitle(EPCGGeometryCollectionSurfaceClass::Exterior)),
 		FPCGPreConfiguredSettingsInfo(SurfacePreconfiguredInterior,
 			SurfaceTitle(EPCGGeometryCollectionSurfaceClass::Interior))
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectSurfaceSettings::ApplyPreconfiguredSettings(

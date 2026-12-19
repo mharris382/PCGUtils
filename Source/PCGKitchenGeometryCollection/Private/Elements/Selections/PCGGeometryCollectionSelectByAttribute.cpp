@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Selections/PCGGeometryCollectionSelectByAttribute.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGGeometryCollectionData.h"
 #include "FunctionLibraries/PCGUtilsGeometryCollectionHierarchy.h"
@@ -150,10 +151,10 @@ FString UPCGGeometryCollectionSelectByAttributeSettings::GetAdditionalTitleInfor
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionSelectByAttributeSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(PreconfiguredByNumericAttribute, LOCTEXT("NumericTitle", "GC | Select | By Numeric Attribute")),
 		FPCGPreConfiguredSettingsInfo(PreconfiguredByBoolAttribute, LOCTEXT("BoolTitle", "GC | Select | By Bool Attribute")),
-	};
+	});
 }
 
 void UPCGGeometryCollectionSelectByAttributeSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

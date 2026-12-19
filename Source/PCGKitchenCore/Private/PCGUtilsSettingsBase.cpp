@@ -4,6 +4,7 @@
 
 #include "Details/PCGUtilsInputShorthands.h"
 #include "PCGUtilsCustomVersion.h"
+#include "UObject/Class.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(PCGUtilsSettingsBase)
 
@@ -21,6 +22,29 @@ void UPCGUtilsSettingsBase::MigrateLegacySpaceSwitch(bool& bOldSwitch, const boo
 		bOldSwitch = bOldDefault;
 	}
 }
+
+#if WITH_EDITOR
+FString PCGUtilsPaletteSearch::GetClassKeywords(const UClass* SettingsClass)
+{
+	return SettingsClass ? SettingsClass->GetMetaData(TEXT("Keywords")) : FString();
+}
+
+TArray<FPCGPreConfiguredSettingsInfo> PCGUtilsPaletteSearch::WithClassKeywords(const UPCGSettings* Settings, TArray<FPCGPreConfiguredSettingsInfo> Presets)
+{
+	const FString Keywords = GetClassKeywords(Settings ? Settings->GetClass() : nullptr);
+	if (Keywords.IsEmpty())
+	{
+		return Presets;
+	}
+	for (FPCGPreConfiguredSettingsInfo& Preset : Presets)
+	{
+		// Words are matched one by one, so the order does not matter; the preset's own hints stay as written.
+		const FString Hints = Preset.SearchHints.ToString();
+		Preset.SearchHints = FText::FromString(Hints.IsEmpty() ? Keywords : Keywords + TEXT(" ") + Hints);
+	}
+	return Presets;
+}
+#endif
 
 #if WITH_EDITOR
 TArray<FPCGSettingsOverridableParam> UPCGUtilsSettingsBase::GatherOverridableParams() const

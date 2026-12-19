@@ -43,8 +43,8 @@ For someone writing C++ against the plugin:
 
 | From | To | Node | Inserted automatically |
 |---|---|---|---|
-| DynMesh | GC | `GC | From DynMesh` | yes, when a DynMesh wire is dropped on a GC pin |
-| Builder | GC | `DynMesh | From Builder`, then `GC | From DynMesh` | yes |
+| DynMesh | GC | `DynMesh | To GC` | yes, when a DynMesh wire is dropped on a GC pin |
+| Builder | GC | `Builder | To DynMesh`, then `DynMesh | To GC` | yes |
 | GC | DynMesh | `GC | To DynMesh` | only onto a pin that takes DynMesh alone |
 
 **The automatic conversion limit.** The engine never inserts a conversion onto a pin that accepts several data types.
@@ -60,7 +60,7 @@ refused. Place `GC | To DynMesh` by hand.
 | The faces of one particular cut | the PolyGroup layer named on `GC | Fracture` (Name Interior Faces, off by default) | `Select | PolyGroup`, Group ID 2; still works after later fractures |
 | Any other named PolyGroup layer the source mesh had | the same layer | `Select | PolyGroup` |
 | Materials | the mesh's material list and material IDs, interior and exterior alike | nothing to do |
-| The interior material set with `GC | Set Materials` | `@Data` attribute `GC_InteriorMaterial` (Keep Interior Material, on by default) | `GC | From DynMesh` reads it back, so later cuts still use it |
+| The interior material set with `GC | Set Materials` | `@Data` attribute `GC_InteriorMaterial` (Keep Interior Material, on by default) | `DynMesh | To GC` reads it back, so later cuts still use it |
 | Bone color and bone density | blended into the vertex colors (Blend Bone Color, Blend Bone Density), or `@Data` attributes per piece; all off by default | shading per piece |
 | Collection identity, per piece | `@Data` attributes `GC_BoneIndex`, `GC_SourceId`, `GC_SourceRevision`, `GC_SourceStateId` (Per Piece output only) | tracing a piece mesh back to its collection |
 | Hidden faces | dropped unless Include Hidden Faces is on | |
@@ -80,13 +80,13 @@ cross-referencing within one state, not as a lasting identity.
 ### What does not survive DynMesh to GC
 
 - **The collection is a new lineage.** Bone selections recorded against another collection are rejected.
-- **Faces count as exterior, unless the mesh says otherwise.** `GC | From DynMesh` reads the PolyGroup layer
+- **Faces count as exterior, unless the mesh says otherwise.** `DynMesh | To GC` reads the PolyGroup layer
   `GeometryCollectionInternalFaces` back as the interior flag, so a mesh that came from `GC | To DynMesh` with Tag
   Internal Faces on keeps its cut faces. Any other mesh has no record of cuts, and `With Interior`, the Interior surface
   target and the By Internal Flag method have nothing to work with until it is cut.
 - **Bone attributes start empty.**
 
-So a round trip GC, To DynMesh, mesh edits, From DynMesh keeps the geometry, the materials and the interior flags, and
+So a round trip GC, To DynMesh, mesh edits, To GC keeps the geometry, the materials and the interior flags, and
 loses the hierarchy and the bone IDs. Section 6 exists to remove the need for that round trip.
 
 ### One mesh per bone, and meshes on points
@@ -269,7 +269,7 @@ Not built. Agreed direction as of 2026-12-13; details may change when the first 
 
 **The idea.** Chosen mesh nodes accept a GC on their main input and put out a GC of the same lineage: a new revision
 with the same bone IDs, so bone selections stay valid. The node runs its operation once per chosen piece, in
-parallel. The GC, To DynMesh, edit, From DynMesh round trip of section 2, and the losses that come with it, are no
+parallel. The GC, To DynMesh, edit, To GC round trip of section 2, and the losses that come with it, are no
 longer needed.
 
 **Which nodes.**

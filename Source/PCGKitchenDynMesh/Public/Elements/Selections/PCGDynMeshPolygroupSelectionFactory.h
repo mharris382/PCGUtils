@@ -49,7 +49,7 @@ protected:
 
 /** Authors a reusable Selector, without requiring a mesh until the consuming node evaluates it. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="PolyGroup DynMesh PolyGroup Selection Selector Select"))
+	meta=(Keywords="PolyGroup DynMesh PolyGroup Selection Selector Select triangles elements get in by"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPolygroupSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {

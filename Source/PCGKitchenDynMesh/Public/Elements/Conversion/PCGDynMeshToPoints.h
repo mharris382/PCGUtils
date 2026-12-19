@@ -46,7 +46,7 @@ enum class EPCGDynMeshToPointsMode : uint8
 	Triangles
 };
 
-UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to points vertices triangles faces centroid convert Builder"))
+UCLASS(BlueprintType, ClassGroup = (Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh to points vertices triangles faces centroid convert Builder material ids vertex normals positions uvs colors get of all per"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshToPointsSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()

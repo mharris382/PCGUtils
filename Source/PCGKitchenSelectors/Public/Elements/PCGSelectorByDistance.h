@@ -21,7 +21,7 @@ namespace PCGSelectorByDistancePins
  * or GC selector pin the matching Selector | To node is inserted, or set Domain here.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Selectors",
-	meta=(Keywords="Selector Select Distance Proximity Range Near Far Radius Closest"))
+	meta=(Keywords="Selector Select Distance Proximity Range Near Far Radius Closest elements sphere mesh in"))
 class PCGKITCHENSELECTORS_API UPCGSelectorByDistanceSettings : public UPCGUtilsPointSelectorProviderSettings
 {
 	GENERATED_BODY()

@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Voxel/PCGVoxelExpandContractSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Adjacency/PCGUtilsAdjacency.h"
 #include "PCGContext.h"
@@ -162,10 +163,10 @@ EPCGChangeType UPCGVoxelExpandContractSelectorSettings::GetChangeTypeForProperty
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelExpandContractSelectorSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(0, PCGVoxelExpandContractSelectorPrivate::Title(false)),
 		FPCGPreConfiguredSettingsInfo(1, PCGVoxelExpandContractSelectorPrivate::Title(true)),
-	};
+	});
 }
 
 void UPCGVoxelExpandContractSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

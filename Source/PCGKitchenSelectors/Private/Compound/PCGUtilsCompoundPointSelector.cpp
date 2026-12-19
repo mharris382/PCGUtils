@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Compound/PCGUtilsCompoundPointSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "PCGContext.h"
 #include "PCGPin.h"
@@ -161,7 +162,7 @@ FText UPCGUtilsCompoundPointSelectorSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGUtilsCompoundPointSelectorSettings::GetPreconfiguredInfo() const
 {
-	return PCGUtilsCompoundSelectors::MakeModePresets(PCGUtilsCompoundPointSelectorPrivate::PalettePrefix());
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, PCGUtilsCompoundSelectors::MakeModePresets(PCGUtilsCompoundPointSelectorPrivate::PalettePrefix()));
 }
 
 void UPCGUtilsCompoundPointSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

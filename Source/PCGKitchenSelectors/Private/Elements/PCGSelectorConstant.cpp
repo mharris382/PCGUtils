@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/PCGSelectorConstant.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "PCGContext.h"
 #include "Selectors/PCGUtilsConstantPointSelector.h"
@@ -41,7 +42,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGSelectorConstantSettings::GetPreconfig
 		Infos.Emplace(static_cast<int32>(Value), SelectorConstantTitle(Value),
 			FText::Format(LOCTEXT("EntryTooltip", "{0}\n\nSelects can be changed on the node."), GetNodeTooltipText()));
 	}
-	return Infos;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Infos);
 }
 
 void UPCGSelectorConstantSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

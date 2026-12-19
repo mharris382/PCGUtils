@@ -18,7 +18,7 @@ namespace PCGDynMeshExpandToConnectedSelectionConstants
 
 /** Expands a materialized triangle selection to complete connected regions. */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Select Connected Component Flood Selection Selector DynMesh"))
+	meta=(Keywords="Select Connected Component Flood Selection Selector DynMesh expand"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshExpandToConnectedSelectionSettings : public UPCGUtilsDynMeshSelectionOperationSettings
 {
 	GENERATED_BODY()

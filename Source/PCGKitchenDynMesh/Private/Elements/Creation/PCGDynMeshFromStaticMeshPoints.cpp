@@ -266,18 +266,6 @@ namespace PCGDynMeshFromStaticMeshPointsPrivate
 			return FVector4f(Value);
 		}
 	};
-
-	/**
-	 * A mesh has no points, so of the point data's metadata only the dataset-wide @Data domain carries over. Copied
-	 * value by value: the engine's domain copy refuses @Data inherited from upstream data ("Invalid parenting").
-	 */
-	void InheritDataDomain(UPCGDynamicMeshData* OutputData, const UPCGBasePointData* PointData)
-	{
-		if (FPCGMetadataDomain* OutputDomain = PCGUtilsDataDomain::GetMutableDataDomain(OutputData))
-		{
-			PCGUtilsDataDomain::CopyDataAttributes(PointData, *OutputDomain);
-		}
-	}
 }
 
 void UPCGDynMeshFromStaticMeshPointsSettings::PostLoad()
@@ -464,7 +452,8 @@ bool FPCGDynMeshFromStaticMeshPointsElement::ExecuteInternal(FPCGContext* Contex
 
 		UPCGDynamicMeshData* OutputData = PCGUtilsAsyncObjects::NewObject<UPCGDynamicMeshData>(Context);
 		OutputData->Initialize(MoveTemp(Combined), Materials);
-		InheritDataDomain(OutputData, PointData);
+		// A mesh has no points, so of the point data's metadata only the dataset-wide @Data domain carries over.
+		PCGUtilsDataDomain::InheritDataAttributes(PointData, OutputData);
 		// This mesh was built in the execution target frame, not the source point data's actor frame.
 		OutputData->TargetActor = Context->GetTargetActor(nullptr);
 

@@ -164,4 +164,6 @@ class PCGKITCHENPAINTER_API FPCGPaintPointsElement : public IPCGElement
 {
 protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
+	/** Reads points as UPCGBasePointData: no conversion of the inputs to the legacy UPCGPointData. */
+	virtual bool SupportsBasePointDataInputs(FPCGContext* Context) const override { return true; }
 };

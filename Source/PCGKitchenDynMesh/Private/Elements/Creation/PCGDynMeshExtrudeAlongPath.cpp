@@ -325,8 +325,15 @@ FString UPCGDynMeshExtrudeAlongPathSettings::GetAdditionalTitleInformation() con
 
 void UPCGDynMeshExtrudeAlongPathSettings::Serialize(FArchive& Ar)
 {
-	Super::Serialize(Ar);
 	Ar.UsingCustomVersion(FPCGUtilsCustomVersion::GUID);
+	// Before the saved properties are read: older saves have no value for it. Only for real loads of saved data.
+	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
+		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BuildersPlaceFinishedMesh)
+	{
+		bRerunBuilderChain = true;
+	}
+	Super::Serialize(Ar);
 }
 
 void UPCGDynMeshExtrudeAlongPathSettings::PostLoad()
@@ -600,7 +607,7 @@ bool FPCGDynMeshExtrudeAlongPathElement::ExecuteInternal(FPCGContext* Context) c
 				FText::AsNumber(Builders.Num())));
 			return true;
 		}
-		BuilderOperation = Builders[0]->CreateOperation(Context);
+		BuilderOperation = Settings->bRerunBuilderChain ? Builders[0]->CreateOperation(Context) : Builders[0]->CreatePlacementOperation(Context);
 		if (!BuilderOperation)
 		{
 			ExtrudeAlongPathError(Context, LOCTEXT("BuilderOperationFailed", "the Builder could not be prepared."));

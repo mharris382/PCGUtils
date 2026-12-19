@@ -19,7 +19,7 @@ class USplineMeshComponent;
  * PCG graph. This is a read-only extraction: source components, their static meshes, and their materials are
  * never created, modified, hidden, attached/detached, or destroyed.
  */
-UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh spline actor get data"))
+UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh spline actor get data copy component from"))
 class PCGKITCHENDYNMESH_API UPCGGetSplineMeshDataSettings : public UPCGDataFromActorSettings
 {
 	GENERATED_BODY()

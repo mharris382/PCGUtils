@@ -5,10 +5,11 @@
 #include "CoreMinimal.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Metadata/PCGMetadataCommon.h"
+#include "Materials/MaterialInterface.h"
 #include "Templates/Function.h"
+#include "UObject/SoftObjectPtr.h"
 
 class UDynamicMeshComponent;
-class UMaterialInterface;
 class UPCGDynamicMeshData;
 class UPCGParamData;
 
@@ -42,6 +43,14 @@ namespace PCGUtilsDataDisplay
 		 */
 		bool bHasMesh = false;
 		UE::Geometry::FDynamicMesh3 DisplayMesh;
+		/** DisplayMesh is the data's own mesh (a Builder's), drawn with its own Materials and not with display colours. */
+		bool bOwnMaterials = false;
+		/**
+		 * Soft on purpose: a display is cached for as long as the editor runs, and the Material Editor's Apply replaces a
+		 * material in place, which the engine refuses (a crash) while anything holds a TStrongObjectPtr to it. A soft
+		 * reference finds the replacement.
+		 */
+		TArray<TSoftObjectPtr<UMaterialInterface>> Materials;
 
 		void AddSummary(const FString& Column, const FString& Value) { Summary.Emplace(Column, Value); }
 	};
@@ -84,10 +93,13 @@ namespace PCGUtilsDataDisplay
 	 */
 	PCGKITCHENEDITOR_API UPCGDynamicMeshData* MakeDisplayData(const UE::Geometry::FDynamicMesh3& Mesh);
 
+	/** What Display shows: its mesh with its own materials when it has them, else as above. */
+	PCGKITCHENEDITOR_API UPCGDynamicMeshData* MakeDisplayData(const FDisplayBase& Display);
+
 	/**
 	 * The data viewport's component for a display mesh. It draws no wireframe overlay of its own: plain mesh edges are
 	 * the viewport's Mesh Edges show flag, so the overlay would only double them (2026-12-09). Lines that carry meaning
 	 * (selected edges and vertices, a bound Selector's unselected wireframe) are part of the display mesh itself.
 	 */
-	PCGKITCHENEDITOR_API UDynamicMeshComponent* MakePreviewComponent(const UE::Geometry::FDynamicMesh3& Mesh);
+	PCGKITCHENEDITOR_API UDynamicMeshComponent* MakePreviewComponent(const FDisplayBase& Display);
 }

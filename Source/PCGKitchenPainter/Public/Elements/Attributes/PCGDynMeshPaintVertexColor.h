@@ -24,7 +24,7 @@ enum class EPCGUtilsDynMeshPainterBaseColorMode : uint8
  * Resolves one scalar-or-color Painter into requested DynMesh vertex-color channels. With Paint LODs From Highest
  * Detail, inputs that are LODs of one mesh are painted once, on the most detailed, and the rest receive a copy.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Attributes", meta=(Keywords="DynMesh mesh paint painter vertex color colour selection selector"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Attributes", meta=(Keywords="DynMesh mesh paint painter vertex color colour selection selector transfer colors blur from"))
 class PCGKITCHENPAINTER_API UPCGDynMeshPaintVertexColorSettings
 	: public UPCGUtilsDynMeshProcessBaseSettings
 {
@@ -53,6 +53,14 @@ public:
 	/** Destination channels this node is allowed to modify. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptColorFlags WriteChannels;
+
+	/**
+	 * With a Selector or a DynMesh Selection: whether it is painted per triangle, with a hard border, or per vertex, with
+	 * one that fades across the triangles next to it. Hard by default: the same border Painter | From Selection gives.
+	 * Triangles outside the selection keep their colors. Unused when the whole mesh is painted.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
+	EPCGUtilsPainterSelectionElement PaintPer = EPCGUtilsPainterSelectionElement::FromSelector;
 
 	/** Mesh positions are actor-local by convention; enable this to populate world-space Painter samples. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable))
@@ -92,6 +100,7 @@ public:
 
 	virtual bool GetRequiredSelectionDomain(
 		UE::Geometry::EGeometryElementType& OutElementType) const override;
+	virtual bool UsesSelectionOwnDomain() const override { return PaintPer != EPCGUtilsPainterSelectionElement::Triangles; }
 	virtual bool HasDynamicPins() const override { return true; }
 	virtual FPCGDataTypeIdentifier GetCurrentPinTypesID(const UPCGPin* InPin) const override;
 	virtual TSharedPtr<const FPCGUtilsDynMeshProcessOperation> CreateProcessOperation(
@@ -99,11 +108,10 @@ public:
 
 	/**
 	 * Builders are painted when they are realised, with the chain's Selectors (Selector pin, Result Selectors, Realize
-	 * Selection) deciding which vertices are written, exactly as on the realised mesh. LOD painting plans across all of
+	 * Selection) deciding what is written, exactly as on the realised mesh. LOD painting plans across all of
 	 * this node's inputs at once and reads their @Data, so it needs concrete DynMeshes.
 	 */
 	virtual bool SupportsDeferredBuilderProcessing() const override { return !bPaintLODsFromHighest; }
-	virtual FText GetBuilderInputRejectionReason() const override;
 	/** The Painter is read at realisation: it is kept alive and part of the Builder's identity. */
 	virtual bool GatherDeferredBuilderDependencies(FPCGContext* InContext, TArray<const UPCGData*>& OutDependencies) const override;
 
@@ -127,6 +135,7 @@ public:
 		EPCGUtilsDynMeshPainterBaseColorMode::Existing;
 	FLinearColor ConstantBaseColor = FLinearColor(0.0f, 0.0f, 0.0f, 1.0f);
 	FGeometryScriptColorFlags WriteChannels;
+	EPCGUtilsPainterSelectionElement PaintPer = EPCGUtilsPainterSelectionElement::FromSelector;
 	bool bMeshIsActorLocal = true;
 
 	/** Paint LODs From Highest Detail. Filled by the settings while the node runs; empty otherwise. */

@@ -42,6 +42,13 @@ struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshProcessSelectionPolicy
 	bool bRequiresSpecificDomain = false;
 	UE::Geometry::EGeometryElementType RequiredDomain = UE::Geometry::EGeometryElementType::Face;
 
+	/**
+	 * With bRequiresSpecificDomain: the operation takes triangles or vertices, whichever the selection is about. A face
+	 * rule (or triangle selection) is resolved per triangle, a vertex or edge one per vertex, and one that says nothing in
+	 * RequiredDomain. The Selector decides when there is one, otherwise the incoming selection.
+	 */
+	bool bUseSelectionOwnDomain = false;
+
 	/** Inclusive (any incident element) vs restrictive (all incident elements) domain conversion. */
 	bool bAllowPartialDomainInclusion = true;
 
@@ -247,8 +254,9 @@ struct PCGKITCHENDYNMESH_API FPCGUtilsDynMeshProcessOutcome
  *
  * Implementations must be immutable and free of per-evaluation state: one operation is evaluated for every
  * seed a materializer realizes, and the same Builder expression may be consumed by several materializers.
- * Hold value types and soft references only - a live `FPCGContext*` or a hard `UObject*` must never be
- * captured here (the context would be stale, and the object would be invisible to GC).
+ * Never capture a live `FPCGContext*`: it would be stale. An engine object held here is invisible to GC, so report it in
+ * GatherReferencedObjects. Never hold an asset by TStrongObjectPtr: a Builder can outlive the node's execution by hours,
+ * and the Material Editor cannot replace a material that has counted references.
  */
 class PCGKITCHENDYNMESH_API FPCGUtilsDynMeshProcessOperation
 	: public TSharedFromThis<FPCGUtilsDynMeshProcessOperation>
@@ -271,6 +279,12 @@ public:
 	 * are already added by UPCGUtilsDynMeshProcessBaseSettings::AddProcessOperationToCrc. Default: nothing.
 	 */
 	virtual void AddToConfigCrc(FArchive& Ar) const {}
+
+	/**
+	 * The engine objects (assets) the operation holds. A deferred Builder keeps them alive for as long as it exists.
+	 * Data from input pins is not listed here; see GatherDeferredBuilderDependencies. Default: none.
+	 */
+	virtual void GatherReferencedObjects(TArray<const UObject*>& OutObjects) const {}
 
 	/**
 	 * Per-vertex amounts (Vertex Scale), for nodes that opt in with UPCGUtilsDynMeshProcessBaseSettings::

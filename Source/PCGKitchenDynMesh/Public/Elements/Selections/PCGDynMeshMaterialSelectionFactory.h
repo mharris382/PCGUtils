@@ -59,7 +59,7 @@ protected:
  * a mesh with no material ID attribute has every triangle in slot 0.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Material DynMesh Material ID Slot Section Base Parent Instance Selection Selector Select"))
+	meta=(Keywords="Material DynMesh Material ID Slot Section Base Parent Instance Selection Selector Select triangles elements get by"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshMaterialSelectionFactoryProviderSettings
 	: public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {

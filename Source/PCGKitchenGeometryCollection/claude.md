@@ -49,7 +49,7 @@ DynMesh -> GC -> fracture -> bones as points -> ordinary PCG/PCGEx filtering
 Nothing here creates an asset, actor, component, package or transaction. Every collection lives and dies inside
 one graph execution.
 
-There are three ways into the domain, and all copy rather than reference. `GC | From DynMesh` builds a collection
+There are three ways into the domain, and all copy rather than reference. `DynMesh | To GC` builds a collection
 from mesh data; `GC | Get GC Data` reads `UGeometryCollectionComponent`s out of the level through the standard
 `UPCGDataFromActorSettings` machinery, one GC data per component; `GC | From Asset` imports an existing Geometry
 Collection asset, deep-copying its
@@ -606,7 +606,7 @@ than putting `GC` back in the title.
   surface; use `GC` rather than `Geometry Collection` in titles, and put the spelled-out form in `Keywords`
   (not a title alias, which would add a duplicate palette entry).
 - The two DynMesh bridges draw compact with the standard convert icon, so they carry no title text on the
-  canvas at all. Their palette titles are `GC | From DynMesh` and `GC | To DynMesh`, and their keywords include
+  canvas at all. Their palette titles are `DynMesh | To GC` and `GC | To DynMesh`, and their keywords include
   `To`/`From` so that dragging off a pin and typing "to GC" finds them.
 - All three fracture-domain data types share the domain colour `#2F7FA3`
   (`PCGUtilsFracture::DomainColorHex`). Colour identifies the domain; the icon identifies the semantic type. Do

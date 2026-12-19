@@ -65,6 +65,14 @@ namespace PCGUtilsDataDomain
 	PCGKITCHENCORE_API void CopyDataAttributes(const UPCGData* Source, FPCGMetadataDomain& OutDomain, TConstArrayView<FName> Excluded = {});
 
 	/**
+	 * Copies every @Data attribute of Source onto Output's @Data domain, except those named in Excluded: how a node
+	 * whose output is a different kind of data than its input (points from a mesh, a mesh from points) carries the
+	 * input's @Data over. Values already on Output are kept unless Source has an attribute of the same name. Does
+	 * nothing when either is null or Output cannot have a @Data domain.
+	 */
+	PCGKITCHENCORE_API void InheritDataAttributes(const UPCGData* Source, UPCGData* Output, TConstArrayView<FName> Excluded = {});
+
+	/**
 	 * Copies the values of one element (a point, an attribute set entry) onto OutDomain: every attribute of
 	 * Source's domain DomainName (NAME_None for its default domain) at element ElementIndex. Returns how many
 	 * attributes were copied.

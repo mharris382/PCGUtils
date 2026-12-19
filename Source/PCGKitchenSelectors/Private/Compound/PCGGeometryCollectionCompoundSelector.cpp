@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Compound/PCGGeometryCollectionCompoundSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "GeometryCollection/GeometryCollection.h"
 #include "PCGContext.h"
@@ -93,7 +94,7 @@ FText UPCGGeometryCollectionCompoundSelectorSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGGeometryCollectionCompoundSelectorSettings::GetPreconfiguredInfo() const
 {
-	return PCGUtilsCompoundSelectors::MakeModePresets(PCGGeometryCollectionCompoundSelectorPrivate::PalettePrefix());
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, PCGUtilsCompoundSelectors::MakeModePresets(PCGGeometryCollectionCompoundSelectorPrivate::PalettePrefix()));
 }
 
 void UPCGGeometryCollectionCompoundSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

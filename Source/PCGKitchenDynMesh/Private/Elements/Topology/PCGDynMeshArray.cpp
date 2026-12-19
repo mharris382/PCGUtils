@@ -9,7 +9,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
 #include "Elements/PCGUtilsSplineHelpers.h"
-#include "GeometryScript/MeshBasicEditFunctions.h"
+#include "Geometry/PCGUtilsDynMeshArrayOp.h"
 #include "GeometryScript/MeshPrimitiveFunctions.h"
 #include "MeshTarget/PCGUtilsMeshTargetFunctions.h"
 #include "PCGContext.h"
@@ -31,24 +31,6 @@ namespace
 			? PCGUtilsDynMeshSpaceHelpers::ResolveMeshActorTransform(
 				Invocation.Context, Invocation.MeshData, true)
 			: FTransform::Identity;
-	}
-
-	FTransform TranslationInFrame(const FVector& Translation, const FTransform& Frame)
-	{
-		return Frame.Inverse() * FTransform(Translation) * Frame;
-	}
-
-	void AddCountTransforms(
-		int32 Count,
-		const FVector& Step,
-		const FTransform& Frame,
-		TArray<FTransform>& OutTransforms)
-	{
-		OutTransforms.Reserve(FMath::Max(0, Count - 1));
-		for (int32 CopyIndex = 1; CopyIndex < Count; ++CopyIndex)
-		{
-			OutTransforms.Add(TranslationInFrame(Step * CopyIndex, Frame));
-		}
 	}
 
 	/** The Copy Transform Orientation that moves along the same axes as Space, so a Constant Offset in Space moves into it unchanged. */
@@ -159,62 +141,57 @@ namespace
 	void AppendCumulativeArrayCopies(
 		const FPCGUtilsDynMeshProcessInvocation& Invocation,
 		const FPCGUtilsDynMeshArrayOperation& Operation,
-		const UE::Geometry::FDynamicMesh3& SourceMesh,
+		int32 CopyCount,
 		const FTransform& ArrayFrame,
 		const FVector& SourceStep,
-		UDynamicMesh* TargetMesh,
+		const FPCGUtilsDynMeshArrayOptions& Options,
+		UE::Geometry::FDynamicMesh3& Mesh,
 		FString& OutNote)
 	{
 		const FVector StepMesh = ArrayFrame.TransformVector(SourceStep);
 		const bool bStepFollowsSize = Operation.CopyTransform.bEnabled && !Operation.RelativeOffset.IsZero() &&
 			!Operation.CopyTransform.GetMaskedScale().Equals(FVector::OneVector, 0.0);
-		UDynamicMesh* Current = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Invocation.Context);
-		Current->SetMesh(SourceMesh);
-		const FPCGUtilsDynMeshTransformTarget Target = ArrayWholeMeshTarget(SourceMesh);
+		// Read from the source before any copy is appended. Vertex IDs never change, so one target serves every copy.
+		const FPCGUtilsDynMeshTransformTarget Target = ArrayWholeMeshTarget(Mesh);
 		const FPCGUtilsDynMeshTransformFrames Frames = MakeArrayTransformFrames(Invocation, Operation.CopyTransform);
 		const FVector Scale = Operation.CopyTransform.GetMaskedScale();
 		const bool bMirrors = Operation.CopyTransform.bEnabled && Scale.X * Scale.Y * Scale.Z < 0.0;
 		// Copy Transform's Offset along ArrayFrame's axes: the part of each copy's move that is not the Relative Offset's.
 		const FVector OffsetInFrame = bStepFollowsSize
-			? ArrayFrame.InverseTransformVector(ArrayOffsetInMesh(SourceMesh, Operation.CopyTransform, Frames, OutNote))
+			? ArrayFrame.InverseTransformVector(ArrayOffsetInMesh(Mesh, Operation.CopyTransform, Frames, OutNote))
 			: FVector::ZeroVector;
-		for (int32 CopyIndex = 1; CopyIndex < Operation.Count; ++CopyIndex)
+		PCGUtilsDynMeshArrayOp::AppendSteppedCopies(Mesh, CopyCount - 1, [&](int32, UE::Geometry::FDynamicMesh3& Current)
 		{
-			Current->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh)
+			const FBox Previous = bStepFollowsSize ? PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Current, ArrayFrame) : FBox(ForceInit);
+			PCGUtilsDynMeshInlineTransforms::Apply(Current, Target, Operation.CopyTransform, Frames, 1.0, &OutNote);
+			if (bMirrors)
 			{
-				const FBox Previous = bStepFollowsSize ? PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, ArrayFrame) : FBox(ForceInit);
-				PCGUtilsDynMeshInlineTransforms::Apply(Mesh, Target, Operation.CopyTransform, Frames, 1.0, &OutNote);
-				if (bMirrors)
+				// The normals Apply recomputed follow the mirrored winding (inward); flipping both points the copy outward.
+				Current.ReverseOrientation(true);
+			}
+			FVector Move = StepMesh;
+			if (bStepFollowsSize)
+			{
+				const FBox Placed = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Current, ArrayFrame);
+				FVector MoveInFrame = Operation.ConstantOffset;
+				for (int32 Axis = 0; Axis < 3; ++Axis)
 				{
-					// The normals Apply recomputed follow the mirrored winding (inward); flipping both points the copy outward.
-					Mesh.ReverseOrientation(true);
+					const double Relative = Operation.RelativeOffset[Axis];
+					if (Relative == 0.0) { continue; }
+					const double PreviousCorner = Relative > 0.0 ? Previous.Min[Axis] : Previous.Max[Axis];
+					const double PlacedCorner = Relative > 0.0 ? Placed.Min[Axis] : Placed.Max[Axis];
+					MoveInFrame[Axis] += PreviousCorner + Relative * Previous.GetSize()[Axis] + OffsetInFrame[Axis] - PlacedCorner;
 				}
-				FVector Move = StepMesh;
-				if (bStepFollowsSize)
+				Move = ArrayFrame.TransformVector(MoveInFrame);
+			}
+			if (!Move.IsZero())
+			{
+				for (const int32 VertexID : Target.Vertices)
 				{
-					const FBox Placed = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, ArrayFrame);
-					FVector MoveInFrame = Operation.ConstantOffset;
-					for (int32 Axis = 0; Axis < 3; ++Axis)
-					{
-						const double Relative = Operation.RelativeOffset[Axis];
-						if (Relative == 0.0) { continue; }
-						const double PreviousCorner = Relative > 0.0 ? Previous.Min[Axis] : Previous.Max[Axis];
-						const double PlacedCorner = Relative > 0.0 ? Placed.Min[Axis] : Placed.Max[Axis];
-						MoveInFrame[Axis] += PreviousCorner + Relative * Previous.GetSize()[Axis] + OffsetInFrame[Axis] - PlacedCorner;
-					}
-					Move = ArrayFrame.TransformVector(MoveInFrame);
+					Current.SetVertex(VertexID, Current.GetVertex(VertexID) + FVector3d(Move));
 				}
-				if (!Move.IsZero())
-				{
-					for (const int32 VertexID : Target.Vertices)
-					{
-						Mesh.SetVertex(VertexID, Mesh.GetVertex(VertexID) + FVector3d(Move));
-					}
-				}
-			}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
-			UGeometryScriptLibrary_MeshBasicEditFunctions::AppendMeshTransformed(
-				TargetMesh, Current, { FTransform::Identity }, FTransform::Identity);
-		}
+			}
+		}, Options);
 	}
 
 	bool AddBoundsTransforms(
@@ -226,95 +203,48 @@ namespace
 	{
 		const FTransform ActorTransform = ResolveArrayActorTransform(Invocation);
 		const FTransform BoundsFrame = Operation.Bounds.WorldTransform.GetRelativeTransform(ActorTransform);
-		const FBox SourceInBounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(SourceMesh, BoundsFrame);
-		const FVector SourceSize = SourceInBounds.GetSize();
-		const FVector TargetSize = Operation.Bounds.LocalMax - Operation.Bounds.LocalMin;
-		const TCHAR* AxisNames[] = {TEXT("X"), TEXT("Y"), TEXT("Z")};
-		for (int32 Axis = 0; Axis < 3; ++Axis)
-		{
-			if (SourceSize[Axis] > TargetSize[Axis] + ArrayTolerance)
-			{
-				PCGLog::LogErrorOnGraph(FText::Format(
-					LOCTEXT("SourceDoesNotFitAxis", "DynMesh Array Bounds mode cannot fit the source on {0}: source size is {1}, but bound size is {2}."),
-					FText::FromString(AxisNames[Axis]), FText::AsNumber(SourceSize[Axis]), FText::AsNumber(TargetSize[Axis])),
-					Invocation.Context);
-				return false;
-			}
-		}
-
 		const FVector StepBounds = BoundsFrame.InverseTransformVector(StepMesh);
-		if (StepBounds.IsNearlyZero())
+		const FPCGUtilsDynMeshArrayFitBounds Fit = PCGUtilsDynMeshArrayOp::ComputeFitBounds(
+			PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(SourceMesh, BoundsFrame),
+			Operation.Bounds.LocalMin, Operation.Bounds.LocalMax, StepBounds, Operation.bFitBoundsPerfectly);
+		switch (Fit.Result)
 		{
+		case FPCGUtilsDynMeshArrayFitBounds::EResult::SourceTooLarge:
+		{
+			const TCHAR* AxisNames[] = {TEXT("X"), TEXT("Y"), TEXT("Z")};
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("SourceDoesNotFitAxis", "DynMesh Array Bounds mode cannot fit the source on {0}: source size is {1}, but bound size is {2}."),
+				FText::FromString(AxisNames[FMath::Clamp(Fit.FailedAxis, 0, 2)]), FText::AsNumber(Fit.SourceSize), FText::AsNumber(Fit.TargetSize)),
+				Invocation.Context);
+			return false;
+		}
+		case FPCGUtilsDynMeshArrayFitBounds::EResult::ZeroStep:
 			PCGLog::LogErrorOnGraph(
 				LOCTEXT("ZeroBoundsOffset", "DynMesh Array Bounds mode requires a non-zero step: Relative Offset plus Copy Transform Offset (plus the legacy Constant Offset) add up to zero."),
 				Invocation.Context);
 			return false;
-		}
-
-		FVector StartBounds = FVector::ZeroVector;
-		double MaxIntervals = TNumericLimits<double>::Max();
-		for (int32 Axis = 0; Axis < 3; ++Axis)
-		{
-			const double Available = FMath::Max(0.0, TargetSize[Axis] - SourceSize[Axis]);
-			if (StepBounds[Axis] > ArrayTolerance)
-			{
-				StartBounds[Axis] = Operation.Bounds.LocalMin[Axis] - SourceInBounds.Min[Axis];
-				MaxIntervals = FMath::Min(MaxIntervals, Available / StepBounds[Axis]);
-			}
-			else if (StepBounds[Axis] < -ArrayTolerance)
-			{
-				StartBounds[Axis] = Operation.Bounds.LocalMax[Axis] - SourceInBounds.Max[Axis];
-				MaxIntervals = FMath::Min(MaxIntervals, Available / -StepBounds[Axis]);
-			}
-			else
-			{
-				StartBounds[Axis] =
-					(Operation.Bounds.LocalMin[Axis] + Operation.Bounds.LocalMax[Axis]) * 0.5
-					- SourceInBounds.GetCenter()[Axis];
-			}
-		}
-
-		if (!FMath::IsFinite(MaxIntervals))
-		{
+		case FPCGUtilsDynMeshArrayFitBounds::EResult::NoMovingAxis:
 			PCGLog::LogErrorOnGraph(
 				LOCTEXT("NoMovingBoundsAxis", "DynMesh Array Bounds mode could not resolve a moving axis from the configured offset."),
 				Invocation.Context);
 			return false;
+		case FPCGUtilsDynMeshArrayFitBounds::EResult::Ok:
+		default:
+			break;
 		}
 
-		const int32 CopyCount = FMath::FloorToInt(MaxIntervals + ArrayTolerance) + 1;
-		if (CopyCount > Operation.MaxCopies)
+		if (Fit.CopyCount > Operation.MaxCopies)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
 				LOCTEXT("BoundsCopyLimit", "DynMesh Array Bounds mode resolved {0} copies, exceeding Max Copies ({1}). Increase the offset or Max Copies."),
-				FText::AsNumber(CopyCount), FText::AsNumber(Operation.MaxCopies)), Invocation.Context);
+				FText::AsNumber(Fit.CopyCount), FText::AsNumber(Operation.MaxCopies)), Invocation.Context);
 			return false;
 		}
 
-		FVector EffectiveStepBounds = StepBounds;
-		if (Operation.bFitBoundsPerfectly && CopyCount > 1)
+		OutTransforms.Reserve(Fit.CopyCount);
+		for (int32 CopyIndex = 0; CopyIndex < Fit.CopyCount; ++CopyIndex)
 		{
-			double Scale = TNumericLimits<double>::Max();
-			for (int32 Axis = 0; Axis < 3; ++Axis)
-			{
-				if (FMath::Abs(StepBounds[Axis]) > ArrayTolerance)
-				{
-					Scale = FMath::Min(Scale,
-						(TargetSize[Axis] - SourceSize[Axis]) /
-						(FMath::Abs(StepBounds[Axis]) * static_cast<double>(CopyCount - 1)));
-				}
-			}
-			if (FMath::IsFinite(Scale))
-			{
-				EffectiveStepBounds *= Scale;
-			}
-		}
-
-		OutTransforms.Reserve(CopyCount);
-		for (int32 CopyIndex = 0; CopyIndex < CopyCount; ++CopyIndex)
-		{
-			const FVector Translation = StartBounds + EffectiveStepBounds * CopyIndex;
-			OutTransforms.Add(TranslationInFrame(Translation, BoundsFrame));
+			OutTransforms.Add(PCGUtilsDynMeshArrayOp::TranslationInFrame(Fit.Start + Fit.Step * CopyIndex, BoundsFrame));
 		}
 		return true;
 	}
@@ -330,8 +260,11 @@ FText UPCGDynMeshArraySettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("NodeTooltip",
 		"Duplicates a DynMesh: a count of copies, each moved, turned and scaled from the one before (Relative Offset and "
-		"Copy Transform), copies at point transforms or spline frames, or as many copies as fit in an oriented point bound. "
-		"Supports immediate DynMesh and deferred Builder pipelines.");
+		"Copy Transform), as many of those as fit in a length (Fit Length), copies round a circle, copies at point "
+		"transforms or spline frames, or as many copies as fit in an oriented point bound. Merge welds copies that touch, "
+		"and the copy number can be written to a PolyGroup layer. Supports immediate DynMesh and deferred Builder "
+		"pipelines. This is the Array for meshes in a graph, with an override pin on every setting; Modifier | Array is "
+		"the same operation as a stackable modifier, which also takes points and splines.");
 }
 
 FString UPCGDynMeshArraySettings::GetAdditionalTitleInformation() const
@@ -443,11 +376,37 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshArraySettings::Cre
 	Operation->bUseSplineScale = bUseSplineScale;
 	Operation->bFitBoundsPerfectly = bFitBoundsPerfectly;
 	Operation->MaxCopies = MaxCopies;
+	Operation->bFitLength = bFitLength;
+	Operation->FitLength = FitLength;
+	Operation->CircleCenter = CircleCenter;
+	Operation->CircleAxis = CircleAxis;
+	Operation->CircleTotalAngle = CircleTotalAngle;
+	Operation->bMerge = bMerge;
+	Operation->MergeDistance = MergeDistance;
+	Operation->CopyIndexLayerName = bWriteCopyIndex ? CopyIndexLayerName : FName(NAME_None);
 
 	if (MaxCopies < 1)
 	{
 		PCGLog::LogErrorOnGraph(
 			LOCTEXT("InvalidMaxCopies", "DynMesh Array requires Max Copies to be at least 1."), InContext);
+		Operation->bIsValid = false;
+		return Operation;
+	}
+
+	if (bMerge && (!FMath::IsFinite(MergeDistance) || MergeDistance < 0.0))
+	{
+		PCGLog::LogErrorOnGraph(FText::Format(
+			LOCTEXT("InvalidMergeDistance", "DynMesh | Array: Merge Distance is {0} with Merge on; it must be a finite number, zero or more."),
+			FText::FromString(LexToString(MergeDistance))), InContext);
+		Operation->bIsValid = false;
+		return Operation;
+	}
+
+	if (bWriteCopyIndex && CopyIndexLayerName.IsNone())
+	{
+		PCGLog::LogErrorOnGraph(
+			LOCTEXT("NoCopyIndexLayerName", "DynMesh | Array: Copy Index Layer Name is None with Write Copy Index on; it must name the PolyGroup layer to write."),
+			InContext);
 		Operation->bIsValid = false;
 		return Operation;
 	}
@@ -477,6 +436,52 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshArraySettings::Cre
 				LOCTEXT("FitBoundsIgnoresTurnScale", "DynMesh Array Fit Bounds mode steps by Copy Transform Offset only; its Rotation and Scale are ignored. Use Count mode to turn or scale copies."),
 				InContext);
 		}
+	}
+
+	if (Mode == EPCGUtilsDynMeshArrayMode::Count && bFitLength)
+	{
+		// The count comes from the mesh's size when the operation runs; only the length can be checked here.
+		if (!FMath::IsFinite(FitLength) || FitLength < 0.0)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("InvalidFitLength", "DynMesh | Array: Fit Length is {0} with Fit Length on; it must be a finite number, zero or more."),
+				FText::FromString(LexToString(FitLength))), InContext);
+			Operation->bIsValid = false;
+		}
+		return Operation;
+	}
+
+	if (Mode == EPCGUtilsDynMeshArrayMode::Circle)
+	{
+		if (Count < 1)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("InvalidCircleCount", "DynMesh | Array: Count is {0} in Circle mode; it must be at least 1."),
+				FText::AsNumber(Count)), InContext);
+			Operation->bIsValid = false;
+		}
+		else if (Count > MaxCopies)
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("CircleCountExceedsLimit", "DynMesh | Array: Count is {0} in Circle mode, more than Max Copies ({1})."),
+				FText::AsNumber(Count), FText::AsNumber(MaxCopies)), InContext);
+			Operation->bIsValid = false;
+		}
+		else if (CircleCenter.ContainsNaN())
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("InvalidCircleCenter", "DynMesh | Array: Circle Center is {0}; every component must be a finite number."),
+				FText::FromString(CircleCenter.ToString())), InContext);
+			Operation->bIsValid = false;
+		}
+		else if (!FMath::IsFinite(CircleTotalAngle))
+		{
+			PCGLog::LogErrorOnGraph(FText::Format(
+				LOCTEXT("InvalidCircleAngle", "DynMesh | Array: Circle Total Angle is {0}; it must be a finite number."),
+				FText::FromString(LexToString(CircleTotalAngle))), InContext);
+			Operation->bIsValid = false;
+		}
+		return Operation;
 	}
 
 	if (Mode == EPCGUtilsDynMeshArrayMode::Count)
@@ -566,7 +571,7 @@ TSharedPtr<const FPCGUtilsDynMeshProcessOperation> UPCGDynMeshArraySettings::Cre
 			Operation->bIsValid = false;
 			return Operation;
 		}
-		const int32 SplineCopies = FMath::FloorToInt(SplineLength / SplineSpacing) + 1 + (bKeepOriginal ? 1 : 0);
+		const int32 SplineCopies = PCGUtilsDynMeshArrayOp::SplineCopyCount(SplineLength, SplineSpacing) + (bKeepOriginal ? 1 : 0);
 		if (SplineCopies > MaxCopies)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(
@@ -638,6 +643,19 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 		return true;
 	}
 
+	// A region only brings back the PolyGroup layers the whole mesh already has, so the copy index layer is added to the
+	// whole mesh first. Adding a layer changes no element ID, so the selection still holds.
+	if (!CopyIndexLayerName.IsNone() && Invocation.SelectionData && Invocation.MeshData)
+	{
+		if (UDynamicMesh* WholeMesh = Invocation.MeshData->GetMutableDynamicMesh())
+		{
+			WholeMesh->EditMesh([this](UE::Geometry::FDynamicMesh3& Mesh)
+			{
+				PCGUtilsDynMeshArrayOp::EnsureCopyIndexLayer(Mesh, CopyIndexLayerName);
+			}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
+		}
+	}
+
 	FPCGUtilsMeshTargetHandle Handle = FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(
 		Invocation, EPCGUtilsMeshTargetPreparation::Region);
 	if (!Handle.IsValid())
@@ -661,8 +679,6 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 		return false;
 	}
 
-	UDynamicMesh* TemplateMesh = PCGUtilsAsyncObjects::NewObject<UDynamicMesh>(Invocation.Context);
-	TemplateMesh->SetMesh(*SourceMesh);
 	const FTransform ArrayFrame = Invocation.ResolveSpaceFrame(Space, SourceMesh);
 	const FBox ArrayBounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(*SourceMesh, ArrayFrame);
 	// The legacy step: Relative Offset and Constant Offset, both in Space.
@@ -680,89 +696,143 @@ bool FPCGUtilsDynMeshArrayOperation::Execute(
 			: ArrayFrame.TransformVector(Step) + ArrayOffsetInMesh(
 				*SourceMesh, CopyTransform, MakeArrayTransformFrames(Invocation, CopyTransform), TransformNote);
 	};
+	// The node has nothing more to do: the region goes back as it is and the selection no longer applies.
+	auto Abandon = [&]() -> bool
+	{
+		OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
+		return FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle);
+	};
+
+	// Every mode reduces to a list of copy placements handed to the shared Array op (PCGUtilsDynMeshArrayOp), except
+	// Count with a Copy Transform that turns or scales, which hands it a step that makes each copy from the one before.
+	FPCGUtilsDynMeshArrayOptions Options;
+	Options.bMerge = bMerge;
+	Options.MergeDistance = MergeDistance;
+	Options.CopyIndexLayerName = CopyIndexLayerName;
 	TArray<FTransform> CopyTransforms;
-	bool bResetToPlacements = false;
-	bool bAppendedCumulative = false;
+	TArray<FMatrix> CopyMatrices;
+	bool bCumulative = false;
+	int32 CopyCount = Count;
 
 	switch (Mode)
 	{
 	case EPCGUtilsDynMeshArrayMode::Count:
+		if (bFitLength)
+		{
+			// The step is measured in Space, where Relative Offset and Fit Length are typed.
+			const FVector StepInSpace = bOffsetInSpace ? Step + Offset : ArrayFrame.InverseTransformVector(StepInMesh());
+			bool bStepTooShort = false;
+			CopyCount = PCGUtilsDynMeshArrayOp::FitLengthCount(FitLength, StepInSpace, bStepTooShort);
+			if (bStepTooShort)
+			{
+				PCGLog::LogWarningOnGraph(FText::Format(
+					LOCTEXT("FitLengthZeroStep", "DynMesh | Array: Fit Length needs a step longer than zero; the step is {0}, so only the source is kept."),
+					FText::FromString(StepInSpace.ToString())), Invocation.Context);
+			}
+			if (CopyCount > MaxCopies)
+			{
+				PCGLog::LogErrorOnGraph(FText::Format(
+					LOCTEXT("FitLengthCopyLimit", "DynMesh | Array: Fit Length resolved {0} copies, more than Max Copies ({1}). Shorten Fit Length, lengthen the step or raise Max Copies."),
+					FText::AsNumber(CopyCount), FText::AsNumber(MaxCopies)), Invocation.Context);
+				return Abandon();
+			}
+		}
 		if (!ArrayTransformOnlyMoves(CopyTransform) ||
 			(CopyTransform.Orientation == EPCGUtilsDynMeshTransformOrientation::IndividualNormals && !Offset.IsZero()))
 		{
 			// Turns, scales, or moves islands apart: built copy by copy from the previous one.
-			AppendCumulativeArrayCopies(Invocation, *this, *SourceMesh, ArrayFrame, Step, TargetMesh, TransformNote);
-			bAppendedCumulative = true;
+			bCumulative = true;
 		}
 		else if (bOffsetInSpace)
 		{
-			AddCountTransforms(Count, Step + Offset, ArrayFrame, CopyTransforms);
+			PCGUtilsDynMeshArrayOp::MakeSteppedTransforms(CopyCount, Step + Offset, ArrayFrame, CopyTransforms);
 		}
 		else
 		{
 			const FVector StepMesh = StepInMesh();
-			CopyTransforms.Reserve(FMath::Max(0, Count - 1));
-			for (int32 CopyIndex = 1; CopyIndex < Count; ++CopyIndex)
+			CopyTransforms.Reserve(FMath::Max(0, CopyCount - 1));
+			for (int32 CopyIndex = 1; CopyIndex < CopyCount; ++CopyIndex)
 			{
 				CopyTransforms.Add(FTransform(StepMesh * CopyIndex));
 			}
 		}
 		break;
 
+	case EPCGUtilsDynMeshArrayMode::Circle:
+	{
+		TArray<FMatrix> InSpace;
+		PCGUtilsDynMeshArrayOp::MakeCircleMatrices(CopyCount, CircleCenter,
+			PCGUtilsDynMeshArrayOp::AxisVector(static_cast<int32>(CircleAxis)), CircleTotalAngle, InSpace);
+		CopyMatrices.Reserve(FMath::Max(0, InSpace.Num() - 1));
+		for (int32 CopyIndex = 1; CopyIndex < InSpace.Num(); ++CopyIndex)
+		{
+			CopyMatrices.Add(PCGUtilsDynMeshArrayOp::MatrixInFrame(InSpace[CopyIndex], ArrayFrame));
+		}
+		break;
+	}
+
 	case EPCGUtilsDynMeshArrayMode::Points:
 	{
-		bResetToPlacements = !bKeepOriginal;
+		Options.bKeepOriginal = bKeepOriginal;
 		const FTransform ActorTransform = ResolveArrayActorTransform(Invocation);
 		CopyTransforms.Reserve(PointWorldTransforms.Num());
 		for (const FTransform& WorldTransform : PointWorldTransforms)
 		{
-			const FTransform MeshTransform = WorldTransform.GetRelativeTransform(ActorTransform);
-			CopyTransforms.Add(ArrayFrame.Inverse() * MeshTransform);
+			CopyTransforms.Add(PCGUtilsDynMeshArrayOp::PlacementInMesh(WorldTransform, ActorTransform, ArrayFrame));
 		}
 		break;
 	}
 
 	case EPCGUtilsDynMeshArrayMode::Spline:
 	{
-		bResetToPlacements = !bKeepOriginal;
-		const double SplineLength = Spline.GetSplineLength();
-		const int32 SampleCount = FMath::FloorToInt(SplineLength / SplineSpacing) + 1;
-		const double EffectiveSpacing = bFitSplineSpacing && SampleCount > 1
-			? SplineLength / static_cast<double>(SampleCount - 1)
-			: SplineSpacing;
+		Options.bKeepOriginal = bKeepOriginal;
+		TArray<FTransform> WorldTransforms;
+		PCGUtilsDynMeshArrayOp::MakeSplineWorldTransforms(Spline, SplineSpacing, bFitSplineSpacing, bUseSplineScale, WorldTransforms);
 		const FTransform ActorTransform = ResolveArrayActorTransform(Invocation);
-		CopyTransforms.Reserve(SampleCount);
-		for (int32 SampleIndex = 0; SampleIndex < SampleCount; ++SampleIndex)
+		CopyTransforms.Reserve(WorldTransforms.Num());
+		for (const FTransform& WorldTransform : WorldTransforms)
 		{
-			const double Distance = FMath::Min(SplineLength, EffectiveSpacing * SampleIndex);
-			const float InputKey = Spline.GetInputKeyAtDistanceAlongSpline(Distance);
-			const FTransform WorldTransform = Spline.GetTransformAtSplineInputKey(
-				InputKey, ESplineCoordinateSpace::World, bUseSplineScale);
-			const FTransform MeshTransform = WorldTransform.GetRelativeTransform(ActorTransform);
-			CopyTransforms.Add(ArrayFrame.Inverse() * MeshTransform);
+			CopyTransforms.Add(PCGUtilsDynMeshArrayOp::PlacementInMesh(WorldTransform, ActorTransform, ArrayFrame));
 		}
 		break;
 	}
 
 	case EPCGUtilsDynMeshArrayMode::FitBounds:
-		bResetToPlacements = true;
+		Options.bKeepOriginal = false;
 		if (!Bounds.bIsSet || !AddBoundsTransforms(
 			Invocation, *this, *SourceMesh, StepInMesh(), CopyTransforms))
 		{
-			OutOutcome.SelectionOutcome = EPCGUtilsDynMeshProcessSelectionOutcome::Clear;
-			return FPCGUtilsMeshTargetFunctions::RestoreRegion(Handle);
+			return Abandon();
 		}
 		break;
 	}
 
-	if (bResetToPlacements)
+	CopyMatrices.Reserve(CopyMatrices.Num() + CopyTransforms.Num());
+	for (const FTransform& Transform : CopyTransforms)
 	{
-		TargetMesh->Reset();
+		CopyMatrices.Add(Transform.ToMatrixWithScale());
 	}
-	if (!bAppendedCumulative && !CopyTransforms.IsEmpty())
+	// Nothing to add to a kept original: the mesh is left alone (no weld of its own open edges), though a requested
+	// copy index layer is still written, as 0 everywhere.
+	const bool bAddsNothing = Options.bKeepOriginal && (bCumulative ? CopyCount <= 1 : CopyMatrices.IsEmpty());
+	if (bAddsNothing)
 	{
-		UGeometryScriptLibrary_MeshBasicEditFunctions::AppendMeshTransformed(
-			TargetMesh, TemplateMesh, CopyTransforms, FTransform::Identity);
+		Options.bMerge = false;
+	}
+	if (!bAddsNothing || !Options.CopyIndexLayerName.IsNone())
+	{
+		// SourceMesh is the mesh edited here: everything read from it above is already a value.
+		TargetMesh->EditMesh([&](UE::Geometry::FDynamicMesh3& Mesh)
+		{
+			if (bCumulative && !bAddsNothing)
+			{
+				AppendCumulativeArrayCopies(Invocation, *this, CopyCount, ArrayFrame, Step, Options, Mesh, TransformNote);
+			}
+			else
+			{
+				PCGUtilsDynMeshArrayOp::AppendCopies(Mesh, CopyMatrices, Options);
+			}
+		}, EDynamicMeshChangeType::GeneralEdit, EDynamicMeshAttributeChangeFlags::Unknown, true);
 	}
 	if (!TransformNote.IsEmpty())
 	{

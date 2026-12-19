@@ -163,12 +163,6 @@ namespace PCGUtilsDynMeshVertexScale
 	}
 #endif
 
-	FText GetBuilderRejectionReason()
-	{
-		return LOCTEXT("BuilderWithPainter",
-			"Vertex Scale Source is Painter, and a Painter needs a realized mesh. Realize the Builder first (DynMesh | From Builder), or use the Vertex Color source.");
-	}
-
 	bool Resolve(FPCGContext* Context, const FPCGUtilsDynMeshVertexScaleModifier& Modifier, FPCGUtilsDynMeshVertexScaleResolved& OutResolved)
 	{
 		OutResolved = FPCGUtilsDynMeshVertexScaleResolved();

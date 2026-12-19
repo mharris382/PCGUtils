@@ -23,7 +23,7 @@ FText UPCGDynMeshFromBoundSelectorSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"Gives the meshes a bound Selector is bound to, as DynMesh data: one output per bound mesh, with the Selector "
 		"input's tags. The meshes are passed on as they are; nothing is selected, copied or changed. A Selector that is "
-		"not bound (bind it with Select | Bind) or is bound to a Builder (build it with DynMesh | From Builder first) is "
+		"not bound (bind it with Select | Bind) or is bound to a Builder (build it with Builder | To DynMesh first) is "
 		"an error.");
 }
 #endif
@@ -81,7 +81,7 @@ bool FPCGDynMeshFromBoundSelectorElement::ExecuteInternal(FPCGContext* Context) 
 			{
 				PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("IsBuilder",
 					"DynMesh | From Bound Selector: Selector {0} on pin 'Bound Selector' is bound to {1}, which has no mesh until it "
-					"is built. Build it with DynMesh | From Builder and bind the Selector to the result."),
+					"is built. Build it with Builder | To DynMesh and bind the Selector to the result."),
 					FText::AsNumber(Index), FText::FromString(PCGUtilsDynMeshBoundSelectors::DescribeTarget(Target))), Context);
 				continue;
 			}

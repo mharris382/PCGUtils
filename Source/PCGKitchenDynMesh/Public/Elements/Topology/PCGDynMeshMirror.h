@@ -7,6 +7,7 @@
 #include "Elements/Deform/PCGTransformDynMesh.h"
 #include "Elements/Query/PCGDynMeshProjectPoints.h"
 #include "Elements/PCGUtilsDynMeshProcessBase.h"
+#include "Elements/Topology/PCGUtilsDynMeshMirrorObject.h"
 #include "GeometryScript/MeshBooleanFunctions.h"
 
 #include "Geometry/PCGUtilsDynMeshProperties.h"
@@ -23,19 +24,19 @@ enum class EPCGUtilsDynMeshMirrorBoundsSource : uint8
 	WholeMesh UMETA(DisplayName = "Whole Mesh")
 };
 
-namespace PCGDynMeshMirrorConstants
-{
-	inline const FName MirrorObjectPin = TEXT("Mirror Object");
-}
+// PCGDynMeshMirrorConstants::MirrorObjectPin is declared in PCGUtilsDynMeshMirrorObject.h, with the pin's checks.
 
 /**
  * Mirrors a DynMesh across a plane, matching Geometry Script/Blender mirror-modifier semantics.
  *
  * The operation is topology-changing. A Selection or Selector is supported by extracting that triangle region,
  * mirroring it, and welding it back into the untouched source. Builder input is deferred and evaluated per seed.
+ *
+ * This is the Mirror for meshes in a graph, with an override pin on every setting; the Mirror modifier (Modifier | Mirror,
+ * or a component's modifier stack) is the stackable form. Both cut and mirror through PCGUtilsDynMeshMirrorOp.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology",
-	meta=(Keywords="DynMesh mesh selection selector mirror symmetry reflect builder modifier"))
+	meta=(Keywords="DynMesh mesh selection selector mirror symmetry reflect builder modifier apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshMirrorSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()
@@ -119,6 +120,30 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings", meta=(PCG_Overridable, ShowOnlyInnerProperties))
 	FGeometryScriptMeshMirrorOptions Options;
 
+	/**
+	 * Also mirror across the plane whose normal is the mirror plane's local X axis, through the plane's origin. Off by
+	 * default. The planes are applied X, then Y, then Z, each to the result of the one before (and each with the cut and
+	 * weld options), so two axes give four copies and three give eight. In Bounds Relative the plane's X and Y are the two
+	 * axes of the bounds frame other than Plane Axis, through the bounds centre.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Axes", meta=(PCG_Overridable, DisplayName="Mirror Across X"))
+	bool bMirrorAcrossX = false;
+
+	/** Also mirror across the plane whose normal is the mirror plane's local Y axis, through the plane's origin. Off by default. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Axes", meta=(PCG_Overridable, DisplayName="Mirror Across Y"))
+	bool bMirrorAcrossY = false;
+
+	/** Mirror across the mirror plane itself (its normal is its local Z axis). On by default: the one plane this node always had. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Axes", meta=(PCG_Overridable, DisplayName="Mirror Across Z"))
+	bool bMirrorAcrossZ = true;
+
+	/**
+	 * With the plane cut on: keep the side of each plane that holds the centre of the mesh's bounds, whichever way the
+	 * normal points (the Mirror modifier's Clip). Flip Cut Side is not used while this is on. Off by default.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|Axes", meta=(PCG_Overridable))
+	bool bAutoCutSide = false;
+
 	/** Mesh properties written to @Data after this node runs, as DynMesh | Properties writes them. All off by default. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Mesh Stats", meta=(ShowOnlyInnerProperties))
 	FPCGUtilsDynMeshFreeProperties OutputProperties;
@@ -131,8 +156,8 @@ public:
 	virtual const UPCGUtilsDynMeshBuilderFactoryData* GetDeferredReferenceBuilder(FPCGContext* InContext) const override;
 
 	/**
-	 * Checks the Mirror Object pin against the main inputs; each failed rule is its own message. Returns false (with
-	 * OutError) when the node must pass its inputs on unchanged.
+	 * Checks the Mirror Object pin against the main inputs (FPCGUtilsDynMeshMirrorObject::Validate); each failed rule is
+	 * its own message. Returns false (with OutError) when the node must pass its inputs on unchanged.
 	 */
 	bool ValidateMirrorObject(FPCGContext* InContext, FText& OutError) const;
 
@@ -148,7 +173,11 @@ protected:
 	virtual bool ExecuteInternal(FPCGContext* Context) const override;
 };
 
-class PCGKITCHENDYNMESH_API FPCGUtilsDynMeshMirrorOperation final : public FPCGUtilsDynMeshProcessOperation
+/**
+ * The Mirror Object pin's capture (ReferenceKind, ReferenceVertices, ...) is the shared FPCGUtilsDynMeshMirrorObject,
+ * which Modifier | Mirror reads the same pin with.
+ */
+class PCGKITCHENDYNMESH_API FPCGUtilsDynMeshMirrorOperation final : public FPCGUtilsDynMeshProcessOperation, public FPCGUtilsDynMeshMirrorObject
 {
 public:
 	EPCGUtilsPlaneTransformMode PlanePlacement = EPCGUtilsPlaneTransformMode::Explicit;
@@ -160,22 +189,12 @@ public:
 	double PlaneOffset = 0.0;
 	EPCGUtilsDynMeshMirrorBoundsSource BoundsSource = EPCGUtilsDynMeshMirrorBoundsSource::MirroredRegion;
 	FGeometryScriptMeshMirrorOptions Options;
-
-	/** What the Mirror Object pin held, captured by value while the node ran. None: nothing connected, the mesh itself. */
-	enum class EReferenceKind : uint8 { None, Mesh, Point, Builder };
-	EReferenceKind ReferenceKind = EReferenceKind::None;
-	/**
-	 * Mesh reference: its vertex positions (DynMesh data coordinates, the same space as the mirrored mesh). Builder
-	 * reference: the Builder realised as authored, for DynMesh inputs (a Builder input realises it for its own seed
-	 * instead, see FPCGUtilsDynMeshProcessInvocation::ReferenceMeshData).
-	 */
-	TSharedPtr<const TArray<FVector>> ReferenceVertices;
-	/** Builder reference realised as authored: its placed Builder frame, when it reports one. */
-	bool bHasReferenceFrame = false;
-	FTransform ReferenceFrame = FTransform::Identity;
-	/** Point reference: the point's world transform and its local bounds. */
-	FTransform ReferencePointTransform = FTransform::Identity;
-	FBox ReferencePointBounds = FBox(FVector::ZeroVector, FVector::ZeroVector);
+	/** The plane frame's local axes to mirror across, applied X, Y, Z. Z alone is the one plane of the engine mirror. */
+	bool bMirrorAcrossX = false;
+	bool bMirrorAcrossY = false;
+	bool bMirrorAcrossZ = true;
+	/** Cut keeps the side holding the bounds centre; Options.bFlipCutSide is not read. */
+	bool bAutoCutSide = false;
 
 	/**
 	 * The Mirror Object plane in the mirrored mesh's coordinates: Mirror Plane typed in the object's frame (Explicit), or

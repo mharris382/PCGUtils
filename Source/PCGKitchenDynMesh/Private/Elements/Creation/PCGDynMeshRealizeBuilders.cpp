@@ -73,7 +73,8 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 	EPCGUtilsDynMeshBuilderOutputMode OutputMode,
 	const FText& NodeNameForMessages,
 	const FSeedBuilderFilter& SeedBuilderFilter,
-	EPCGUtilsDynMeshSeedScaleHandling SeedScale)
+	EPCGUtilsDynMeshSeedScaleHandling SeedScale,
+	bool bRerunBuilderChain)
 {
 	TArray<TObjectPtr<const UPCGUtilsDynMeshBuilderFactoryData>> Factories;
 	if (!PCGUtilsDynMeshFactories::GetInputFactories(
@@ -89,7 +90,8 @@ bool PCGUtilsDynMeshBuilderRealization::Realize(
 	Operations.Reserve(Factories.Num());
 	for (const UPCGUtilsDynMeshBuilderFactoryData* Factory : Factories)
 	{
-		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation = Factory->CreateOperation(Context);
+		TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Operation =
+			bRerunBuilderChain ? Factory->CreateOperation(Context) : Factory->CreatePlacementOperation(Context);
 		if (!Operation)
 		{
 			PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("BuilderOperationFailed",
@@ -512,8 +514,8 @@ EPCGChangeType UPCGDynMeshRealizeBuildersSettings::GetChangeTypeForProperty(cons
 FText UPCGDynMeshRealizeBuildersSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("NodeTooltip",
-		"Evaluates every connected Builder once per seed point and outputs the resulting geometry as DynMesh "
-		"data. This is where a Builder chain stops being a description of a shape and becomes triangles. "
+		"Places every connected Builder on each seed point and outputs the resulting geometry as DynMesh data. Each "
+		"Builder is a finished mesh, scaled and aligned to the seed's bounds by its own Fitting settings. "
 		"Several Builders on the pin compose one shape per seed; Output Mode decides how the results are "
 		"split across output data. Mode No Seeds needs no points: each Builder becomes a DynMesh as authored, "
 		"its origin at the actor (Actor Local) or the world origin (World). Output Builder gives each result as "
@@ -528,10 +530,16 @@ void UPCGDynMeshRealizeBuildersSettings::Serialize(FArchive& Ar)
 	// no saved value to say so, so that is set here before the saved properties are read. Only for real loads of saved
 	// data: duplication and undo carry current values.
 	if (Ar.IsLoading() && Ar.IsPersistent() && !Ar.IsTransacting() &&
-		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject) &&
-		Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::RealizeBuildersScaleToBounds)
+		!Ar.HasAnyPortFlags(PPF_Duplicate | PPF_DuplicateForPIE) && !HasAnyFlags(RF_ClassDefaultObject))
 	{
-		SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh;
+		if (Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::RealizeBuildersScaleToBounds)
+		{
+			SeedScale = EPCGUtilsDynMeshSeedScaleHandling::ScaleMesh;
+		}
+		if (Ar.CustomVer(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::BuildersPlaceFinishedMesh)
+		{
+			bRerunBuilderChain = true;
+		}
 	}
 	Super::Serialize(Ar);
 }
@@ -598,7 +606,7 @@ bool FPCGDynMeshRealizeBuildersElement::ExecuteInternal(FPCGContext* Context) co
 	{
 		PCGUtilsDynMeshBuilderRealization::Realize(
 			Context, Settings->bConvertWorldToLocal, Settings->OutputMode,
-			LOCTEXT("NodeName", "Copy Builders"), nullptr, Settings->SeedScale);
+			LOCTEXT("NodeName", "Copy Builders"), nullptr, Settings->SeedScale, Settings->bRerunBuilderChain);
 	}
 
 	if (Settings->Output == EPCGUtilsDynMeshCopyBuildersOutput::Builder)

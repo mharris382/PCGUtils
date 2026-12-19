@@ -19,7 +19,7 @@
  * the source geometry is always resolved directly from PCGUtilsDynMesh data, never loaded/converted from a
  * Static/Skeletal Mesh.
  */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh sample surface selection selector"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh sample surface selection selector point sampling non uniform compute"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshSampleSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

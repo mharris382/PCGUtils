@@ -32,9 +32,6 @@ struct PCGKITCHENMODIFIERS_API FPCGUtilsModifierStack
 
 	/** Runs the stack on a path. With no active modifiers the result is just In. */
 	TArray<UPCGSplineData*> ApplyToPath(const FPCGUtilsModifierContext& Context, UPCGSplineData* In) const;
-
-	/** Runs the stack on a mesh, in place. A modifier that does not handle meshes is skipped, with a warning. */
-	void ApplyToMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const;
 };
 
 UINTERFACE(MinimalAPI, meta=(CannotImplementInterfaceInBlueprint))

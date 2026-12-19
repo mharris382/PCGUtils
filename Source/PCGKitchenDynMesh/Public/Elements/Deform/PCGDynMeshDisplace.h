@@ -105,7 +105,7 @@ enum class EPCGUtilsDynMeshDisplaceDirection : uint8
  * (Selection Restoration can feather the edge). Normals and texture samples come from the mesh before it moves.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh",
-	meta=(Keywords="DynMesh mesh selection selector displace displacement heightmap height texture triplanar planar world aligned deform vertex color random randomize jitter noise",
+	meta=(Keywords="DynMesh mesh selection selector displace displacement heightmap height texture triplanar planar world aligned deform vertex color random randomize jitter noise vectors apply from per",
 		PCGUtilsDoc="PCGUtilsDynMesh/Displace.md"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshDisplaceSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
@@ -347,7 +347,6 @@ public:
 
 	/** Only moves vertices, so it also runs on each piece of a GC (Docs/PCGUtilsDynMesh/PieceInputs.md). */
 	virtual bool AcceptsPieceInputs() const override { return true; }
-	virtual FText GetBuilderInputRejectionReason() const override;
 
 	/** Opts in to per-vertex Magnitude: the base adds the optional Painter pin, refuses Builders and resolves it. */
 	virtual const FPCGUtilsDynMeshVertexScaleModifier* GetVertexScaleModifier() const override { return &VertexScale; }

@@ -54,7 +54,7 @@ subcategories. Titles retain the `GC | ` search prefix, so searching `GC` return
 | **GC \| From Asset** | *(none)* - reads a Geometry Collection asset | `GC` |
 | **GC \| Save Asset** | `GC` | `AssetPath` - Attribute Set containing the saved asset reference |
 | **GC \| Get GC Data** | *(none)* - reads placed GC Components | `GC` (one per component) |
-| **GC \| From DynMesh** (compact) | `DynMesh` | `GC` |
+| **DynMesh \| To GC** (compact) | `DynMesh` | `GC` |
 | **GC \| Fracture** | `GC`, `Fracture`, `Selection` (optional) | `GC`, `Result` (opt-in) |
 | **Fracture \| Uniform Voronoi** | *(none)* | `Fracture` |
 | **Fracture \| Voronoi From Points** | `Sites` (points) | `Fracture` |
@@ -147,7 +147,7 @@ Transform Bones, Project Bones, Bones To Points, Explode, Apply Points By Bone) 
 Deleting the guard turns the order check off for that data; the next publish writes it again. GC | To DynMesh
 and GC | Save Asset do not read bone values and do not check.
 
-**Guard name.** The guard's name is chosen where a lineage starts: GC | From DynMesh, GC | From Asset, Get GC Data
+**Guard name.** The guard's name is chosen where a lineage starts: DynMesh | To GC, GC | From Asset, Get GC Data
 and GC | Dataflow Processor each have **Bone Guard Attribute Name** (Advanced, default `GC_BoneId`, overridable).
 The name is stored on the GC data (`GetBoneGuardAttributeName()`), carried by every revision and duplicate, and
 part of the data's CRC; every node that writes, checks or carries the guard reads it from the data, never from a
@@ -274,7 +274,7 @@ change. With a Selection, only the selected bones and the pieces under them chan
   still runs last and retags every interior face.
 - **The exterior material replaces every slot of the outside.** Leave it off for a mesh with several materials.
 - Materials already in the list stay there, and slot numbers do not change. A new material is added at the end.
-- `GC | To DynMesh` and `GC | From DynMesh` carry it across a mesh (Keep Interior Material, on by default). Combined
+- `GC | To DynMesh` and `DynMesh | To GC` carry it across a mesh (Keep Interior Material, on by default). Combined
   output with pieces that have different interior materials cannot: it warns, and Per Piece can.
 - `GC | Save Asset` saves the faces' materials but not the remembered one.
 
@@ -482,8 +482,8 @@ Connect the DynMesh. Defaults are correct:
 
 The node always adds a cluster root above the geometry, so the geometry bones are always prunable.
 
-**Automatic conversion (2026-12-10).** Dropping a DynMesh wire on a GC pin inserts `GC | From DynMesh`; dropping a
-Builder wire inserts `DynMesh | From Builder` and then `GC | From DynMesh`; dropping a GC wire on a pin that
+**Automatic conversion (2026-12-10).** Dropping a DynMesh wire on a GC pin inserts `DynMesh | To GC`; dropping a
+Builder wire inserts `Builder | To DynMesh` and then `DynMesh | To GC`; dropping a GC wire on a pin that
 takes DynMesh alone inserts `GC | To DynMesh`. The GC type info provides all three: the first two through the
 PCGUtilsCore conversion registry (registered in `FPCGUtilsGeometryCollectionModule::RegisterConversions`), the third through
 its own `SupportsConversionTo`. **Limit:** the engine never converts into a pin that accepts several types, and
@@ -861,7 +861,7 @@ So "assign a different material to the walls of the cavity I just carved" is a `
 
 The built-in layer is one flag for every cut so far, so after a second fracture it no longer tells the first cut's
 faces from the rest. Turn on **Name Interior Faces** on the `GC | Fracture` whose faces matter later and give the layer
-a name. The GC keeps it through later fractures, pruning, bone transforms, `GC | To DynMesh` and `GC | From DynMesh`.
+a name. The GC keeps it through later fractures, pruning, bone transforms, `GC | To DynMesh` and `DynMesh | To GC`.
 
 | Value in the layer | Meaning |
 |---|---|
@@ -872,11 +872,11 @@ a name. The GC keeps it through later fractures, pruning, bone transforms, `GC |
 To paint only those faces at the end of a chain: `Select | PolyGroup` (Group Layer Name = your name, Group IDs = 2) ->
 a painter -> `DynMesh | Paint Vertex Color`. Two fractures may share a name; the layer then marks both cuts.
 
-Every named PolyGroup layer of a mesh entering `GC | From DynMesh` is kept the same way, so a layer made with mesh nodes
+Every named PolyGroup layer of a mesh entering `DynMesh | To GC` is kept the same way, so a layer made with mesh nodes
 also survives fracturing (faces a cut makes get 0). Unnamed extended layers and the default PolyGroup IDs are not kept.
 
 `GC | To DynMesh` can also rename the built-in layer (**Internal Faces Layer Name**). A renamed layer is an ordinary
-named layer from then on: `GC | From DynMesh` keeps it, but no longer reads it as the GC's interior flag.
+named layer from then on: `DynMesh | To GC` keeps it, but no longer reads it as the GC's interior flag.
 
 Layers are not saved with a Geometry Collection asset. Mesh nodes that rebuild the surface from scratch, such as
 `DynMesh | Voxel Wrap`, give the new faces 0 in every layer.
@@ -1097,7 +1097,7 @@ Two ids guard against it:
 - **`StateId`** names one exact state. It is the legacy check, used only for points without a `DataId`.
 
 **When `GC_DataId` matters:** whenever one consumer sees several GCs. `GC | Fracture` with
-**Merge Inputs Into One Collection** off, `GC | Get GC Data` over several components and `GC | From DynMesh`
+**Merge Inputs Into One Collection** off, `GC | Get GC Data` over several components and `DynMesh | To GC`
 with several meshes all give several GCs with overlapping bone indices (each starts at 0). Their points can now
 be filtered and merged freely.
 

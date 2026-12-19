@@ -5,6 +5,7 @@
 #include "DynamicMesh/DynamicMesh3.h"
 #include "PCGContext.h"
 #include "PCGPin.h"
+#include "PCGUtilsCustomVersion.h"
 #include "Serialization/ArchiveCrc32.h"
 #include "Utils/PCGLogErrors.h"
 
@@ -29,11 +30,7 @@ namespace
 	bool MatchesFaceNormal(const UE::Geometry::FDynamicMesh3& Mesh, int32 TriangleID,
 		const FVector3d& ReferenceNormal, double MinimumDotProduct)
 	{
-		const UE::Geometry::FIndex3i Triangle = Mesh.GetTriangle(TriangleID);
-		const FVector3d A = Mesh.GetVertex(Triangle.A);
-		const FVector3d B = Mesh.GetVertex(Triangle.B);
-		const FVector3d C = Mesh.GetVertex(Triangle.C);
-		FVector3d FaceNormal = (B - A).Cross(C - A);
+		FVector3d FaceNormal = Mesh.GetTriNormal(TriangleID);
 		if (!FaceNormal.Normalize()) return false;
 		return FaceNormal.Dot(ReferenceNormal) >= MinimumDotProduct;
 	}
@@ -113,6 +110,16 @@ void UPCGSelectDynamicMeshTrianglesFactoryData::AddToCrc(
 		FVector Normal = ReferenceNormal;
 		double Dot = MinimumDotProduct;
 		Ar << ModeValue << Length << EdgeCount << Normal << Dot;
+	}
+}
+
+void UPCGSelectDynamicMeshTrianglesSettings::PostLoad()
+{
+	Super::PostLoad();
+	if (Mode == EPCGDynamicMeshTriangleSelectionMode::FaceNormal && !HasAnyFlags(RF_ClassDefaultObject)
+		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::SelectTrianglesFaceNormal)
+	{
+		ReferenceNormal = -ReferenceNormal;
 	}
 }
 

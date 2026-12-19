@@ -245,17 +245,6 @@ EPCGChangeType UPCGDynMeshExtrudeSettings::GetChangeTypeForProperty(FPropertyCha
 }
 #endif
 
-FText UPCGDynMeshExtrudeSettings::GetBuilderInputRejectionReason() const
-{
-	// The Vertex Scale Painter reason (from the base) ranks first, as it always did on this node.
-	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
-	if (!VertexScaleReason.IsEmpty())
-	{
-		return VertexScaleReason;
-	}
-	return LOCTEXT("BuilderRejected", "Extrude Faces reads Distance from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Distance to Constant.");
-}
-
 void UPCGDynMeshExtrudeSettings::GetSelectorOutputs(TArray<FPCGUtilsDynMeshSelectorOutputDeclaration>& OutOutputs) const
 {
 	AddSelectorOutput(OutOutputs, TEXT("Cap"), TEXT("Cap"), LOCTEXT("CapOut", "Bound Selector: the cap, the selected faces moved to their new place. Faces natively. With Iterations, the last pass's."),

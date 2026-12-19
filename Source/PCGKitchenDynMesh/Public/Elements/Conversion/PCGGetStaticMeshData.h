@@ -92,7 +92,8 @@ struct FPCGUtilsStaticMeshPlacement
 };
 
 /** Collects static mesh components or individual instanced mesh instances as point data, or as DynMesh data. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Actor Data")
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|Actor Data",
+	meta=(Keywords="static mesh component actor data points DynMesh copy from"))
 class PCGKITCHENDYNMESH_API UPCGGetStaticMeshDataSettings : public UPCGDataFromActorSettings
 {
 	GENERATED_BODY()

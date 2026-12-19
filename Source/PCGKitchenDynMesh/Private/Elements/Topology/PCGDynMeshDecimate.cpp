@@ -25,7 +25,8 @@ FText UPCGDynMeshDecimateSettings::GetNodeTooltipText() const
 	return LOCTEXT("Tooltip",
 		"Blender's Decimate modifier. Collapse reduces to a fraction of the triangles; Un-Subdivide reverses grid "
 		"subdivision; Planar merges faces that are flat within an angle limit and retriangulates them. A DynMesh "
-		"Selection or Selector limits which triangles change.");
+		"Selection or Selector limits which triangles change. Kept for saved graphs: DynMesh | Simplify has all of these "
+		"modes.");
 }
 
 FString UPCGDynMeshDecimateSettings::GetAdditionalTitleInformation() const
@@ -64,6 +65,9 @@ UPCGDynMeshDecimateSettings::UPCGDynMeshDecimateSettings()
 	, bDelimitUVSeams(true, TEXT("DelimitUVSeams"))
 	, bDelimitNormalSeams(false, TEXT("DelimitNormalSeams"))
 {
+#if WITH_EDITORONLY_DATA
+	bExposeToLibrary = false;
+#endif
 }
 
 bool UPCGDynMeshDecimateSettings::SupportsDeferredBuilderProcessing() const
@@ -72,11 +76,6 @@ bool UPCGDynMeshDecimateSettings::SupportsDeferredBuilderProcessing() const
 		&& Iterations.IsConstant() && AngleLimit.IsConstant() && bAllBoundaries.IsConstant()
 		&& bDelimitMaterial.IsConstant() && bDelimitPolygroup.IsConstant() && bDelimitUVSeams.IsConstant()
 		&& bDelimitNormalSeams.IsConstant();
-}
-
-FText UPCGDynMeshDecimateSettings::GetBuilderInputRejectionReason() const
-{
-	return LOCTEXT("BuilderRejected", "Decimate reads at least one setting from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set every Decimate setting to Constant.");
 }
 
 bool UPCGDynMeshDecimateSettings::GetRequiredSelectionDomain(UE::Geometry::EGeometryElementType& OutElementType) const

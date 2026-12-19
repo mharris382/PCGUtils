@@ -75,17 +75,17 @@ void FPCGUtilsGeometryCollectionModule::RegisterConversions()
 		Conversion.FromType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
 		Conversion.ToType = FPCGGeometryCollectionDataTypeInfo::AsId();
 		Conversion.SettingsClass = UPCGDynMeshToGeometryCollectionSettings::StaticClass();
-		Conversion.Message = LOCTEXT("DynMeshToGC", "Convert with GC | From DynMesh");
+		Conversion.Message = LOCTEXT("DynMeshToGC", "Convert with DynMesh | To GC");
 		Register(MoveTemp(Conversion));
 	}
-	// A Builder realised to a DynMesh. Never a direct hook (DynMesh pins are the engine's type); it is the first half of
-	// the Builder -> GC chain: DynMesh | From Builder, then GC | From DynMesh.
+	// A Builder realised to a DynMesh. The first half of the Builder -> GC chain: Builder | To DynMesh, then
+	// DynMesh | To GC. (Onto a DynMesh pin the Builder type converts itself: see its SupportsConversionTo.)
 	{
 		FPCGUtilsConversion Conversion;
 		Conversion.FromType = FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId();
 		Conversion.ToType = FPCGDataTypeIdentifier(EPCGDataType::DynamicMesh).GetId();
 		Conversion.SettingsClass = UPCGDynMeshFromBuilderSettings::StaticClass();
-		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with DynMesh | From Builder");
+		Conversion.Message = LOCTEXT("BuilderToDynMesh", "Convert with Builder | To DynMesh");
 		Register(MoveTemp(Conversion));
 	}
 }

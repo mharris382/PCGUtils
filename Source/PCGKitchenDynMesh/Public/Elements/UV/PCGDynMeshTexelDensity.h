@@ -24,7 +24,7 @@ enum class EPCGUtilsDynMeshTexelDensityMode : uint8
  * Texel Density and Texture Resolution are input shorthands: a constant, or one value per input from its @Data.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV texel density pixels per meter resolution scale tiling normalize selection selector"))
+	meta=(Keywords="DynMesh mesh UV texel density pixels per meter resolution scale tiling normalize selection selector scaling apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshTexelDensitySettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()

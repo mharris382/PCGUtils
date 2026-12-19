@@ -65,11 +65,6 @@ FString UPCGDynMeshProjectUVsFromBoundsSettings::GetAdditionalTitleInformation()
 }
 #endif
 
-FText UPCGDynMeshProjectUVsFromBoundsSettings::GetBuilderInputRejectionReason() const
-{
-	return LOCTEXT("BuilderRejected", "Bounds Source All Inputs needs every mesh at once, and a Builder has no geometry until it is realized. Realize the Builder first, or use another Bounds Source.");
-}
-
 TArray<FPCGPinProperties> UPCGDynMeshProjectUVsFromBoundsSettings::InputPinProperties() const
 {
 	TArray<FPCGPinProperties> Pins = Super::InputPinProperties();

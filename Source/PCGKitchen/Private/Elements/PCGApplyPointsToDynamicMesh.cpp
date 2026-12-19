@@ -332,18 +332,19 @@ bool FPCGApplyPointsToDynamicMeshElement::ProcessSinglePair(
             PointIdx = 0;
             for (int32 VID : RawMesh->VertexIndicesItr())
             {
-                // Read the existing color (so we only overwrite enabled channels)
-                FVector4f NewColor = PCGUtilsDynMeshAttributeHelpers::GetVertexColor(
-                    *RawMesh, *ColorOverlay, VID, FVector4f(1.f, 1.f, 1.f, 1.f));
-
-                float Val = 0.f;
-                if (bHasR) { RAccessor->Get<float>(Val, PointIdx, *RKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); NewColor.X = Val; }
-                if (bHasG) { GAccessor->Get<float>(Val, PointIdx, *GKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); NewColor.Y = Val; }
-                if (bHasB) { BAccessor->Get<float>(Val, PointIdx, *BKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); NewColor.Z = Val; }
-                if (bHasA) { AAccessor->Get<float>(Val, PointIdx, *AKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); NewColor.W = Val; }
-
-                PCGUtilsDynMeshAttributeHelpers::SetVertexColor(
-                    *RawMesh, *ColorOverlay, VID, NewColor);
+                float R = 0.f, G = 0.f, B = 0.f, A = 0.f;
+                if (bHasR) { RAccessor->Get<float>(R, PointIdx, *RKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); }
+                if (bHasG) { GAccessor->Get<float>(G, PointIdx, *GKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); }
+                if (bHasB) { BAccessor->Get<float>(B, PointIdx, *BKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); }
+                if (bHasA) { AAccessor->Get<float>(A, PointIdx, *AKeys, EPCGAttributeAccessorFlags::AllowBroadcastAndConstructible); }
+                // Each seam element keeps its own value in the channels that are not written.
+                PCGUtilsDynMeshAttributeHelpers::ModifyVertexColor(*RawMesh, *ColorOverlay, VID, [&](FVector4f& Color)
+                {
+                    if (bHasR) { Color.X = R; }
+                    if (bHasG) { Color.Y = G; }
+                    if (bHasB) { Color.Z = B; }
+                    if (bHasA) { Color.W = A; }
+                });
                 ++PointIdx;
             }
         }

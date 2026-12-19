@@ -72,6 +72,15 @@ namespace
 			return EPCGUtilsDynMeshPainterValueType::Color;
 		}
 
+		virtual bool UsesTriangles() const override
+		{
+			for (const TSharedPtr<FPCGUtilsDynMeshPainterOperation>& Child : ChildOperations)
+			{
+				if (Child && Child->UsesTriangles()) { return true; }
+			}
+			return false;
+		}
+
 		virtual FPCGUtilsDynMeshPainterValue Evaluate(
 			const FPCGUtilsDynMeshPainterSample& Sample) const override
 		{

@@ -22,6 +22,10 @@ Its primary input accepts either:
 - `UPCGDynamicMeshData`, representing the whole DynMesh; or
 - `UPCGDynamicMeshSelectionData`, representing a materialized selection tied to its source DynMesh.
 
+It also accepts a **Builder** (see [What a Builder is](#what-a-builder-is)). Most nodes give a Builder back. A node whose
+settings need a real mesh (an `@Data` value, a Painter, a pairing by input order) and every query node read the Builder
+as its mesh, at its own size, and give DynMesh data or their usual output.
+
 It also exposes one optional `Selector` input. For a whole-mesh input, the selector materializes the effective
 selection. For an incoming materialized selection, the selector is evaluated in the effective domain
 and intersected with that selection.
@@ -40,6 +44,27 @@ Builders on the pin compose one compound shape. A filter narrows that pairing, a
 that selected no Builder, a Builder no seed selected - are dropped rather than emitted as empty meshes. The
 sibling `PCGUtilsPCGExInterop` plugin uses this for `DynMeshEx | Copy Builders`, which drives the filter from
 PCGEx match rules. PCGUtilsDynMesh does not depend on PCGEx.
+
+### What a Builder is
+
+**A Builder is a finished mesh that carries fitting settings** (2026-12-18). It has its own size, and that is what the
+preview shows. Fitting happens only when it is placed on something: Copy Builders (the seed's bounds) and Extrude Along
+Path (each segment). There the whole mesh is scaled and aligned by the Fitting of the shape the chain started from, with
+whatever a Builder | Refit changed. So a bevel or an inset stretches with the fit, as it would on any mesh.
+
+A Boolean fits InB to InA and then counts as one mesh with InA's fitting. A Builder made of several Builders another way (Merge, Mirror Object, Retarget) has no single fitting: each part is placed
+by its own and the parts are then combined.
+
+A node in the chain sees the Builder's own mesh, before it is placed. So a Selector that compares with the world (In
+Bounds or By Distance with points, world Z) sees the Builder at its own origin, not at a seed. To select by where a
+Builder ends up, place it with Copy Builders first and select on the result.
+
+In code, `UPCGUtilsDynMeshBuilderFactoryData` still holds the whole chain. `CreatePlacementOperation()` builds the chain
+once at its own size and fits copies of that mesh (`GetCarriedFitting()`); `CreateOperation()` runs the chain again for
+every seed with the first shape fitted before the nodes after it, so a bevel keeps its width. Nothing offers the second
+way on new nodes. Copy Builders and Extrude Along Path nodes saved before 2026-12-18 use it and show it as **Rerun
+Builder Chain (Legacy)** under Deprecated, so existing graphs keep their result; untick it to switch. Tests:
+`PCGUtils.DynMesh.BuilderFinishedMesh.*`.
 
 ### Required selections and domains
 
@@ -189,8 +214,8 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   Polygroup. Direction Mode used to be Geometry Script's two-value enum; nodes saved before
   `FPCGUtilsCustomVersion::ExtrudePerFaceNormal` are migrated in PostLoad, under the same override-pin label.
   `Vertex Scale` (off by default) varies Distance per vertex from a vertex colour channel or a Painter on the
-  optional `Painter` pin, in every Direction Mode; the cap then follows the per-vertex distances. A Painter source
-  refuses Builders. See [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
+  optional `Painter` pin, in every Direction Mode; the cap then follows the per-vertex distances. With a Painter source
+  a Builder is read as its mesh. See [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
 - **DynMesh | Inset Faces** uses the corresponding inset/outset operation, with inner faces as its default result.
   Border-only and combined results are also available. Negative distance outsets. UV Scale applies to the border.
   `Distance` is an input shorthand (default attribute `InsetDistance`); its old Geometry Script options struct is
@@ -317,7 +342,7 @@ named region. Each retained region adds one extended integer PolyGroup layer.
   length a bevel inset from both ends needs; raise it for acute corners, where the bevel reaches further along the edge.
   The filter runs after Filter By Face Angle and after Vertex Scale's zero-weight omissions. It reports nothing when it
   removes some runs (that is its purpose) and warns when it removes every selected edge. The factor is a constant or a
-  required non-negative numeric `@Data.MinimumEdgeLengthFactor`; attribute mode refuses Builders. There is no absolute
+  required non-negative numeric `@Data.MinimumEdgeLengthFactor`; attribute mode reads a Builder as its mesh. There is no absolute
   length mode: the threshold is about whether an edge can hold this bevel, so it follows the distance (and @Data or
   Vertex Scale changes to it), where a fixed length would go stale whenever the distance changes.
 
@@ -464,8 +489,8 @@ transform also moves the Builder frame; a partial or per-island one does not.
   (`Scale (input 1): attribute 'TransformScale' was not found in the input's @Data domain`). The constant is never used
   instead. Each of the three settings is checked and reported on its own. A value that is not a finite number fails
   the same way.
-- **Builders.** With all three on Constant the node defers on a Builder input as before. A Builder has no `@Data`
-  until it is realized, so with any of the three on `@Data` the node refuses Builders and says which setting to change.
+- **Builders.** With all three on Constant the node defers on a Builder input as before. With any of the
+  three on `@Data` it reads a Builder as its mesh, which has no such attribute until a node writes one.
 - **Exact scale in a turned frame.** A non-uniform Scale along turned axes (Orientation Normal, World on a rotated
   actor, Builder Local on a rotated seed) is applied vertex by vertex, as the Inline Transform does, and normals are
   recomputed. Every other case is one transform through Geometry Script, as before.
@@ -507,6 +532,18 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
 
 ### Mirror and Array modifiers
 
+**One implementation each (2026-12-18).** The mesh work of Array and of Mirror lives once, in `PCGKitchenDynMeshCore`:
+`PCGUtilsDynMeshArrayOp` (the copy placement maths for Count, Fit Length, Fit Bounds, Circle, Points and Spline, and
+`AppendCopies` / `AppendSteppedCopies`, which append the copies, weld them and write the copy index) and
+`PCGUtilsDynMeshMirrorOp` (the plane maths and `Apply`, which cuts and mirrors across one to three planes). Both are
+plain functions on an `FDynamicMesh3` with no UObject, safe on worker threads. DynMesh | Array and DynMesh | Mirror
+are the nodes for meshes in a graph, with an override pin on every setting; Modifier | Array and Modifier | Mirror are
+the same operations as stackable modifiers (see `PCGUtilsComponentModifiers.md`), which also work on points and
+splines. All four call the shared code, so a fix to either operation is made once. The Mirror Object pin is declared,
+checked and read once too (`FPCGUtilsDynMeshMirrorObject`), and the Bounds Relative anchor rule is shared with
+DynMesh | Plane Slice (`PCGUtilsDynMeshSpaceHelpers::BoundsAnchorCoordinate`). Parity is tested by
+`PCGUtils.Modifiers.Parity.*`.
+
 - **DynMesh | Mirror** mirrors across a plane expressed in Actor Local, World, DynMesh Local, or Builder Local
   space. It exposes Geometry Script's cut-side and seam-weld options. A selected triangle region is extracted,
   mirrored, and welded back; a Builder defers the same operation per seed.
@@ -521,6 +558,16 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   Mesh**. The cut removes the side the normal points to; to keep the side above a Z Min plane turn Flip Cut Side on
   (or use -Z with it off). A non-finite Plane Offset or Custom anchor value is an error naming the value, and the input
   is passed on unchanged. Coverage: `PCGUtils.DynMesh.Mirror.*`.
+  - **Mirror Across X / Y / Z** (2026-12-18; Z on, X and Y off by default, which is the one plane the node always had).
+    X and Y add the planes whose normals are the mirror plane's local X and Y axes, through the plane's origin. The
+    planes are applied X, then Y, then Z, each to everything made so far and each with the cut and weld options, so two
+    axes give four copies and three give eight. In Bounds Relative the plane's X and Y are the two axes of the bounds
+    frame other than Plane Axis, through the bounds centre. With all three off the mesh is passed on unchanged.
+  - **Auto Cut Side** (2026-12-18, off by default): with the plane cut on, each plane keeps the side that holds the
+    centre of the mesh's bounds, whichever way its normal points (the Mirror modifier's Clip). Flip Cut Side is not
+    read while it is on.
+  - The node no longer calls Geometry Script's `ApplyMeshMirror`; `PCGUtilsDynMeshMirrorOp::Apply` does the same plane
+    cut and `FMeshMirror` with the same tolerance, so one plane gives the same mesh as before.
 - **Mirror Object** (Blender's Mirror modifier "Mirror Object"). Connect one data to the optional `Mirror Object` pin
   (after `In` and `Selector`) and the mesh is mirrored about that object. There is no setting for it (the Bounds
   Reference setting was removed 2026-12-12): whatever is connected is used, and with nothing connected the mesh is
@@ -560,7 +607,9 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
   and the head on `Mirror Object`, Plane Placement Bounds Relative, Plane Axis X, Plane Anchor Center, Apply Plane Cut
   off: the ear is copied to the head's -X side, and stays there as the head or ear size changes. Put both on one Realize
   Builders node to get the head and both ears per seed.
-- **DynMesh | Array** supports four placement modes. **Count** combines Blender-style **Relative Offset** with a
+- **DynMesh | Array** supports five placement modes. **Circle** (2026-12-18) turns Count copies about `Circle Axis`
+  through `Circle Center`, both in Space, spanning `Circle Total Angle`: at 360 the copies divide the ring evenly with
+  no duplicate at the seam, and a smaller angle spreads them from the source to the last copy inclusive. **Count** combines Blender-style **Relative Offset** with a
   cumulative **Copy Transform**; **Points** places copies at point transforms; **Spline** samples tangent-oriented
   frames along a PCG spline; and **Fit Bounds** fills one oriented point bound. **Fit Bounds Perfectly** retains the
   copy count that fits at the requested step, then expands that step so the last copy reaches the opposite usable bound
@@ -593,6 +642,17 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
     product mirrors the copy and its faces are flipped to keep pointing outward. A copy that only moves is placed with
     one transform per copy, as before.
   - **Fit Bounds** steps by Offset plus Relative Offset only; Rotation and Scale are ignored there with a graph warning.
+  - **Fit Length** (2026-12-18, Count mode, off by default) makes as many copies as fit in `Fit Length` instead of
+    Count: the source plus one copy for every whole step that fits, the step being the first copy's move measured in
+    Space. A zero step keeps only the source, with a warning. More copies than Max Copies is an error and the input
+    is passed on unchanged.
+  - **Merge** (2026-12-18, off by default, every mode) welds open edges of the result that lie within `Merge Distance`
+    of each other, so copies that touch become one shell.
+  - **Write Copy Index** (2026-12-18, off by default) writes each triangle's copy number to the PolyGroup layer named
+    by `Copy Index Layer Name` (default `ArrayIndex`, int32 per triangle; 0 is the first copy). The layer is added when
+    the mesh has none of that name. With a selection, triangles outside the arrayed region hold 0 in a layer the node
+    added.
+  - Since 2026-12-18 the copies are appended by `PCGUtilsDynMeshArrayOp`, the code the Array modifier uses.
   - A non-finite Offset, Rotation, Scale or Pivot Anchor is an error naming the field.
   - **Example: a stack of rings.** `Builder | Torus` into DynMesh | Array, Count 4, Relative Offset (0, 0, 1), Copy
     Transform Scale 0.8 (and Rotation Yaw 20 to turn each ring). Each ring is 0.8 of the one below, centred on the
@@ -613,6 +673,66 @@ The lift shrinks with the same weights (10, 7.5, 5.6, 4.2 cm), so the dome flatt
 Both operations preserve mesh overlays, PolyGroups, material IDs, weight layers, and the DynMesh material list.
 Their topology changes invalidate an incoming active selection. Builder Local falls back to the DynMesh bounds
 center for immediate DynMesh inputs, as **DynMesh | Transform**'s Builder Local Origin pivot does.
+
+### Plane Slice (2026-12-18)
+
+**DynMesh | Plane Slice** cuts a mesh along one or more planes and keeps both sides. It is Geometry Script's
+`ApplyMeshPlaneSlice`, and works like Blender's Bisect. **DynMesh | Planar Cut** removes one side of one plane; use
+Plane Slice to keep both sides, to cut many planes in one node, or to cut at points.
+
+`Plane Source` picks where the planes come from:
+
+- **Single Plane** (default). `Plane Placement` is the enum Planar Cut and Mirror use: **Explicit Transform**
+  (`Slice Plane` typed in `Space`, normal = its Z axis) or **Bounds Relative** (`Plane Axis`, `Plane Anchor`
+  Min / Center / Max / Pivot / Custom with `Plane Anchor Value` 0..1 across the bounds, and `Plane Offset` along the
+  normal), so the plane follows the mesh as its size changes.
+- **Evenly Spaced**. Parallel planes along `Plane Axis`, starting from the bounds face the axis points away from
+  (Z: the bottom, -Z: the top). `Distribution` is **Count** (`Slice Count` planes) or **Spacing** (one plane every
+  `Spacing`). With **Fit Bounds** on (default), Count divides the extent into Slice Count + 1 equal slabs, and
+  Spacing is adjusted to the nearest value that divides the extent exactly. With it off, planes sit one Spacing
+  apart, the first one Spacing in from the start, and the last slab is what is left. `Start Offset` and `End Offset`
+  move the two ends of the sliced extent in from the bounds (negative: beyond them).
+- **Points**. Adds the required `Slice Points` pin (after `In`, before `Selector`). Each point is one plane: its
+  position is the origin and `Point Normal Axis` of its rotation (default Z) is the normal. Points are in world
+  space and are brought into the mesh's space through its target actor; turn `Convert To Local Space` off for points
+  already in mesh space. `Point Matching` pairs point data with mesh inputs:
+  - **N to N** (default): point data i slices mesh input i. A point data with no points leaves its mesh unsliced,
+    selection included. A different number of point data and mesh inputs is an error naming both counts. Builder
+    inputs are refused in this mode, as a Builder chain has no input order.
+  - **N to 1**: exactly one point data slices every mesh. Any other number of point data is an error naming it.
+
+`Space` (Actor Local, World, DynMesh Local, Builder Local) is the frame of typed planes and the axes the bounds are
+measured along, as on Mirror and Array. Bounds are those of the geometry being sliced: the selected region when a
+Selection or Selector narrows the node, the whole mesh otherwise.
+
+What each plane does:
+
+- `Keep` **Both** (default): Geometry Script's slice. The two sides are separated. `Gap Width` removes the mesh
+  within that distance on each side of the plane (the gap is twice Gap Width, in mesh units; default 0.01),
+  `Fill Holes` caps both cuts, `Hole Fill Material ID` sets the caps' material, `Fill Spans` also caps cuts that do
+  not close into loops, and `UV World Dimension` scales cap UVs. These are every field of
+  `FGeometryScriptMeshPlaneSliceOptions`, under their engine names.
+- `Edges Only` (Keep Both): only inserts edges along the plane (`FMeshPlaneCut::SplitEdgesOnly`). The mesh stays
+  connected; no gap, no fill.
+- `Keep` **Positive Side** / **Negative Side**: removes the other side with `ApplyMeshPlaneCut`, the call Planar Cut
+  makes (the positive side is the one the normal points to). Fill options apply; Gap Width does not. With several
+  planes the result is what lies on that side of all of them, so a point data of planes clips a mesh to a convex
+  region.
+
+Planes are applied in a fixed order: evenly spaced planes from the start of the axis, point planes in point order.
+`Max Slices` (advanced, 1000) caps the planes per mesh; going over is an error and the input is left unchanged.
+
+**Selections.** The engine's plane cut cannot be limited to chosen triangles, so a Selection or Selector is
+handled as Planar Cut handles it: the selected triangles are extracted, sliced and welded back into the untouched
+mesh. Only the selected region is sliced.
+
+**Slab PolyGroups.** `Write Slab PolyGroups` (off by default) writes, to the PolyGroup layer named by
+`Slab PolyGroup Layer Name` (default `Slab`), the number of planes each face's centre is on the positive side of.
+Parallel planes number the slabs 0, 1, 2... along the normal; `Select | By PolyGroup` with that layer picks one.
+
+The output is the input mesh, changed: tags, metadata and the target actor are kept. The node runs in a Builder
+chain (except Points with N to N) and its inputs run in parallel. It has no Cut / Fill selection outputs yet, and
+`ApplyMeshIsoCurves` is not exposed. Coverage: `PCGUtils.DynMesh.PlaneSlice.*`.
 
 ### Fill Holes
 
@@ -653,6 +773,51 @@ weld). Either way the mesh keeps its attribute layout (UV layers, material IDs, 
 downstream nodes, but the wrap faces carry only per-vertex normals and the layers' defaults. The wrap faces are the
 result selection. Builder inputs are supported. Coverage: `PCGUtils.DynMesh.VoxelWrap`.
 
+**DynMesh | Voxel Morphology** (2026-12-18) is the same node with `Mode` on **Voxel Offset (Morphology)**: Geometry
+Script's *Apply Mesh Morphology (Voxel Offset)*. `Morphology Options` is `FGeometryScriptMorphologyOptions`, every
+field: `Operation` (**Dilate** grows the shape, **Contract** shrinks it, **Close** dilates then contracts, removing
+small holes and sharp inner corners, **Open** contracts then dilates, removing small pieces and sharp outer corners),
+`Distance` (mesh-local), `SDF Grid Parameters` (the distance field's grid), `Use Separate Mesh Grid` with `Mesh Grid
+Parameters` (the output surface's own grid) and `Custom Bounds` (mesh-local). A Distance of 0 only rebuilds the
+surface, as in Geometry Script; a negative Distance is an error naming the value (use Contract to shrink). The mode
+runs `TImplicitMorphology` on the operation's own mesh and shares everything else with Voxel Wrap: the 256-cell
+clamp and its warning, the selection rule (only the selected faces are replaced), the kept attribute layout, the
+result selection and Builder support. The Solidify `Options` are not read in this mode, and `Morphology Options` is
+hidden in Voxel Wrap mode. A node saved before this stays in Voxel Wrap mode. Coverage:
+`PCGUtils.DynMesh.Morphology`.
+
+### Hull (2026-12-18)
+
+One node, four palette entries, for Geometry Script's containment library (`ContainmentFunctions.h`). Each replaces a
+mesh with a hull of itself, and shows Geometry Script's own options struct for its function, with the same names.
+
+| Palette entry | Geometry Script | Result |
+| --- | --- | --- |
+| **DynMesh \| Convex Hull** | `ComputeMeshConvexHull`, *Convex Hull Options* | The smallest convex solid that holds the vertices. |
+| **DynMesh \| Swept Hull** | `ComputeMeshSweptHull`, *Swept Hull Options*, *Projection Frame* | The 2D convex outline of the vertices on the frame's XY plane, swept along its Z axis over the extent of the mesh. |
+| **DynMesh \| Convex Decomposition** | `ComputeMeshConvexDecomposition`, *Convex Decomposition Options* | *Num Hulls* convex hulls that together approximate the mesh, as separate islands of one mesh (DynMesh \| Separate Islands splits them). Can be slow; the engine marks it experimental. |
+| **DynMesh \| Oriented Box** | `ComputeMeshOrientedBox`, *Fit Oriented Box Options* | The fitted oriented bounding box as a box mesh: 8 vertices, 12 triangles, with normals and UVs. |
+
+*Mode* on the placed node switches between them. *Projection Frame* and every position are in the mesh's own
+coordinate space. *Append To Input* (off by default) adds the hull to the input as a separate island and keeps the
+input's triangles and IDs; off, the output mesh is the hull alone, as Geometry Script's Hull Mesh is. The data keeps
+its metadata, tags and materials either way; hull triangles read material ID 0 and have one normal per triangle
+corner.
+
+Selections follow Geometry Script where it has them. Convex Hull and Oriented Box hold the selected vertices (a
+triangle or edge selection is converted to vertices), and Convex Hull's *Prefilter Vertices* is not used with a
+selection. Swept Hull and Convex Decomposition take no selection in Geometry Script; here they run on the selected
+triangles alone. A selection that selects nothing leaves the mesh as it is.
+
+Where it differs from Geometry Script: a hull that cannot be computed (no vertices, or points all on one line or in
+one plane) is an error naming the input and the element count, and that input is skipped; Geometry Script returns a
+unit cube. *Num Hulls* below 1 is an error. The swept hull gets normals, which Geometry Script leaves out. An oriented
+box that cannot be fitted falls back to the axis-aligned bounds of the vertices with a warning, as in Geometry Script.
+
+The node runs the engine operators behind the functions (`FMeshConvexHull`, `FMeshProjectionHull`,
+`FMeshSimpleShapeApproximation`, `FMinVolumeBox3d`) on the operation's own `FDynamicMesh3`, so inputs run in parallel
+and no `UDynamicMesh` is allocated on a worker thread. Builder inputs are supported. Coverage: `PCGUtils.DynMesh.Hull`.
+
 ### Subdivide
 
 **DynMesh | Subdivide** makes a mesh denser, flat (Uniform), curved (PN Triangles), only where selected (Selective), or
@@ -670,7 +835,7 @@ support partial mesh application, so there is no Selection input, Selector pin, 
 
 The base owns pairing, tag inheritance, validation, mesh duplication, and deferred Builder composition. Derived
 nodes implement `CreateProcessOperation()` and read `Invocation.OperandMeshData`; operations never capture
-the authoring context. Both Builder children evaluate against the same seed, with the primary Builder frame
+the authoring context. The primary Builder is built first and the operand Builder is fitted to its bounds, with the primary Builder frame
 retained. Active selections in child Builders do not scope the operation and are cleared after processing.
 
 ### DynMesh Merge
@@ -692,6 +857,14 @@ cut or welded: overlapping parts stay overlapping. Use Boolean when the parts mu
 A Refit after a Merge fits the merged result as a whole. To fit the parts separately, Refit them before the Merge.
 
 ### DynMesh Boolean
+
+**In a Builder chain, InA is the frame and InB is fitted to it (2026-12-18).** InA's mesh, as it is, gives the bounding box;
+InB is placed in that box by its own fitting settings (Scale To Fit, Justification, Padding, Orientation), and then the two
+are combined. So a detail Builder with Scale To Fit Fill covers InA whatever size it was authored at. Every InB of a
+sequence fits InA's original box, not the result so far. The result is one finished mesh that carries InA's fitting.
+`Builder | To DynMesh`, the Builder preview and Copy Builders with Rerun Builder Chain (Legacy) on do the same. Before this,
+InA and InB were each fitted to the seed. Planar Boolean works the same way; DynMesh inputs are never moved.
+Test: `PCGUtils.DynMesh.BuilderFinishedMesh.BooleanFitsBToA`.
 
 **DynMesh Boolean** mirrors the engine Boolean Operation's Geometry Script operations/options and A/B/Both tag
 inheritance. Both meshes must already be in the same coordinate space (normally target-actor-local).
@@ -1037,7 +1210,7 @@ Generic attached attributes, skin weights and morph targets are not carried; eac
 A failed input check drops that pairing's output. Seam gaps and triangulation failures keep the result.
 
 **Builders and shorthands.** A Builder input works while every shorthand the current mode reads is Constant. In
-`@Data` mode the node refuses Builders, because a Builder has no `@Data` until it is realized. Shorthands read InA's
+`@Data` mode the pins take DynMesh only, and a Builder wired there is converted to its mesh. Shorthands read InA's
 `@Data` and are required there: a missing attribute is an error, never a fallback to the constant.
 
 A hole in B is not part of its footprint, so A stays inside it, and under Stitch the hole rim is a seam like
@@ -1060,7 +1233,7 @@ Geometry is unchanged; only group IDs and the partition can differ from earlier 
 
 ## PolyGroup attribute processes
 
-Both derive from `UPCGUtilsDynMeshProcessBaseSettings`, override `GetRequiredSelectionDomain()` to `Face`
+All three derive from `UPCGUtilsDynMeshProcessBaseSettings`, override `GetRequiredSelectionDomain()` to `Face`
 (the base converts any incoming selection to triangles), are topology-preserving, and support deferred Builder
 processing.
 
@@ -1073,6 +1246,36 @@ processing.
   selection into a region (`FPCGUtilsMeshTargetFunctions::CreateTargetInPlace(Invocation, Region)`), clears
   it, and welds it back with `RestoreRegion` — unselected triangles keep their groups. With no selection the
   whole layer is cleared.
+
+### Generating PolyGroups (2026-12-18)
+
+One node, five palette entries, for Geometry Script's PolyGroup generation functions (`MeshPolygroupFunctions.h`).
+*Group Layer* is the same setting as on Set PolyGroup and Clear PolyGroups, and *Mode* on the placed node switches
+between the entries.
+
+| Palette entry | Geometry Script | Settings |
+| --- | --- | --- |
+| **DynMesh \| PolyGroups From Angle Threshold** | `ComputePolygroupsFromAngleThreshold` | *Crease Angle* (degrees), *Min Group Size* |
+| **DynMesh \| PolyGroups From Polygon Detection** | `ComputePolygroupsFromPolygonDetection` | *Respect UV Seams*, *Respect Hard Normals*, *Quad Adjacency Weight*, *Quad Metric Clamp*, *Max Search Rounds* |
+| **DynMesh \| UV Islands To PolyGroups** | `ConvertUVIslandsToPolygroups` | *UV Layer* |
+| **DynMesh \| Connected Islands To PolyGroups** | `ConvertComponentsToPolygroups` | none |
+| **DynMesh \| Copy PolyGroups Layer** | `CopyPolygroupsLayer` | *From Group Layer* (*Group Layer* is the layer copied to) |
+
+The Geometry Script functions do nothing when the layer they write is missing. The node creates it instead, as Set
+PolyGroup does: the default layer is enabled, and extended layers are added up to *Extended Layer Index*. That covers
+`EnablePolygroups` and `SetNumExtendedPolygroupLayers`, so an imported mesh with no groups needs no other node.
+
+Without a selection the result is exactly the Geometry Script function's: every triangle is regrouped, and groups
+are numbered from 1. The functions take no selection. With a Selection or Selector (converted to triangles), the
+node groups the selected triangles as if they were the whole mesh, so a group never crosses out of the selection,
+and gives each new group an ID above every ID already in the layer, so it never joins a group of the unselected
+triangles, which keep theirs. Copy Layer copies only the selected triangles. A selection that selects nothing
+changes nothing and creates no layer.
+
+Each of these is its own error, naming the input and the value, and skips that input before anything is written: an
+*Extended Layer Index* below 0 (either layer), a *UV Layer* the mesh does not have (with the mesh's UV layer count),
+a *From Group Layer* the mesh does not have, and a layer copied to itself. Only the PolyGroup attribute changes, so
+selections stay valid and Builder inputs are supported. Coverage: `PCGUtils.DynMesh.PolyGroup.Generate`.
 
 ## Materials by selection
 
@@ -1145,6 +1348,10 @@ DynMesh convention), because a surface path is normally fed straight into spline
   Nothing is interpolated — every point of one path shares a single seed — and Transform, Steepness and Seed are
   the node's own, as with Route Path On DynMesh.
 
+**Bowties in Route Path (2026-12-18).** A vertex where separate triangle fans meet is split into one vertex per fan in
+the working copy, because the engine's geodesic solver crashes on it. So a route never crosses between parts that only
+touch at a point. A guide point that lands on an edge splits that edge.
+
 **Route Path additions (2026-12-17).**
 
 - **Normal Offset** (constant, or read from each guide path's `@Data`): moves every on-surface point of the routed
@@ -1173,6 +1380,14 @@ Builder, is an error naming the input. Nodes that change a mesh never offer this
 having the mesh on a pin. `DynMesh | Bound Selector To Paths` is Selection To Paths with the setting on, so it shows
 when dragging from a bound Selector. `DynMesh | From Bound Selector` (compact conversion node) gives the bound
 meshes themselves as DynMesh data, unchanged, one per bound mesh, with the Selector input's tags.
+
+**DynMesh | Bound Selector To Points (2026-12-18)** gives what a bound Selector selects as points, one output per bound mesh
+with the Selector input's tags. Wiring a bound Selector onto a Point pin inserts it. `Point Per` Auto follows the
+Selector: its own Selection Domain, else what its rule is about (triangles for By Normal, edges for By Face Angle), else
+triangles. AND / OR / NOT take it from their inputs, triangles first. A triangle's point is at its centroid, an edge's at
+its middle with X along the edge; Z is the normal. The element ID is written to `TriangleId`, `EdgeId` or `VertexIndex`
+(names are settings). A Selector bound to a Builder builds it, as DynMesh | To Points does. Coverage:
+`PCGUtils.DynMesh.BoundSelectorToPoints`.
 
 Neither node competes with PCGEx's cluster pathfinding: there are no heuristics, costs, obstacles or flood
 fills. The value is solving directly on the real triangle surface with no cluster conversion step.
@@ -1433,6 +1648,21 @@ are each an error naming the input. `Open Save Dialog` is off by default and is 
 than one mesh. `OutAssetPath` gives one attribute set per saved mesh, in input order, with the asset in
 `Output Asset Attribute Name` (default `AssetPath`, the engine's) and the mesh's tags and `@Data`. Editor only.
 
+**Generate Simple Collision** (2026-12-18, `Settings|Collision`, off by default) gives each saved asset simple
+collision made from its mesh, with Geometry Script's *Set Static Mesh Collision From Mesh*. `Collision Options` is
+`FGeometryScriptCollisionFromMeshOptions`: `Method` (Aligned Boxes, Oriented Boxes, Minimal Spheres, Capsules, Convex
+Hulls, Swept Hulls, Min Volume Shapes, Level Sets; one shape per connected part of the mesh), the Auto Detect
+switches and `Min Thickness` for Min Volume Shapes, `Simplify Hulls`, `Convex Hull Target Face Count`, `Max Convex
+Hulls Per Mesh` and the Convex Decomposition values for Convex Hulls, `Swept Hull Simplify Tolerance` and `Swept Hull
+Axis` for Swept Hulls, `Remove Fully Contained Shapes` and `Max Shape Count`. Its `Emit Transaction` is not used: the
+node opens no undo transaction. `Mark Collision As Customized` (on) keeps a reimport from regenerating the
+collision. The shapes replace any simple collision the asset had and are made from the mesh written to LOD 0, after
+every LOD is written and the asset rebuilt; the engine function rebuilds the body setup's physics meshes and nav
+collision and marks the package dirty. It runs on the game thread, where the node writes the asset. A method that
+makes no shapes is a warning naming the input and asset. With the switch off the asset's collision is not touched,
+as before. `DynMesh | Write LODs` and `DynMesh | Spawn` build their assets and components on other paths and do not
+have the option. Coverage: `PCGUtils.DynMesh.SaveStaticMesh.Collision`.
+
 ### LODs
 
 The chain carries a whole LOD chain when asked:
@@ -1497,9 +1727,12 @@ domain copy before, which can fail the same way. Coverage: `PCGUtils.DynMesh.Fro
 
 ## Simplification
 
-**DynMesh | Simplify Planar** defaults to Geometry Script's planar simplifier and also exposes Polygroup
-Topology, Triangle Count, Vertex Count, Geometric Tolerance, Edge Length, and Cluster Edge Length modes. It uses
-the standard unified DynMesh/Selection input plus optional Selector, and the same immutable operation supports
+**DynMesh | Simplify** is the one node that reduces triangles, with every method in its Mode (2026-12-18). Geometry Script's:
+Planar (the default), Polygroup Topology, Triangle Count, Vertex Count, Tolerance, Edge Length and Cluster Edge Length.
+Blender's Decimate modifier's: Ratio (Collapse), Un-Subdivide and Planar (Angle Limit). The palette has two entries,
+`DynMesh | Simplify` and `DynMesh | Decimate`, which is the same node set to Ratio. Simplify is also found by the words of
+the Geometry Script functions it runs ("apply simplify to tolerance"). The separate Decimate node is hidden from the
+palette; saved ones still load and run. It uses the standard unified DynMesh/Selection input plus optional Selector, and the same immutable operation supports
 deferred Builder chains. Selection regions are restored before optional ID compaction.
 
 **DynMesh | Merge** welds vertices, like Blender's Merge menu. It is one node with four palette entries, set by
@@ -1521,7 +1754,7 @@ group's `@Data` mesh ID (see [Mesh identity](#mesh-identity)) says which mesh it
 an error naming the group, and a group whose ID matches no mesh is a warning. A group read off its mesh before a
 topology-changing node has a different operation count from the mesh: the weld is still done and a warning says so
 (`Warn On Stale Groups`). Vertex IDs that are not vertices of the mesh are skipped and counted in a warning. Group
-modes do not accept Builders (a Builder has no `@Data` until it is realized).
+modes read a Builder as its mesh.
 
 **How the weld works.** The shared core is `PCGUtilsMeshWeld` (`PCGUtils/Public/DynamicMesh/PCGUtilsMeshWeld.h`):
 every vertex of a group is moved to the group's position, then welded to the kept vertex with
@@ -1531,10 +1764,9 @@ and leaves those vertices separate at the same position, reported in a warning i
 removed and re-added, which is what used to open triangular holes and strip UV layers. Coverage:
 `PCGUtils.DynMesh.Merge`.
 
-**DynMesh | Decimate** offers Blender's three Decimate modifier modes on the standard DynMesh/Selection input
-and Selector, with Builder support:
+The three **Decimate modes** of Simplify work on faces and can read their settings from @Data:
 
-- **Collapse** reduces to a fraction (`Ratio`) of the triangles with Geometry Script's quadric simplifier. The
+- **Ratio (Collapse)** reduces to a fraction (`Ratio`) of the triangles with Geometry Script's quadric simplifier. The
   optional `WeightMapName` names a vertex weight map that steers where detail is kept, like Blender's vertex group,
   scaled by `WeightFactor` (negative inverts it). A missing map is an error naming the map. A selection
   is decimated in place (see below). Blender's Symmetry and Triangulate options are not implemented.
@@ -1543,7 +1775,7 @@ and Selector, with Builder support:
   the face centers and edge midpoints. Labels are vertex classes, not grid directions, because the two grid
   directions swap around a pole such as a cube corner. Each connected patch tries all four labelings and keeps the
   one that puts poles on original vertices. A face center needs four nearly coplanar quads, so creases survive.
-- **Planar** merges faces whose normals differ by less than `AngleLimit` into regions, removes every vertex inside a
+- **Planar (Angle Limit)** merges faces whose normals differ by less than `AngleLimit` into regions, removes every vertex inside a
   region and every outline vertex whose bend is under the limit, then flips edges toward a Delaunay triangulation.
   Delimit by Material (on), Polygroup, UV Seams (on) and Normal Seams. `bAllBoundaries` drops all removable outline
   vertices regardless of angle.
@@ -1554,12 +1786,12 @@ license. Every change goes through `FDynamicMesh3` collapses and flips, so UVs, 
 polygroups stay consistent. Unselected triangles are locked. When a straight-outline vertex cannot collapse
 because its triangle fan reaches other vertices on the same line, flips inside the region reduce its fan first.
 
-On the test meshes, Planar at 5 degrees gives the same triangle count and smallest angle as Geometry Script's
-Simplify Planar (box 432 to 12, grid 288 to 2, capped cylinder 384 to 92). The differences are the extras: delimits,
+On the test meshes, Planar (Angle Limit) at 5 degrees gives the same triangle count and smallest angle as Geometry
+Script's Planar (box 432 to 12, grid 288 to 2, capped cylinder 384 to 92). The differences are the extras: delimits,
 selections, `bAllBoundaries`, and an angle limit that also merges curved surfaces at large angles. Coverage:
 `PCGUtils.DynMesh.Decimate`.
 
-**Simplifying a selection (2026-12-17).** Decimate's Collapse mode and Simplify's Planar, Triangle Count, Vertex Count,
+**Simplifying a selection (2026-12-17).** Simplify's Ratio, Planar, Triangle Count, Vertex Count,
 Tolerance and Edge Length modes run the engine simplifier through `PCGUtilsDynMeshSimplify::ApplySimplify`, on the
 whole mesh with every vertex of an unselected triangle pinned. Unselected triangles keep their positions and
 attributes, and a closed mesh stays closed. Before this, the selection was cut out, simplified and welded back; the
@@ -1636,6 +1868,30 @@ the inner edges. An optional Angle Threshold keeps flat edges for Clear and crea
 Full page, with the Disc -> Extrude to Cylinder recipe: `Docs/PCGUtilsDynMesh/SharpEdgesAndUVSeams.md`. Coverage:
 `PCGUtils.DynMesh.EdgeSeams`.
 
+**Normals (2026-12-18).** The same node has a third `Target`, **Normals**, which runs one of Geometry Script's
+`MeshNormalsFunctions` chosen by `Normals Mode`. Each mode is its own palette entry, found by the Geometry Script
+function name:
+
+| Palette entry | Geometry Script function | Selection | Options |
+| --- | --- | --- | --- |
+| `DynMesh \| Recompute Normals` | Recompute Normals / Recompute Normals For Mesh Selection | followed | `Calculate Options` (Angle Weighted, Area Weighted) |
+| `DynMesh \| Flip Normals` | Flip Normals / Flip Triangle Selection Normals | followed | `Flip Triangle Orientation`, `Flip Normal Direction` (both on) |
+| `DynMesh \| Auto Repair Normals` | Auto Repair Normals | whole mesh | none |
+| `DynMesh \| Set Per Vertex Normals` | Set Mesh To Per Vertex Normals (Computed) | whole mesh | none |
+| `DynMesh \| Set Per Face Normals` | Set Mesh To Facet Normals | whole mesh | none |
+| `DynMesh \| Compute Split Normals` | Compute Split Normals | whole mesh | `Split Options` (Split By Opening Angle, Opening Angle Deg, Split By Face Group, Group Layer), `Calculate Options` |
+| `DynMesh \| Discard Tangents` | Discard Tangents | whole mesh | none |
+
+Recompute keeps the sharp edges the mesh has; on a mesh with no normals it makes per-vertex normals, and with a
+selection on such a mesh it warns and passes the mesh through. A whole-mesh mode given a Selection or Selector warns
+and ignores it; for part of a mesh use Set / Clear Sharp Edges (a face selection is Shade Flat / Shade Smooth) or
+Recompute. An Opening Angle Deg outside 0 to 180, and an extended Group Layer the mesh does not have, are each an
+error naming the value. The entries set the Selector Domain to Triangle; Angle Threshold belongs to Sharp Edges and
+UV Seams and is not read. Computing tangents stays on `DynMesh | Compute Tangents`. Not exposed: the per-triangle
+and per-vertex list setters and getters (Set Mesh Triangle Normals, Set Mesh Per Vertex Normals / Tangents, Update
+Vertex Normal), which `DynMesh | Apply Points By Vertex ID` and `DynMesh | To Points` cover. Coverage:
+`PCGUtils.DynMesh.NormalsModes`.
+
 ## Smoothing
 
 **DynMesh | Smooth** runs Uniform Laplacian or Taubin No-Shrink as one native, weighted Jacobi pass (the same
@@ -1694,7 +1950,7 @@ pin (evaluated only for the affected vertices, never written to the mesh), remap
 Multiply, Add, Subtract, Max or Min. The Painter pin is typed to `UPCGUtilsDynMeshVertexValueFactoryData`, an
 abstract base the Painter data derives from, so this module needs no Painter dependency. A node opts in by returning
 its modifier from `UPCGUtilsDynMeshProcessBaseSettings::GetVertexScaleModifier()`; the process base then adds the pin,
-reports the structural change, refuses Builders while a Painter is used, and resolves the modifier once on the game
+reports the structural change, reads a Builder as its mesh while a Painter is used, and resolves the modifier once on the game
 thread; the operation calls `EvaluateVertexScale`. Displace can also take its value from a Painter (Source Painter)
 in place of the texture. Details and per-node semantics: [Per-vertex amounts](PCGUtilsDynMesh/VertexValueModifier.md).
 
@@ -1745,7 +2001,7 @@ What each kind shows:
 | Data | Shown |
 |---|---|
 | DynMesh Selection | Its mesh, the selection highlighted. |
-| Builder | One preview build. By default it is built on a preview seed: one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm), exactly as Copy Builders builds it with Convert To Local Space off, so Scale To Fit, Justification and Padding all apply. **Builder Preview** = As Authored builds it with no seed instead, as Copy Builders in No Seeds mode does. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. The active selection (Realize Selection, Output Selection Data) is highlighted. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
+| Builder | One preview build. By default (**Builder Preview** = As Authored) it is built at its own size with no fitting, as `Builder | To DynMesh` does. **Builder Preview** = Fitted To Preview Seed builds it on one unrotated seed at the origin whose bounds are **Builder Preview Seed Size** (100 x 100 x 100 cm) instead, exactly as Copy Builders builds it with Convert To Local Space off, so Scale To Fit, Justification and Padding all apply. Both settings are in Project Settings > Plugins > PCG Utils DynMesh, and the status line says which one was used. It is drawn with the Builder's own materials (2026-12-18). The active selection (Realize Selection, Output Selection Data) is counted and listed in the attribute list. A failed build shows Status = Failed and the logged reasons, never a crash. Downstream data never sees this mesh. |
 | Selector (Bound) | A topology node's **Result** pin, or any process node's **Selected** pin (`Docs/PCGUtilsSelectors.md`, "The Selected output"). Gold pin (`FFB31A`), a child of the Selector type, so it connects wherever a Selector does. It keeps the node's outputs for display only (not part of its cache identity) and is drawn on them: realised meshes as they are, the first Builder output as its preview. Up to 16 meshes. |
 | Selector (Rule) | Every other Selector (yellow pin, `EDD76C`). Not applied to anything, so nothing is drawn: the Summary lists the rule and its settings. |
 | Selector (Bound by Select \| Bind or a compositor) | **Select \| Bind**, and AND / OR / NOT / Expand / Contract / Select Connected / Select Boundary fed a bound Selector. Same gold pin. The rule is solved on the bound mesh when you inspect it (memoized per data object, never per repaint): triangles orange, or edges / vertices when the rule is fixed to that domain. The Summary has Bound By (the node), Bound To (the mesh or Builder), Composition (for example `AND(By Normal [bound], In Bounds inverted)`) and the selected vertex, edge and triangle counts. |
@@ -2454,26 +2710,25 @@ The current base can be improved further:
 
 ## Mesh repair
 
-See [Mesh Repair](Mesh%20Repair.md) for Select | Mesh Issues and DynMesh | Repair Mesh: intersection, collapsed-face and sliver detection, local patch repair, and optional planar cleanup.
+See [Mesh Repair](Mesh%20Repair.md) for Select | Mesh Issues and DynMesh | Repair Mesh: intersection, collapsed-face and sliver detection, local patch repair, optional planar cleanup, and the optional Cleanup steps (2026-12-18) that run Geometry Script's mesh repair functions on the whole mesh: Snap Open Boundaries, Resolve T-Junctions, Weld Edges, Split Bowties, Repair Degenerate Geometry, Remove Small Components, Remove Hidden Triangles, Remove Unused Vertices and Compact Mesh.
 
 ## Realize without points, Builder points round trip (2026-12-08)
 
 Builders now work as instanced geometry, the way Blender's Realize Instances works, as well as a recipe fitted to
 seed points.
 
-### DynMesh | From Builder (2026-12-16)
+### Builder | To DynMesh (2026-12-16)
 
 The plain way to turn a Builder into a DynMesh: drag off a Builder pin and type `DynMesh`. It is Copy Builders' No
-Seeds mode as its own node, with only the settings that mean something without seeds. No seed means no fitting, so
-Scale To Fit, Justification, Padding and Orientation never apply; every leaf keeps its authored size.
+Seeds mode as its own node. No seed means no fitting, so Scale To Fit, Justification, Padding and Orientation never
+apply; every leaf keeps its authored size.
 
-| Setting | Meaning |
-|---|---|
-| `Space` | `Actor Local` (default) or `World`, exactly as described below. |
-| `One Per Builder` | Off (default): every Builder on the pin goes into one DynMesh, with the union of their tags. On: one DynMesh per Builder, with that Builder's tags. |
+It is a compact conversion node with no settings (2026-12-18): one DynMesh per Builder, with that Builder's tags, its
+origin at the actor. Dropping a Builder wire on a pin that takes only DynMesh inserts it. A node saved before that
+keeps its Space and One Per Builder values, including the old default of merging every Builder into one DynMesh.
 
 It runs the same code as Copy Builders in No Seeds mode, so the meshes are identical (test
-`PCGUtils.DynMesh.BuilderParity.FromBuilder`). Dropping a Builder wire on a GC pin now inserts From Builder. Copy
+`PCGUtils.DynMesh.BuilderParity.FromBuilder`). Dropping a Builder wire on a GC pin now inserts Builder | To DynMesh. Copy
 Builders' Mode dropdown no longer offers No Seeds; saved nodes in that mode load and run unchanged.
 
 ### Copy Builders: Mode and Space
@@ -2538,6 +2793,10 @@ Authored is a project setting (**Builder Preview**, with **Builder Preview Seed 
 Plugins > PCG Utils DynMesh). Set the seed size to the size of the seeds the graph is realised on to see the same
 proportions. The preview still cannot know the real seeds: it shows one seed of that size.
 
+**Changed 2026-12-18.** As Authored is the default again: a 100 cm preview seed squashed any Builder of another shape
+(a `DynMesh | To Builder` of a tall mesh, say). A Builder previews at its own size, and fitting shows where it is
+placed. For a shape combined from Builders that fit differently, choose Fitted To Preview Seed.
+
 ### Copy Builders: Seed Scale (2026-12-11)
 
 **Seed Scale** (Seed Points mode) says what a seed point's scale does.
@@ -2589,7 +2848,8 @@ so Apply sits in a Builder chain like any process.
   checked. If no map carries the authored mesh onto this seed's mesh, fitting reshaped it (Scale To Fit, Padding,
   Orientation, Justification, a Refit). The seed is then skipped with an error that names the vertex, both positions,
   the distance and the tolerance, and suggests Scale To Fit None or No Seeds. So seeded realisation works for
-  Builders that are not fitted to the seed (Scale To Fit None), and is refused per seed where it cannot be sound.
+  Builders that are not fitted to the seed (Scale To Fit None), and is refused per seed where it cannot be sound. This
+  applies only with Rerun Builder Chain (Legacy) on: otherwise the edit is made on the finished mesh, which is then fitted.
 - **Selection hand-off:** none, because on a mesh this node's output is always the bare mesh. Legacy hand-off never
   applies: `PostLoad` clears it, since the node could not sit in a Builder chain before.
 - **Errors on a Builder** are the mesh errors, with "(Builder, seed N)":

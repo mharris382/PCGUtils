@@ -24,7 +24,7 @@
  * node only supplies its own parameters and the Geometry Script options object built from them.
  */
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape box cube"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape box cube bounding oriented append"))
 class PCGKITCHENDYNMESH_API UPCGBoxBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -64,7 +64,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape sphere ball"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape sphere ball lat long box append"))
 class PCGKITCHENDYNMESH_API UPCGSphereBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -113,7 +113,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape capsule pill"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape capsule pill append"))
 class PCGKITCHENDYNMESH_API UPCGCapsuleBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -150,7 +150,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape cylinder tube"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape cylinder tube append"))
 class PCGKITCHENDYNMESH_API UPCGCylinderBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -320,7 +320,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape cone frustum"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape cone frustum append"))
 class PCGKITCHENDYNMESH_API UPCGConeBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -360,7 +360,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape torus donut ring"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape torus donut ring append"))
 class PCGKITCHENDYNMESH_API UPCGTorusBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -398,7 +398,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape rectangle rect quad plane"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape rectangle rect quad plane xy append"))
 class PCGKITCHENDYNMESH_API UPCGRectangleBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -429,7 +429,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape rounded rectangle rect quad plane"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape rounded rectangle rect quad plane xy append"))
 class PCGKITCHENDYNMESH_API UPCGRoundedRectangleBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -466,7 +466,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape disc circle pie annulus"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape disc circle pie annulus append"))
 class PCGKITCHENDYNMESH_API UPCGDiscBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -505,7 +505,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape linear stairs steps staircase"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape linear stairs steps staircase append"))
 class PCGKITCHENDYNMESH_API UPCGLinearStairsBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()
@@ -540,7 +540,7 @@ protected:
 	virtual UPCGCreatePrimitiveSettingsBase* CreatePrimitiveSettings(FPCGContext* InContext) const override;
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape curved spiral stairs steps staircase"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Creation", meta=(Keywords="DynMesh Builder Build Builders primitive deferred create realize shape curved spiral stairs steps staircase append"))
 class PCGKITCHENDYNMESH_API UPCGCurvedStairsBuilderSettings : public UPCGPrimitiveBuilderProviderSettingsBase
 {
 	GENERATED_BODY()

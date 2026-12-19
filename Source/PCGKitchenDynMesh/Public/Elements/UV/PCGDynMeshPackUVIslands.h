@@ -39,7 +39,7 @@ enum class EPCGUtilsDynMeshUVPackMargin : uint8
  * triangles' islands, into the whole square; other triangles keep their UVs. Islands are triangles that share UVs.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|UV",
-	meta=(Keywords="DynMesh mesh UV pack islands layout repack blender margin rotate lightmap atlas selection selector"))
+	meta=(Keywords="DynMesh mesh UV pack islands layout repack blender margin rotate lightmap atlas selection selector uvs"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPackUVIslandsSettings : public UPCGDynamicMeshUVProcessBaseSettings
 {
 	GENERATED_BODY()

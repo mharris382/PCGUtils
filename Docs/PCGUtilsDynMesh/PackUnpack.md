@@ -54,7 +54,7 @@ path again, so nodes that take the packed points can still use theirs.
   mesh's is not stored, with a warning.
 - Tags of the packed meshes are merged on the one output. Per-mesh tags do not survive; use an `@Data` attribute.
 - Materials survive Pack and Unpack. `UDynamicMesh` itself has no material list, so another plugin does not see them.
-- `GC | Pack` writes the interior material of `GC | Set Materials` as `GC_InteriorMaterial`, which `GC | From DynMesh`
+- `GC | Pack` writes the interior material of `GC | Set Materials` as `GC_InteriorMaterial`, which `DynMesh | To GC`
   reads after an Unpack.
 - A point with non-uniform scale and a rotation can shear its mesh. Unpack handles that exactly; a bone cannot hold shear.
 

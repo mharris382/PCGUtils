@@ -69,7 +69,7 @@ protected:
 };
 
 /** Whole-solid boolean. Partial mesh selections are intentionally unsupported. */
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"), meta=(Keywords="DynMesh mesh boolean union subtract intersect csg"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Topology", HideCategories=("Selection Input"), meta=(Keywords="DynMesh mesh boolean union subtract intersect csg apply"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshBooleanSettings : public UPCGUtilsDynMeshOperandProcessBaseSettings
 {
 	GENERATED_BODY()

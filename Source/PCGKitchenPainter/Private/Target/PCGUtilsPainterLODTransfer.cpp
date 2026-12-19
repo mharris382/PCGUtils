@@ -151,24 +151,20 @@ bool PCGUtilsPainterLODTransfer::TransferPaint(
 			continue;
 		}
 
-		FVector4f Color = Options.BaseColorSource == EPCGUtilsPainterBaseColorSource::CanonicalExisting
-			? PCGUtilsDynMeshAttributeHelpers::GetVertexColor(Target, *TargetColors, VertexID, Options.ConstantBaseColor)
-			: Options.ConstantBaseColor;
-
 		FVector4f PaintedColor;
-		if (Correspondence::SampleColorOverlay(Projection.Projections[VertexID], *SourceColors, PaintedColor))
+		const bool bPainted = Correspondence::SampleColorOverlay(Projection.Projections[VertexID], *SourceColors, PaintedColor);
+		++(bPainted ? OutResult.NumTransferred : OutResult.NumFailed);
+
+		// Each seam element starts from its own colour, so channels that are not transferred keep their seams.
+		PCGUtilsDynMeshAttributeHelpers::ModifyVertexColor(Target, *TargetColors, VertexID, [&](FVector4f& Color)
 		{
+			if (Options.BaseColorSource != EPCGUtilsPainterBaseColorSource::CanonicalExisting) { Color = Options.ConstantBaseColor; }
+			if (!bPainted) { return; }
 			if (EnumHasAnyFlags(Channels, EPCGUtilsDynMeshPainterColorChannel::Red)) { Color.X = PaintedColor.X; }
 			if (EnumHasAnyFlags(Channels, EPCGUtilsDynMeshPainterColorChannel::Green)) { Color.Y = PaintedColor.Y; }
 			if (EnumHasAnyFlags(Channels, EPCGUtilsDynMeshPainterColorChannel::Blue)) { Color.Z = PaintedColor.Z; }
 			if (EnumHasAnyFlags(Channels, EPCGUtilsDynMeshPainterColorChannel::Alpha)) { Color.W = PaintedColor.W; }
-			++OutResult.NumTransferred;
-		}
-		else
-		{
-			++OutResult.NumFailed;
-		}
-		PCGUtilsDynMeshAttributeHelpers::SetVertexColor(Target, *TargetColors, VertexID, Color);
+		});
 	}
 	return true;
 }

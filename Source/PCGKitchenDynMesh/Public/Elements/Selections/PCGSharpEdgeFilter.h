@@ -32,7 +32,7 @@ protected:
 };
 
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Selections",
-	meta=(Keywords="Select Selection Selector Sharp Crease Edge DynMesh"))
+	meta=(Keywords="Select Selection Selector Sharp Crease Edge DynMesh edges"))
 class PCGKITCHENDYNMESH_API UPCGSharpEdgeFilterSettings : public UPCGUtilsDynMeshDomainSelectionSourceSettings
 {
 	GENERATED_BODY()

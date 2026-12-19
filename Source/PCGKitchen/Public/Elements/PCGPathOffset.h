@@ -70,7 +70,7 @@ enum class EPCGUtilsPathOffsetOutlineEnds : uint8
  * output point takes its attributes from the nearest place on the source path (see Inheritance).
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGKitchen",
-	meta = (Keywords = "path offset inset outset grow shrink expand contract buffer parallel outline stroke polygon clipper mitre miter round square",
+	meta = (Keywords = "path offset inset outset grow shrink expand contract buffer parallel outline stroke polygon clipper mitre miter round square polygons offsets open create from paths",
 		PCGUtilsDoc = "PCGUtils/PathOffset.md"))
 class PCGKITCHEN_API UPCGPathOffsetSettings : public UPCGUtilsSettingsBase
 {

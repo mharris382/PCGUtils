@@ -18,7 +18,7 @@ enum class EPCGDeleteDynamicMeshSelectionMode : uint8
 	Vertices
 };
 
-UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector delete remove selection"))
+UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh", meta=(Keywords="DynMesh mesh selection selector delete remove selection vertex vertices triangles selected material id polygroup from by in"))
 class PCGKITCHENDYNMESH_API UPCGDeleteDynamicMeshSelectionSettings : public UPCGUtilsDynMeshProcessBaseSettings
 {
 	GENERATED_BODY()

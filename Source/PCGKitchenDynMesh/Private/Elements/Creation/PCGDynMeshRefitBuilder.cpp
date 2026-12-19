@@ -51,14 +51,17 @@ class FRefitOperation final : public FPCGUtilsDynMeshBuilderOperation
 	{
 		if (!Data->Source)
 			return Error(Context, TEXT("Builder input is missing; exactly one source recipe is required."));
-		Source = Data->Source->CreateOperation(Context);
+		Source = CreateChildOperation(*Data->Source);
 		if (Data->Target)
-			Target = Data->Target->CreateOperation(Context);
+			Target = CreateChildOperation(*Data->Target);
 		return Source.IsValid() && (!Data->Target || Target.IsValid());
 	}
 	virtual bool Build(const FPCGUtilsDynMeshBuildContext &Input, FPCGUtilsDynMeshBuildResult &Output) const override
 	{
 		FPCGContext *Ctx = Input.Context ? Input.Context : Context;
+		// Built as authored there is nothing to fit to, so fitting settings change nothing.
+		if (Input.IsAuthored() && !Data->Target)
+			return Source->Build(Input, Output);
 		FString OrientationError;
 		if (!Data->Fitting.Orientation.Validate(OrientationError))
 			return Error(Ctx, FString::Printf(TEXT("Seed %d: %s"), Input.SeedIndex, *OrientationError));
@@ -244,6 +247,47 @@ TSharedPtr<FPCGUtilsDynMeshBuilderOperation> UPCGDynMeshRefitBuilderData::Create
 {
 	return MakeShared<PCGUtilsBuilderRefit::FRefitOperation>(this);
 }
+bool UPCGDynMeshRefitBuilderData::GetCarriedFitting(FPCGUtilsFittingDetails &OutFitting) const
+{
+	// Retarget and the legacy options work on the placed result, not on settings.
+	if (bRetarget || Target || bAlignToTargetFrame || !Fitting.Orientation.GetRotation().IsIdentity() ||
+	    !Fitting.LocalTransform.Equals(FTransform::Identity, 0.0) || !Source || !Source->GetCarriedFitting(OutFitting))
+		return false;
+	if (bOverrideScaleToFit)
+	{
+		const FPCGUtilsScaleToFitDetails &Scale = Fitting.ScaleToFit;
+		if (Scale.ScaleToFitMode == EPCGUtilsFitMode::Individual)
+		{
+			// An axis set to None is not overridden.
+			FPCGUtilsScaleToFitDetails &Out = OutFitting.ScaleToFit;
+			if (Out.ScaleToFitMode != EPCGUtilsFitMode::Individual)
+			{
+				Out.ScaleToFitMode = EPCGUtilsFitMode::Individual;
+				Out.ScaleToFitX = Out.ScaleToFitY = Out.ScaleToFitZ = EPCGUtilsScaleToFit::None;
+			}
+			if (Scale.ScaleToFitX != EPCGUtilsScaleToFit::None) Out.ScaleToFitX = Scale.ScaleToFitX;
+			if (Scale.ScaleToFitY != EPCGUtilsScaleToFit::None) Out.ScaleToFitY = Scale.ScaleToFitY;
+			if (Scale.ScaleToFitZ != EPCGUtilsScaleToFit::None) Out.ScaleToFitZ = Scale.ScaleToFitZ;
+		}
+		else if (Scale.ScaleToFitMode == EPCGUtilsFitMode::Uniform && Scale.ScaleToFit != EPCGUtilsScaleToFit::None)
+		{
+			OutFitting.ScaleToFit = Scale;
+		}
+	}
+	if (bOverrideJustification)
+	{
+		const FPCGUtilsJustificationDetails &Justify = Fitting.Justification;
+		FPCGUtilsJustificationDetails &Out = OutFitting.Justification;
+		if (Justify.bDoJustifyX) { Out.bDoJustifyX = true; Out.JustifyX = Justify.JustifyX; }
+		if (Justify.bDoJustifyY) { Out.bDoJustifyY = true; Out.JustifyY = Justify.JustifyY; }
+		if (Justify.bDoJustifyZ) { Out.bDoJustifyZ = true; Out.JustifyZ = Justify.JustifyZ; }
+	}
+	if (bOverridePaddingMin)
+		OutFitting.PaddingMin = Fitting.PaddingMin;
+	if (bOverridePaddingMax)
+		OutFitting.PaddingMax = Fitting.PaddingMax;
+	return true;
+}
 void UPCGDynMeshRefitBuilderData::AddToCrc(FArchiveCrc32 &Ar, bool bFullDataCrc) const
 {
 	Super::AddToCrc(Ar, bFullDataCrc);
@@ -319,6 +363,9 @@ void UPCGDynMeshRefitBuilderSettings::ApplyDeprecationBeforeUpdatePins(UPCGNode 
 	// Renaming a pin the node does not have is a no-op, so this is safe on every load.
 	for (const TPair<FName, FName> &Rename : GetLegacyOverridePinRenames())
 		InOutNode->RenameInputPin(Rename.Key, Rename.Value);
+	if (!bRetarget)
+		bLegacyTargetPin = InputPins.ContainsByPredicate([](const TObjectPtr<UPCGPin> &Pin)
+		                                                 { return Pin && Pin->Properties.Label == TEXT("Target") && Pin->EdgeCount() > 0; });
 }
 #endif
 void UPCGDynMeshRefitBuilderSettings::PostLoad()
@@ -338,9 +385,11 @@ TArray<FPCGPinProperties> UPCGDynMeshRefitBuilderSettings::InputPinProperties() 
 	// Several Builders give one refit each, in order.
 	Pins.Emplace_GetRef(TEXT("Builder"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true)
 	    .SetRequiredPin();
-	// Optional on both nodes: connected, it is the fitting target; not connected, the seed (or an outer Retarget) is.
-	// One Target serves every Builder; several are paired with the Builders in order.
-	Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true);
+	// Retarget's whole purpose, and on a Refit only where an old graph has it connected. Optional: connected, it is the
+	// fitting target; not connected, the seed (or an outer Retarget) is. One Target serves every Builder; several are
+	// paired with the Builders in order.
+	if (bRetarget || bLegacyTargetPin)
+		Pins.Emplace(TEXT("Target"), FPCGUtilsDynMeshBuilderFactoryDataTypeInfo::AsId(), true, true);
 	return Pins;
 }
 UPCGUtilsDynMeshFactoryData *UPCGDynMeshRefitBuilderSettings::CreateFactory(FPCGContext *Context,

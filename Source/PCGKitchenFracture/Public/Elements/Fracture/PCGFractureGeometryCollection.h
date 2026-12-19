@@ -67,7 +67,7 @@ public:
 	 * more fractures, pruning and conversions.
 	 *
 	 * The GC's interior flag is one flag for every cut ever made. A named layer remembers these cuts only: later
-	 * fractures, GC | To DynMesh and GC | From DynMesh all keep it. Pick the faces with Select | PolyGroup, Group
+	 * fractures, GC | To DynMesh and DynMesh | To GC all keep it. Pick the faces with Select | PolyGroup, Group
 	 * Layer Name set to this name and Group ID 2.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Settings|PolyGroups", meta=(PCG_Overridable))

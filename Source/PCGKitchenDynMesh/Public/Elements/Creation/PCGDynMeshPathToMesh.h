@@ -43,7 +43,7 @@ namespace PCGDynMeshPathToMeshConstants
  * Exposed as two palette entries: DynMesh | Path To Mesh and DynMesh | Spline To Mesh.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh|Creation",
-	meta = (Keywords = "DynMesh mesh path paths spline splines polygon closed fill cap floor triangulate extrude create"))
+	meta = (Keywords = "DynMesh mesh path paths spline splines polygon closed fill cap floor triangulate extrude create simple triangulated 3d list triangulation append"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshPathToMeshSettings : public UPCGUtilsDynMeshSettingsBase
 {
 	GENERATED_BODY()

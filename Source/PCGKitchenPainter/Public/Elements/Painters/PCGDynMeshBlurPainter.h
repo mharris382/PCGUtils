@@ -46,7 +46,7 @@ protected:
  * still contributes to its neighbours.
  */
 UCLASS(BlueprintType, ClassGroup=(Procedural), Category="PCGUtils|DynMesh|Painters",
-	meta=(Keywords="DynMesh Painter blur radial radius smooth soften average feather decorator spread"))
+	meta=(Keywords="DynMesh Painter blur radial radius smooth soften average feather decorator spread vertex colors"))
 class PCGKITCHENPAINTER_API UPCGDynMeshBlurPainterProviderSettings : public UPCGUtilsDynMeshPainterDecoratorProviderSettings
 {
 	GENERATED_BODY()

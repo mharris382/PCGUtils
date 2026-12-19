@@ -6,38 +6,13 @@
 #include "Data/PCGSplineData.h"
 #include "DynamicMesh/DynamicMesh3.h"
 #include "Elements/PCGUtilsDynMeshSpaceHelpers.h"
-#include "DynamicMesh/MeshNormals.h"
-#include "DynamicMeshEditor.h"
-#include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
+#include "Geometry/PCGUtilsDynMeshArrayOp.h"
 #include "Modifiers/PCGUtilsModifierStack.h"
 
 #define LOCTEXT_NAMESPACE "PCGUtilsArrayModifier"
 
 namespace PCGUtilsArrayModifier
 {
-	/** Hard cap so a mistyped Length or a tiny step cannot allocate millions of copies. */
-	constexpr int32 MaxCopies = 4096;
-	/** A step shorter than this cannot be fitted into a length: the count would be meaningless. */
-	constexpr double ShortestFitStep = UE_KINDA_SMALL_NUMBER;
-	/** Slack, as a fraction of one step, so a Length that is a whole number of steps keeps its last copy. */
-	constexpr double FitSlackSteps = 1.0e-4;
-
-	FMatrix RotationScaleMatrix(const FRotator& Rotation, const FVector& Scale)
-	{
-		// Row-vector convention: scale first, then rotate.
-		return FScaleMatrix(Scale) * FRotationMatrix(Rotation);
-	}
-
-	FMatrix Power(const FMatrix& Matrix, int32 Exponent)
-	{
-		FMatrix Result = FMatrix::Identity;
-		for (int32 Index = 0; Index < Exponent; ++Index)
-		{
-			Result = Result * Matrix;
-		}
-		return Result;
-	}
-
 	FVector PointLocation(const FMatrix& LocalToModifier)
 	{
 		return LocalToModifier.GetOrigin();
@@ -46,12 +21,7 @@ namespace PCGUtilsArrayModifier
 
 FVector UPCGUtilsArrayModifier::AxisVector(EPCGUtilsAxis Axis)
 {
-	switch (Axis)
-	{
-	case EPCGUtilsAxis::X: return FVector::XAxisVector;
-	case EPCGUtilsAxis::Y: return FVector::YAxisVector;
-	default: return FVector::ZAxisVector;
-	}
+	return PCGUtilsDynMeshArrayOp::AxisVector(static_cast<int32>(Axis));
 }
 
 FVector UPCGUtilsArrayModifier::GetStepTranslation(const FVector& BoundsSize) const
@@ -81,40 +51,30 @@ int32 UPCGUtilsArrayModifier::ComputeCount(const FVector& BoundsSize, const FPCG
 		{
 			StepTranslation += ObjectOffset;
 		}
-		const double Distance = StepTranslation.Size();
-		if (Distance <= ShortestFitStep)
+		bool bStepTooShort = false;
+		Result = PCGUtilsDynMeshArrayOp::FitLengthCount(Length, StepTranslation, bStepTooShort);
+		if (bStepTooShort && Context)
 		{
-			if (Context)
-			{
-				Context->Warn(this, LOCTEXT("ZeroStepFit", "Array: Fit Length needs a step longer than zero; the step translation is (0, 0, 0), so only the original is kept."));
-			}
-			Result = 1;
-		}
-		else
-		{
-			// The original, plus one copy for every whole step that fits inside Length.
-			const int32 WholeSteps = FMath::FloorToInt32(Length / Distance + FitSlackSteps);
-			Result = FMath::Max(WholeSteps, 0) + 1;
+			Context->Warn(this, LOCTEXT("ZeroStepFit", "Array: Fit Length needs a step longer than zero; the step translation is (0, 0, 0), so only the original is kept."));
 		}
 	}
 
-	if (Result > MaxCopies)
+	const int32 Limit = FMath::Max(MaxCopies, 1);
+	if (Result > Limit)
 	{
 		if (Context)
 		{
 			Context->Warn(this, FText::Format(LOCTEXT("TooManyCopies", "Array: {0} copies were asked for; only the first {1} are made."),
-				FText::AsNumber(Result), FText::AsNumber(MaxCopies)));
+				FText::AsNumber(Result), FText::AsNumber(Limit)));
 		}
-		Result = MaxCopies;
+		Result = Limit;
 	}
 	return FMath::Max(Result, 1);
 }
 
 void UPCGUtilsArrayModifier::GetLineCopyParts(int32 CopyIndex, const FVector& BoundsSize, FMatrix& OutRotationScale, FVector& OutTranslation) const
 {
-	using namespace PCGUtilsArrayModifier;
-	OutRotationScale = Power(RotationScaleMatrix(RotationStep, ScaleStep), CopyIndex);
-	OutTranslation = GetStepTranslation(BoundsSize) * static_cast<double>(CopyIndex);
+	PCGUtilsDynMeshArrayOp::LineCopyParts(CopyIndex, GetStepTranslation(BoundsSize), RotationStep, ScaleStep, OutRotationScale, OutTranslation);
 }
 
 TArray<FMatrix> UPCGUtilsArrayModifier::ComputeCopyMatrices(const FVector& BoundsSize, const FPCGUtilsModifierContext* Context) const
@@ -125,44 +85,22 @@ TArray<FMatrix> UPCGUtilsArrayModifier::ComputeCopyMatrices(const FVector& Bound
 	TArray<FMatrix> Matrices;
 	Matrices.Reserve(NumCopies);
 
+	// The placement maths is the shared Array op's, the same DynMesh | Array uses.
 	switch (Mode)
 	{
 	case EPCGUtilsArrayMode::Line:
-		{
-			for (int32 Copy = 0; Copy < NumCopies; ++Copy)
-			{
-				FMatrix RotationScale;
-				FVector Translation;
-				GetLineCopyParts(Copy, BoundsSize, RotationScale, Translation);
-				Matrices.Add(RotationScale * FTranslationMatrix(Translation));
-			}
-			break;
-		}
+		PCGUtilsDynMeshArrayOp::MakeLineMatrices(NumCopies, GetStepTranslation(BoundsSize), RotationStep, ScaleStep, Matrices);
+		break;
 	case EPCGUtilsArrayMode::Transform:
-		{
-			// One step: turn and scale about the origin, then move by the object offset and the step translation.
-			// Every copy is the copy before it with one more step applied, so the copies spiral or grow.
-			const FMatrix OneStep = RotationScaleMatrix(RotationStep, ScaleStep)
-				* FTranslationMatrix(ObjectOffset + GetStepTranslation(BoundsSize));
-			for (int32 Copy = 0; Copy < NumCopies; ++Copy)
-			{
-				Matrices.Add(Copy == 0 ? FMatrix::Identity : Matrices.Last() * OneStep);
-			}
-			break;
-		}
+		// One step: turn and scale about the origin, then move by the object offset and the step translation.
+		// Every copy is the copy before it with one more step applied, so the copies spiral or grow.
+		PCGUtilsDynMeshArrayOp::MakeRepeatedStepMatrices(NumCopies,
+			PCGUtilsDynMeshArrayOp::RotationScaleMatrix(RotationStep, ScaleStep) * FTranslationMatrix(ObjectOffset + GetStepTranslation(BoundsSize)),
+			Matrices);
+		break;
 	case EPCGUtilsArrayMode::Circle:
-		{
-			const bool bFullRing = FMath::Abs(TotalAngle) >= 360.0 - UE_KINDA_SMALL_NUMBER;
-			const int32 Divisions = bFullRing ? NumCopies : FMath::Max(NumCopies - 1, 1);
-			const double StepRadians = FMath::DegreesToRadians(TotalAngle) / static_cast<double>(Divisions);
-			const FVector Axis = AxisVector(CircleAxis);
-			for (int32 Copy = 0; Copy < NumCopies; ++Copy)
-			{
-				const FQuat Rotation(Axis, StepRadians * Copy);
-				Matrices.Add(FTranslationMatrix(-CircleCenter) * FQuatRotationMatrix(Rotation) * FTranslationMatrix(CircleCenter));
-			}
-			break;
-		}
+		PCGUtilsDynMeshArrayOp::MakeCircleMatrices(NumCopies, CircleCenter, AxisVector(CircleAxis), TotalAngle, Matrices);
+		break;
 	}
 	return Matrices;
 }
@@ -328,33 +266,8 @@ void UPCGUtilsArrayModifier::ModifyPath(const FPCGUtilsModifierContext& Context,
 
 FVector UPCGUtilsArrayModifier::GetLineMeshTranslation(int32 CopyIndex, const FVector& BoundsSize) const
 {
-	FVector Translation = GetStepTranslation(BoundsSize) * static_cast<double>(CopyIndex);
-	if (!bUseRelativeOffset || CopyIndex <= 0)
-	{
-		return Translation;
-	}
-	// Each copy scales about its own centre, so its size on an axis is |Scale Step|^c of the source's. For the corners
-	// to step by Relative Offset x the previous copy's size, the centre moves by the sum of the earlier sizes plus half
-	// the size the copy lost (or gained).
-	for (int32 Axis = 0; Axis < 3; ++Axis)
-	{
-		const double Relative = RelativeOffset[Axis];
-		const double Scale = FMath::Abs(ScaleStep[Axis]);
-		if (Relative == 0.0 || FMath::IsNearlyEqual(Scale, 1.0, UE_DOUBLE_SMALL_NUMBER))
-		{
-			continue;
-		}
-		double SumOfSizes = 0.0;
-		double Power = 1.0;
-		for (int32 Index = 0; Index < CopyIndex; ++Index)
-		{
-			SumOfSizes += Power;
-			Power *= Scale;
-		}
-		const double Size = BoundsSize[Axis];
-		Translation[Axis] += Relative * Size * (SumOfSizes - CopyIndex) + (Relative > 0.0 ? 0.5 : -0.5) * Size * (Power - 1.0);
-	}
-	return Translation;
+	return PCGUtilsDynMeshArrayOp::LineMeshTranslation(CopyIndex, GetStepTranslation(BoundsSize),
+		bUseRelativeOffset ? RelativeOffset : FVector::ZeroVector, ScaleStep, BoundsSize);
 }
 
 void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context, UE::Geometry::FDynamicMesh3& Mesh) const
@@ -368,8 +281,6 @@ void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context,
 	}
 
 	// The mesh's bounds in modifier space, as Blender measures the object's local bounds.
-	const FMatrix MeshToModifier = Context.ModifierToWorld.ToInverseMatrixWithScale();
-	const FMatrix ModifierToMesh = Context.ModifierToWorld.ToMatrixWithScale();
 	const FBox Bounds = PCGUtilsDynMeshSpaceHelpers::ComputeBoundsInFrame(Mesh, Context.ModifierToWorld);
 	const FVector BoundsSize = Bounds.GetSize();
 	const FVector Centre = Bounds.GetCenter();
@@ -380,8 +291,9 @@ void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context,
 		return;
 	}
 
-	const FDynamicMesh3 Source = Mesh;
-	FDynamicMeshEditor Editor(&Mesh);
+	// Each added copy's matrix in the mesh's coordinates; the shared Array op appends them.
+	TArray<FMatrix> InMesh;
+	InMesh.Reserve(CopyMatrices.Num() - 1);
 	for (int32 Copy = 1; Copy < CopyMatrices.Num(); ++Copy)
 	{
 		FMatrix InModifier = CopyMatrices[Copy];
@@ -392,38 +304,14 @@ void UPCGUtilsArrayModifier::ModifyMesh(const FPCGUtilsModifierContext& Context,
 			GetLineCopyParts(Copy, BoundsSize, RotationScale, Unused);
 			InModifier = FTranslationMatrix(-Centre) * RotationScale * FTranslationMatrix(Centre + GetLineMeshTranslation(Copy, BoundsSize));
 		}
-		const FMatrix InMesh = MeshToModifier * InModifier * ModifierToMesh;
-
-		FDynamicMesh3 CopyMesh = Source;
-		for (const int32 VertexID : CopyMesh.VertexIndicesItr())
-		{
-			CopyMesh.SetVertex(VertexID, FVector3d(InMesh.TransformPosition(FVector(CopyMesh.GetVertex(VertexID)))));
-		}
-		// A copy that only moved keeps its normals. One that turned or scaled has them recomputed (tangents are not
-		// updated); a mirrored one (negative scale product) is flipped first so its faces still point outward.
-		const bool bOnlyMoves = InMesh.RemoveTranslation().Equals(FMatrix::Identity, UE_KINDA_SMALL_NUMBER);
-		if (!bOnlyMoves)
-		{
-			if (InMesh.RotDeterminant() < 0.0)
-			{
-				CopyMesh.ReverseOrientation(false);
-			}
-			if (CopyMesh.HasAttributes() && CopyMesh.Attributes()->PrimaryNormals())
-			{
-				FMeshNormals::QuickRecomputeOverlayNormals(CopyMesh);
-			}
-		}
-		FMeshIndexMappings Mappings;
-		Editor.AppendMesh(&CopyMesh, Mappings);
+		InMesh.Add(PCGUtilsDynMeshArrayOp::MatrixInFrame(InModifier, Context.ModifierToWorld));
 	}
 
-	if (bMerge)
-	{
-		FMergeCoincidentMeshEdges Merger(&Mesh);
-		Merger.MergeVertexTolerance = FMath::Max(MergeDistance, 0.0);
-		Merger.MergeSearchTolerance = 2.0 * Merger.MergeVertexTolerance;
-		Merger.Apply();
-	}
+	FPCGUtilsDynMeshArrayOptions Options;
+	Options.bMerge = bMerge;
+	Options.MergeDistance = MergeDistance;
+	Options.CopyIndexLayerName = bWriteCopyIndex ? CopyIndexAttributeName : FName(NAME_None);
+	PCGUtilsDynMeshArrayOp::AppendCopies(Mesh, InMesh, Options);
 }
 
 #if WITH_EDITOR

@@ -405,30 +405,6 @@ EPCGChangeType UPCGTransformDynMeshSettings::GetChangeTypeForProperty(FPropertyC
 }
 #endif
 
-FText UPCGTransformDynMeshSettings::GetBuilderInputRejectionReason() const
-{
-	// The Vertex Scale Painter reason (from the base) ranks first, as it always did on this node.
-	const FText VertexScaleReason = Super::GetBuilderInputRejectionReason();
-	if (!VertexScaleReason.IsEmpty())
-	{
-		return VertexScaleReason;
-	}
-	// One reason per setting, so the message names the one to change.
-	if (!Offset.IsConstant())
-	{
-		return LOCTEXT("BuilderRejectedOffset", "Transform reads Offset from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Offset to Constant.");
-	}
-	if (!Rotation.IsConstant())
-	{
-		return LOCTEXT("BuilderRejectedRotation", "Transform reads Rotation from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Rotation to Constant.");
-	}
-	if (!Scale.IsConstant())
-	{
-		return LOCTEXT("BuilderRejectedScale", "Transform reads Scale from @Data, and a Builder has no @Data until it is realized. Realize the Builder first, or set Scale to Constant.");
-	}
-	return FText::GetEmpty();
-}
-
 void UPCGTransformDynMeshSettings::PostLoad()
 {
 	Super::PostLoad();

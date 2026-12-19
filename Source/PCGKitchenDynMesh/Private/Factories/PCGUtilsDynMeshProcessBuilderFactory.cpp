@@ -42,10 +42,10 @@ namespace
 
 			// Created once per materializer rather than once per seed, so a child leaf keeps its own per-node
 			// caches (eg the primitive's reference mesh) across every seed it is evaluated for.
-			ChildOperation = Factory->ChildBuilder->CreateOperation(Context);
+			ChildOperation = CreateChildOperation(*Factory->ChildBuilder);
 			if (Factory->ReferenceBuilder)
 			{
-				ReferenceOperation = Factory->ReferenceBuilder->CreateOperation(Context);
+				ReferenceOperation = CreateChildOperation(*Factory->ReferenceBuilder);
 				if (!ReferenceOperation.IsValid())
 				{
 					return false;

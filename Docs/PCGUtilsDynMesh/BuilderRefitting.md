@@ -1,26 +1,30 @@
 # Builder orientation and refitting
 
-Builder | Refit and Builder | Retarget have no orientation or target settings (removed 2026-12-12). The target is whatever is connected to the **Target** pin; with nothing connected it is the seed. Primitive Builder nodes do not show an Orientation option either (removed 2026-12-10).
+Builder | Refit changes chosen fitting settings of a finished Builder, and fits to whatever the Builder is placed on (the seed). It has no Target (removed 2026-12-18). Builder | Retarget fits a Builder to another Builder, connected to its **Target** pin. Neither has orientation settings (removed 2026-12-12). Primitive Builder nodes do not show an Orientation option either (removed 2026-12-10).
 
 A node saved with one of the removed settings keeps applying the saved value, so existing graphs keep their result: an Orientation (axis order and rotation construction) on a Builder or a Refit, Target Orientation, Target Padding Min / Max or Use Target Frame off on a Retarget, and Target Builder (Incoming Axes) on a Refit. The values are not shown and have no override pin; a wire that was on one of those pins is dropped. To clear a saved value, replace the node with a new one. For a saved orientation: padding is applied in the original target axes before remapping, scale and alignment then use the remapped axes, and the physical fitting volume stays fixed.
 
 ## Builder | Refit
 
-Connect one or more recipes to **Builder**. Several give one Refit each, in order, each keeping its own tags; **Target** then holds one Builder (used for all of them) or the same number (paired in order), and any other count is an error. To fit several Builders as one object, merge them with DynMesh | Merge first. Refit changes how the completed result, fitted as one object, sits in its target, but only for the fitting settings ticked on the Refit. Every other setting keeps what the source built. Internal primitive settings are always retained. This lets one Refit subgraph do one thing (for example "align to the floor") to any Builder.
+Connect one or more recipes to **Builder**. Several give one Refit each, in order, each keeping its own tags. To fit several Builders as one object, merge them with DynMesh | Merge first. Refit changes how the completed result, fitted as one object, sits in its target, but only for the fitting settings ticked on the Refit. Every other setting keeps what the source built. Internal primitive settings are always retained. This lets one Refit subgraph do one thing (for example "align to the floor") to any Builder.
 
 ### Target
 
-The result is refitted to the bounds of the Builder connected to **Target**, measured in that Builder's own frame. Target is never included in the output. With nothing connected, it is refitted to the seed's own bounds, or to the target a Builder | Retarget around this node set. There is no setting for this.
+The result is refitted to the bounds of the seed it is placed on, or to the target a Builder | Retarget around this node set. Below, "the target" means that. A Refit saved before 2026-12-18 with a Builder connected to its old Target pin keeps the pin and keeps fitting to that Builder, measured in its own frame (one Target for every Builder, or the same number, paired in order). Disconnect it and reload the graph to lose the pin.
 
 ### Settings, in order
 
-1. **Align To Target Frame** (off by default): see below.
-2. **Fitting** group:
-   - **Scale To Fit**, with a tick in front of it.
-   - **Justification**: Justify X, Justify Y and Justify Z each keep their own tick.
-   - **Padding Min** and **Padding Max**, each with a tick in front of it.
+The **Fitting** group:
+
+- **Scale To Fit**, with a tick in front of it.
+- **Justification**: Justify X, Justify Y and Justify Z each keep their own tick.
+- **Padding Min** and **Padding Max**, each with a tick in front of it.
 
 Builder nodes' Local Transform is not offered on Refit. A Refit saved with one before 2026-12-11 keeps applying it, and its override pin is kept for saved wires.
+
+### New nodes and saved nodes
+
+Copy Builders and Extrude Along Path place a Builder as one finished mesh with fitting settings (2026-12-18). There a Refit simply replaces the ticked settings in the fitting the Builder carries and leaves the others, padding included, as the first shape set them. The next section describes a Refit around a Builder made of several parts (which has no single fitting), and every Refit on a node with Rerun Builder Chain (Legacy) on. Built with no seed (Builder | To DynMesh, No Seeds, the preview), a Refit changes nothing, as there is nothing to fit to.
 
 ### What "keep what the source built" means
 
@@ -30,13 +34,13 @@ A Refit fits the finished result of a whole chain, which can hold several leaves
 - **Justify (per axis)**: on Refit the axis tick means *override this axis*. A ticked axis moves the result so its From point lands on the target's To point. An unticked axis leaves the result where its source put it on that axis. On Builder nodes the same tick still means apply or skip alignment on that axis.
 - **Scale To Fit**: ticked, the Refit's mode and per-axis values rescale the result to the target; unticked, the result keeps its size. In Individual mode an axis set to None is not overridden and keeps the source's size on that axis; Uniform rescales all three axes. An axis rescaled here whose Justify axis is not ticked scales about the result's own pivot (the origin of the Builder frame it reports), so it grows or shrinks where it stands.
 - **Padding Min / Padding Max**: ticked, they inset (positive) or outset (negative) the target corner per axis before the ticked settings fit to it. Unticked means no padding at that corner: each part of a multi-leaf result may have padded differently, so there is no earlier padding to keep.
-- **Axes**: overrides act along the target's axes (the seed's, or the Target Builder's). Refit does not turn the result. If the result is turned relative to those axes, a scale on one axis stretches it along the target axis, not its own.
+- **Axes**: overrides act along the target's axes . Refit does not turn the result. If the result is turned relative to those axes, a scale on one axis stretches it along the target axis, not its own.
 
-Examples: a leaf that fills its seed on X, Y and Z, followed by a Refit with only Scale To Fit ticked, Individual, X None, Y None, Z Fill, keeps its X and Y fill and takes the target's height. A Refit with only Justify Z ticked, Min to Min, drops any Builder onto the floor of its target and changes nothing else.
+Examples: a leaf that fills its seed on X, Y and Z, followed by a Refit with only Scale To Fit ticked, Individual, X None, Y None, Z Fill, keeps its X and Y fill and takes the target's height. A Refit with only Justify Z ticked, Min to Min, drops any Builder onto the floor of its target and changes nothing else. To reuse a column base at the top of the column: mirror the finished base, then Refit with only Justify Z ticked, Max to Max.
 
-### Align To Target Frame
+### Align To Target Frame (Legacy)
 
-Off, the result keeps its rotation. On, the result is first moved from its own Builder frame onto the target's frame (turned to the target's axes, its pivot carried to the target's origin), then the ticked settings apply. This is how every Refit behaved before 2026-12-11.
+Removed from new nodes (2026-12-18). It shows, under Deprecated, only on a saved node that has it on, and has no override pin. Off, the result keeps its rotation. On, the result is first moved from its own Builder frame onto the target's frame (turned to the target's axes, its pivot carried to the target's origin), then the ticked settings apply. This is how every Refit behaved before 2026-12-11.
 
 ### Older graphs
 

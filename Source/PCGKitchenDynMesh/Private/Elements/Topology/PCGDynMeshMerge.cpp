@@ -150,7 +150,7 @@ namespace
 			for (int32 Index = 0; Index < Data->Sources.Num(); ++Index)
 			{
 				const TSharedPtr<FPCGUtilsDynMeshBuilderOperation> Child =
-					Data->Sources[Index] ? Data->Sources[Index]->CreateOperation(Context) : nullptr;
+					Data->Sources[Index] ? CreateChildOperation(*Data->Sources[Index]) : nullptr;
 				if (!Child.IsValid())
 				{
 					PCGLog::LogErrorOnGraph(FText::Format(LOCTEXT("ChildFailed",

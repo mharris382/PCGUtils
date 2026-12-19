@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Voxel/PCGVoxelCompareSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Data/PCGBasePointData.h"
 #include "Metadata/Accessors/IPCGAttributeAccessor.h"
@@ -156,10 +157,10 @@ FText UPCGVoxelCompareSelectorSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGVoxelCompareSelectorSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		FPCGPreConfiguredSettingsInfo(0, PCGVoxelCompareSelectorPrivate::Title(EPCGVoxelCompareSelectorMode::Numeric)),
 		FPCGPreConfiguredSettingsInfo(1, PCGVoxelCompareSelectorPrivate::Title(EPCGVoxelCompareSelectorMode::Bool)),
-	};
+	});
 }
 
 void UPCGVoxelCompareSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

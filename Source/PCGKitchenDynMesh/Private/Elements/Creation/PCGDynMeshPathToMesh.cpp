@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Elements/Creation/PCGDynMeshPathToMesh.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "PCGUtilsCustomVersion.h"
 #include "Helpers/PCGUtilsParallelInputs.h"
@@ -450,12 +451,12 @@ FText UPCGDynMeshPathToMeshSettings::GetNodeTooltipText() const
 
 TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshPathToMeshSettings::GetPreconfiguredInfo() const
 {
-	return {
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{PathToMeshPathsAlias, LOCTEXT("PathAlias", "DynMesh | Path To Mesh"),
 			LOCTEXT("PathAliasTooltip", "Fills paths (point data in path order) with a DynMesh, keeping their @Data attributes.")},
 		{PathToMeshSplinesAlias, LOCTEXT("SplineAlias", "DynMesh | Spline To Mesh"),
 			LOCTEXT("SplineAliasTooltip", "Fills splines and 2D polygons with a DynMesh, keeping their @Data attributes.")}
-	};
+	});
 }
 
 void UPCGDynMeshPathToMeshSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

@@ -103,7 +103,7 @@ enum class EPCGUtilsDynMeshRevolveEndFill : uint8
  * Creation node: it has no DynMesh input, so there is no selection to honour and no Selector pin.
  */
 UCLASS(BlueprintType, ClassGroup = (Procedural), Category = "PCGUtils|DynMesh|Creation",
-	meta = (Keywords = "DynMesh mesh revolve lathe turn spin profile path spline vase goblet glass stemware cup bowl bottle baluster banister spindle column create",
+	meta = (Keywords = "DynMesh mesh revolve lathe turn spin profile path spline vase goblet glass stemware cup bowl bottle baluster banister spindle column create polygon spiral append",
 		PCGUtilsDoc = "PCGUtilsDynMesh/Revolve.md"))
 class PCGKITCHENDYNMESH_API UPCGDynMeshRevolveSettings : public UPCGUtilsDynMeshSettingsBase
 {

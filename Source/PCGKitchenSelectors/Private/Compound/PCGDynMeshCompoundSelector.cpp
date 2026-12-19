@@ -1,6 +1,7 @@
 // Copyright Max Harris
 
 #include "Compound/PCGDynMeshCompoundSelector.h"
+#include "PCGUtilsSettingsBase.h"
 
 #include "Factories/PCGUtilsDynMeshFactories.h"
 #include "Factories/PCGUtilsDynMeshResultSelectionFactory.h"
@@ -150,7 +151,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshCompoundSelectorSettings::GetPr
 		MakePaletteLabel(Prefix, EPCGUtilsCompoundSelectorMode::And), 0, 1);
 	Presets.Append(MakeRepresentationPresets(MakePaletteLabel(Prefix, EPCGUtilsCompoundSelectorMode::Or), 2, 3));
 	Presets.Append(MakeRepresentationPresets(MakePaletteLabel(Prefix, EPCGUtilsCompoundSelectorMode::Not), 4, 5));
-	return Presets;
+	return PCGUtilsPaletteSearch::WithClassKeywords(this, Presets);
 }
 
 void UPCGDynMeshCompoundSelectorSettings::ApplyPreconfiguredSettings(const FPCGPreConfiguredSettingsInfo& PreconfiguredInfo)

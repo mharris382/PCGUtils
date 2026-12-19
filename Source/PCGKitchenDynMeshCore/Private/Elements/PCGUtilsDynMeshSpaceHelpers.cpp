@@ -99,6 +99,25 @@ namespace PCGUtilsDynMeshSpaceHelpers
 		return Frame.GetRotation().RotateVector(AxisNormalInFrame * Signs).GetSafeNormal();
 	}
 
+	double BoundsAnchorCoordinate(const FBox& Bounds, int32 Axis, EPCGUtilsJustifyFrom Anchor, double CustomValue)
+	{
+		if (!Bounds.IsValid)
+		{
+			return 0.0;
+		}
+		const int32 Index = FMath::Clamp(Axis, 0, 2);
+		const double Min = Bounds.Min[Index];
+		const double Max = Bounds.Max[Index];
+		switch (Anchor)
+		{
+		case EPCGUtilsJustifyFrom::Min: return Min;
+		case EPCGUtilsJustifyFrom::Max: return Max;
+		case EPCGUtilsJustifyFrom::Pivot: return 0.0;
+		case EPCGUtilsJustifyFrom::Custom: return FMath::Lerp(Min, Max, CustomValue);
+		default: return 0.5 * (Min + Max);
+		}
+	}
+
 }
 
 #undef LOCTEXT_NAMESPACE
