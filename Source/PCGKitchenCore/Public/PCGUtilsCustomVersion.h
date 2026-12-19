@@ -217,6 +217,13 @@ struct PCGKITCHENCORE_API FPCGUtilsCustomVersion
 		 */
 		SelectTrianglesFaceNormal,
 
+		/**
+		 * The gradient painters have one Origin Alignment along Axis instead of one per box axis, no Range Fit, and Start /
+		 * End Distance are called Start / End Offset (2026-12-18). Nodes saved before this take the alignment of the box
+		 * axis their Axis mostly follows; their Start and End Distance wires move to the offsets.
+		 */
+		GradientSingleAlignment,
+
 		// -----<new versions can be added above this line>-------------------------------------------------
 		VersionPlusOne,
 		LatestVersion = VersionPlusOne - 1

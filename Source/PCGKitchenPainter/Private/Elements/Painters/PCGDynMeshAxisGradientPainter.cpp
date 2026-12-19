@@ -16,206 +16,6 @@
 
 namespace PCGUtilsAxisGradientBounds
 {
-	namespace
-	{
-		/** Distances below this (scaled to the box) count as touching. */
-		double AxisGradientTolerance(const FBox& Box)
-		{
-			return 1e-6 * FMath::Max(1.0, Box.GetSize().GetMax());
-		}
-
-		/** Parameter interval [OutNear, OutFar] where Origin + t * Axis is inside Box (grown by Tolerance). */
-		bool AxisGradientLineInterval(const FBox& Box, const FVector& Origin, const FVector& Axis, double Tolerance,
-			double& OutNear, double& OutFar)
-		{
-			OutNear = -UE_DOUBLE_BIG_NUMBER;
-			OutFar = UE_DOUBLE_BIG_NUMBER;
-			// Tolerance only decides whether the line touches; the interval itself is measured on the true box.
-			for (int32 I = 0; I < 3; ++I)
-			{
-				if (FMath::Abs(Axis[I]) < UE_DOUBLE_SMALL_NUMBER)
-				{
-					if (Origin[I] < Box.Min[I] - Tolerance || Origin[I] > Box.Max[I] + Tolerance)
-					{
-						return false;
-					}
-					continue;
-				}
-				double T0 = (Box.Min[I] - Origin[I]) / Axis[I];
-				double T1 = (Box.Max[I] - Origin[I]) / Axis[I];
-				if (T0 > T1)
-				{
-					Swap(T0, T1);
-				}
-				OutNear = FMath::Max(OutNear, T0);
-				OutFar = FMath::Min(OutFar, T1);
-			}
-			if (OutNear > OutFar)
-			{
-				// A grazing line (corner or edge contact) can miss by rounding; within tolerance it touches at one point.
-				if (OutNear - OutFar > Tolerance)
-				{
-					return false;
-				}
-				OutNear = OutFar = 0.5 * (OutNear + OutFar);
-			}
-			return true;
-		}
-
-		/**
-		 * The point of Box nearest to the line Origin + t * Axis (squared distance measured perpendicular to Axis).
-		 * Exact: the squared distance is a convex quadratic over the box, so its minimum has each coordinate either on
-		 * a face (min or max) or free. Each of the 27 face/free combinations is solved and the best feasible one kept.
-		 * All-free is skipped: it is only a minimum when the line passes through the box, which the caller rules out.
-		 */
-		FVector AxisGradientNearestBoxPointToLine(const FBox& Box, const FVector& Origin, const FVector& Axis)
-		{
-			// Squared perpendicular distance is |M (P - O)|^2 with M = I - A A^T (symmetric, M^2 = M).
-			auto Projector = [&Axis](int32 R, int32 C) { return (R == C ? 1.0 : 0.0) - Axis[R] * Axis[C]; };
-			auto PerpendicularSquared = [&](const FVector& P)
-			{
-				const FVector D = P - Origin;
-				return (D - Axis * FVector::DotProduct(D, Axis)).SizeSquared();
-			};
-			const double Tolerance = AxisGradientTolerance(Box);
-
-			FVector Best = Box.GetCenter();
-			double BestDistance = UE_DOUBLE_BIG_NUMBER;
-			for (int32 Combo = 0; Combo < 27; ++Combo)
-			{
-				// State per coordinate: 0 = at min, 1 = at max, 2 = free.
-				const int32 State[3] = {Combo % 3, (Combo / 3) % 3, Combo / 9};
-				int32 Free[3];
-				int32 FreeCount = 0;
-				FVector P;
-				for (int32 I = 0; I < 3; ++I)
-				{
-					if (State[I] == 2)
-					{
-						Free[FreeCount++] = I;
-						P[I] = 0.0;
-					}
-					else
-					{
-						P[I] = State[I] == 0 ? Box.Min[I] : Box.Max[I];
-					}
-				}
-				if (FreeCount == 3)
-				{
-					continue;
-				}
-
-				// Stationary in the free coordinates: (M (P - O))_f = 0 for each free f, i.e.
-				// sum over free g of M_fg P_g = (M O)_f - sum over fixed n of M_fn P_n.
-				double Rhs[2] = {0.0, 0.0};
-				for (int32 K = 0; K < FreeCount; ++K)
-				{
-					const int32 F = Free[K];
-					double Value = 0.0;
-					for (int32 I = 0; I < 3; ++I)
-					{
-						Value += Projector(F, I) * Origin[I];
-						if (State[I] != 2)
-						{
-							Value -= Projector(F, I) * P[I];
-						}
-					}
-					Rhs[K] = Value;
-				}
-				if (FreeCount == 1)
-				{
-					const double A = Projector(Free[0], Free[0]);
-					if (A < UE_DOUBLE_SMALL_NUMBER)
-					{
-						continue; // Axis runs along this coordinate: the edge is parallel, its ends are other combinations.
-					}
-					P[Free[0]] = Rhs[0] / A;
-				}
-				else if (FreeCount == 2)
-				{
-					const double A = Projector(Free[0], Free[0]), B = Projector(Free[0], Free[1]), D = Projector(Free[1], Free[1]);
-					const double Det = A * D - B * B;
-					if (FMath::Abs(Det) < UE_DOUBLE_SMALL_NUMBER)
-					{
-						continue; // Axis lies in this face's plane: the minimum set reaches the face's edges, covered elsewhere.
-					}
-					P[Free[0]] = (Rhs[0] * D - B * Rhs[1]) / Det;
-					P[Free[1]] = (A * Rhs[1] - B * Rhs[0]) / Det;
-				}
-
-				bool bInside = true;
-				for (int32 K = 0; K < FreeCount; ++K)
-				{
-					const int32 F = Free[K];
-					bInside &= P[F] >= Box.Min[F] - Tolerance && P[F] <= Box.Max[F] + Tolerance;
-				}
-				if (!bInside)
-				{
-					continue;
-				}
-				const double Distance = PerpendicularSquared(P);
-				if (Distance < BestDistance)
-				{
-					BestDistance = Distance;
-					Best = P;
-				}
-			}
-			return Best;
-		}
-	}
-
-	double Measure(const FBox& Box, const FVector& Origin, const FVector& Axis, ESpanCase* OutCase, FVector* OutLineOrigin)
-	{
-		if (!Box.IsValid)
-		{
-			if (OutLineOrigin) { *OutLineOrigin = Origin; }
-			if (OutCase) { *OutCase = ESpanCase::Behind; }
-			return 0.0;
-		}
-
-		const double Tolerance = AxisGradientTolerance(Box);
-		FVector LineOrigin = Origin;
-		ESpanCase Case = ESpanCase::Direct;
-		double Near = 0.0, Far = 0.0;
-		if (!AxisGradientLineInterval(Box, LineOrigin, Axis, Tolerance, Near, Far))
-		{
-			// Slide the origin sideways (perpendicular to Axis) onto the nearest parallel line that touches the box.
-			// Sliding perpendicular keeps the origin's position along Axis, so distances still start from it.
-			const FVector Nearest = AxisGradientNearestBoxPointToLine(Box, Origin, Axis);
-			const FVector Offset = Nearest - Origin;
-			LineOrigin = Origin + (Offset - Axis * FVector::DotProduct(Offset, Axis));
-			Case = ESpanCase::Shifted;
-			if (!AxisGradientLineInterval(Box, LineOrigin, Axis, 4.0 * Tolerance, Near, Far))
-			{
-				// Only reachable through rounding: the touching line found above runs through Nearest.
-				Near = Far = FVector::DotProduct(Offset, Axis);
-			}
-		}
-
-		if (OutLineOrigin) { *OutLineOrigin = LineOrigin; }
-		if (Far <= 0.0)
-		{
-			if (OutCase) { *OutCase = ESpanCase::Behind; }
-			return FMath::Max(0.0, Far - Near);
-		}
-		if (OutCase) { *OutCase = Case; }
-		return Far;
-	}
-
-	double FitUnit(const FBox& Box, double AxisSpan, EPCGUtilsScaleToFit Fit, EPCGUtilsJustifyTo Justify, double& OutOffset)
-	{
-		OutOffset = 0.0;
-		if (Fit == EPCGUtilsScaleToFit::Fill) { return AxisSpan; }
-		if (Fit == EPCGUtilsScaleToFit::None) { return 1.0; }
-		const FVector Size = Box.IsValid ? Box.GetSize() : FVector::ZeroVector;
-		const double Unit = Fit == EPCGUtilsScaleToFit::Min ? Size.GetMin()
-			: Fit == EPCGUtilsScaleToFit::Max ? Size.GetMax()
-			: (Size.X + Size.Y + Size.Z) / 3.0;
-		const double Fraction = Justify == EPCGUtilsJustifyTo::Center ? 0.5 : Justify == EPCGUtilsJustifyTo::Max ? 1.0 : 0.0;
-		OutOffset = Fraction * (AxisSpan - Unit);
-		return Unit;
-	}
-
 	double FarthestCornerDistance(const FBox& Box, const FVector& Origin, const FVector& Axis, EPCGUtilsGradientShape Shape)
 	{
 		if (!Box.IsValid || Shape == EPCGUtilsGradientShape::Linear)
@@ -254,12 +54,15 @@ namespace
 				return false;
 			}
 			const EPCGUtilsGradientShape Shape = Factory->Shape;
-			if (Shape != EPCGUtilsGradientShape::Radial && Factory->Axis.IsNearlyZero())
+			const bool bNeedsAxis = Shape != EPCGUtilsGradientShape::Radial
+				|| Factory->OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+			if (bNeedsAxis && Factory->Axis.IsNearlyZero())
 			{
 				return false;
 			}
 			if (Shape == EPCGUtilsGradientShape::Linear
 				? FMath::IsNearlyEqual(Factory->StartDistance, Factory->EndDistance)
+					&& FMath::IsNearlyEqual(Factory->StartOffset, Factory->EndOffset)
 				: !(Factory->Radius > Factory->InnerRadius))
 			{
 				return false;
@@ -282,31 +85,40 @@ namespace
 				return true;
 			}
 
-			const FBox Bounds = MeshBounds(InPainterContext);
+			// Low and High: where the mesh starts and ends along Axis.
+			FBox Bounds(ForceInit);
+			double Low = 0.0, High = 0.0;
+			MeasureMesh(InPainterContext, Bounds, Low, High);
 			if (!Bounds.IsValid)
 			{
 				return true; // No vertices: nothing will be evaluated.
 			}
 			if (Factory->OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative)
 			{
-				// The aligned point of the box, then Origin as an offset from it.
-				FVector Aligned = FVector::ZeroVector;
-				Factory->OriginAlignment.Process(Bounds, FBox(FVector::ZeroVector, FVector::ZeroVector), Aligned);
-				Origin = Aligned + Factory->Origin;
+				// The middle of the mesh, moved along Axis to its bottom, middle or top.
+				const double Along = Factory->Alignment == EPCGUtilsJustifyFrom::Max ? High
+					: Factory->Alignment == EPCGUtilsJustifyFrom::Center ? 0.5 * (Low + High) : Low;
+				const FVector Center = Bounds.GetCenter();
+				Origin = Center + Axis * (Along - FVector::DotProduct(Center, Axis));
 			}
 			if (Factory->bDistancesRelativeToBounds)
 			{
-				// A flat mesh along the axis has no span; the floor turns the gradient into a step instead of a NaN.
-				// Radial and Cylindrical fill to the farthest corner instead of along the axis.
-				const bool bLinear = Factory->Shape == EPCGUtilsGradientShape::Linear;
-				const double FillLength = bLinear
-					? PCGUtilsAxisGradientBounds::Measure(Bounds, Origin, Axis)
-					: PCGUtilsAxisGradientBounds::FarthestCornerDistance(Bounds, Origin, Axis, Factory->Shape);
-				double Offset = 0.0;
-				const double Span = FMath::Max(PCGUtilsAxisGradientBounds::FitUnit(Bounds, FillLength, Factory->RangeFit,
-					Factory->RangeJustify, Offset), UE_DOUBLE_KINDA_SMALL_NUMBER);
-				Start = Offset + (bLinear ? Factory->StartDistance : Factory->InnerRadius) * Span;
-				End = Offset + (bLinear ? Factory->EndDistance : Factory->Radius) * Span;
+				if (Factory->Shape == EPCGUtilsGradientShape::Linear)
+				{
+					Start = Factory->StartDistance * (High - Low) + Factory->StartOffset;
+					End = Factory->EndDistance * (High - Low) + Factory->EndOffset;
+				}
+				else
+				{
+					const double Reach = PCGUtilsAxisGradientBounds::FarthestCornerDistance(Bounds, Origin, Axis, Factory->Shape);
+					Start = Factory->InnerRadius * Reach;
+					End = Factory->Radius * Reach;
+				}
+				if (FMath::IsNearlyEqual(Start, End, UE_DOUBLE_KINDA_SMALL_NUMBER))
+				{
+					// A mesh that is flat along Axis, or offsets that cancel the distance on this mesh: a step, not a NaN.
+					End = Start + UE_DOUBLE_KINDA_SMALL_NUMBER;
+				}
 			}
 			return true;
 		}
@@ -343,21 +155,28 @@ namespace
 		}
 
 	private:
-		/** The whole mesh's axis-aligned box in the gradient's coordinate space (exact in world space, not a transformed local box). */
-		FBox MeshBounds(const FPCGUtilsDynMeshPainterEvaluationContext& InPainterContext) const
+		/**
+		 * The whole mesh in the gradient's coordinate space: its axis-aligned box, and the range it covers along Axis. Both
+		 * come from the vertices, so a tilted Axis gets the mesh's true ends and not those of the box's corners.
+		 */
+		void MeasureMesh(const FPCGUtilsDynMeshPainterEvaluationContext& InPainterContext, FBox& OutBounds, double& OutLow, double& OutHigh) const
 		{
-			FBox Bounds(ForceInit);
 			const UE::Geometry::FDynamicMesh3* Mesh = InPainterContext.Mesh;
 			if (!Mesh)
 			{
-				return Bounds;
+				return;
 			}
+			OutLow = UE_DOUBLE_BIG_NUMBER;
+			OutHigh = -UE_DOUBLE_BIG_NUMBER;
 			for (const int32 VertexID : Mesh->VertexIndicesItr())
 			{
 				const FVector Local = Mesh->GetVertex(VertexID);
-				Bounds += bWorld ? InPainterContext.LocalToWorld.TransformPosition(Local) : Local;
+				const FVector Position = bWorld ? InPainterContext.LocalToWorld.TransformPosition(Local) : Local;
+				OutBounds += Position;
+				const double Along = FVector::DotProduct(Position, Axis);
+				OutLow = FMath::Min(OutLow, Along);
+				OutHigh = FMath::Max(OutHigh, Along);
 			}
-			return Bounds;
 		}
 
 		TObjectPtr<const UPCGDynMeshAxisGradientPainterFactoryData> Factory;
@@ -410,61 +229,116 @@ void UPCGDynMeshAxisGradientPainterFactoryData::AddToCrc(FArchiveCrc32& Ar, bool
 		Ar << ShapeValue << RadiusValue << InnerRadiusValue;
 	}
 
-	if (bDistancesRelativeToBounds && (RangeFit != EPCGUtilsScaleToFit::Fill || RangeJustify != EPCGUtilsJustifyTo::Min))
+	if (StartOffset != 0.0f || EndOffset != 0.0f)
 	{
-		// Only a non-default fit enters the identity, so every graph saved before Range Fit keeps its cache key.
-		uint8 FitValue = static_cast<uint8>(RangeFit);
-		uint8 JustifyValue = static_cast<uint8>(RangeJustify);
-		Ar << FitValue << JustifyValue;
+		float StartOffsetValue = StartOffset;
+		float EndOffsetValue = EndOffset;
+		Ar << StartOffsetValue << EndOffsetValue;
 	}
 
 	if (OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative)
 	{
-		// Reuse the shared alignment CRC; padding and local transform stay at their zero defaults here.
-		FPCGUtilsBoundsRelativeTransformDetails Placement;
-		Placement.Alignment = OriginAlignment;
-		Placement.AddToCrc(Ar);
+		uint8 AlignmentValue = static_cast<uint8>(Alignment);
+		Ar << AlignmentValue;
 	}
 }
 
 UPCGDynMeshAxisGradientPainterProviderSettings::UPCGDynMeshAxisGradientPainterProviderSettings()
 {
-	// Default to the common "ground up" case: centered in X and Y, on the bottom in Z.
-	OriginAlignment.JustifyX.To = EPCGUtilsJustifyTo::Center;
-	OriginAlignment.JustifyY.To = EPCGUtilsJustifyTo::Center;
-	OriginAlignment.JustifyZ.To = EPCGUtilsJustifyTo::Min;
+#if WITH_EDITORONLY_DATA
+	// What an older node that never changed its alignment had: centered in X and Y, on the bottom in Z.
+	OriginAlignment_DEPRECATED.JustifyX.To = EPCGUtilsJustifyTo::Center;
+	OriginAlignment_DEPRECATED.JustifyY.To = EPCGUtilsJustifyTo::Center;
+	OriginAlignment_DEPRECATED.JustifyZ.To = EPCGUtilsJustifyTo::Min;
+#endif
 }
 
 void UPCGDynMeshAxisGradientPainterProviderSettings::MoveDistancesToRelative()
 {
-	StartDistanceRelative = StartDistance;
-	EndDistanceRelative = EndDistance;
+	StartDistanceRelative = StartOffset;
+	EndDistanceRelative = EndOffset;
 	InnerRadiusRelative = InnerRadius;
 	RadiusRelative = Radius;
 	// The cm distances were never used as cm, so a switch back to them starts from the defaults.
 	const UPCGDynMeshAxisGradientPainterProviderSettings* Defaults = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>();
-	StartDistance = Defaults->StartDistance;
-	EndDistance = Defaults->EndDistance;
+	StartOffset = Defaults->StartOffset;
+	EndOffset = Defaults->EndOffset;
 	InnerRadius = Defaults->InnerRadius;
 	Radius = Defaults->Radius;
+}
+
+EPCGUtilsJustifyFrom UPCGDynMeshAxisGradientPainterProviderSettings::AlignmentAlongAxis(const FPCGUtilsJustificationDetails& PerAxis, const FVector& InAxis)
+{
+	// The box axis the gradient runs along most decides.
+	const FVector Size = InAxis.GetAbs();
+	const int32 Main = Size.Z >= Size.X && Size.Z >= Size.Y ? 2 : Size.Y >= Size.X ? 1 : 0;
+	const FPCGUtilsSingleJustifyDetails& Detail = Main == 2 ? PerAxis.JustifyZ : Main == 1 ? PerAxis.JustifyY : PerAxis.JustifyX;
+	double Fraction = 0.0;
+	switch (Detail.To)
+	{
+	case EPCGUtilsJustifyTo::Min: Fraction = 0.0; break;
+	case EPCGUtilsJustifyTo::Max: Fraction = 1.0; break;
+	case EPCGUtilsJustifyTo::Custom: Fraction = Detail.ToValue; break;
+	case EPCGUtilsJustifyTo::Same:
+		Fraction = Detail.From == EPCGUtilsJustifyFrom::Min ? 0.0 : Detail.From == EPCGUtilsJustifyFrom::Max ? 1.0
+			: Detail.From == EPCGUtilsJustifyFrom::Custom ? Detail.FromValue : 0.5;
+		break;
+	default: Fraction = 0.5; break;
+	}
+	if (InAxis[Main] < 0.0)
+	{
+		Fraction = 1.0 - Fraction; // The bottom is where the axis comes from.
+	}
+	return Fraction < 0.25 ? EPCGUtilsJustifyFrom::Min : Fraction > 0.75 ? EPCGUtilsJustifyFrom::Max : EPCGUtilsJustifyFrom::Center;
 }
 
 void UPCGDynMeshAxisGradientPainterProviderSettings::PostLoad()
 {
 	Super::PostLoad();
-	if (bDistancesRelativeToBounds && !HasAnyFlags(RF_ClassDefaultObject)
-		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GradientRelativeDistances)
+	if (HasAnyFlags(RF_ClassDefaultObject))
+	{
+		return;
+	}
+	const int32 SavedVersion = GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID);
+	if (bDistancesRelativeToBounds && SavedVersion < FPCGUtilsCustomVersion::GradientRelativeDistances)
 	{
 		MoveDistancesToRelative();
 	}
+#if WITH_EDITORONLY_DATA
+	if (SavedVersion < FPCGUtilsCustomVersion::GradientSingleAlignment)
+	{
+		Alignment = AlignmentAlongAxis(OriginAlignment_DEPRECATED, Axis);
+	}
+#endif
 }
 
 #if WITH_EDITOR
 void UPCGDynMeshAxisGradientPainterProviderSettings::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
 {
-	if (PropertyChangedEvent.GetMemberPropertyName() == GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, OriginMode))
+	const FName Changed = PropertyChangedEvent.GetMemberPropertyName();
+	const bool bModeChanged = Changed == GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, OriginMode);
+	if (bModeChanged)
 	{
 		bDistancesRelativeToBounds = OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+	}
+	if (bModeChanged
+		|| Changed == GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, bDistancesRelativeToBounds)
+		|| Changed == GET_MEMBER_NAME_CHECKED(UPCGDynMeshAxisGradientPainterProviderSettings, bUseAbsoluteDistancesAsOffset))
+	{
+		// Untouched offsets follow their meaning: nothing added to relative distances, the default range in cm. Typed values stay.
+		const UPCGDynMeshAxisGradientPainterProviderSettings* Defaults = GetDefault<UPCGDynMeshAxisGradientPainterProviderSettings>();
+		if (bDistancesRelativeToBounds && bUseAbsoluteDistancesAsOffset)
+		{
+			if (StartOffset == Defaults->StartOffset && EndOffset == Defaults->EndOffset)
+			{
+				StartOffset = EndOffset = 0.0f;
+			}
+		}
+		else if (StartOffset == 0.0f && EndOffset == 0.0f)
+		{
+			StartOffset = Defaults->StartOffset;
+			EndOffset = Defaults->EndOffset;
+		}
 	}
 	Super::PostEditChangeProperty(PropertyChangedEvent);
 }
@@ -473,13 +347,22 @@ void UPCGDynMeshAxisGradientPainterProviderSettings::ApplyDeprecationBeforeUpdat
 	UPCGNode* InOutNode, TArray<TObjectPtr<UPCGPin>>& InputPins, TArray<TObjectPtr<UPCGPin>>& OutputPins)
 {
 	Super::ApplyDeprecationBeforeUpdatePins(InOutNode, InputPins, OutputPins);
-	if (InOutNode && bDistancesRelativeToBounds
-		&& GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID) < FPCGUtilsCustomVersion::GradientRelativeDistances)
+	if (!InOutNode)
+	{
+		return;
+	}
+	const int32 SavedVersion = GetLinkerCustomVersion(FPCGUtilsCustomVersion::GUID);
+	if (bDistancesRelativeToBounds && SavedVersion < FPCGUtilsCustomVersion::GradientRelativeDistances)
 	{
 		InOutNode->RenameInputPin(TEXT("StartDistance"), TEXT("StartDistanceRelative"), /*bInBroadcastUpdate=*/false);
 		InOutNode->RenameInputPin(TEXT("EndDistance"), TEXT("EndDistanceRelative"), /*bInBroadcastUpdate=*/false);
 		InOutNode->RenameInputPin(TEXT("InnerRadius"), TEXT("InnerRadiusRelative"), /*bInBroadcastUpdate=*/false);
 		InOutNode->RenameInputPin(TEXT("Radius"), TEXT("RadiusRelative"), /*bInBroadcastUpdate=*/false);
+	}
+	else if (SavedVersion < FPCGUtilsCustomVersion::GradientSingleAlignment)
+	{
+		InOutNode->RenameInputPin(TEXT("StartDistance"), TEXT("StartOffset"), /*bInBroadcastUpdate=*/false);
+		InOutNode->RenameInputPin(TEXT("EndDistance"), TEXT("EndOffset"), /*bInBroadcastUpdate=*/false);
 	}
 }
 
@@ -510,7 +393,7 @@ TArray<FPCGPreConfiguredSettingsInfo> UPCGDynMeshAxisGradientPainterProviderSett
 	using namespace PCGUtilsAxisGradientPresets;
 	return PCGUtilsPaletteSearch::WithClassKeywords(this, {
 		{ LinearGradientPreset, LOCTEXT("LinearPresetLabel", "Painter | Linear Gradient"),
-			LOCTEXT("LinearPresetTooltip", "A gradient along an axis: 0 at Start Distance, 1 at End Distance.") },
+			LOCTEXT("LinearPresetTooltip", "A gradient along an axis: 0 at the start, 1 at the end.") },
 		{ RadialGradientPreset, LOCTEXT("RadialPresetLabel", "Painter | Radial Gradient"),
 			LOCTEXT("RadialPresetTooltip", "A spherical gradient: 0 at Inner Radius from the origin, 1 at Radius.") },
 		{ CylindricalGradientPreset, LOCTEXT("CylindricalPresetLabel", "Painter | Cylindrical Gradient"),
@@ -548,9 +431,9 @@ void UPCGDynMeshAxisGradientPainterProviderSettings::GetStaticTrackedKeys(FPCGSe
 FText UPCGDynMeshAxisGradientPainterProviderSettings::GetNodeTooltipText() const
 {
 	return LOCTEXT("Tooltip",
-		"Creates a reusable scalar gradient in DynMesh-local or world space: Linear along an axis (Start to End Distance), "
+		"Creates a reusable scalar gradient in DynMesh-local or world space: Linear along an axis, "
 		"Radial from the origin or Cylindrical from the line through it along the axis (Inner Radius to Radius). The origin "
-		"can sit on the mesh's bounding box (Bounds Relative), and the distances can be fractions of the box, so a "
+		"can sit at the bottom, middle or top of the mesh (Bounds Relative), and the distances can be fractions of the mesh, so a "
 		"bottom-to-top or centre-out gradient needs no Bounds From Mesh or math nodes. Remap reshapes the 0..1 result.");
 }
 #endif
@@ -573,12 +456,14 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 		: LOCTEXT("AxisLabel", "Painter | Linear Gradient");
 	// Distances Relative To Bounds has its own distances, so neither set has to be retyped when it is switched.
 	const bool bRelative = bDistancesRelativeToBounds;
-	const float UsedStart = bRelative ? StartDistanceRelative : StartDistance;
-	const float UsedEnd = bRelative ? EndDistanceRelative : EndDistance;
+	const bool bAddOffsets = bRelative && bUseAbsoluteDistancesAsOffset;
+	const float UsedStart = bRelative ? StartDistanceRelative : StartOffset;
+	const float UsedEnd = bRelative ? EndDistanceRelative : EndOffset;
 	const float UsedInner = bRelative ? InnerRadiusRelative : InnerRadius;
 	const float UsedRadius = bRelative ? RadiusRelative : Radius;
 	const FText Suffix = bRelative ? LOCTEXT("RelativeSuffix", " Relative") : FText::GetEmpty();
-	if (Shape != EPCGUtilsGradientShape::Radial && Axis.IsNearlyZero())
+	const bool bBoundsOrigin = OriginMode == EPCGUtilsAxisGradientOriginMode::BoundsRelative;
+	if ((Shape != EPCGUtilsGradientShape::Radial || bBoundsOrigin) && Axis.IsNearlyZero())
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
 			LOCTEXT("ZeroAxis", "{0}: Axis is {1}; expected a non-zero direction."),
@@ -592,11 +477,24 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 			NodeLabel, FText::AsNumber(UsedRadius), FText::AsNumber(UsedInner), Suffix), InContext);
 		return nullptr;
 	}
-	if (Shape == EPCGUtilsGradientShape::Linear && FMath::IsNearlyEqual(UsedStart, UsedEnd))
+	if (bBoundsOrigin && Alignment != EPCGUtilsJustifyFrom::Min && Alignment != EPCGUtilsJustifyFrom::Center && Alignment != EPCGUtilsJustifyFrom::Max)
 	{
 		PCGLog::LogErrorOnGraph(FText::Format(
-			LOCTEXT("InvalidRange", "{0}: Start Distance{2} and End Distance{2} are both {1}; expected different values."),
-			NodeLabel, FText::AsNumber(UsedStart), Suffix), InContext);
+			LOCTEXT("InvalidAlignment", "{0}: Origin Alignment is {1}; expected Min, Center or Max."),
+			NodeLabel, StaticEnum<EPCGUtilsJustifyFrom>()->GetDisplayNameTextByValue(static_cast<int64>(Alignment))), InContext);
+		return nullptr;
+	}
+	if (Shape == EPCGUtilsGradientShape::Linear && FMath::IsNearlyEqual(UsedStart, UsedEnd)
+		&& (!bAddOffsets || FMath::IsNearlyEqual(StartOffset, EndOffset)))
+	{
+		PCGLog::LogErrorOnGraph(bAddOffsets
+			? FText::Format(LOCTEXT("InvalidRangeWithOffsets", "{0}: Start Distance Relative and End Distance Relative are both {1}, and Start Offset and End Offset are both {2}; expected one of the pairs to differ."),
+				NodeLabel, FText::AsNumber(UsedStart), FText::AsNumber(StartOffset))
+			: bRelative
+			? FText::Format(LOCTEXT("InvalidRelativeRange", "{0}: Start Distance Relative and End Distance Relative are both {1}; expected different values."),
+				NodeLabel, FText::AsNumber(UsedStart))
+			: FText::Format(LOCTEXT("InvalidRange", "{0}: Start Offset and End Offset are both {1}; expected different values."),
+				NodeLabel, FText::AsNumber(UsedStart)), InContext);
 		return nullptr;
 	}
 
@@ -620,17 +518,17 @@ UPCGUtilsDynMeshFactoryData* UPCGDynMeshAxisGradientPainterProviderSettings::Cre
 
 	Factory->Priority = Priority;
 	Factory->OriginMode = OriginMode;
-	Factory->OriginAlignment = OriginAlignment;
+	Factory->Alignment = Alignment;
 	Factory->Origin = Origin;
 	Factory->Axis = Axis.GetSafeNormal();
 	Factory->Shape = Shape;
 	Factory->Radius = UsedRadius;
 	Factory->InnerRadius = UsedInner;
 	Factory->bDistancesRelativeToBounds = bDistancesRelativeToBounds;
-	Factory->RangeFit = RangeFit;
-	Factory->RangeJustify = RangeJustify;
 	Factory->StartDistance = UsedStart;
 	Factory->EndDistance = UsedEnd;
+	Factory->StartOffset = bAddOffsets ? StartOffset : 0.0f;
+	Factory->EndOffset = bAddOffsets ? EndOffset : 0.0f;
 	Factory->bInvert = bInvert;
 	Factory->CoordinateSpace = CoordinateSpace;
 	Factory->GradientStart = GradientStart;

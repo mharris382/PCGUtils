@@ -143,8 +143,8 @@ The Painter providers:
   evaluates a clamped distance between two values, in either DynMesh-local or world space, with optional inversion
   and a `Remap`. **Shape** (2026-12-10) says which distance:
   - **Linear** (default, the Axis Gradient before 2026-12-10): the projection along a normalized Axis, 0 at Start
-    Distance and 1 at End Distance.
-  - **Radial**: the straight-line distance from the origin (a sphere). Axis is hidden and ignored.
+    Offset and 1 at End Offset.
+  - **Radial**: the straight-line distance from the origin (a sphere). Axis only says which way Origin Alignment runs.
   - **Cylindrical**: the distance from the infinite line through the origin along Axis (a cylinder).
 
   Radial and Cylindrical use **Inner Radius** (where the gradient is 0, default 0) and **Radius** (where it reaches
@@ -152,41 +152,27 @@ The Painter providers:
   (the setting named `Curve` in C++, now Curve Controls) shapes the 0..1 value after Invert: Linear (default) leaves it
   unchanged. An older graph that set a curve asset on the old `Curve` setting loads with Falloff Curve and that asset;
   the asset is now loaded when the node runs (before, an asset that was not already in memory was silently ignored).
-  Two options measure from the mesh instead of from typed numbers:
-  - **Origin Mode = Bounds Relative**: Origin Alignment picks, per axis, a point of the mesh's bounding box (the
-    same alignment controls as Planar Cut's Bounds Relative mode; defaults are centered X/Y, bottom Z). Origin then
-    becomes an offset from that point. Choosing it in the panel also turns Distances Relative To Bounds on, and
-    choosing Absolute turns it off (2026-12-18); either can be changed afterwards. An axis whose alignment is off stays at 0.
+  Two options measure from the mesh instead of from typed numbers (simplified 2026-12-18: one alignment instead of one per
+  box axis, no Range Fit):
+  - **Origin Mode = Bounds Relative**: **Origin Alignment** puts the origin at the bottom (Min, default), the middle
+    (Center) or the top (Max) of the mesh. Axis says which way that is, so one setting is enough: with Axis pointing
+    sideways, "bottom" is the side it comes from. Choosing this mode in the panel also turns Distances Relative To Bounds
+    on, and choosing Absolute turns it off; either can be changed afterwards. `Origin` is only used in Absolute mode.
   - **Distances Relative To Bounds**: shows **Start Distance Relative** (0) and **End Distance Relative** (1), or **Inner
-    Radius Relative** (0) and **Radius Relative** (1), in place of the distances in cm, which keep their own values
-    (2026-12-18; a node saved before with this on has its values and wires moved to the relative settings). Start and End
-    are then multiples of the *span*, the distance a ray from the
-    origin along Axis travels before it leaves the bounding box through the far side. Origin at the bottom and
-    Axis up gives 0 = bottom and 1 = top, the usual ground gradient, with no Bounds From Mesh or math nodes. The
-    span is measured from the origin, so an origin below the box spans to the top, and one in the middle spans half.
-    If the line through the origin misses the box, the origin slides sideways (perpendicular to Axis) onto the
-    nearest parallel line that touches the box. The span is then measured along that line, still from the origin's
-    position along Axis. If the box is wholly behind the origin, the box's thickness along the axis is used. A mesh
-    with no extent along the axis turns the gradient into a step at the origin. For **Radial** and **Cylindrical**,
-    Inner Radius and Radius are multiples of the largest distance from the origin (Radial) or from the axis line
-    (Cylindrical) to a corner of the box, so Radius 1 reaches the farthest corner
-    (`PCGUtilsAxisGradientBounds::FarthestCornerDistance`).
-  - **Range Fit** (2026-12-08; shown with Distances Relative To Bounds) picks what one unit of Start/End is, with
-    the Builder fitting vocabulary (`EPCGUtilsScaleToFit`). **Fill** (default) is the span above, the behaviour before
-    this option, so existing graphs are unchanged. **Min**, **Max** and **Average** make one unit the box's shortest,
-    longest or average side, so a gradient keeps its proportions on a long thin mesh instead of stretching to the
-    span. **None** makes one unit one distance unit from the origin, as with Distances Relative To Bounds off. When
-    the unit is not the span, **Range Justify** (Min / Center / Max) places the unit range inside the span: Min
-    starts it at the origin, Center centres it on the span, Max ends it at the far side. Fill and None ignore it.
-    Both are overridable, work in Builder chains (parity tested) and are in the cache identity only when not at
-    their defaults, so existing cache keys stay valid. `PCGUtilsAxisGradientBounds::FitUnit` is the calculation.
-    Tests: `PCGUtils.DynMesh.Painter.AxisGradient.RangeFit`, plus two Range Fit cases in `PCGUtils.DynMesh.Painter.BuilderParity`.
-    Radial and Cylindrical use the same Fit and Justify with the farthest-corner length as the Fill unit.
+    Radius Relative** (0) and **Radius Relative** (1). For **Linear**, 1 is the length of the whole mesh along Axis: from
+    the bottom, 0 is the bottom and 1 the top; from the middle, -0.5 and 0.5; from the top, -1 and 0. For **Radial** and
+    **Cylindrical**, 1 is the largest distance from the origin (Radial) or from the axis line (Cylindrical) to a corner of
+    the bounding box (`PCGUtilsAxisGradientBounds::FarthestCornerDistance`). A mesh that is flat along Axis gives a step.
+  - **Use Absolute Distances As Offset** (Linear, with the option above) shows **Start Offset** and **End Offset**, in cm,
+    and adds them to the relative distances: "20 cm above the bottom to 10 cm below the top" is 0 + 20 and 1 - 10. The
+    same two settings are the whole range, from the origin, when distances are not relative (they were called Start and
+    End Distance before). Offsets nobody typed become 0 when the option is turned on in the panel, so nothing jumps.
 
-  The bounding box is the whole mesh's (not the selection's), in the gradient's Coordinate Space. In World space it
-  is the exact world-aligned box of the transformed vertices, not a transformed local box. Both options are
-  computed once per mesh in `Prepare()`. `PCGUtilsAxisGradientBounds::Measure` is the span calculation; it finds the
-  nearest touching line exactly by solving the box-constrained distance problem.
+  Nodes saved before this take the alignment of the box axis their Axis mostly follows, rounded to bottom, middle or
+  top; an `Origin` offset in Bounds Relative mode and a Range Fit other than Fill are dropped.
+
+  The mesh is measured whole (not the selection), from its vertices, in the gradient's Coordinate Space and along Axis, so
+  a tilted Axis gets the mesh's true ends. It is computed once per mesh in `Prepare()`.
   Shape, Radius and Inner Radius join the cache identity only when Shape is not Linear, and Remap only when it is not
   Linear, so default cache keys are unchanged. Tests: `PCGUtils.DynMesh.Painter.AxisGradient.*` (Shapes covers Radial
   and Cylindrical on a box, bounds-relative included, plus titles and palette entries).
@@ -543,7 +529,7 @@ domain (`@Data` included), the tags and the target actor are kept, and only the 
 | Attribute Type | `Float` / `Vector2` / `Vector` / `Vector4` (float, FVector2D, FVector, FVector4). A scalar is broadcast to every component. A color fills components from its first channels in order (R, G, B, A). |
 | Float Channel | `Float` only. Which channel of a color Painter value is written. A scalar ignores it. |
 | Sample Position | `Point Position` (default): the point's position. `Bounds Relative`: a point of the point's bounds, chosen per axis by Sample Alignment. |
-| Sample Alignment | Bounds Relative. The Builder justification struct (`FPCGUtilsJustificationDetails`), the same controls as Axis Gradient's Origin Alignment: per axis Min / Center / Max / Pivot / Custom 0-1 in `To`; an axis whose toggle is off stays at the pivot. Defaults: center X/Y, bottom Z. |
+| Sample Alignment | Bounds Relative. The Builder justification struct (`FPCGUtilsJustificationDetails`), per axis Min / Center / Max / Pivot / Custom 0-1 in `To`; an axis whose toggle is off stays at the pivot. Defaults: center X/Y, bottom Z. |
 
 In Attribute mode, a channel a color Painter leaves undefined keeps the attribute's existing value when the
 attribute already has the chosen type, otherwise 0. The subtitle shows the attribute name in Attribute mode and is
